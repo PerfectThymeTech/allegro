@@ -1,8 +1,10 @@
 """Regression tests for portable, offline repository checks."""
 
+import ast
 import json
 import os
 import re
+import runpy
 import secrets
 import shlex
 import shutil
@@ -23,226 +25,6 @@ from packaging.requirements import Requirement
 from packaging.version import Version
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
-
-
-@pytest.fixture
-def approved_mirror_gap(monkeypatch, tmp_path):
-    from datetime import UTC, datetime
-
-    monkeypatch.syspath_prepend(str(SCRIPTS))
-    import audit_dependencies
-
-    instant = datetime(2026, 11, 3, 12, tzinfo=UTC)
-
-    class FrozenClock(datetime):
-        @classmethod
-        def now(cls, tz=None):
-            return instant if tz is None else instant.astimezone(tz)
-
-    monkeypatch.setattr(audit_dependencies, "datetime", FrozenClock)
-    policy = {
-        "schema_version": 1,
-        "exceptions": [
-            {
-                "ecosystem": "npm",
-                "package": "minimatch",
-                "version": "10.2.6",
-                "advisory": "GHSA-g3hv-75wg-m249",
-                "fixed_version": "11.0.1",
-                "owner": "project-owner",
-                "reason": "Approved mirror does not yet carry the fixed release.",
-                "verified_at": "2026-11-03T00:00:00Z",
-                "expires_at": "2026-11-10T00:00:00Z",
-            }
-        ],
-    }
-    path = tmp_path / "mirror-gaps.yaml"
-    path.write_text(yaml.safe_dump(policy), encoding="utf-8")
-    return audit_dependencies, path, policy, instant
-
-
-def test_approved_mirror_gap_preserves_finding_and_reports_exception(approved_mirror_gap):
-    audits, path, _, now = approved_mirror_gap
-    gaps = audits.load_mirror_gaps(path, now=now)
-    lock = path.parent / "bun.lock"
-    lock.write_text('{"packages":{"minimatch":["minimatch@10.2.6","",{},""]}}')
-    with httpx.Client(
-        transport=httpx.MockTransport(
-            lambda request: httpx.Response(
-                200,
-                json=(
-                    {"results": [{"vulns": [{"id": "GHSA-g3hv-75wg-m249"}]}]}
-                    if request.method == "POST"
-                    else {
-                        "id": "GHSA-g3hv-75wg-m249",
-                        "database_specific": {"severity": "MODERATE"},
-                    }
-                ),
-            )
-        )
-    ) as client:
-        result = audits.audit_frontend(lock, client, gaps=gaps)
-    assert result == {"packages": 1, "vulnerabilities": 1, "approved_mirror_gaps": 1}
-
-
-@pytest.mark.parametrize("field,value", [("version", "10.2.7"), ("advisory", "CVE-2026-1")])
-def test_approved_mirror_gap_does_not_cover_other_findings(approved_mirror_gap, field, value):
-    audits, path, policy, now = approved_mirror_gap
-    policy["exceptions"][0][field] = value
-    path.write_text(yaml.safe_dump(policy), encoding="utf-8")
-    gaps = audits.load_mirror_gaps(path, now=now)
-    lock = path.parent / "bun.lock"
-    lock.write_text('{"packages":{"minimatch":["minimatch@10.2.6","",{},""]}}')
-    with httpx.Client(
-        transport=httpx.MockTransport(
-            lambda request: httpx.Response(
-                200, json={"results": [{"vulns": [{"id": "GHSA-g3hv-75wg-m249"}]}]}
-            )
-        )
-    ) as client:
-        with pytest.raises(RuntimeError, match="frontend_vulnerabilities_detected"):
-            audits.audit_frontend(lock, client, gaps=gaps)
-
-
-@pytest.mark.parametrize(
-    "field,value",
-    [
-        ("expires_at", "2026-11-03T12:00:00Z"),
-        ("expires_at", "2026-12-03T00:00:00Z"),
-        ("verified_at", "2026-11-04T00:00:00Z"),
-        ("owner", ""),
-        ("package", "*"),
-        ("unexpected", True),
-    ],
-)
-def test_approved_mirror_gap_rejects_invalid_or_expired_policy(approved_mirror_gap, field, value):
-    audits, path, policy, now = approved_mirror_gap
-    policy["exceptions"][0][field] = value
-    path.write_text(yaml.safe_dump(policy), encoding="utf-8")
-    with pytest.raises(RuntimeError, match="mirror_gap_policy_invalid"):
-        audits.load_mirror_gaps(path, now=now)
-
-
-@pytest.mark.parametrize("status,available", [(200, True), (404, False)])
-def test_approved_mirror_gap_revalidation_detects_fixed_artifact(
-    approved_mirror_gap, status, available
-):
-    audits, path, _, now = approved_mirror_gap
-    gaps = audits.load_mirror_gaps(path, now=now)
-    seen = []
-
-    def respond(request):
-        seen.append(request)
-        return httpx.Response(status, json={"versions": {"11.0.1": {}}} if available else {})
-
-    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
-        result = audits.revalidate_mirror_gaps(
-            gaps, client, {"NPM_CONFIG_REGISTRY": "https://mirror.example.invalid/npm/"}
-        )
-    assert result == [
-        {"package": "minimatch", "fixed_version": "11.0.1", "gap_confirmed": not available}
-    ]
-    assert len(seen) == 1
-    assert seen[0].url.host == "mirror.example.invalid"
-
-
-@pytest.mark.parametrize("severity", ["HIGH", "CRITICAL", "unknown"])
-def test_approved_mirror_gap_does_not_allow_high_or_unknown_severity(approved_mirror_gap, severity):
-    audits, path, _, now = approved_mirror_gap
-    gaps = audits.load_mirror_gaps(path, now=now)
-    lock = path.parent / "bun.lock"
-    lock.write_text('{"packages":{"minimatch":["minimatch@10.2.6","",{},""]}}')
-
-    def respond(request):
-        if request.method == "POST":
-            return httpx.Response(200, json={"results": [{"vulns": [{"id": gaps[0].advisory}]}]})
-        return httpx.Response(
-            200, json={"id": gaps[0].advisory, "database_specific": {"severity": severity}}
-        )
-
-    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
-        with pytest.raises(RuntimeError, match="mirror_gap_advisory_not_eligible"):
-            audits.audit_frontend(lock, client, gaps=gaps)
-
-
-@pytest.mark.parametrize(
-    "content",
-    [
-        "schema_version: 1\nschema_version: 1\nexceptions: []\n",
-        "schema_version: 1\nexceptions: &items [*items]\n",
-        "schema_version: true\nexceptions: []\n",
-    ],
-)
-def test_approved_mirror_gap_rejects_duplicate_keys_and_aliases(approved_mirror_gap, content):
-    audits, path, _, now = approved_mirror_gap
-    path.write_text(content, encoding="utf-8")
-    with pytest.raises(RuntimeError, match="mirror_gap_policy_invalid"):
-        audits.load_mirror_gaps(path, now=now)
-
-
-@pytest.mark.parametrize("status", [302, 401, 403, 429, 503])
-def test_approved_mirror_gap_lookup_errors_are_not_absence(approved_mirror_gap, status):
-    audits, path, _, now = approved_mirror_gap
-    gaps = audits.load_mirror_gaps(path, now=now)
-    with httpx.Client(
-        transport=httpx.MockTransport(lambda request: httpx.Response(status))
-    ) as client:
-        with pytest.raises(RuntimeError, match="mirror_gap_revalidation_failed"):
-            audits.revalidate_mirror_gaps(
-                gaps, client, {"NPM_CONFIG_REGISTRY": "https://mirror.example.invalid/npm/"}
-            )
-
-
-def test_approved_mirror_gap_python_findings_remain_visible(approved_mirror_gap, monkeypatch):
-    import json
-    from types import SimpleNamespace
-
-    audits, path, policy, now = approved_mirror_gap
-    policy["exceptions"][0].update(
-        ecosystem="PyPI", package="fixture", version="1.0", fixed_version="1.1"
-    )
-    path.write_text(yaml.safe_dump(policy), encoding="utf-8")
-    gaps = audits.load_mirror_gaps(path, now=now)
-    monkeypatch.setattr(audits, "run", lambda *arguments: None)
-
-    def execute(arguments, **keywords):
-        report = Path(arguments[arguments.index("--output") + 1])
-        report.write_text(
-            json.dumps(
-                {
-                    "dependencies": [
-                        {
-                            "name": "fixture",
-                            "version": "1.0",
-                            "vulns": [{"id": gaps[0].advisory, "fix_versions": ["1.1"]}],
-                        }
-                    ]
-                }
-            )
-        )
-        return SimpleNamespace(returncode=1)
-
-    monkeypatch.setattr(audits.subprocess, "run", execute)
-    original = httpx.Client
-    monkeypatch.setattr(
-        audits.httpx,
-        "Client",
-        lambda **keywords: original(
-            transport=httpx.MockTransport(
-                lambda request: httpx.Response(
-                    200,
-                    json={"id": gaps[0].advisory, "database_specific": {"severity": "MODERATE"}},
-                )
-            )
-        ),
-    )
-    result = audits.audit_python("tools", path.parent, gaps=gaps)
-    assert result == {
-        "project": "tools",
-        "packages": 1,
-        "vulnerabilities": 1,
-        "approved_mirror_gaps": 1,
-    }
 
 
 def test_ci_registry_defaults_are_public_and_local_overrides_are_not_hardcoded(
@@ -810,6 +592,17 @@ def test_nested_generation_uses_the_outer_fallback_lock(generation, monkeypatch)
     assert (lock / "bun.lock").read_bytes() == b"sha512-reviewed\n"
 
 
+def test_workspace_has_the_alarm_query_that_management_tests_read(generation):
+    ci, _ = generation
+    code = SCRIPTS.parents[1]
+    helper = runpy.run_path(str(code / "contracts/alert_query.py"))
+    relative = "code" / helper["MODULE"].relative_to(code)
+    (ci.ROOT / relative).parent.mkdir(parents=True)
+    (ci.ROOT / relative).write_text("query")
+    with ci.management_workspace() as work:
+        assert (work / relative).read_text() == "query"
+
+
 @pytest.mark.parametrize("link", ["local", "input"])
 def test_generation_rejects_linked_paths(generation, link):
     ci, lock = generation
@@ -1338,8 +1131,42 @@ def test_int_copy_and_rollback_share_anonymous_pulls(int_copy_section: str) -> N
     assert "int.tfvars.json" in final and "no cached image layers" in final
     assert "source digests" in final and "both match" in final
     assert "buildx_unavailable" in final and "inspection_inconclusive" in final
-    assert "last known-good" in rollback and "independently" in rollback
+    assert "last known-good" in rollback
     assert "deployment record" in rollback and "Stop if a pull fails" in rollback
+
+
+def test_rollback_returns_both_apps_to_one_commit() -> None:
+    runbooks = SCRIPTS.parents[2] / "docs/runbooks"
+    publishing = (runbooks / "image-publishing.md").read_text(encoding="utf-8")
+    bring_up = (runbooks / "environment-bring-up.md").read_text(encoding="utf-8")
+    recordings = " ".join((runbooks / "recordings.md").read_text(encoding="utf-8").split())
+    section = publishing.split("\n## Roll back\n", 1)[1].split("\n## ", 1)[0]
+    first = " ".join(section.strip().split("\n\n", 1)[0].split())
+    rollback = " ".join(section.split())
+
+    rule = "Both apps always go back to the same commit, in one deployment."
+    assert first.startswith(rule)
+    assert "`requestStatus`" in first and "`settings_not_supported`" in first
+    assert " ".join(f"{publishing} {bring_up}".split()).count(rule) == 1
+
+    assert "independently" not in rollback
+    assert "runtime first and the console second" not in rollback
+    assert "runtime image can go back at any time" not in rollback
+    assert (
+        "end or cancel recorded calls and runs. The old console can't read calls and runs"
+        in rollback
+    )
+    assert (
+        "Archiving the judge isn't enough, because its versions stay stored. 1. Select" in rollback
+    )
+    assert "1. Select both images of that commit, each with its complete reference" in rollback
+
+    link = bring_up.split("\n## Rollback\n", 1)[1].split("\n## ", 1)[0].strip()
+    assert re.fullmatch(r"See \[[^\]]+\]\(image-publishing\.md#roll-back\)\.", link)
+    assert (
+        "On the [way back](image-publishing.md#roll-back), both apps go back together."
+        in recordings
+    )
 
 
 @pytest.mark.parametrize("shell", ["powershell", "bash"])
@@ -1788,7 +1615,7 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
     workflow = yaml.load(source, Loader=yaml.BaseLoader)
     assert workflow["permissions"] == {"contents": "read"}
     assert workflow["on"] == {
-        "pull_request": {"types": ["opened", "synchronize", "reopened", "ready_for_review"]},
+        "pull_request": {"types": ["opened", "synchronize", "reopened"]},
         "merge_group": {"types": ["checks_requested"]},
         "push": {"branches": ["main"]},
         "workflow_dispatch": "",
@@ -1803,7 +1630,8 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
     jobs = workflow["jobs"]
     assert jobs["harness"]["name"] == "Harness checks"
     assert jobs["dependency-review"]["name"] == "Dependency review"
-    for name in ("harness", "dependency-review", "native"):
+    # The template's own tests check the condition of `harness`.
+    for name in ("dependency-review", "native"):
         assert "if" not in jobs[name] and "needs" not in jobs[name]
     assert "benchmark-mermaid" not in jobs
     for job in jobs.values():
@@ -1956,9 +1784,7 @@ def test_candidate_history_is_required_even_for_drafts_and_dispatch():
         (SCRIPTS.parents[2] / ".github/workflows/ci.yml").read_text(), Loader=yaml.BaseLoader
     )
     events = workflow["on"]
-    assert {"opened", "synchronize", "reopened", "ready_for_review"} <= set(
-        events["pull_request"]["types"]
-    )
+    assert events["pull_request"]["types"] == ["opened", "synchronize", "reopened"]
     assert events["merge_group"]["types"] == ["checks_requested"]
     assert events["push"]["branches"] == ["main"]
     jobs = workflow["jobs"]
@@ -1996,7 +1822,7 @@ def test_candidate_history_is_required_even_for_drafts_and_dispatch():
 
     project = jobs["project"]
     assert "candidate-history" in project["needs"] and "repository-history" not in project["needs"]
-    assert not jobs["harness"].get("needs") and not jobs["dependency-review"].get("needs")
+    assert not jobs["dependency-review"].get("needs")
 
 
 def test_repository_history_is_an_independent_complete_dispatch_report():
@@ -2035,7 +1861,7 @@ def test_repository_history_is_an_independent_complete_dispatch_report():
                 assert re.fullmatch(r"[\w/-]+@[0-9a-f]{40}", step["uses"])
 
 
-def test_windows_validation_is_independent_and_runs_the_full_native_suite() -> None:
+def test_windows_validation_is_independent_and_runs_only_what_can_differ() -> None:
     workflows = SCRIPTS.parents[2] / ".github/workflows"
     ci = yaml.load((workflows / "ci.yml").read_text(), Loader=yaml.BaseLoader)
     source = (workflows / "windows-validation.yml").read_text(encoding="utf-8")
@@ -2056,11 +1882,7 @@ def test_windows_validation_is_independent_and_runs_the_full_native_suite() -> N
     assert [step["run"].removeprefix(prefix) for step in job["steps"] if "run" in step] == [
         "ci.py prepare",
         "ci.py check",
-        "ci.py frontend",
-        "ci.py test",
-        "verify_failure_gate.py",
-        "verify_docs.py",
-        "audit_dependencies.py",
+        "ci.py test --only management-core",
     ]
 
 
@@ -2231,6 +2053,99 @@ def audits(monkeypatch: pytest.MonkeyPatch):
     return module
 
 
+ADVISORIES = {
+    "GHSA-low": {"database_specific": {"severity": "LOW"}},
+    "GHSA-moderate": {"database_specific": {"severity": "MODERATE"}},
+    "GHSA-high": {"database_specific": {"severity": "HIGH"}},
+    "GHSA-critical": {"database_specific": {"severity": "CRITICAL"}},
+    "GHSA-unrated": {},
+    "GHSA-other-record": {"id": "GHSA-low", "database_specific": {"severity": "LOW"}},
+    "CVE-2026-2": {"aliases": ["GHSA-moderate"]},
+    "PYSEC-2026-1": {"aliases": ["CVE-2026-1", "GHSA-moderate"]},
+    "PYSEC-2026-2": {"aliases": ["GHSA-low", "GHSA-high"]},
+    "PYSEC-2026-3": {"aliases": ["GHSA-low", "GHSA-failed-lookup"]},
+    "PYSEC-2026-4": {"aliases": ["CVE-2026-1"]},
+}
+
+
+@pytest.fixture
+def audit_findings(audits, monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        identifier = request.url.path.rpartition("/")[2]
+        if identifier == "querybatch":
+            return httpx.Response(200, json={"results": [{"vulns": reported}]})
+        if identifier not in ADVISORIES:
+            return httpx.Response(503)
+        return httpx.Response(200, json={"id": identifier} | ADVISORIES[identifier])
+
+    def pip_audit(arguments, **keywords):
+        dependency = {"name": "fixture", "version": "1.0", "vulns": reported}
+        report = Path(arguments[arguments.index("--output") + 1])
+        report.write_text(json.dumps({"dependencies": [dependency]}))
+        return SimpleNamespace(returncode=1)
+
+    reported = []
+    client = httpx.Client(transport=httpx.MockTransport(respond))
+    monkeypatch.setattr(audits, "run", lambda *arguments: None)
+    monkeypatch.setattr(audits.subprocess, "run", pip_audit)
+    monkeypatch.setattr(audits.httpx, "Client", lambda **keywords: client)
+    lock = tmp_path / "bun.lock"
+    lock.write_text('{"packages":{"fixture":["fixture@1.0","https://example.invalid",{},"hash"]}}')
+
+    def audit(kind: str, identifiers: list[str]) -> dict:
+        reported[:] = [{"id": identifier} for identifier in identifiers]
+        if kind == "frontend":
+            return audits.audit_frontend(lock, client)
+        return audits.audit_python("tools", tmp_path)
+
+    return audit
+
+
+@pytest.mark.parametrize(
+    "kind,identifiers",
+    [
+        ("frontend", ["GHSA-moderate"]),
+        ("frontend", ["GHSA-low", "GHSA-moderate"]),
+        ("python", ["GHSA-low", "GHSA-moderate"]),
+        ("python", ["PYSEC-2026-1"]),
+        ("python", ["CVE-2026-2"]),
+    ],
+)
+def test_low_and_moderate_findings_are_reported_without_blocking(
+    audit_findings, capsys, kind, identifiers
+) -> None:
+    assert audit_findings(kind, identifiers)["vulnerabilities"] == len(identifiers)
+    output = capsys.readouterr().out
+    assert all(identifier in output for identifier in identifiers)
+
+
+@pytest.mark.parametrize(
+    "kind,identifiers",
+    [
+        ("frontend", ["GHSA-high"]),
+        ("frontend", ["GHSA-critical"]),
+        ("frontend", ["GHSA-moderate", "GHSA-high"]),
+        ("frontend", ["GHSA-unrated"]),
+        ("frontend", ["GHSA-failed-lookup"]),
+        ("frontend", ["GHSA-other-record"]),
+        ("python", ["GHSA-moderate", "GHSA-high"]),
+        ("python", ["GHSA-critical"]),
+        ("python", ["PYSEC-2026-2"]),
+        ("python", ["PYSEC-2026-3"]),
+        ("python", ["PYSEC-2026-4"]),
+    ],
+)
+def test_high_critical_and_unrated_findings_block(
+    audit_findings, capsys, kind, identifiers
+) -> None:
+    with pytest.raises(RuntimeError, match="vulnerab"):
+        audit_findings(kind, identifiers)
+    output = capsys.readouterr().out
+    assert all(identifier in output for identifier in identifiers)
+
+
 def test_frontend_audit_uses_resolved_override(audits, tmp_path: Path) -> None:
     import json
 
@@ -2255,6 +2170,7 @@ def test_frontend_audit_uses_resolved_override(audits, tmp_path: Path) -> None:
         (503, {}, httpx.HTTPStatusError),
         (200, {"results": []}, RuntimeError),
         (200, {"results": [{"vulns": [{"id": "GHSA-test-fixture"}]}]}, RuntimeError),
+        (200, {"results": [{"vulns": [], "next_page_token": "more"}]}, RuntimeError),
     ],
 )
 def test_advisory_failures_and_findings_are_not_clean(
@@ -2278,6 +2194,7 @@ def test_python_audit_failure_reports_safe_identifiers(
     from types import SimpleNamespace
 
     monkeypatch.setattr(audits, "run", lambda *arguments: None)
+    monkeypatch.setattr(audits, "severity", lambda identifier, client: "HIGH")
 
     def execute(arguments, **keywords):
         report = Path(arguments[arguments.index("--output") + 1])
@@ -2542,11 +2459,15 @@ def test_native_ci_collects_complete_apps_docs_and_no_live_endurance(monkeypatch
         "test --only management-browser-${{ matrix.half }}",
         "test --only backend",
     ]
-    # Apart from the split suites, the jobs together run exactly the Windows steps.
-    complete = windows["jobs"]["windows"]["steps"]
-    assert [s for s in complete if "ci.py test" not in s.get("run", "")] == [
-        s for s in steps if "ci.py test" not in s.get("run", "")
-    ]
+    # The three jobs share their setup.
+    setup = native["steps"][:5]
+    assert setup[-1]["run"].endswith("ci.py prepare")
+    for name in ("browser", "runtime"):
+        assert workflow["jobs"][name]["steps"][:5] == setup
+    # Every Windows step equals a step of `native`, in the same order.
+    subset = windows["jobs"]["windows"]["steps"]
+    assert subset == [s for s in native["steps"] if s in subset]
+    assert subset[:5] == setup
     executed = [step["run"] for step in steps if "run" in step]
     assert any("verify_docs.py" in command for command in executed)
     assert any("audit_dependencies.py" in command for command in executed)
@@ -3396,3 +3317,48 @@ def test_identity_hand_over_directory_is_ignored_by_git():
         check=False,
     )
     assert result.returncode == 0
+
+
+def unexplained_fixed_times(source: str) -> list[int]:
+    """The lines that wait for a fixed time without a reason in the comment block above them."""
+    lines = source.splitlines()
+    unexplained = []
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, ast.Call):
+            continue
+        called = getattr(node.func, "attr", getattr(node.func, "id", None))
+        if called not in {"wait_for_timeout", "sleep"}:
+            continue
+        call = first = node.lineno - 1
+        while first > 0 and lines[first - 1].lstrip().startswith("#"):
+            first -= 1
+        if not any(re.match(r"\s*# Fixed time: \S", line) for line in lines[first:call]):
+            unexplained.append(node.lineno)
+    return unexplained
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("# Another remark.\n# Fixed time: no event.\npage.wait_for_timeout(1)", []),
+        ("# Fixed time: no event.\n# Another remark.\npage.wait_for_timeout(1)", []),
+        ("page.wait_for_timeout(1)\n# Fixed time: too late.", [1]),
+        ("# Another remark.\npage.wait_for_timeout(1)\n# Fixed time: too late.", [2]),
+    ],
+    ids=["marker-last", "marker-first", "first-line", "comment-on-first-line"],
+)
+def test_a_fixed_time_needs_its_reason_directly_above(source, expected):
+    assert unexplained_fixed_times(source) == expected
+
+
+def test_browser_tests_explain_every_fixed_time():
+    root = Path(__file__).resolve().parents[3]
+    files = sorted((root / "code/management/tests/browser").glob("*.py"))
+    unexplained = [
+        f"{path.name}:{line}"
+        for path in files
+        for line in unexplained_fixed_times(path.read_text(encoding="utf-8"))
+    ]
+
+    assert files
+    assert not unexplained, "Wait for a condition, or say why not: " + ", ".join(unexplained)

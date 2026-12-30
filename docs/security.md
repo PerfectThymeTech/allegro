@@ -50,8 +50,8 @@ with no new exception.
 **Exceptions**: two, both on `minimatch` 10.2.6. GHSA-g3hv-75wg-m249 (Moderate) stays because
 `@react-router/fs-routes` 8.4.0 to 8.5.2, required by Reflex 0.11.0, still needs `^10.2.5`,
 and the fixed 11.0.1 drops the `makeRe` export it imports. GHSA-c859-jr93-m5j4 (Moderate) has the same
-blocker. See [Approved Mirror-Gap Exceptions](#approved-mirror-gap-exceptions) for the current
-review deadline and compatibility evidence.
+blocker. Since #616 both are only reported and need no exception, see
+[Approved Mirror-Gap Exceptions](#approved-mirror-gap-exceptions).
 No critical or high finding exists, so no critical or high exception was needed.
 
 **Open**: nothing. The int images `sha-45970809…` (Publish Images run 46871951991, scanned before publishing),
@@ -84,109 +84,8 @@ counts are historical and must not be copied as current frontend advisory eviden
 
 ### Approved Mirror-Gap Exceptions
 
-On 2026-11-03 the owner explicitly approved temporary allow-listing of unavailable fixed
-library releases, with separate revalidatable YAML evidence. The policy lives in
-[code/dependency-mirror-gaps.yaml](../code/dependency-mirror-gaps.yaml). This changes the
-advisory gate's approved-risk disposition, not dependency versions or vulnerability status.
-The current minimatch exception was checked against the configured approved mirror: fixed
-11.0.1 is still absent. UTC verification/expiry values are recorded in the YAML; the initial
-window ends **2026-11-09T23:42:34Z**. The host UTC date was still November 2 when checked.
-
-On 2026-11-10 the window had expired and CI failed closed. Revalidation found the fixed 11.0.1
-on the approved mirror (`gap_confirmed=false`). Following the procedure below, the fix was tried as a
-Reflex-persisted `minimatch: 11.0.1` override: the frozen Bun install passed, but importing
-`@react-router/fs-routes` failed because 11.x no longer exports `makeRe`. Every published
-`@react-router/fs-routes` release (8.4.0 to the latest 8.5.1) still requires `^10.2.5`, and the advisory
-has no 10.x fix (affected 7.0.0 to <11.0.1). The override was not committed. The owner renewed the
-exception for a new seven-day window ending **2026-11-17T09:25:22Z**, with the reason updated. It is to
-be removed once `@react-router/fs-routes` accepts minimatch 11.
-
-On 2026-11-24 the window had expired again and CI failed closed. Revalidation again reported the fixed
-11.0.1 on the approved mirror (`gap_confirmed=false`). The latest `@react-router/fs-routes` on the
-mirror is still 8.5.1 and still requires `^10.2.5`; the newest 10.x release is still the affected 10.2.6.
-The owner renewed the exception for a new seven-day window ending **2026-12-01T15:54:19Z**.
-
-On 2026-11-30, during the feature 008 review and before the window ended, the upgrade to Reflex
-0.11.0 did not remove the finding: the latest `@react-router/fs-routes` on the mirror is 8.5.2 and
-still requires `^10.2.5`. The owner renewed the exception for a new seven-day window ending
-**2026-12-07T16:24:38Z**, with the reason updated to Reflex 0.11.0.
-
-On 2026-12-01 OSV published a second Moderate advisory for the same `minimatch` 10.2.6,
-GHSA-c859-jr93-m5j4 (alias CVE-2026-140006), fixed only in 11.0.8. That release is on the mirror, but the
-newest `@react-router/fs-routes` (8.5.3) still requires `^10.2.5`, and there is no 10.x fix. The owner
-approved a second exception for a seven-day window ending **2026-12-08T23:56:27Z**.
-
-On 2026-12-07, before the first window ended, revalidation again reported both fixed releases on the
-approved mirror (`gap_confirmed=false`), but the latest `@react-router/fs-routes` (8.5.3) still requires
-`^10.2.5` and 10.2.6 is still the newest 10.x release. The owner renewed both exceptions for a new
-seven-day window ending **2026-12-14T00:10:20Z**.
-
-On 2026-12-14 the window had expired and CI failed closed (`mirror_gap_policy_invalid`). Revalidation on
-the approved mirror found no path: the latest `@react-router/fs-routes` is still 8.5.3 and requires
-`^10.2.5`, the newest 10.x `minimatch` is still the affected 10.2.6, its latest release 11.0.10 still
-doesn't export `makeRe`, and Reflex 0.11.0 is the latest stable release (0.12.0a1 is a prerelease). The
-owner renewed both exceptions for a new seven-day window ending **2026-12-21T07:14:43Z**.
-
-On **2026-12-21T08:46:15Z**, after CI rejected the expired policy, the approved mirror still had
-both fixes (`gap_confirmed=false`) but no `minimatch` 10.x newer than 10.2.6. OSV confirmed both
-advisories remain Moderate. `@react-router/fs-routes` 8.5.2 (our pin), 8.5.3 (stable Reflex 0.12.0's
-default) and 8.5.4 (latest) all require `^10.2.5`. Each discovered the test route and excluded the
-404 route with 10.2.6. All nine imports with 11.0.1, 11.0.8 and 11.0.13 failed because `makeRe`
-is missing. The owner renewed only these two exceptions until **2026-12-28T08:46:15Z**.
-
-On **2026-12-25T16:24:00Z**, before that window ended, revalidation again found both fixes on the
-approved mirror (`gap_confirmed=false`) but no `minimatch` 10.x newer than 10.2.6. OSV still rates
-both advisories Moderate, fixed only in 11.0.1 and 11.0.8. `@react-router/fs-routes` 8.5.2 through
-8.5.5 (latest) all require `^10.2.5` and import `makeRe`, which 11.0.1, 11.0.8 and 11.0.18 (latest)
-don't export. Route discovery was not tested again. The owner renewed only these two exceptions
-until **2027-01-01T16:24:00Z**.
-
-Remove each exception as soon as a compatible backport or router upgrade resolves its advisory
-and passes route discovery and the dependency audit. Otherwise the policy fails closed at expiry.
-
-Each entry must bind the exact ecosystem (`npm` or `PyPI`), package, installed version,
-advisory, fixed version, accountable owner, reason and UTC verification/expiry. No wildcard
-or version range is supported. Maximum approval duration is seven days; expired/future,
-duplicate-key, aliased, malformed or oversized policies fail closed. An empty `exceptions`
-list restores unconditional finding rejection. Python exceptions must also match a fix
-version returned by the current audit. Missing/failed/skipped Python audit results still fail.
-
-Every excepted finding requires a fresh OSV advisory response confirming LOW or MODERATE
-severity. HIGH, CRITICAL, unknown severity and lookup errors remain blocking. Actual image
-HIGH/CRITICAL scanning is unchanged and has no exception path. Findings remain printed and
-counted: `vulnerabilities` never becomes zero because of an approval. Successful reports use
-`dependency_audits_passed_with_exceptions` and per-project `approved_mirror_gaps` counts.
-
-```text
-uv run --project code/tools --locked --no-sync python code/tools/scripts/audit_dependencies.py --revalidate-mirror-gaps
-uv run --project code/tools --locked --no-sync python code/tools/scripts/audit_dependencies.py --images
-```
-
-The first command performs bounded read-only metadata requests only against configured
-approved mirrors, with normal TLS, no environment proxy/redirects and no public-registry
-fallback. It can inspect expired entries without renewing them. A newly available fixed
-release or lookup failure exits nonzero; only confirmed missing releases report
-`gap_confirmed=true`. Private registry URLs and raw responses are never emitted. Revalidation
-does not edit approvals. When a fix appears, verify its artifact/integrity, update only the
-necessary resolution, remove the exception, then rerun the full compatibility and audit gates.
-If the gap persists, the owner must review and explicitly update a new bounded window; there
-is no automatic extension or silent suppression. The YAML is public metadata, never credentials.
-
-```mermaid
-flowchart TD
-	Locks[Resolved locked packages] --> Audit[Complete advisory lookup]
-	Audit -->|No findings|Clean[Pass without exceptions]
-	Audit -->|Finding|Exact{Exact unexpired YAML approval}
-	Exact -->|No|Blocked[Fail closed]
-	Exact -->|Yes|Severity{Current LOW or MODERATE severity}
-	Severity -->|No or unknown|Blocked
-	Severity -->|Yes|Approved[Pass with finding and exception counts]
-	Mirror[Read-only approved mirror revalidation] -->|Fixed release available|Repair[Remove approval and apply verified fix]
-```
-
-The owner's current test authorization does not turn absent resources, physical measurements
-or unexecuted qualification into evidence. Actual provider/device/endurance/sink acceptance
-remains separate from this narrow library-risk exception and from automated regression tests.
+The dependency check blocks on findings rated HIGH or CRITICAL and on findings without a known rating,
+and only reports LOW and MODERATE ones, so there are no exceptions anymore.
 
 ## Historical Feature 001 Security Evidence
 
@@ -433,10 +332,10 @@ approvals behind them.
 | Sign-in secret or permit private key exposed | Written to the vault through the management API, never printed or logged, read only by the management app through its identity, held in the protected remote state and never in files or logs. The sign-in secret is valid for at most 90 days |
 | State storage on a public endpoint | Identity-only access, shared keys off, anonymous access off, versioning, soft delete, a delete lock, and writer roles scoped to two containers |
 | Public images leak code or secrets | The Trivy scan for secrets and HIGH or CRITICAL vulnerabilities blocks publishing; tags are immutable. Publishing exposes the application code, which the owner accepts |
-| Deployment identity abused | OIDC federation limited to this repository's protected environment, required reviewers before plan and apply, and least-privilege roles |
+| Deployment identity abused | OIDC federation limited to this repository's protected environment, a review before plan and apply, and least-privilege roles. The rule asks for another person, and while one person maintains the repository, that person starts the run and approves it as administrator (reviews by other people: [#297](https://github.com/PerfectThymeTech/allegro/issues/297)) |
 | The deployment identity holds the tester role | A compromised pipeline identity could use the test console and model sessions. Controls: protected environments, an OIDC subject limited to this repository, the runtime's admission limit on live sessions, and no directory write permission (it holds only the read permission `Application.Read.All`) |
 | Model sessions abused | Allow-list, sign-in, the test-role check and the admission limit |
-| An application token with the tester role | The management app accepts an app-only token (`idtyp=app`, no scope, audience the management registration, tenant, issuer and `ver` checked, the tester role held) only on `GET /v2/configuration` and the console ticket and socket. It never reaches publishing, capability admission or revocation, which stay editor-only. The permit binds a digest of the bearer token, a socket needs the same token and a cookie next to a token is refused. Decision S-14 (the owner chose a narrow tester path); tests in `code/management/tests/integration/test_live_tester_access.py` |
+| An application token with the tester role | The management app accepts an app-only token (`idtyp=app`, no scope, audience the management registration, tenant, issuer and `ver` checked, the tester role held) only on `GET /v2/configuration` and the console ticket and socket. It never reaches publishing, capability admission or the security blocks (reading, setting and lifting), which stay editor-only. The permit binds a digest of the bearer token, a socket needs the same token and a cookie next to a token is refused. Decision S-14 (the owner chose a narrow tester path); tests in `code/management/tests/integration/test_live_tester_access.py` |
 | A tester's browser learns more than the live revision | The Console v2 Overview shows testers which revision is live, but `GET /v2/configuration` stays closed to their browsers. The server reads the configuration in process, checks the session and its role before and after every read, and returns to testers only the revision number and whether a community is enabled. For editors it also reads which live communities callers can't reach. An editor's page gets a summary of their own draft and the number of colleagues' drafts, never whose they are or what they contain. The reader exists only in the v2 shell, which is off by default; tests in `code/management/tests/unit/test_overview_state.py` |
 | A browser learns who is talking to the service from **Live now** | The server checks the editor or tester role on every read and returns only counts, the time of the last update and at most three rows with channel, agent name, community name and start time. Testers therefore see the published names of agents and communities in use, and nothing else from the configuration. Identifiers never leave `state/live_now.py`. All browsers share one runtime read per five seconds. The reader exists only in the v2 shell; v2 is on in `int` since 2026-12-28, for tests of the maintainer with made-up data, while the independent security review of this access is still open ([#297](https://github.com/PerfectThymeTech/allegro/issues/297)); tests in `code/management/tests/unit/test_live_now.py` |
 | A user learns how much the service is used | The Console v2 Overview shows editors and testers how many conversations took place, when and by which channel, what share was resolved, what share each published community received, and how long callers waited for an answer (p50, p95, p99 and the change of p95). The server checks the session and its role on every read, also when it answers from a result it kept for 60 seconds, and accepts only three fixed ranges. Finished texts, lines, the numbers for each channel and the shares of communities leave it, never content, identifiers, the counts for each community and outcome, the number of voice turns or the name of a removed community, and the log holds no count or name. For the shares the server looks up the published names and checks the role again before it shows them. Both services exist only in the v2 shell; tests in `code/management/tests/unit/test_overview_kpis.py`, `test_overview_traffic.py` and `test_audible_latency.py` |
@@ -566,9 +465,9 @@ a page failed, but not why: reproduce the error and read the browser's own conso
 
 The [private draft contract](../specs/129-per-user-drafts/contracts/drafts.md)
 applies to the disposable test host and to a live console with
-[`CALLER_DRAFT_STORAGE`](configuration-guide.md#draft-storage), which no
-environment sets before the reviews in
-[#298](https://github.com/PerfectThymeTech/allegro/issues/298). It binds
+[`CALLER_DRAFT_STORAGE`](configuration-guide.md#draft-storage), which is on in `int`. Its reviews
+by another person are still due
+([#297](https://github.com/PerfectThymeTech/allegro/issues/297)). The contract binds
 environment, tenant and actor on the server. Every request and socket event for a draft requires a
 current authorized editor session; writes also require same-origin and CSRF checks. In a live console,
 testers use their pages as without drafts and get nothing from one. Role loss
@@ -849,8 +748,9 @@ caller. It needs the same evaluation setting.
 ### Generated speech for test cases
 
 The [speech operation](conversation-endpoints.md#speak-a-test-case) sends the text of a test case to the speech
-model. It exists only where an environment has that model; none has it yet. The independent security and privacy
-review is due before it's switched on ([#273](https://github.com/PerfectThymeTech/allegro/issues/273)).
+model. It exists only where an environment has that model; `int` has it as `GlobalStandard`, so the
+sound can be processed outside the EU. A review agent has reviewed it for `int`; the security and privacy
+reviews by another person are still due ([#273](https://github.com/PerfectThymeTech/allegro/issues/273)).
 
 | Risk | Control |
 | --- | --- |

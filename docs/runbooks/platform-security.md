@@ -32,6 +32,9 @@ flowchart LR
     MI -->|"Data Contributor, three containers"| Cosmos["Cosmos DB"]
     MI -->|"Management app role"| RReg["Runtime registration"]
     RI["Runtime identity"] -->|"Data Contributor, two containers"| Cosmos
+    RI -->|"Conversation records: read, create, replace"| Cosmos
+    RI -->|"Create and extend"| Rec["Recordings"]
+    MI -->|"List, read and delete"| Rec
     RI -->|"Cognitive Services OpenAI User"| Model["Foundry account"]
     Dep["Deployment identity"] -->|"Storage Blob Data Contributor"| State["State storage"]
     Dep -->|"Tester app role"| Reg["Management registration"]
@@ -39,8 +42,8 @@ flowchart LR
 
 | Identity | Holds | Does not hold |
 |----------|-------|----------------|
-| Management | Read of the two vault secrets; data access to `configuration`, `configuration-audit` and `call-audit`; the `management` application role on the runtime registration | Any model role, any access to `text-conversations` |
-| Runtime | Data access to `call-sessions` and `text-conversations`; the least model role on the account; the `runtime` application role on the management registration | Any vault access; any secret |
+| Management | Read of the two vault secrets; data access to `configuration`, `configuration-audit` and `call-audit`; the `management` application role on the runtime registration; where recordings are set up, list, read and delete in the container `recordings` | Any model role, any access to `text-conversations`; any direct access to conversation records |
+| Runtime | Data access to `call-sessions` and `text-conversations`; the least model role on the account; the `runtime` application role on the management registration; where recordings are set up, create and extend them in the container `recordings`; where conversation records are stored, read, create and replace them | Any vault access; any secret; read, replace or delete of recordings; delete of conversation records |
 
 With [notifications](platform.md#notifications-of-the-console) switched on, the management identity
 also gets data access to `notifications`. No other identity does.

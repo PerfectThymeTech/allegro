@@ -44,6 +44,14 @@ FOUNDRY_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,62}[a-z0-9]")
 DEPLOYMENT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
 DEPLOYMENT_TYPES = ("GlobalStandard", "DataZoneStandard", "Standard")
 DEPLOYMENT_FIELDS = ("deployment", "model", "version", "sku", "capacity")
+MONITORING_FIELDS = (
+    "workspace_name",
+    "retention_days",
+    "daily_cap_gb",
+    "action_group",
+    "alerts",
+    "monthly_model_budget",
+)
 LIVE_MODELS = ("gpt-live-1", "gpt-live-1.1", "gpt-live-1.2")
 # The runtime uses this voice deployment without a setting, so no other model can have the name.
 LIVE_DEPLOYMENT = "gpt-live-1"
@@ -257,6 +265,17 @@ def check_image(data: dict[str, Any], prefix: str, report: Report, file: str) ->
         report.error(file, f"{setting}.digest", "invalid_format")
 
 
+def check_monitoring(data: dict[str, Any], report: Report, file: str) -> None:
+    prefix = "app_environment.monitoring"
+    monitoring = get(data, prefix, report, file, kinds=(dict,))
+    if monitoring is None:
+        return
+    for key in monitoring:
+        if key not in MONITORING_FIELDS:
+            report.error(file, f"{prefix}.{key}", "unknown_key")
+    get(data, f"{prefix}.workspace_name", report, file)
+
+
 def check_model(data: dict[str, Any], report: Report, file: str) -> None:
     prefix = "app_environment.model"
     model = get(data, prefix, report, file, kinds=(dict,))
@@ -466,7 +485,7 @@ def check_app_environment(data: dict[str, Any], report: Report, file: str) -> No
     key_id = get(data, "app_environment.signing_key.key_id", report, file)
     if key_id is not None and not KEY_ID.fullmatch(key_id):
         report.error(file, "app_environment.signing_key.key_id", "invalid_format")
-    get(data, "app_environment.monitoring.workspace_name", report, file)
+    check_monitoring(data, report, file)
 
 
 def check_variable_file(directory: Path, name: str, report: Report) -> dict[str, Any] | None:

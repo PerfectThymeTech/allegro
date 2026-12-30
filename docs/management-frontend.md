@@ -521,12 +521,16 @@ turn broke several rules, it names the one that was broken first: a limit counts
 was passed. The dialog of a conversation shows the slowest answer of the call next to the result, also
 after a pass.
 
-A **listening sound** of the caller, such as "Mm-hm" or "Okay", is no interruption, no talking at the
-same time and no turn that waits for an answer, also for the slowest answer. It has one or two words of
-a fixed list for the languages of the voices, lasts at most one second and begins while the agent
-speaks, a pause of less than one second included. "Yes", "right" and "stop" aren't in the list. If
-the caller pauses between two sounds and the transcript gives one of them no words, all words of that
-part decide about it. After the end of an answer, "Okay" is a turn like any other.
+A **listening sound**, such as "Mm-hm" or "Okay", counts the same for the agent and the caller: it is
+no interruption, no talking at the same time, no answer and no turn that waits for an answer. That also
+applies to the slowest answer and to the response time of a run. It has one or two words of a fixed
+list for the languages of the voices, lasts at most one second and begins while the other side speaks, a
+pause of less than one second included. "Yes", "right" and "stop" aren't in the list. If a side
+pauses between two sounds and the transcript gives one of them no words, all words of that part decide
+about it. After the end of an answer, "Okay" of the caller is a turn like any other.
+
+If the agent's sound begins just before the caller stops and ends just after, the wait for the answer goes
+on. An agent that says only "Okay" there has not answered.
 
 **New judge** asks for a type and a name and opens an advisory judge. While there are no judges,
 **Add starter set** adds Task success, Correct handover, Tool use, Grounded answer, and Privacy and
@@ -745,7 +749,8 @@ module](architecture.md#evaluation-module) runs, scores and decides.
   Without such a judge there is no verdict and no pass rate, and its conversations are counted as
   "without a verdict", not as failed. Errors never count as passed.
 - A run with calls also has a **Response time**: from the end of the caller's turn until the agent is
-  heard, and 95 % of the voice turns are faster. A short text below it explains the number. The page says
+  heard, and 95 % of the voice turns are faster. [Listening sounds](#judges) of either side don't count.
+  A short text below it explains the number. The page says
   **Too few voice turns** with fewer than 20 that count and **Not measured** for a run that was scored
   before the number existed. [How it is calculated](architecture.md#response-time-and-the-last-runs).
 - The pass rate and the response time each have a small line of the last eight finished runs that
@@ -1759,7 +1764,9 @@ The controls call the actions of the configuration editor, and the rules stay in
 `services/graph_view.py`. `services/handover_rows.py` decides which handovers an agent has, why, and
 whether callers are offered them; the Handovers tab and the count in the header both use it. The
 examples in `code/contracts/handover_vectors.py` compare its offered rows with the runtime's
-`handover_rules.destinations`, so change both sides together. `handovers.py` adds the controls:
+`handover_rules.destinations`, so change both sides together. Routing's rows are compared by
+community: the runtime also offers the other enabled agents of each one, which the tab says in one
+sentence instead of listing them. `handovers.py` adds the controls:
 it remembers removed handovers for the browser session, so that adding one again restores the same
 draft. **Changed in draft** compares the item with the revision the editor
 loaded. All tabs stay mounted, which keeps typed text when the tab changes.
@@ -1936,6 +1943,42 @@ The mic button is named after what it does: **Mute the microphone** or **Unmute 
 voice test, otherwise **Start voice**. It has no `aria-pressed`, because the state comes from the status;
 `data-microphone` (`on` or `off`) only sets its look. The small **Mute microphone** keeps its name and
 `aria-pressed`.
+
+##### Quieter while the caller speaks
+
+When the caller starts to speak while the voice is heard, the page lowers the voice to a fifth of
+its volume within 0.2 seconds, without waiting for the server. `LabVolume` in
+`components/lab_volume_js.py` does this with its own volume step behind the one of **Mute replies**.
+All sound is still played and confirmed, only quieter, so nothing of the answer is lost. The page
+doesn't send, store or log any of it.
+
+| The volume | When |
+| --- | --- |
+| Goes down | Three of the last five 20 ms pieces of the microphone reach a level of 0.1, after a pause of the caller of at least 600 ms, and the voice was heard in the last 600 ms |
+| Goes back up in about half a second | The caller has been quiet for 600 ms, the microphone is muted, or 5 seconds are over. After the 5 seconds it goes down again only after a new pause of the caller |
+| Is full again at once, before the next words | The voice hasn't been heard for 600 ms, for example because the voice model stopped it, a handover dropped the waiting sound, or **Mute replies** was turned on |
+
+```mermaid
+stateDiagram-v2
+    [*] --> Full: voice test starts
+    Full --> Lowered: caller starts while the voice is heard
+    Lowered --> Full: caller quiet for 600 ms
+    Lowered --> Full: microphone muted
+    Lowered --> Full: 5 seconds over
+    Lowered --> Full: voice stopped, handover or replies muted
+```
+
+While the microphone is muted, the volume never goes down. While **Mute replies** is on, the voice
+stays silent whatever the caller does, because both volume steps apply one after the other. Muted
+replies don't count as heard, so speaking over them doesn't lower the voice when they are back.
+The full volume is set in one step only while no sound can be playing. If the next words arrive just
+before the 600 ms are over and start just after them, the volume rises within a few hundredths of a
+second instead, so that nothing clicks.
+A caller who already spoke when the voice began doesn't lower it. The level of 0.1 is higher than the
+0.03 of **Hearing you**, so that the voice's own echo from the loudspeaker stays below it. All
+numbers are constants at the top of the file. Only a
+[test with real loudspeakers](../specs/603-quiet-when-caller-speaks/quickstart.md#with-real-loudspeakers)
+shows whether they fit.
 
 **Voice** in the header is `components/lab_voice.py` with the state in
 `state/test_session.py`. `LabServices` reads the published revision and the voice

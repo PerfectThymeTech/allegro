@@ -56,8 +56,11 @@ jobs:
           EVENT: ${{ github.event.workflow_run.event }}
         run: |
           repo="repos/${GITHUB_REPOSITORY}" copy=app environment=int
+          # GitHub ignores upper and lower case in these names.
+          names="$(gh api --paginate "${repo}/environments?per_page=100" --jq '.environments[].name | ascii_downcase | select(test("^(int|preview-[0-9]+)$"))')"
           if [[ "${EVENT}" == pull_request ]]; then
             copy=preview-1 environment=preview-1
+            grep -qx preview-1 <<<"${names}" || { echo "This repository has no GitHub environment preview-1, so there is no preview."; exit; }
             pr="$(gh api --method GET "${repo}/pulls" -f state=open -f head="${GITHUB_REPOSITORY_OWNER}:${BRANCH}" |
               jq -r 'map(select(.head.sha == env.COMMIT))[0].number // empty')"
             [[ -n "${pr}" ]] || { echo "No open pull request has this commit as its newest."; exit; }
@@ -67,7 +70,6 @@ jobs:
             grep -qE "^(infra/app|${APP})/" <<<"${files}" || { echo "result=not testable here" >>"${GITHUB_OUTPUT}"; exit; }
           fi
           # Without this rule, any branch could sign in to Azure as int.
-          names="$(gh api --paginate "${repo}/environments?per_page=100" --jq '.environments[].name | select(test("^(int|preview-[0-9]+)$"))')"
           for name in ${names} "${environment}"; do
             rule="$(gh api "${repo}/environments/${name}/deployment-branch-policies" --jq '[.branch_policies[] | .type + " " + .name] | join(", ")' || true)"
             if [[ "${rule}" != "branch ${GITHUB_REF_NAME}" ]]; then

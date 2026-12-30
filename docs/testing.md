@@ -157,7 +157,20 @@ preserve the concurrent edit and inspect it before retrying; use ordinary valida
 without `profile` to disable recording. Share only validated reports, not diagnostics.
 
 Browser assertions wait 5 s on a workstation and 15 s when `CI` is set, because CI runners are
-slower; the assertions themselves are the same. Each console case (text and speech) runs as its own
+slower; the assertions themselves are the same.
+
+A browser test never waits for a fixed time to let something happen:
+
+- **Something happens:** wait for that condition with an upper limit, for example with `expect`,
+  `page.wait_for_function` or `wait_until`.
+- **Nothing happens:** wait for a later event that must have come by then, such as the answer to a
+  request sent afterwards, or move the clock of the page with `page.clock`. Then check that the
+  unwanted thing is absent.
+- **Neither is possible:** a fixed time may stay, with a comment directly above it, of which one
+  line starts with `# Fixed time:` and says why. The static checks reject `wait_for_timeout` and
+  `sleep` without it.
+
+Each console case (text and speech) runs as its own
 manager identity, so a test session left in `cleanup pending` holds only that case's slot and does
 not fail the cases after it. The speech cases use "Mute input" and "Mute output", which act only in the browser; there is no Interrupt button.
 
@@ -165,8 +178,8 @@ Markers: `quick` (fast tier) and `browser` (needs prepared Chromium). `--strict-
 
 ## Candidate identity
 
-[Foundation CI](../.github/workflows/ci.yml) triggers on
-`ready_for_review`, even when the PR head is unchanged. A PR
+[Foundation CI](../.github/workflows/ci.yml) runs for each new commit of a PR, also while it is a
+draft. Marking the PR ready starts no new run: the result of its last commit counts. A PR
 tests the merge commit, not just the source head. A merge group tests its
 group commit; a push to `main` tests the pushed commit. For a validated
 manual dispatch, application jobs use the selected head while candidate
@@ -192,6 +205,8 @@ run numbers are normal. A full Ubuntu main run at the tested SHA can witness par
 Success prints the matched count. A nonzero exit indicates invalid or missing evidence,
 failed work or parity drift. Inspect the category and safe IDs, correct the input or
 report the gap. Never dispatch a replacement, drop a failing case or share raw logs.
+[Windows validation](#windows-validation) leaves out the browser tests, so its newer runs
+can't supply the full Windows observation.
 
 The tooling recognizes Foundation CI (`ci.yml`, `native`, Linux) and Windows
 validation (`windows-validation.yml`, `windows`, Windows, scheduled or manual).
@@ -289,20 +304,25 @@ the comparison of the published records contract with its approved source. A new
 `specs/` belongs in `native` too. The merge queue skips the same five jobs if a green CI run of the
 same PR has tested exactly the same files outside `specs/`; if `main` moved since that run, everything
 runs. A push to `main` skips them if the merge queue has just passed for exactly this commit; a direct
-push runs them. Dispatches always run everything. `Harness checks`, `Dependency review` and
-`SDD gates` remain independently required. No tests, platform-specific feature acceptance
-or release evidence requirements change. Ubuntu success is not Windows evidence.
+push runs them. `Harness checks` is skipped in the same cases. Dispatches always run everything.
+`Harness checks`, `Dependency review` and `SDD gates` remain independently required. No tests,
+platform-specific feature acceptance or release evidence requirements change. Ubuntu success is not
+Windows evidence.
 
 [Windows validation](../.github/workflows/windows-validation.yml) runs at 02:17 UTC nightly
 on the default branch (`main`). For a particular change, use **Actions → Windows validation
 → Run workflow** and select the branch, or run `gh workflow run windows-validation.yml --ref main`
 with the desired ref. Confirm the run's actual SHA before using its result. The separate
-`windows-2022` job runs the same locked steps of all three jobs in one, from preparation through the dependency
-audit, with its own status and concurrency group. A failure turns that run red without
+`windows-2022` job has its own status and concurrency group. A failure turns that run red without
 cancelling, satisfying or blocking required checks.
 
-CI maintainers own missing runs and failures. Record the run, attempt, SHA, first failing
-step and matching Ubuntu result in [the rollout tracker](https://github.com/PerfectThymeTech/allegro/issues/232).
+The job runs only what can differ on Windows, with the same locked steps as `native`: the
+preparation, the checks (`ci.py check`) and the console tests without the browser tests. Nothing
+runs the runtime tests, the browser tests, the documentation check, the dependency audit or the
+test of the failure handling on Windows, so there is no Windows evidence for them.
+
+CI maintainers own missing runs and failures. Look at a failure first, then report it in a new
+issue with the run, attempt, SHA, first failing step and matching Ubuntu result.
 Reproduce on the same revision, distinguish infrastructure or flaky failures from confirmed
 Windows-only regressions, and assign confirmed defects to the affected component owner.
 Track severity, escape to `main`, detection delay and time to fix; escalate security or
@@ -310,9 +330,9 @@ release blockers immediately. Missing or cancelled evidence is unknown, not a pa
 
 ### Reassessment and rollback
 
-The tracker reports 38 successful Foundation runs with median **39:35** and p95 **46:08**
-to `Project checks`; Windows finished last in all 38. Two successful first attempts on
-`5240b771` show why queueing and execution must be separated (times in minutes:seconds):
+Before the suspension, when Windows still ran the full suite, 38 successful Foundation runs had
+median **39:35** and p95 **46:08** to `Project checks`; Windows finished last in all 38.
+Two successful first attempts on `5240b771` show why queueing and execution must be separated (times in minutes:seconds):
 
 | Event and run | Windows queue / run | Ubuntu native queue / run | Project queue | Time to Project checks | Foundation runner minutes |
 |---|---|---|---|---|---|
@@ -323,7 +343,8 @@ Use Actions job creation to start for queue, start to completion for execution, 
 creation to `Project checks` completion for delivery. Runner minutes sum actual job execution,
 not queue time or billed charges. These examples establish neither a regression rate nor savings.
 
-CI maintainers should review confirmed escapes immediately and compare results in the tracker.
+CI maintainers should review confirmed escapes immediately and compare results in the issue of
+the escape.
 Match event, workload and cache conditions; pair Windows and Ubuntu by tested
 SHA. Start with 10 matched pairs and target 30 per cohort before treating median/p95 as a
 baseline. Report sample sizes, failures, cancellations, retries and missing data separately.
@@ -403,6 +424,7 @@ responses and page-view telemetry. Neither suite is evidence of a live rollout.
 | `test_test_page.py` | Text and voice console on `/test`, leaving during a test, role checks |
 | `test_test_lab.py`, `test_test_lab_replay.py`, `test_test_console_formatting.py` | [Test Lab page of Console v2](#test-lab-verification), its replay and comparison, published console controls, safe formatting, announcements and cleanup |
 | `test_lab_voice_status.py` | [Voice status](management-frontend.md#voice-status) of Test Lab, with the page's own code, a stopped clock and stand-ins for the sound: one voice test through every state with its announcements, and pauses, noise, silence, muted replies, a second request, an unknown event and every way a test ends |
+| `test_lab_quieter_voice.py` | [Lower volume](management-frontend.md#quieter-while-the-caller-speaks) while the caller speaks, with the same stand-ins: down within 0.2 s and back up, with every packet played once, a long sound, an answer that stops, words right after a pause, a handover, an echo, a knock, muting the microphone or the voice, and every way a test ends. Two tests check with the browser's real sound functions that the volume never jumps while the voice is heard, and that it is full at once in silence |
 | `test_lab_voice_bars.py` | The status line of a voice test on the real page at 320 px: bars that follow the microphone and come to rest, nothing that moves with reduced motion, Axe in light and dark, and the controls next to it stay in their place |
 | `test_datasets.py` | Datasets page of the v2 console: a linked dataset after sign-in, a read-only tester, and an editor's keyboard journey through adding a case, a conflict, removing a case, the Coverage card and an older version. Another one downloads the template and imports a file: too large, nearly 1 MB with a bad line, a conflict and one saved version. A third one adds two audio clips after a refused file, plays both and jumps. A fourth one runs a single case, closes the dialog while the run goes on, reads the failed result and retries after an error. All four run in both themes and at 320 px |
 | `test_save_case.py` | Saving test cases: one keyboard journey in both themes and at 320 px, from a test session that goes on while its dialog is open to the case on the Datasets page, and from a recorded conversation to a second case in the same dataset; neither button for a tester or without the evaluation setting; turns that were spoken; and none of the text in the logs. `tests/unit/test_save_case.py` covers the save itself: first saves and changes at the same time, unclear answers and refusals |

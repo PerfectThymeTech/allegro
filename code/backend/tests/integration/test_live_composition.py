@@ -222,6 +222,20 @@ def test_calls_simulated_callers_and_the_status_use_one_deployment(
     assert seen == ["voice-next"]
 
 
+def test_a_call_works_with_the_voice_model_and_the_input_limit_of_the_settings(
+    monkeypatch, endpoint
+) -> None:
+    values = {"live_model": "gpt-live-1.1", "max_input_tokens": 65536}
+    monkeypatch.setattr(
+        endpoint.runtime, "options", endpoint.runtime.options.model_copy(update=values)
+    )
+    with endpoint.connect() as call:
+        call.send_json(endpoint.message(1))
+        assert call.receive_json()["type"] == "ready"
+        (controller,) = endpoint.runtime._sessions.values()
+        assert {name: getattr(controller, name) for name in values} == values
+
+
 def test_the_review_flags_are_never_set_without_a_reference(monkeypatch) -> None:
     live = load(monkeypatch, environment()).live()
     with pytest.raises(StartupError) as raised:

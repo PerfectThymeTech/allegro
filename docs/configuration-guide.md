@@ -463,7 +463,7 @@ signed permits, twenty publications/new starts, retained pins and current-grant 
 with controlled external ports. Native CI and actual Foundry identity/deployment/features/
 quota/region/lifecycle/retention, supported physical devices and real-duration five-manager
 capacity remain separate evidence gates. No actual provider call, deployment or excluded
-phone/hosting integration is implied, and the management browser console is not yet implemented.
+phone/hosting integration is implied.
 
 ## Identity and Permissions
 
@@ -656,7 +656,8 @@ is there.
   removes a handover, and a refused change shows its reason in the tab. At 1,000 handovers and
   connections in total, nothing can be added.
 - Routing lists the communities it leads to. Adding or removing one changes only its **Routable**
-  setting, and removing asks first; the limit doesn't apply.
+  setting, and removing asks first; the limit doesn't apply. A sentence above the list says that
+  Routing can hand over to any enabled agent of these communities, even without a link.
 - Welcome hands over to Routing automatically after the greeting, and Goodbye hands over to no one.
 
 A community has the same layout with the tabs **Settings** and **Connections**. **Routable** shows
@@ -687,9 +688,9 @@ open it.
   text is over 36 KiB, a warning names it, also when the other mode is selected.
 - **Preview full prompt** shows that text for the selected mode, read-only, with **Copy**.
 - **Try in Test Lab** opens the Test page. It needs the tester role and tests the published version.
-- **Handover description** isn't part of the instructions. Colleagues in the same community read it
-  to decide on a handover. Routing and other communities read the community's routing description
-  instead. Pre-defined agents have no such field.
+- **Handover description** isn't part of the instructions. Colleagues in the same community and
+  Routing read it to decide on a handover. For an entry agent, Routing and other communities read the
+  community's routing description instead. Pre-defined agents have no such field.
 
 The **Standard system** bar below the canvas shows what applies to every agent: the voice model with
 the voice, and the sizes of the shared texts for text. Each part opens its section in Channels. If
@@ -704,7 +705,7 @@ This tab, too, exists only in the v2 shell. It lists the tools of the selected a
 
 | State | Meaning |
 |---|---|
-| **Blocked** | Calls are refused because of an earlier change or a security decision. One blocked action is enough; the open row names it |
+| **Blocked** | Calls are refused because of a security decision. One blocked action is enough; the open row names it. Publishing never adds or lifts a block, but publications before this rule stored blocks that remain |
 | **Not reviewed** | The tool, its constraints or its destination don't pass the runtime's checks: for example, the tool no longer matches its review. Calls are refused |
 | **Off** | The tool or its connection is turned off |
 | **Reviewed** | None of these. Each call still checks its input against the constraints |
@@ -725,10 +726,14 @@ again. You can still edit the tools.
   in this tab and in the inspector when nothing is selected. In narrow windows, **Tools** in the
   studio bar opens it too.
 
-Publishing can block calls for good, and the page warns where you make such a change. If an agent's
-published tool was removed from the agent or given other actions or constraints, its published actions
-are blocked for this agent. A tool or connection that is off or was removed in the dialog is blocked
-for every agent.
+Publishing decides what works from the next call on, also in conversations that started earlier. A
+tool that is off, removed or no longer permitted is refused. Publish it again, and it works again. A
+conversation makes only calls that both the revision it started with and the published one allow.
+
+**Off** isn't a security measure: any editor can publish the tool again, and so can restoring an older
+version. If a tool must stay refused for security reasons, a manager
+[blocks it](runbooks/capabilities.md#security-blocks). No publication lifts a block; only a manager can.
+[What decides about a tool call](runbooks/capabilities.md#what-decides-about-a-tool-call) shows all checks.
 
 Pre-defined agents can't use tools.
 
@@ -949,21 +954,31 @@ the whole conversation (feature 007). The published graph decides who may hand o
 
 - an agent reaches its colleagues along its links in the same community;
 - a **community connection** is a direct handover to the target community's entry agent;
-- an agent reaches any other routable community through Routing, which hands the request to that
-  community's entry agent;
+- Routing reaches every enabled agent of the routable communities in one step, also without a link,
+  and hands the request to the best-fitting one; if none fits better, the community's entry agent
+  gets it;
+- an agent reaches any other routable community through Routing, which hands the request to the
+  best-fitting agent of that community;
 - every working agent can end the conversation through Goodbye.
+
+> **For editors:** Routing can hand a caller directly to every enabled agent of a community that it
+> leads to, also to one that no link leads to. To keep an agent away from callers, disable it. In a
+> very large configuration, an agent may be left out because the request to the model would be too
+> long. It is then reached only over a link, and without one not at all.
 
 An entry agent or Routing that receives a request hands it on to the best-fitting agent and
 speaks to the user only to resolve something unclear.
 
 | Field | Where | Default | Used by |
 |-------|-------|---------|---------|
-| Agent `description` | Agent settings panel, "Description (used to choose handover destinations)" | none | Colleagues that may hand over to this agent; without a description they see its name |
+| Agent `description` | Agent settings panel, "Description (used to choose handover destinations)" | none | Routing and the colleagues that may hand over to this agent; without a description they see its name |
 | `announceAgentChanges` | Settings, Handovers, "Announce agent changes" | off | Every working agent, in both modalities |
 
 - **Description.** At most 1 KiB of UTF-8; a longer one is refused with
   `configuration_text_too_large` at `agents[N].description`. Describe what the agent handles,
-  not how. A handover to another community uses that community's routing description.
+  not how. A community connection and Routing's choice of an entry agent use the community's
+  routing description. When Routing chooses between agents, it also sees the name of each agent's
+  community, so agents of two communities can have the same name.
 - **Announce agent changes** is off by default, and handovers are quiet: "When off, agents hand
   over to each other without saying so." Agents still say who is helping when the user asks.
   When on, the line "After a handover, the receiving agent says briefly who is now helping."
@@ -1078,9 +1093,10 @@ prohibited. Errors contain field paths/codes/rule/policy IDs, not submitted secr
 
 Existing stores with capabilities require independently reviewed approvals before exposure.
 Missing/mismatched approval must fail closed, not auto-approve, delete or silently fall back.
-Revocations conservatively accumulate disabled/removed capabilities and removed/changed exact
-assignment actions; re-enabling a definition does not silently clear current-policy denial.
-Reauthorization belongs to later explicit permission administration.
+Publishing stores no blocks: each call is also checked against the published revision, which refuses
+disabled or removed capabilities and changed assignments. The permission record holds only blocks from
+the security interface and those that earlier releases stored when publishing. Publishing keeps them,
+so re-enabling a definition never clears a block.
 
 ## Publish, Conflict and Recovery
 
@@ -1308,7 +1324,9 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
   **Mute replies** silences playback without hiding transcripts. The status next to the
   mic says what is going on: **Listening**, **Hearing you** while you speak, **Checking**
   while the agents work on your request, with the seconds after 3 seconds, **Speaking**
-  while you hear the voice, and **Muted** while your microphone is off.
+  while you hear the voice, and **Muted** while your microphone is off. When you start to
+  speak while the voice does, it gets quieter at once. It then stops, or it gets louder again
+  after a short sound such as "mm-hm".
 - **Voice choice:** **Voice** in the header lists the voices of the catalog. A choice
   applies only to your own voice sessions, until you change it or leave or reload
   the page. It is never saved, and callers keep the published voice. Editors see

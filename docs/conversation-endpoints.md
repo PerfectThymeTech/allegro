@@ -285,15 +285,27 @@ history within 16 KiB of its 256 KiB limit.
 
 Agents hand a request over to each other with SDK handoffs, inside the same work item. The
 active agent is offered one handoff per destination the published graph allows, named
-`handover_<n>` in the order of the destination names:
+`handover_<n>` in the order of the destination names (Routing's further agents come after the
+others):
 
 | Path | From | To | Handoff description |
 |------|------|----|---------------------|
 | `peer` | An ordinary agent | A colleague it links to in its community | The colleague's description, or its name |
 | `direct` | An ordinary agent | The entry agent of a community its community connects to | That community's routing description |
 | `routing` | An ordinary agent | Routing, naming a routable community that is neither its own nor connected (`community_id`) | `Routing can reach: <names>` |
-| `routing` | Routing | The entry agent of an enabled, routable community | That community's routing description |
+| `routing` | Routing | The entry agent of an enabled, routable community | That community's routing description; if other agents of it are offered, also that the entry agent is the choice when none of them fits better |
+| `routing` | Routing | Any other enabled agent of such a community, also without a link | The agent's description, or its name |
 | `lifecycle` | Every ordinary agent and Routing | Goodbye | `Published-policy goodbye` |
+
+When Routing is offered a further agent, the name of the community comes in front of the
+description of each agent (`Billing: Refunds and payment plans`), so that it can tell two agents
+with the same name apart. The whole description has at most 1,000 characters.
+
+Routing's further agents are left out from the end of the list while the model request would be
+larger than `CALLER_MAX_INPUT_TOKENS` allows; the entry agents and Goodbye always stay. The event
+`test.routing.offer` counts the agents left out (see
+[monitoring](runbooks/monitoring.md)). Such an agent can be reached only through a link from an
+agent of its community.
 
 Welcome runs no request: it hands over to Routing after the greeting, or as soon as a request
 comes first (`lifecycle`). Every handoff the model chooses is checked again when it is applied:
@@ -302,7 +314,7 @@ with its reason (`refused_graph`, `refused_stale`, `refused_budget`, `refused_st
 the requesting agent continues with the output `refused: <reason>`. An applied one ends the
 step; the destination runs the next step with the whole history. A chain counts against the
 work budget (20 s text, 30 s speech) and the 8-step limit. During a transfer through Routing,
-Routing may hand over only to the named community's entry agent; in text this pending
+Routing is offered only the enabled agents of the named community; in text this pending
 destination is stored between requests. Handovers are quiet unless "Announce agent changes" is
 on; the client gets `agent.changed` only.
 
@@ -349,7 +361,7 @@ sequenceDiagram
     R->>T: model step
     T-->>R: handoff to Routing, community_id billing
     R->>R: check, record, store the pending destination
-    R->>G: model step: only Billing's entry agent is enabled
+    R->>G: model step: only Billing's agents are enabled
     G-->>R: handoff to Billing's entry agent
     R->>R: check, record, clear the pending destination
     R->>E: model step with the whole history
@@ -436,10 +448,41 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
 - **Spoken parts.** A spoken reply is sent in parts of at most 500 bytes, each after the
   previous part's `.appended` acknowledgement or 2 seconds. When the caller speaks (late words of
   the request itself don't count) or a new delegation arrives, the parts not yet sent are dropped
-  and summarized in one quiet note (at most 1,500 bytes, at most three parts). The first part
+  and summarized in one quiet note (at most 1,500 bytes, at most three parts). A sound of a caller
+  who only listens, such as "okay" or "mm-hmm", drops nothing: one or two words from the
+  [shared list](../code/contracts/listening_vectors.py) within one second. The first part
   starts with a fixed text: this is the complete answer, so waiting must not be mentioned
   afterwards. Both together stay within 500 bytes. The history, the transcript and the records
   hold the answer without that text.
+- **The first sentence at once.** As soon as the first sentence of an answer is complete, the
+  runtime gives it to GPT-Live while the agent writes the rest (feature 587). It starts with its
+  own fixed text: this is the beginning of the answer and more follows. The rest comes in one go
+  when the agent has finished, with a fixed text that says it continues the answer. An answer
+  without a second sentence, or whose first sentence still waits for GPT-Live's own words when the
+  agent has finished, is given as a whole, as above. No sentence that was heard is given again;
+  only a first part or a rest that nobody heard is sent once more (see below).
+  - **A tool or a handover after the first sentence.** A sentence that isn't on its way yet is
+    withdrawn. One that is on its way is sent to its end before the tool or the handover starts.
+    The history keeps it as the result the caller heard, and a new [wait](#waits) begins. The next
+    step gets the sentence as an `assistant` item, followed by a `developer` message with fixed
+    text: the caller has heard it, so don't repeat it, and correct it if it turns out to be wrong.
+  - **An interruption.** When the caller speaks or a newer request arrives, the rest is dropped and
+    summarized in the quiet note, as for spoken parts. After "okay" or "mm-hmm" the rest still
+    comes; "stop", "no" and every other word drop it.
+  - **A rest that nobody heard.** GPT-Live can drop the rest when the caller makes a sound just as
+    it arrives. The runtime therefore watches its words, without holding anything up. If the
+    caller was heard after the rest was sent and GPT-Live then says nothing of it for 4 seconds,
+    the rest is sent once more, as described below. It isn't after "stop" or another real word, a
+    newer request or the end of the call. A rest that stays unheard is recorded as
+    `not_delivered`; the first sentence stays in the history as heard. GPT-Live has begun the rest
+    when it says more words than the first sentence has, or the first words of the rest, or when it
+    speaks again after a pause of 0.5 seconds. In doubt the rest counts as heard, so that nothing
+    is said twice. When another request already waits as the rest is sent, the runtime doesn't
+    watch: that request starts at once.
+  - **A failure, the work budget or the end of the call.** Nothing more of the answer is sent. What
+    was heard stays in the history, and the failure line follows as usual.
+
+  Conversations by text aren't affected: they still show the answer while it is written.
 - **An answer that nobody heard.** GPT-Live drops an answer when the caller speaks just as it
   arrives. The first part therefore counts as spoken only when words of GPT-Live follow it. When
   the caller speaks first (late words of the request itself don't count) or no word comes within
@@ -449,7 +492,8 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
   caller. These 4 seconds may last past the work budget, so a spoken answer isn't followed by
   the failure line; nothing else gets more time. The part isn't sent again after a newer
   delegation, once the call is ending or at the work budget. An answer that stays unheard is
-  recorded as `not_delivered`, so the agents see `[Not delivered]` in the shared history. Each
+  recorded as `not_delivered`, so the agents see `[Not delivered]` in the shared history. When the
+  first sentence stays unheard, the whole answer isn't given. Each
   case is reported as
   [`test.delivery`](runbooks/monitoring.md#greeting-spoken-parts-and-progress-events).
 - **Progress.** Agents in voice conversations don't have `report_progress`, so the caller hears
@@ -547,10 +591,12 @@ While a delegated request is being worked on, the caller hears that the work goe
   here too, also for the length of the next pause, but not in `test.wait`.
 - **An answer never waits for a planned remark.** The answer ends the wait, so a remark that wasn't
   sent yet never comes: the runtime checks this again right before it sends one. A withheld remark
-  counts nowhere. A remark that was sent holds the answer as described below.
-- **End.** The wait ends at the answer's first output, when the work fails (the fixed failure line is
+  counts nowhere. A remark that was sent holds the answer as described below. From the first
+  sentence of an answer until its last part, no remark is sent, also none for another open request.
+- **End.** The wait ends at the answer's first output, which can be its first sentence, when the work fails (the fixed failure line is
   then spoken, never a remark after it), when it is cancelled, at the work budget (30 seconds) and
-  when a [server-side end](#server-side-end) begins.
+  when a [server-side end](#server-side-end) begins. If a tool or a handover follows a first
+  sentence, a new wait begins for the same request.
 - **An answer after other words.** GPT-Live drops an answer that arrives while it starts speaking
   a remark, or says both in one utterance. An answer therefore waits until each remark
   before it and GPT-Live's own words have ended (0.5 seconds without a transcript delta). For a
@@ -582,11 +628,13 @@ sequenceDiagram
     loop after 5, 6, 7, then 8 s without a word, while no answer
         W->>L: commentary(next remark cue) when nobody is speaking words
     end
-    T-->>R: result
-    R->>L: commentary(answer parts)
+    T-->>R: first sentence
+    W->>W: end (answer)
+    R->>L: commentary(first sentence)
     L-->>R: answer audio
     R-->>B: answer audio and transcript
-    W->>W: end (answer)
+    T-->>R: rest of the answer
+    R->>L: commentary(rest, in parts)
 ```
 
 The runtime reports each wait as `test.wait` with the end reason (`answer`, `failed`,
@@ -746,7 +794,7 @@ Today's console doesn't ask, so it works with either runtime.
 | `totalMs` | Text: from the request to `text.completed`. Voice: from caller stops to the first audio of the answer. `null` for an interrupted turn |
 | `phases` | `kind`, `id` (agent or tool), `startMs`, `durationMs` and, for a tool, `ok`. The `agent` entries are the agents in order |
 | `handovers` | `from`, `to` and `result`: `applied`, `refused_graph`, `refused_stale`, `refused_budget` or `refused_step_limit` |
-| `limits` | `usedMs` of `allowedMs` and `usedSteps` of `allowedSteps`. In a voice turn, the check that the request is clear is a step too |
+| `limits` | `usedMs` of `allowedMs` and `usedSteps` of `allowedSteps` |
 
 ### Text turn
 
@@ -827,6 +875,12 @@ The runtime logs every turn as `test.turn`, whether or not the client asked (see
 [monitoring](runbooks/monitoring.md#turn-timing)). If a voice turn ends after handover but before
 answer audio, `answer_seconds` records the wait up to that point. The console drops an event it
 can't validate and the conversation goes on.
+
+**An answer whose first sentence is spoken early** begins with the first word of that sentence. It
+counts once the agent has finished the answer and that word was spoken. The event and the log entry
+come when the rest begins or the turn ends, and always before those of the next turn. If the
+caller speaks again, the request fails or the call ends sooner, the turn has no answer. A sentence
+before a tool or a handover isn't the answer: the time runs on.
 
 ## Speech model in the status
 

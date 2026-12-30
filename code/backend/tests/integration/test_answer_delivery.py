@@ -20,7 +20,7 @@ from caller_runtime.services.conversation import (
     WORK_FAILED_LINE,
 )
 from caller_runtime.services.session_end import FALLBACK_CANCELLED_GOODBYE
-from caller_runtime.services.speech_parts import ANSWER_NOTE
+from caller_runtime.services.speech_parts import ANSWER_NOTE, FIRST_NOTE, REST_NOTE
 from tests.contract.test_voice_endpoint import endpoint as endpoint
 from tests.contract.test_voice_endpoint import release_model, wait_for
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
@@ -51,6 +51,13 @@ from tests.unit.test_conversation import text_execution_case as text_execution_c
 REQUEST = "delegation-delivery"
 GIVEN = f"[Result given to the voice assistant] {ANSWER}"
 LOST = f"[Not delivered] {ANSWER}"
+
+
+def given_text(provider):
+    """What the voice got of an answer with several sentences, without the fixed texts."""
+    first, *rest = commentary(provider, REQUEST)
+    assert first.startswith(FIRST_NOTE) and all(REST_NOTE not in part for part in rest[1:])
+    return first.removeprefix(FIRST_NOTE) + "".join(rest).removeprefix(REST_NOTE)
 
 
 @pytest.fixture(autouse=True)
@@ -186,7 +193,14 @@ def test_the_first_word_may_come_after_the_time_limit(
     from caller_runtime.services import conversation
     from caller_runtime.services.delegation import DelegationQueue
 
-    clock, limit = admission_case[3], 5
+    clock, limit, written = admission_case[3], 5, []
+    speak_answer = conversation.ConversationExecutor._speak
+
+    async def complete(self, *args, **options):
+        written.append(True)
+        return await speak_answer(self, *args, **options)
+
+    monkeypatch.setattr(conversation.ConversationExecutor, "_speak", complete)
     create = DelegationQueue.__init__
 
     def short(self, **options):
@@ -201,7 +215,7 @@ def test_the_first_word_may_come_after_the_time_limit(
         browser, provider = start(endpoint, socket)
         asked(endpoint, browser, provider, REQUEST)
         release_model(endpoint)
-        wait_for(lambda: commentary(provider, REQUEST))
+        wait_for(lambda: commentary(provider, REQUEST) and written)
         clock.advance(limit)
         # The real time passes the limit too, while the answer waits for its first word.
         time.sleep(limit + 0.2)
@@ -212,7 +226,7 @@ def test_the_first_word_may_come_after_the_time_limit(
         wait_for(lambda: len(results()) == (1 if after == "nothing" else 2))
         # Neither a second attempt nor the failure sentence follows.
         (first,) = commentary(provider, REQUEST)
-        first = first.removeprefix(ANSWER_NOTE)
+        first = first.removeprefix(FIRST_NOTE)
         assert reply.startswith(first) and len(first) < len(reply)
         if after == "nothing":
             assert results() == [f"[Not delivered] {reply}"]
@@ -276,7 +290,7 @@ def test_later_parts_of_a_lost_answer_are_not_sent(endpoint, results):
         wait_for(lambda: len(results()) == 1)
         first, again = commentary(provider, REQUEST)
         assert first == again
-        assert reply.startswith(first.removeprefix(ANSWER_NOTE)) and len(first) < len(reply)
+        assert reply.startswith(first.removeprefix(FIRST_NOTE)) and len(first) < len(reply)
         assert results() == [f"[Not delivered] {reply}"]
         assert hang_up(browser)["code"] == "stopped"
 
@@ -313,9 +327,10 @@ def test_only_new_speech_drops_the_later_parts(endpoint, results, caller):
         # Both come right after the first words of the answer; the request was made at 40 ms.
         speak(endpoint, "This sentence")
         caller_says(endpoint, " about my invoice", end_ms=40 if caller.startswith("late") else 1000)
-        wait_for(lambda: results())
+        # Without acknowledgements each part follows after 2 s.
+        wait_for(lambda: results(), timeout=15)
         time.sleep(0.2)
-        sent = "".join(commentary(provider, REQUEST)).removeprefix(ANSWER_NOTE)
+        sent = given_text(provider)
         given = f"[Result given to the voice assistant] {sent}"
         if caller.startswith("late"):
             assert sent == reply
@@ -355,7 +370,7 @@ def test_an_answer_with_a_slow_first_word_is_sent_once(
         wait_for(lambda: len(results()) == 1, timeout=10)
         # Long enough for a second attempt after these words.
         time.sleep(quiet + 0.3)
-        assert "".join(commentary(provider, REQUEST)) == ANSWER_NOTE + reply
+        assert given_text(provider) == reply
         assert deliveries(endpoint) == []
         assert results() == [f"[Result given to the voice assistant] {reply}"]
         assert hang_up(browser)["code"] == "stopped"

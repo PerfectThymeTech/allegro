@@ -13,7 +13,8 @@ it has not planned, and no run uses a stored credential.
 
 Each workflow is a manual `workflow_dispatch` caller of the reusable
 [terraform-deploy.yml](../../.github/workflows/terraform-deploy.yml). Inputs: `environment`, `apply_changes`,
-`expect_no_changes`, and for `bootstrap` and `app_environment` also `destroy`.
+`expect_no_changes`, and for `bootstrap` and `app_environment` also `destroy`. `apply_changes` is off by
+default: without it, nothing is deployed and the run is still green.
 
 ## What a run does
 
@@ -39,7 +40,7 @@ flowchart TD
   without any value.
 - **Apply.** The apply job downloads the stored plan, checks the hash, the manifest and the inputs, and applies
   that exact plan. Nothing is re-planned. A deletion in a plan is blocked unless the plan was created with
-  `destroy`. There are five exceptions:
+  `destroy`. There are six exceptions:
   - the replacement of the text model deployment
     (`module.model_access.azurerm_cognitive_deployment.text`): a model change renames it, and Azure can only
     replace a deployment to rename it;
@@ -63,7 +64,13 @@ flowchart TD
     `module.data_store.azurerm_cosmosdb_sql_role_assignment.this` for `management/evaluation-control`,
     `management/evaluation-records` and `management/evaluation-audit`, and
     `azurerm_role_assignment.evaluation[0]`. All or some of them may go, also next to creates and updates.
-    Replacing one of them, or deleting the storage itself, stays blocked.
+    Replacing one of them, or deleting the storage itself, stays blocked;
+  - two objects of the monitoring, also next to creates and updates: the former latency alert
+    (`module.monitoring.azurerm_monitor_scheduled_query_rules_alert_v2.this["latency"]`), and the
+    [budget for the models](monitoring.md#cost-warning-for-the-models)
+    (`module.monitoring.azurerm_consumption_budget_resource_group.models[0]`), when
+    `app_environment.monitoring.monthly_model_budget` is taken out. Both hold no data. Replacing one of them, or
+    deleting any other alert, stays blocked.
 - **Failure.** A failed step prints `terraform_delivery_failed` with a fixed `reason` code, for example
   `terraform_destructive_plan_blocked`, and never the tool output.
 - **Check.** After an `app_environment` apply the job runs `check_environment.py` against the
@@ -101,8 +108,10 @@ jobs of every root run in it, so the deployment identity (a user-assigned manage
 credential with the subject `repo:PerfectThymeTech@98260977/allegro@1430241032:environment:<env>`
 (see [Move to the PerfectThymeTech organization](#move-to-the-perfectthymetech-organization)). GitHub puts the
 owner ID (98260977) and the repository ID (1430241032) into the subject next to the names. `Set-DeploymentFederation.ps1` adds or
-removes it. The environment requires reviewers who are not the author of the
-run, so a reviewer approves both the plan job and, after reading the job summary and the plan, the apply job. The delivery script
+removes it. The rule asks for another person to approve the plan job and, after reading the job summary
+and the plan, the apply job, and while one person maintains the repository, that person starts the run and
+approves both as administrator (reviews by other people:
+[#297](https://github.com/PerfectThymeTech/allegro/issues/297)). The delivery script
 verifies that the environment exists and, for an apply, that review is
 required and self-review is prevented; it also requires the `main` branch to be protected. Workflows run only
 from `main`, only on manual dispatch, and use short-lived OIDC tokens (`id-token: write`, `contents: read`). No

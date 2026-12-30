@@ -747,6 +747,7 @@ class ConversationRuntime:
                     reasoning_effort=self.options.reasoning_effort,
                     transcription_wait_seconds=self.options.transcription_wait_seconds,
                     delegation_updates=self.options.voice_delegation_updates,
+                    max_input_tokens=self.options.max_input_tokens,
                     live_model=self.options.live_model,
                 )
                 self._sessions[slot.session_id] = controller

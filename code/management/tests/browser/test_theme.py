@@ -7,6 +7,7 @@ first paint. Tests that seed `theme` also seed `last_compiled_theme` (research.m
 
 import re
 import zlib
+from collections.abc import Callable
 from urllib.parse import urlsplit
 
 import pytest
@@ -14,6 +15,7 @@ from playwright.sync_api import Browser, BrowserContext, Page, Request, Route, e
 
 from management_app.security import PAGE_ROUTES
 from management_app.theme import TEXT_PAIRS, THEME_TOKENS, ContrastPair
+from tests.conftest import EXPECT_TIMEOUT_MS
 
 pytestmark = pytest.mark.browser
 
@@ -21,6 +23,20 @@ USERS = ("theme-one", "theme-two")
 SWITCH = {"light": "Switch to dark theme", "dark": "Switch to light theme"}
 ICON = {"light": "lucide-moon", "dark": "lucide-sun"}
 OTHER = {"light": "dark", "dark": "light"}
+
+
+def wait_until(
+    page: Page, reached: Callable[[], bool], *, attempts: int = 100, pause: float = 100
+) -> None:
+    """Wait for something that only the test's own Python code can see."""
+    for _attempt in range(attempts):
+        if reached():
+            return
+        # Fixed time: Playwright can't wait for a value in Python, so each turn is a short pause.
+        page.wait_for_timeout(pause)
+    raise AssertionError("condition_not_reached")
+
+
 # The computed colour of a token, in the browser's `rgb()` or `rgba()` form.
 TOKEN = """name => {
     const probe = document.createElement("div");
@@ -370,10 +386,7 @@ def test_the_loading_view_paints_the_resolved_background(
     context.route(re.compile(r"/auth/session(\?|$)"), lambda held_route: held.append(held_route))
     page = context.new_page()
     page.goto(theme_host["ui"] + route, wait_until="commit")
-    for _ in range(200):
-        if held:
-            break
-        page.wait_for_timeout(25)
+    wait_until(page, lambda: bool(held), attempts=200, pause=25)
     page.wait_for_load_state("load")
     # The session answer is held, so the frame is still loading.
     assert held and page.get_by_role("button", name="Sign out").count() == 0
@@ -393,9 +406,26 @@ def test_the_loading_view_paints_the_resolved_background(
 HOME = "Welcome to Allegro"
 
 
+# A path that no page asks for.
+LATER = "/_later"
+
+
+def let_time_pass(page: Page) -> None:
+    """500 ms on the page's clock, then the answer to a request that follows whatever they started.
+
+    The test installs the clock before the page loads.
+    """
+    page.clock.run_for(500)
+    page.wait_for_function(
+        "path => fetch(path, {cache: 'no-store'}).then(answer => answer.text()).then(() => true)",
+        arg=LATER,
+        timeout=EXPECT_TIMEOUT_MS,
+    )
+
+
 def stored_theme(page: Page) -> str | None:
     """`localStorage.theme`, read once a write that follows the first load would have landed."""
-    page.wait_for_timeout(500)
+    let_time_pass(page)
     return page.evaluate("localStorage.getItem('theme')")
 
 
@@ -428,6 +458,7 @@ def test_the_url_cannot_choose_the_theme(browser: Browser, theme_host, signed, t
     linked = OTHER[theme]
     # What a query-free load of `/` leaves in a fresh context.
     context = new_context(browser, theme_host, theme)
+    context.clock.install()
     if signed:
         sign_in(context, theme_host)
     page = open_page(context, theme_host)
@@ -438,6 +469,7 @@ def test_the_url_cannot_choose_the_theme(browser: Browser, theme_host, signed, t
     assert left != linked, left
     # A fresh context: the link leaves the same, and the OS still decides on the next visit.
     context = new_context(browser, theme_host, theme)
+    context.clock.install()
     if signed:
         sign_in(context, theme_host)
     page = open_linked(context, theme_host, linked, signed)
@@ -447,6 +479,7 @@ def test_the_url_cannot_choose_the_theme(browser: Browser, theme_host, signed, t
     context.close()
     # A conflicting stored choice survives the link and still wins over it and the OS.
     context = new_context(browser, theme_host, linked, theme)
+    context.clock.install()
     if signed:
         sign_in(context, theme_host)
     page = open_linked(context, theme_host, linked, signed)
@@ -468,6 +501,7 @@ def test_the_link_check_rejects_a_saved_url_value(browser: Browser, theme_host, 
     context = new_context(
         browser, theme_host, linked if seeded else theme, theme if seeded else None
     )
+    context.clock.install()
     page = open_linked(context, theme_host, linked, signed=False)
     left = stored_theme(page)
     assert (left == theme) if seeded else (left != linked), left
@@ -501,14 +535,15 @@ def requests_while_switching(page: Page, start: str) -> list[Request]:
     for expected in (OTHER[start], start, OTHER[start]):
         button.click()
         expect_theme(page, expected)
-    page.wait_for_timeout(500)
-    return list(requests)
+    let_time_pass(page)
+    return [request for request in requests if urlsplit(request.url).path != LATER]
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_switching_never_sends_the_theme_to_the_server(browser: Browser, theme_host, scheme):
     chosen = OTHER[scheme]
     context = new_context(browser, theme_host, scheme)
+    context.clock.install()
     sign_in(context, theme_host)
     sent: list[str] = []
     page = context.new_page()
@@ -538,7 +573,7 @@ def test_switching_never_sends_the_theme_to_the_server(browser: Browser, theme_h
     tab.on("websocket", lambda socket: socket.on("framesent", lambda data: sent.append(data)))
     tab.goto(theme_host["ui"] + "/communities", wait_until="networkidle")
     expect_theme(tab, chosen)
-    tab.wait_for_timeout(500)
+    let_time_pass(tab)
     assert len({urlsplit(request.frame.url).path for request in loads}) >= 2, "two loads"
     for request in loads:
         expect_no_theme_in(request)
@@ -569,6 +604,7 @@ def test_the_switching_check_rejects_a_request_that_sends_the_theme(
 ):
     """Self-check: requests sent only on a switch, with the theme in the path or a header."""
     context = new_context(browser, theme_host, scheme)
+    context.clock.install()
     sign_in(context, theme_host)
     context.route("**/_probe/**", lambda route: route.fulfill(status=204))
     page = open_page(context, theme_host)

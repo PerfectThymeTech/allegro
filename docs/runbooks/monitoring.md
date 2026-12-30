@@ -3,7 +3,8 @@
 ## Feature 002 Application Alerts
 
 Both services classify bounded metadata-only `test.alert` events locally. This is separate
-from the environment alerts below, which the deployment configures in the workspace.
+from the environment alerts below, which the deployment configures in the workspace. One of
+those reads these events: `dependency failures` fires on the reason `dependency_failures`.
 
 | Fixed Reason | Trigger | Accountable Response |
 |--------------|---------|----------------------|
@@ -146,7 +147,7 @@ words, yes/no values and durations only.
 
 | Event | Service | Outcome and reason | Fields | Meaning |
 |-------|---------|--------------------|--------|---------|
-| `test.turn` | Runtime | `success` for `completed` and `interrupted`; `failure` for `failed` | `kind`; `delegated`, `estimated`; the whole time in `value` with `measurement` `turn_seconds`; `start_seconds`, `agents_seconds`, `answer_seconds` as fields of their own | Where the time went: before the agents, in them and after them. A failed or interrupted turn has the time so far. Seconds stop at 600 |
+| `test.turn` | Runtime | `success` for `completed` and `interrupted`; `failure` for `failed` | `kind`; `delegated`, `estimated`; the whole time in `value` with `measurement` `turn_seconds`; `start_seconds`, `agents_seconds`, `answer_seconds` as fields of their own; `handover`, and for voice `early`, `written_seconds`, `pause_seconds` (below) | Where the time went: before the agents, in them and after them. A failed or interrupted turn has the time so far. Seconds stop at 600 |
 | `test.turn_timing.dropped` | Management | none | the mode | The console received a timing event it couldn't validate and dropped it. The conversation went on |
 
 ```kusto
@@ -161,6 +162,37 @@ ContainerAppConsoleLogs_CL
     p90_answer = percentile(todouble(entry["answer_seconds"]), 90)
     by kind = tostring(entry["kind"]), delegated = tostring(entry["delegated"]),
     reason = tostring(entry["reason_code"])
+```
+
+In voice the first sentence of an answer is spoken while the agent still writes, and the answer
+begins with its first spoken word. `start_seconds` plus `agents_seconds` is the time at which the
+voice got it. These fields show what that saves (feature 587):
+
+| Field | Meaning |
+|-------|---------|
+| `handover` | At least one handover was applied in this turn |
+| `early` | The voice got the first sentence before the agent had finished |
+| `written_seconds` | From the caller's last words until the agent had finished the answer; missing if it never did |
+| `pause_seconds` | The silence before the rest of an early answer; missing if the rest wasn't spoken, or followed without a pause. It can also be a natural pause between two sentences, so a short value alone doesn't mean that the agent was slow |
+
+Lines from before this change don't have the fields. That means unknown, not zero.
+
+To compare with earlier calls, use `turn_seconds`, the `value` of `test.turn`. Don't use
+`work_seconds` of `test.latency` for that: since feature 587 it includes the time in which the
+runtime watches whether the rest of an early answer is spoken. It can therefore be several seconds
+longer although the caller didn't wait for it.
+
+```kusto
+ContainerAppConsoleLogs_CL
+| where Log_s has "test.turn"
+| extend entry = parse_json(Log_s)
+| where tostring(entry["event"]) == "test.turn" and tostring(entry["kind"]) == "voice"
+| where tostring(entry["reason_code"]) == "completed" and tostring(entry["delegated"]) == "true"
+| summarize n = count(), p50_turn = percentile(todouble(entry["value"]), 50),
+    p90_turn = percentile(todouble(entry["value"]), 90),
+    p90_written = percentile(todouble(entry["written_seconds"]), 90),
+    p90_pause = percentile(todouble(entry["pause_seconds"]), 90)
+    by early = tostring(entry["early"]), handover = tostring(entry["handover"])
 ```
 
 `test.turn_timing.dropped` points at a runtime and a console from different versions.
@@ -219,8 +251,8 @@ structured schema (`event`, `outcome`, `reason_code`, `kind` = `voice` or `text`
 | `test.greeting` | failure | `deadline` | `greeting_seconds` (time of first audio, or 5.0 if none) | Voice: no greeting audio within 5 s, the request was cancelled. Text: the greeting arrived late |
 | `test.greeting` | success | `skipped` | none | Voice only: the caller spoke or a delegation arrived before the greeting |
 | `test.speech_parts` | success | `ready` | `parts`, `dropped_parts` | A spoken reply needed more than one part, or parts were dropped |
-| `test.delivery` | success | `caller_spoke`, `no_words` | none | Voice only: nobody heard an answer, so it was sent once more (feature 542). `no_words` means no word of GPT-Live within 4 seconds. If words come later but before the second attempt, the answer counts as heard and there is no event |
-| `test.delivery` | failure | `caller_spoke`, `no_words`, `newer_request`, `closing`, `budget` | none | Voice only: an answer was not delivered. The reason says why it was lost, or why it wasn't sent again |
+| `test.delivery` | success | `caller_spoke`, `no_words` | none | Voice only: nobody heard an answer (feature 542) or its rest after an early first sentence (feature 587), so it was sent once more. `no_words` means no word of GPT-Live within 4 seconds. If words come later but before the second attempt, the answer counts as heard and there is no event |
+| `test.delivery` | failure | `caller_spoke`, `no_words`, `newer_request`, `closing`, `budget` | none | Voice only: an answer, or its rest after an early first sentence, was not delivered. For a rest, `caller_spoke` can also mean that the caller said "stop". The reason says why it was lost, or why it wasn't sent again |
 | `test.progress` | success | `still_working`, `waiting_for_input`, `completed`, `failed`, `cancellation_confirmed` | none | Text only: a progress update was delivered |
 | `test.progress` | failure | `rate_limited`, `stale` | none | Text only: an update was suppressed |
 | `test.progress` | failure | `fallback_line` | none | Voice only: the work failed and the fixed failure line was spoken |
@@ -260,6 +292,7 @@ are closed sets.
 | `test.history` | success / failure | `condensed` / `limit` | `history_kib` | Condensing ran / the conversation ended at the limit |
 | `test.latency` | success | `ready` | `path`; measurement `handover_seconds` | From the handoff to the destination's first output |
 | `test.latency` | success | `ready` | measurement `transcription_wait_seconds` | The transcription wait of a voice delegation |
+| `test.routing.offer` | success | `limited` | measurement `agents_left_out` (`1` to `200`) | Routing got a model request without this many of the agents it may hand over to, because the request would have become too large. Emitted again only when the number changes. The event names no agent. If it comes often, link the entry agent to the agents of its community: an agent that is left out is then reached through the entry agent |
 
 Roles are `welcome`, `routing`, `goodbye` and `ordinary`; `path` is `peer` (within a community),
 `direct` (a community connection to the entry agent), `routing` (to or from Routing) or
@@ -449,6 +482,8 @@ flowchart LR
     Metrics --> Platform["Metric alerts"]
     Query --> Group["Action group"]
     Platform --> Group
+    Models["Cost of the models"] --> Budget["Optional monthly budget"]
+    Budget -->|"80 % and 100 %"| Group
     Group --> Owner["Alert owner and runbook"]
 ```
 
@@ -458,18 +493,42 @@ flowchart LR
 | `restarts` per app | Platform metric `RestartCount` | The total exceeds `alerts.restart_count` | Read the start reason code in the logs ([Application live mode](application-live-mode.md)); a loop of `settings_*` codes means a bad deployment, roll back |
 | `replicas` per app | Platform metric `Replicas` | The minimum drops below 1 | The app is not running; the revision is unhealthy or the environment is failing; run the environment check and roll back if needed |
 | `cpu` and `memory` per app | Platform metrics `CpuPercentage`, `MemoryPercentage` | The average exceeds `alerts.cpu_percent` or `alerts.memory_percent` | Check for a stuck session; the apps have one replica, so a sustained value means the container size needs review |
-| `dependency failures` | Log query over the apps' structured events | More than `alerts.dependency_count` events with a failure outcome and the dependency category | Check the named dependency (data store, vault, Foundry account) and the private endpoint state |
-| `latency` | Log query over `latency_ms` in the structured events | More than five events slower than `alerts.latency_ms` | Compare with model latency; the deployment has no measured capacity target ([capacity](../capacity.md)) |
+| `dependency failures` | Log query over `test.alert` with `reason_code=dependency_failures` ([application alerts](#feature-002-application-alerts)) | The first such event in 15 minutes | Find the event in the workspace; `service` names the app, and its `test.*` events with `reason_code=unavailable` just before name the failed step. Then check the dependency (data store, vault, Foundry account) and the private endpoint state |
 | `handover-failures` | Log query over `test.handover` | More than 20 % of at least 10 handovers refused | Follow [Handover failures](#handover-failures) |
 | `record-drops` | Runtime `conversation_record.write` with `reason_code=dropped` | More than one affected five-minute bin in 15 minutes | Follow [Conversation record drops](#conversation-record-drops) |
+| `budget-models` (optional) | Azure budget on the actual cost of the account with the models | The cost of the month reaches 80 % and 100 % of `monthly_model_budget` | Look at the cost of the account in Azure and decide whether to switch [evaluation](evaluation.md) off; nothing stops by itself |
 
 The log-query alerts match the structured event fields the applications write. A change to those fields needs
-a change to the queries.
+a change to the queries. For `dependency failures`, a test in each application applies the deployed query to a
+line that the application really logged, so such a change fails there.
 
 Alerts evaluate on the platform. Nothing here proves that a notification reached a person: after the first
 deployment the owner fires the check's `alert-test` (`check_environment.py --test-alert`), confirms receipt and
 records it in the [acceptance record](../acceptance/int-environment.md). Until then the alerts are configured, not
 shown to deliver.
+
+### Cost warning for the models
+
+The budget counts only the account with the models. **It doesn't watch any other cost**, such as the container
+apps, the logs or the storage of evaluation. It only informs and stops nothing. Azure updates the cost with a
+delay of hours to a day, so an e-mail can arrive after the limit is passed.
+
+**Switch on:**
+
+1. Check once that Azure bills the subscription in euros. The amount is in the billing currency.
+2. Check that the identity of the deployment may write budgets (`Microsoft.Consumption/budgets/write`;
+   Contributor includes it). Without the right, the apply fails.
+3. Add the amount to `app_environment.monitoring` in the environment file, for example
+   `"monthly_model_budget": 50`, and deploy as in [Terraform delivery](terraform-delivery.md).
+4. Look for one budget to add in the job summary of the plan. If it isn't there, the setting didn't arrive.
+5. A few days after the models were used, compare the budget in Azure with the cost of the account. If the budget
+   stays at 0, its filter doesn't match how Azure books the models.
+
+A plan from the last day of a month may be refused when it is applied in the next one: plan again.
+
+**Change or switch off:** Change the amount, or take the setting out, and deploy. Without the setting, the
+deployment [deletes the budget](terraform-delivery.md). Do this before you go back to a version that
+doesn't know the setting.
 
 ## Metric Contract
 
@@ -543,8 +602,12 @@ durable receipt, an action-group acknowledgment or a live monitoring acceptance 
    without an incident record and replacement monitoring.
 3. After a deployment, run the environment check with `--test-alert` and record the receipt.
 4. Application-level events (`cleanup_uncertain`, `dependency_failures`, `latency_high`) are classified inside the
-   services as described at the top of this guide; they reach the workspace through the console logs and the log
-   queries above.
+   services as described at the top of this guide and reach the workspace through the console logs. Only
+   `dependency_failures` raises an environment alert; look up the other two in the logs. Latency has no alert,
+   because no target is agreed for it. The first plan for `int` with this change (#618) contains one alarm changed
+   (`dependency-failures`), one alarm deleted (`latency`) and nothing else from it.
+5. Expect up to three e-mails for one failure: the log-query alerts look at the last 15 minutes every 5 minutes.
+   More of them mean that the failure goes on.
 
 ## Local Verification
 

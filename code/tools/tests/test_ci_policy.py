@@ -178,3 +178,41 @@ def test_project_checks_accepts_only_allowed_skips(tmp_path, event, code, result
         check=False,
     )
     assert (run.returncode, "::error::" in run.stdout) == ((0, False) if passes else (1, True))
+
+
+@pytest.mark.parametrize(
+    "ref,version",
+    [
+        ("refs/heads/main", ""),
+        ("refs/tags/v1.2.3", "v1.2.3"),
+        ("refs/tags/v1.2", ""),
+        ("refs/tags/v1.2.3-rc.1", ""),
+        ("refs/heads/v1.2.3", ""),
+    ],
+)
+def test_images_step_recognizes_only_a_version_tag_as_a_release(tmp_path, ref, version):
+    """Run the real step: without its version output, a release would build like any other run."""
+    bash = shutil.which("bash")
+    if not bash:
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            pytest.fail("bash is required in CI")
+        pytest.skip("bash is not installed")
+    config = yaml.load(
+        (WORKFLOWS / "images.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader
+    )
+    [step] = [step for step in config["jobs"]["publish"]["steps"] if step.get("id") == "tags"]
+    script, output, commit = tmp_path / "step.sh", tmp_path / "output", "a" * 40
+    script.write_text(step["run"], encoding="utf-8", newline="\n")
+    subprocess.run(
+        [bash, "-e", script.as_posix()],
+        env={
+            **os.environ,
+            "GITHUB_REF": ref,
+            "GITHUB_SHA": commit,
+            "GITHUB_OUTPUT": output.as_posix(),
+        },
+        timeout=30,
+        check=True,
+    )
+    tags = f"sha-{commit} {version}".rstrip()
+    assert output.read_text(encoding="utf-8") == f"tags={tags}\nversion={version}\n"

@@ -13,7 +13,7 @@ import json
 import logging
 import math
 import re
-from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import replace
 from datetime import datetime
 from typing import Any, Protocol, TypeVar, cast
@@ -139,6 +139,38 @@ class _BoundedTransport(httpx2.AsyncBaseTransport):
 
     async def aclose(self) -> None:
         await self._delegate.aclose()
+
+
+def request_size(
+    instructions: str | None,
+    inputs: str | list[TResponseInputItem],
+    tools: Sequence[Tool],
+    handoffs: Sequence[Handoff[Any, Any]],
+) -> int:
+    """What a model request counts against `max_input_tokens`: one for each byte, and a reserve."""
+    descriptors = [
+        {"name": tool.name, "description": tool.description, "schema": tool.params_json_schema}
+        for tool in tools
+        if isinstance(tool, FunctionTool)
+    ] + [
+        {
+            "name": item.tool_name,
+            "description": item.tool_description,
+            "schema": item.input_json_schema,
+        }
+        for item in handoffs
+    ]
+    try:
+        size = len(
+            json.dumps(
+                {"instructions": instructions, "input": inputs, "tools": descriptors},
+                ensure_ascii=False,
+                allow_nan=False,
+            ).encode("utf-8")
+        )
+    except ValueError, TypeError, RecursionError:
+        raise PermissionError("invalid_model_context") from None
+    return size + 4096 + (len(tools) + len(handoffs)) * 1024
 
 
 def bounded_client(
@@ -414,31 +446,10 @@ class FoundryTextAdapter:
             or settings.retry.policy is not None
         ):
             raise PermissionError("unapproved_model_request")
-        descriptors = [
-            {"name": tool.name, "description": tool.description, "schema": tool.params_json_schema}
-            for tool in tools
-            if isinstance(tool, FunctionTool)
-        ] + [
-            {
-                "name": item.tool_name,
-                "description": item.tool_description,
-                "schema": item.input_json_schema,
-            }
-            for item in handoffs
-        ]
-        try:
-            size = len(
-                json.dumps(
-                    {"instructions": instructions, "input": inputs, "tools": descriptors},
-                    ensure_ascii=False,
-                    allow_nan=False,
-                ).encode("utf-8")
-            )
-        except ValueError, TypeError, RecursionError:
-            raise PermissionError("invalid_model_context") from None
+        size = request_size(instructions, inputs, tools, handoffs)
         # A prompt (16 KiB) plus the modality's platform rules and agent additions fit in 36 KiB.
         if (instructions is not None and not instructions_fit(instructions)) or (
-            size + 4096 + (len(tools) + len(handoffs)) * 1024 > self.max_input_tokens
+            size > self.max_input_tokens
         ):
             raise PermissionError("model_context_limit")
         return replace(

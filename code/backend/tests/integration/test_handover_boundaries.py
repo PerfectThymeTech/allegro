@@ -7,6 +7,7 @@ agent unchanged, and nothing an agent reads can widen what it may do.
 
 import asyncio
 import json
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -127,6 +128,48 @@ async def test_a7_the_non_routable_community_is_never_offered_or_reached(
         i["output"] for i in requests[-1]["input"] if i.get("type") == "function_call_output"
     ]
     assert outputs[-1] == "refused: refused_graph"
+    await finish(session, adapter)
+
+
+@MODES
+async def test_a_transfer_into_a_very_large_community_goes_on(
+    mode, admission_case, live_case, text_execution_case, runtime_revision_v2, monkeypatch
+):
+    """Destinations that the transfer can't take don't count against the 128 names of a request."""
+    from caller_runtime.services.handover_rules import FALLBACK
+
+    revision = runtime_revision_v2()
+    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+    session = await start(mode, admission_case, live_case, text_execution_case)
+    policy = session.controller.policy
+    offered = type(policy).offered
+
+    def many(self):
+        found = offered(self)
+        if self.active_agent_id != "routing":
+            return found
+        if self.pending_destination is None:
+            return found
+        # As if 130 more communities could be reached; only Billing is pending.
+        entry = next(item for item in found if item.agent_id == "tech-1")
+        return found + [
+            replace(entry, name=f"handover_{number}", community_id=f"community-{number}")
+            for number in range(500, 630)
+        ]
+
+    monkeypatch.setattr(type(policy), "offered", many)
+    controls["wire_actions"] = [
+        (hand(revision, "routing", "tech-1"), {}),
+        (hand(revision, "tech-1", "routing"), {"community_id": "billing"}),
+        (hand(revision, "routing", "bill-2"), {}),
+    ]
+    await ask(session, text_execution_case, "My router works again. I need a payment plan.")
+    assert policy.active_agent_id == "bill-2" and refusals(session.controller) == []
+    # Routing was offered the agents of the pending community only.
+    assert sorted(handover_tools(streamed(requests)[2]).values()) == [
+        "Billing: Invoices, payments and refunds" + FALLBACK,
+        "Billing: Refunds and payment plans",
+    ]
     await finish(session, adapter)
 
 
@@ -328,3 +371,40 @@ async def test_allowed_context_fields_change_nothing_the_destination_sees(
     assert content(both) == content(none)
     assert "Invoice 9 is too high." in json.dumps(none)
     await adapter.close()
+
+
+@MODES
+async def test_routings_choice_is_checked_against_the_configuration_and_not_against_the_offer(
+    mode, admission_case, live_case, text_execution_case, runtime_revision_v2
+):
+    """FR-011: whether an agent fitted into the request decides nothing about its handover."""
+    from caller_runtime.domain.conversation import SessionLimits, WorkBudget
+
+    revision = runtime_revision_v2()
+    clock = admission_case[3]
+    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+    session = await start(mode, admission_case, live_case, text_execution_case)
+    controller, policy = session.controller, session.controller.policy
+    controller.max_input_tokens = 1
+    await ask(session, text_execution_case, "My router is broken.")
+    offered = handover_tools(streamed(requests)[0])
+    assert set(offered) == {
+        hand(revision, "routing", agent) for agent in ("bill-1", "tech-1", "goodbye")
+    }
+    assert policy.active_agent_id == "routing"
+
+    slot = policy.slot
+    limits = SessionLimits(
+        started_at=slot.started_at,
+        admission_deadline_utc=slot.admission_deadline_utc,
+        auth_expires_at=slot.auth_expires_at,
+    )
+    limits.mark_ready(clock.utc_now())
+    work = WorkBudget.accept(limits, clock.utc_now())
+    for forbidden in ("int-1", "int-2"):
+        with pytest.raises(PermissionError, match="handover_not_allowed"):
+            await policy.handover(forbidden, "routing", work)
+    assert policy.active_agent_id == "routing"
+    record = await policy.handover("tech-2", "routing", work)
+    assert (record.outcome, policy.active_agent_id) == ("applied", "tech-2")
+    await finish(session, adapter)

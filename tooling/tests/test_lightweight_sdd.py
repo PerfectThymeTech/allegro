@@ -757,7 +757,7 @@ class StageTest(ScopeHistory):
     def test_a_pending_check_uses_the_full_suite_and_ruleset_of_the_tested_commit(self):
         self.private_count()
         ruleset = self.root / "tooling/repo/rulesets/main.json"
-        ci = {"environment": "merge", "run": 7, "attempt": 1}
+        ci = {"environment": "merge", "run": None, "attempt": None}
 
         def pending_proof():
             request = assess_request(self.feature)

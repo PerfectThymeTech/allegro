@@ -344,6 +344,7 @@ def copy_inputs(work: Path, locks: dict[str, bytes]) -> None:
             "--",
             "code/management",
             "code/contracts",
+            "code/infra/terraform/modules/monitoring/main.tf",  # Read by alert_query.py.
             "code/tools/scripts",
             "code/backend",
         ],

@@ -191,11 +191,20 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   and monthly cost. The template's Azure workflows are included but stay off:
   Allegro keeps its own deployment
   ([upgrade notes](docs/versioning.md#270-to-280)).
+- Upgraded from 2.8.0 to
+  [agentic-engineering 2.9.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.9.0)
+  ([#232](https://github.com/PerfectThymeTech/allegro/issues/232)).
+  `Harness checks` is skipped if only `specs/` changed or if CI has already
+  tested the same files. The dashboard lists scheduled workflows that fail.
+  Answers to an agent's questions also count without the ID of the list, while
+  the pull request has had only one list. Converge finishes with one push
+  ([upgrade notes](docs/versioning.md#280-to-290)).
 
 ### Changed (Allegro differences from the template)
 
 - Suspended mandatory Windows execution indefinitely. [Windows validation](docs/testing.md#windows-validation)
-  runs the full native suite nightly and on demand, separate from required Ubuntu checks.
+  runs the preparation, the checks and the console tests without a browser nightly and on
+  demand, separate from required Ubuntu checks.
 - `.github/workflows/ci.yml` keeps Allegro's application jobs next to
   `Harness checks` and `Dependency review`. `Project checks` passes only when
   every application job passed, and the workflow also runs on `merge_group`.

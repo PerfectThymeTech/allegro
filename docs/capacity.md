@@ -32,7 +32,8 @@ sessions on `int` from 2026-11-13 to 2026-11-19 (images up to `sha-d3aa69d`).
 ## Shared history and handovers (feature 007)
 
 Every agent now continues from the whole conversation, and a handover costs **one model step per
-agent on the path** (Routing, then an entry agent, then perhaps a colleague), inside the existing
+agent on the path** (Routing, then the agent it chooses, since feature 587 directly the best-fitting
+one of a community, then perhaps a colleague), inside the existing
 work budget (20 s text, 30 s speech) and step limit (8). Each step's input is the shared history,
 so the input size per turn grows with the conversation until condensing (above 192 KiB, one
 extra bounded call of at most 2,048 output tokens) brings it below 128 KiB. A voice delegation

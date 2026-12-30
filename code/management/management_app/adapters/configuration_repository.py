@@ -1,11 +1,11 @@
 """Cosmos persistence for configuration revisions, the permission authority and security audit.
 
-Publication, capability admission and revocation each commit as one transactional batch in a single
-partition, so readers never see a half-published revision or a revocation without its audit outbox
-entry. Writes are ETag-conditioned and a conflict raises `PermissionConflict` or a rejected
-publication instead of overwriting. The container
-is injected by the reviewed composition; this module never builds a client or looks for credentials.
-Storage errors surface as fixed codes without document content.
+Publication, capability admission, revocation and the lifting of blocks each commit as one
+transactional batch in a single partition, so readers never see a half-published revision or a
+change of blocks without its audit outbox entry. Writes are ETag-conditioned and a conflict raises
+`PermissionConflict` or a rejected publication instead of overwriting. The container is injected
+by the reviewed composition; this module never builds a client or looks for credentials. Storage
+errors surface as fixed codes without document content.
 """
 
 import asyncio
@@ -38,11 +38,15 @@ from management_app.models.permissions import (
     AUTHORITY_LIMIT,
     CapabilityAdmission,
     CapabilityAttempt,
+    LiftRefused,
     PermissionAuthority,
     PermissionConflict,
     RevocationRequest,
+    block_lists,
+    block_sets,
 )
 from management_app.services.audit import (
+    SECURITY_ACTIONS,
     AuditRecord,
     publication_record,
     revocation_record,
@@ -79,8 +83,8 @@ REVISIONS_QUERY = (
 )
 
 
-def security_audit_document(authority: Document) -> Document:
-    record = revocation_record(authority).model_dump(mode="json")
+def security_audit_document(authority: Document, lifted: Document | None = None) -> Document:
+    record = revocation_record(authority, lifted).model_dump(mode="json")
     return {
         "id": record["id"],
         "organizationId": "default",
@@ -104,7 +108,11 @@ def security_audit_record(document: Document | None, identifier: str) -> Documen
     ):
         raise RuntimeError("security_audit_invalid")
     record = AuditRecord.model_validate_json(encoded(clean["record"]))
-    if record.id != identifier or record.action != "security.revoke" or record.outcome != "success":
+    if (
+        record.id != identifier
+        or record.action not in SECURITY_ACTIONS
+        or record.outcome != "success"
+    ):
         raise RuntimeError("security_audit_invalid")
     return record.model_dump(mode="json")
 
@@ -135,7 +143,9 @@ def authority_change(
     actor_id: str,
     request: CapabilityAttempt | None = None,
     revocations: Document | None = None,
+    lift: bool = False,
 ) -> tuple[Document, CapabilityAdmission | None]:
+    """Admit one call, or add the named blocks, or lift them, under the ETag that was read."""
     if document.get("_etag") != if_match:
         raise PermissionConflict("permission_authority_conflict")
     clean = {key: value for key, value in document.items() if key not in COSMOS_METADATA}
@@ -157,20 +167,17 @@ def authority_change(
         )
     elif revocations is not None:
         update = RevocationRequest.model_validate(revocations)
-        values["disabledToolIds"] = sorted(
-            set(authority.disabled_tool_ids) | set(update.disabled_tool_ids)
+        stored, named = block_sets(authority), block_sets(update)
+        missing = named[0] - stored[0], named[1] - stored[1], named[2] - stored[2]
+        if lift and (not any(named) or any(missing)):
+            raise LiftRefused("block_not_stored")
+        values.update(
+            block_lists(
+                (stored[0] - named[0], stored[1] - named[1], stored[2] - named[2])
+                if lift
+                else (stored[0] | named[0], stored[1] | named[1], stored[2] | named[2])
+            )
         )
-        values["disabledConnectionIds"] = sorted(
-            set(authority.disabled_connection_ids) | set(update.disabled_connection_ids)
-        )
-        revoked = {
-            (item.agent_id, item.tool_id, item.action_name)
-            for item in authority.revoked_assignments + update.revoked_assignments
-        }
-        values["revokedAssignments"] = [
-            {"agentId": agent, "toolId": tool, "actionName": action}
-            for agent, tool, action in sorted(revoked)
-        ]
         values["policyVersion"] += 1
     else:
         raise ValueError("permission_mutation_required")
@@ -284,15 +291,24 @@ class LocalConfigurationRepository:
     async def revoke_capabilities(
         self, revocations: Document, *, if_match: str, actor_id: str
     ) -> Document:
+        return await self._change_blocks(revocations, if_match=if_match, actor_id=actor_id)
+
+    async def lift_blocks(self, lifted: Document, *, if_match: str, actor_id: str) -> Document:
+        return await self._change_blocks(lifted, if_match=if_match, actor_id=actor_id, lift=True)
+
+    async def _change_blocks(
+        self, blocks: Document, *, if_match: str, actor_id: str, lift: bool = False
+    ) -> Document:
         async with self._lock:
             document, _ = authority_change(
                 await self.read_authority(),
                 if_match=if_match,
                 actor_id=actor_id,
-                revocations=revocations,
+                revocations=blocks,
+                lift=lift,
             )
             assert self._state is not None
-            audit = security_audit_document(document)
+            audit = security_audit_document(document, blocks if lift else None)
             document["_etag"] = '"local-' + uuid4().hex + '"'
             self._state = self._state[0], self._state[1], encoded(document)
             self._security_audits[audit["id"]] = encoded(audit)
@@ -466,6 +482,7 @@ class CosmosConfigurationRepository:
         actor_id: str,
         request: CapabilityAttempt | None = None,
         revocations: Document | None = None,
+        lift: bool = False,
     ) -> tuple[Document, CapabilityAdmission | None]:
         try:
             async with asyncio.timeout(5):
@@ -475,6 +492,7 @@ class CosmosConfigurationRepository:
                     actor_id=actor_id,
                     request=request,
                     revocations=revocations,
+                    lift=lift,
                 )
                 operations: list[BatchOperation] = [
                     ("replace", ("security-authority", document), {"if_match_etag": if_match})
@@ -488,7 +506,8 @@ class CosmosConfigurationRepository:
                         )
                     )
                 if revocations is not None:
-                    operations.append(("create", (security_audit_document(document),)))
+                    audit = security_audit_document(document, revocations if lift else None)
+                    operations.append(("create", (audit,)))
                 responses = await self.container.execute_item_batch(
                     batch_operations=operations, partition_key="default", retry_write=0
                 )
@@ -496,7 +515,7 @@ class CosmosConfigurationRepository:
                 if len(responses) != len(operations) or not isinstance(etag, str) or not etag:
                     raise ValueError("invalid_authority_response")
                 return {**document, "_etag": etag}, admission
-        except PermissionConflict:
+        except PermissionConflict, LiftRefused:
             raise
         except CosmosBatchOperationError as error:
             if error.status_code == 412:
@@ -519,6 +538,12 @@ class CosmosConfigurationRepository:
     ) -> Document:
         document, _ = await self._mutate_authority(
             if_match=if_match, actor_id=actor_id, revocations=revocations
+        )
+        return document
+
+    async def lift_blocks(self, lifted: Document, *, if_match: str, actor_id: str) -> Document:
+        document, _ = await self._mutate_authority(
+            if_match=if_match, actor_id=actor_id, revocations=lifted, lift=True
         )
         return document
 

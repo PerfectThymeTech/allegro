@@ -416,6 +416,11 @@ class SpecOnlyChangesTests(unittest.TestCase):
                                         env={**os.environ, "EVENT": event, "CODE": code, "JOBS": jobs})
                 self.assertEqual(result.returncode == 0, passes, result.stderr)
 
+    def test_harness_checks_use_the_changed_files_gate(self):
+        harness = job_block("Harness checks")
+        self.assertIn("\n    needs: changes\n", harness)
+        self.assertIn("\n    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}\n", harness)
+
     def test_dependent_jobs_run_when_the_decision_is_missing(self):
         self.assertIn("\n    if: github.event_name != 'workflow_dispatch'\n", self.job)
         jobs = re.findall(r"^  [\w-]+:\n(?:    .*\n|\n)+", CI.split("\njobs:\n", 1)[1], re.M)
@@ -475,6 +480,78 @@ class PowerShellLintTests(unittest.TestCase):
                     self.assertIn(f"::{level} file={fixture},line=1::{rule}:", annotations[0])
                 else:
                     self.assertEqual(annotations, [], result.stdout)
+
+
+
+class AzureEnvironmentTests(unittest.TestCase):
+    """azure.yml: without a preview place, a pull request gets no failed run and no comment."""
+
+    ONLY_MAIN = {"branch_policies": [{"type": "branch", "name": "main"}]}
+
+    def setUp(self):
+        workflow = ROOT / ".github/workflows/azure.yml"
+        if not workflow.exists():
+            self.skipTest("this project has removed azure.yml")
+        self.step = step_block(workflow.read_text(encoding="utf-8"), "Find the pull request and check the GitHub environments")
+        for tool in ("bash", "jq"):
+            if not shutil.which(tool):
+                if os.environ.get("GITHUB_ACTIONS") == "true":
+                    self.fail(f"{tool} is required in CI")
+                self.skipTest(f"{tool} is not installed")
+
+    def decide(self, environments, event="pull_request", changed="infra/app/main.tf"):
+        """Runs the step with a stand-in for `gh`. `environments` are names with their branch rules; None: GitHub fails."""
+        answers = {"pulls": [{"number": 7, "head": {"sha": "commit"}}], "pulls_7_files": [{"filename": changed}]}
+        if environments is not None:
+            answers["environments"] = {"environments": [{"name": name} for name in environments]}
+            answers.update({f"environments_{name.lower()}_deployment-branch-policies": rule for name, rule in environments.items()})
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, answer in answers.items():
+                Path(tmp, f"{name}.json").write_text(json.dumps(answer), encoding="utf-8")
+            gh = Path(tmp, "gh")
+            gh.write_text("""#!/bin/bash
+query=.
+while (($#)); do
+  case "$1" in repos/*) url="${1#repos/octo/repo/}" ;; --jq) query="$2"; shift ;; esac
+  shift
+done
+url="${url%%\\?*}"
+jq -r "${query}" "${ANSWERS}/${url//\\//_}.json"
+""", encoding="utf-8", newline="\n")
+            gh.chmod(0o755)
+            script, output = Path(tmp, "step.sh"), Path(tmp, "output")
+            script.write_text(run_script(self.step), encoding="utf-8", newline="\n")
+            output.touch()
+            result = subprocess.run(
+                [shutil.which("bash"), "-e", script.as_posix()], capture_output=True, text=True, timeout=60,
+                env={**os.environ, "PATH": f"{tmp}{os.pathsep}{os.environ['PATH']}", "ANSWERS": Path(tmp).as_posix(),
+                     "GITHUB_REPOSITORY": "octo/repo", "GITHUB_REPOSITORY_OWNER": "octo", "GITHUB_REF_NAME": "main",
+                     "GITHUB_OUTPUT": output.as_posix(), "APP": "infra/example", "COMMIT": "commit",
+                     "EVENT": event, "BRANCH": "feature"})
+            return result.returncode, output.read_text(encoding="utf-8").splitlines()
+
+    def test_a_missing_preview_place_ends_quietly(self):
+        for changed in ("infra/app/main.tf", "infra/base/main.tf"):
+            with self.subTest(changed):
+                self.assertEqual(self.decide({"int": self.ONLY_MAIN}, changed=changed), (0, []))
+
+    def test_an_existing_preview_place_starts(self):
+        for name in ("preview-1", "Preview-1"):  # GitHub ignores upper and lower case here
+            with self.subTest(name):
+                self.assertEqual(self.decide({"int": self.ONLY_MAIN, name: self.ONLY_MAIN}), (0, ["pr=7", "copy=preview-1"]))
+        self.assertEqual(self.decide({"preview-1": self.ONLY_MAIN}, changed="infra/base/main.tf"), (0, ["pr=7", "result=not testable here"]))
+
+    def test_a_wrong_rule_or_a_failed_request_still_stops(self):
+        for rule in ({"branch_policies": []}, {"branch_policies": [{"type": "branch", "name": "*"}]},
+                     {"branch_policies": [{"type": "tag", "name": "main"}]}):
+            with self.subTest(rule):
+                self.assertEqual(self.decide({"preview-1": rule}), (1, ["pr=7"]))
+                self.assertEqual(self.decide({"int": rule, "preview-1": self.ONLY_MAIN}), (1, ["pr=7"]))
+        self.assertNotEqual(self.decide(None)[0], 0)
+
+    def test_int_still_needs_its_environment(self):
+        self.assertEqual(self.decide({"int": self.ONLY_MAIN}, event="push"), (0, ["copy=app"]))
+        self.assertEqual(self.decide({}, event="push"), (1, []))
 
 
 if __name__ == "__main__":

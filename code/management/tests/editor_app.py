@@ -24,6 +24,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
 from fastapi import HTTPException
 from reflex.config import get_config
+from starlette.background import BackgroundTasks
 from starlette.responses import JSONResponse, RedirectResponse
 
 import management_app.security as management_security
@@ -43,6 +44,7 @@ from management_app.adapters.text_relay import ActiveRevision
 from management_app.api.agent_history import create_router as agent_history_router
 from management_app.api.agent_tools import create_router as agent_tools_router
 from management_app.api.caller_audio import create_router as caller_audio_router
+from management_app.api.capabilities import create_router as capability_router
 from management_app.api.clips import create_router as clip_router
 from management_app.api.configuration import create_router
 from management_app.api.notifications import create_router as notifications_router
@@ -443,6 +445,18 @@ if registry.v2:
             audit=AuditService(repository=LocalAuditRepository()),
         )
     )
+    # Only the security interface is used here: no runtime calls this host.
+    api.include_router(
+        capability_router(
+            gateway=SimpleNamespace(),
+            repository=repository,
+            runtime_identity=SimpleNamespace(),
+            manager_identity=identity,
+            telemetry=test_telemetry,
+            audit=AuditService(repository=LocalAuditRepository()),
+            audit_retention_seconds=86400,
+        )
+    )
     api.include_router(
         voice_samples_router(
             identity=identity,
@@ -470,6 +484,8 @@ def fixture_voice_samples(mode: str):
 
 faults: dict[str, dict[str, float]] = {}
 overview_reads: list[str] = []
+# The paths of the delayed or changed answers that have been sent.
+sent_faults: list[str] = []
 # Real time never moves `later`, so the speed of the machine cannot expire the live values.
 live_now = {"running": 0, "since": 0.0, "later": 0.0, "fail": False, "off": False, "reads": 0}
 
@@ -493,7 +509,22 @@ async def fixture_faults(request, call_next):
             graph = json.loads(b"".join([part async for part in response.body_iterator]))
             graph["agents"] = [row for row in graph["agents"] if row["role"] != "routing"]
             return JSONResponse(graph, headers={"ETag": response.headers["ETag"]})
+        response = await call_next(request)
+        tasks = BackgroundTasks([response.background] if response.background else None)
+        tasks.add_task(sent_faults.append, request.url.path)
+        response.background = tasks
+        return response
     return await call_next(request)
+
+
+@api.get("/_test/sent-faults")
+async def fixture_sent_faults(path: str):
+    return {"count": sent_faults.count(path)}
+
+
+@api.get("/_test/permission-etag")
+async def fixture_permission_etag():
+    return (await repository.read_authority())["_etag"]
 
 
 @api.get("/_test/fault")
@@ -1946,7 +1977,15 @@ def serve():
     # Set here and not at import, because other tests import this module into their own process.
     management_security.ACCOUNT_SESSIONS = sessions.capacity
     return editor_asgi(
-        app, additional_paths=frozenset({"/v1/console/tickets", "/v1/evaluation/clips"})
+        app,
+        additional_paths=frozenset(
+            {
+                "/v1/console/tickets",
+                "/v1/evaluation/clips",
+                "/v1/security/revocations",
+                "/v1/security/revocations/lift",
+            }
+        ),
     )
 
 

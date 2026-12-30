@@ -12,7 +12,11 @@ from tests.browser.test_configuration_editor import api_client, publish_graph
 from tests.browser.test_drafts import save
 from tests.browser.test_frame import DISPLAY, USERS, signed_in
 from tests.browser.test_theme import MOTION, expect_theme, new_context, tab_to, token
-from tests.conftest import capability_graph_document, configuration_graph_document
+from tests.conftest import (
+    EXPECT_TIMEOUT_MS,
+    capability_graph_document,
+    configuration_graph_document,
+)
 
 pytestmark = pytest.mark.browser
 PRIVATE_MARKER = "synthetic-lab-private-132"
@@ -1223,18 +1227,22 @@ def test_lab_server_end_after_replacement_stop_starts_once_after_cleanup(voice_p
     page.wait_for_function("!!media.release")
     expect(status).to_have_text("Stopping…")
     expect(new).to_be_disabled()
-    page.wait_for_timeout(750)
-    assert page.evaluate("[media.tickets.length, media.identities.length]") == [1, 1]
-    # Read the view in the receipt's own task: the purge precedes any fresh start.
+    starts = []
+    page.on(
+        "request", lambda sent: starts.append(1) if sent.url.endswith("/auth/session") else None
+    )
+    # Read the view in the receipt's own task: the purge precedes any fresh start, and until the
+    # receipt there is only the first session.
     released = page.evaluate("""() => {
+        const started = [media.tickets.length, media.identities.length];
         media.release();
         const thread = document.querySelector('#test-messages');
-        return [thread.querySelectorAll('article').length,
+        return [...started, thread.querySelectorAll('article').length,
             thread.textContent.includes('Previous thread'),
             document.querySelector('#test-completion').textContent,
             document.querySelector('#test-text').value];
     }""")
-    assert released == [0, False, "", ""]
+    assert released == [1, 1, 0, False, "", ""]
     if cleanup == "pending":
         expect(status).to_have_text("Cleanup pending")
         expect(new).to_be_disabled()
@@ -1251,8 +1259,18 @@ def test_lab_server_end_after_replacement_stop_starts_once_after_cleanup(voice_p
         expect(page.locator("#test-record")).to_have_attribute("aria-checked", "false")
     expect(thread).not_to_contain_text("Previous thread")
     expect(message).to_have_value("")
-    page.wait_for_timeout(750)
+    if cleanup == "pending":
+        # A start asks for the session in the receipt's own task, long before this request.
+        page.wait_for_function(
+            """() => fetch('/v1/status', {cache: 'no-store'})
+                .then(answer => answer.text()).then(() => true)""",
+            timeout=EXPECT_TIMEOUT_MS,
+        )
+    else:
+        # A second session would come before the answer to a message in the first one.
+        say(page, "Later")
     sessions = 1 if cleanup == "pending" else 2
+    assert len(starts) == sessions - 1
     assert page.evaluate("[media.identities.length, new Set(media.identities).size]") == [
         sessions,
         sessions,

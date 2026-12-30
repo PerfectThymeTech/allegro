@@ -343,68 +343,317 @@ def test_twenty_publications_retain_old_revisions_and_reject_stale_manager_edits
     asyncio.run(scenario())
 
 
-def test_save_revocation_is_effective_for_the_next_pinned_gateway_attempt(
-    publication_store, capability_graph, validator
-):
+@pytest.fixture
+def capability_graph(capability_graph, validator):
+    """The fixture tool with a second reviewed action, both permitted."""
     from management_app.models.capabilities import ApprovedCapabilities
+
+    [lookup] = capability_graph["mcpConnections"][0]["reviewedCapabilityCatalog"]
+    capability_graph["mcpConnections"][0]["reviewedCapabilityCatalog"] = [
+        lookup,
+        {**copy.deepcopy(lookup), "actionName": "search"},
+    ]
+    capability_graph["agents"][3]["capabilityAssignments"][0]["permittedActionNames"] = [
+        "lookup",
+        "search",
+    ]
+    validator.reviewed = ApprovedCapabilities.from_reviewed(capability_graph)
+    return capability_graph
+
+
+@pytest.fixture
+def tool_calls(publication_store, capability_graph, validator):
+    """Calls of the reviewed tool through the gateway, on the store of the test."""
     from management_app.models.permissions import CapabilityAttempt
     from management_app.observability import Telemetry
     from management_app.services.capability_gateway import CapabilityGateway, GatewayError
     from management_app.services.capability_policy import CapabilityPolicy
 
-    repository, container = publication_store
-
-    class Transport:
+    class Calls:
         effects = 0
 
         async def execute(self, selected, *, request_id, deadline):
             self.effects += 1
             return {"name": "Synthetic public result"}
 
-    transport, telemetry = Transport(), Telemetry("management", "local")
+        async def status(self, revision, **changes):
+            """The answer to one call by a conversation that started with this revision."""
+            attempt = CapabilityAttempt(
+                **{
+                    "requestId": "request-fixture",
+                    "sessionId": "session-fixture",
+                    "agentId": "agent-alpha",
+                    "agentEpoch": 1,
+                    "pinnedRevisionId": revision["id"],
+                    "toolId": "tool-public",
+                    "actionId": "lookup",
+                    "inputs": {},
+                    "deadlineAt": datetime.now(UTC) + timedelta(seconds=10),
+                    **changes,
+                }
+            )
+            effects = self.effects
+            try:
+                answer = await gateway.execute(attempt, actor_id="runtime-fixture")
+            except GatewayError as error:
+                assert self.effects == effects
+                return error.status
+            assert answer["result"] == {"name": "Synthetic public result"}
+            assert self.effects == effects + 1
+            return 200
+
+    calls, telemetry = Calls(), Telemetry("management", "local")
     gateway = CapabilityGateway(
-        repository=repository,
+        repository=publication_store[0],
         policy=CapabilityPolicy(
-            reviewed=ApprovedCapabilities.from_reviewed(capability_graph),
+            reviewed=validator.reviewed,
             destinations={"fixture-public-endpoint": "https://public.example.invalid/rpc"},
             detector=validator.detector,
         ),
-        transport=transport,
+        transport=calls,
         telemetry=telemetry,
     )
+    yield calls
+    telemetry.close()
+
+
+def blocks(authority):
+    lists = "disabledToolIds", "disabledConnectionIds", "revokedAssignments"
+    return authority["policyVersion"], *(authority[name] for name in lists)
+
+
+def edited(graph, change):
+    graph = copy.deepcopy(graph)
+    change(graph)
+    return graph
+
+
+def remove_tool(graph):
+    graph["tools"] = []
+    graph["agents"][3]["capabilityAssignments"] = []
+
+
+def assign(**values):
+    return lambda graph: graph["agents"][3]["capabilityAssignments"][0].update(values)
+
+
+# What an editor publishes, and the answer to a call of "lookup" while it is published.
+CHANGES = {
+    "tool off": (lambda graph: graph["tools"][0].update(enabled=False), 403),
+    "tool removed": (remove_tool, 403),
+    "connection off": (lambda graph: graph["mcpConnections"][0].update(enabled=False), 403),
+    "assignment removed": (
+        lambda graph: graph["agents"][3].update(capabilityAssignments=[]),
+        403,
+    ),
+    "action removed": (assign(permittedActionNames=["search"]), 403),
+    "constraints changed": (assign(allowedInputConstraints={"minProperties": 1}), 422),
+}
+
+
+@pytest.mark.parametrize("change", CHANGES)
+def test_a_publication_refuses_a_tool_at_once_and_the_next_one_allows_it_again(
+    publication_store, capability_graph, tool_calls, change
+):
+    repository, _container = publication_store
+    edit, refused = CHANGES[change]
+
+    async def scenario():
+        first, etag = await repository.initialize(capability_graph, actor_id="manager-fixture")
+        assert blocks(await repository.read_authority()) == (1, [], [], [])
+        without, etag = await repository.publish(
+            edited(capability_graph, edit), if_match=etag, actor_id="manager-fixture"
+        )
+        assert [await tool_calls.status(item) for item in (first, without)] == [refused] * 2
+        if change == "action removed":
+            assert await tool_calls.status(first, actionId="search") == 200
+        assert blocks(await repository.read_authority()) == (1, [], [], [])
+        again, _etag = await repository.publish(
+            capability_graph, if_match=etag, actor_id="manager-fixture"
+        )
+        # Both revisions must allow a call, so one that started without the tool never gets it.
+        answers = [await tool_calls.status(item) for item in (first, without, again)]
+        assert answers == [200, refused, 200]
+        assert blocks(await repository.read_authority()) == (1, [], [], [])
+
+    asyncio.run(scenario())
+
+
+def test_changed_constraints_permit_at_once_what_fits_them(
+    publication_store, capability_graph, tool_calls
+):
+    repository, _container = publication_store
+    change = assign(allowedInputConstraints={"type": "object", "maxProperties": 1})
+
+    async def scenario():
+        first, etag = await repository.initialize(capability_graph, actor_id="manager-fixture")
+        changed, _etag = await repository.publish(
+            edited(capability_graph, change), if_match=etag, actor_id="manager-fixture"
+        )
+        assert [await tool_calls.status(item) for item in (first, changed)] == [200, 200]
+
+    asyncio.run(scenario())
+
+
+LOOKUP = {"agentId": "agent-alpha", "toolId": "tool-public", "actionName": "lookup"}
+NO_BLOCKS = {"disabledToolIds": [], "disabledConnectionIds": [], "revokedAssignments": []}
+BLOCKS = {
+    "tool": NO_BLOCKS | {"disabledToolIds": ["tool-public"]},
+    "connection": NO_BLOCKS | {"disabledConnectionIds": ["connection-one"]},
+    "action": NO_BLOCKS | {"revokedAssignments": [LOOKUP]},
+}
+
+
+@pytest.mark.parametrize("blocked", BLOCKS)
+def test_publishing_never_changes_a_security_block(
+    publication_store, capability_graph, tool_calls, blocked
+):
+    repository, _container = publication_store
+    stored = (2, *BLOCKS[blocked].values())
+
+    async def scenario():
+        first, etag = await repository.initialize(capability_graph, actor_id="manager-fixture")
+        before = await repository.read_authority()
+        await repository.revoke_capabilities(
+            BLOCKS[blocked], if_match=before["_etag"], actor_id="manager-fixture"
+        )
+        for edit in (CHANGES["tool off"][0], CHANGES["tool removed"][0], lambda graph: None):
+            revision, etag = await repository.publish(
+                edited(capability_graph, edit), if_match=etag, actor_id="editor-fixture"
+            )
+            assert blocks(await repository.read_authority()) == stored
+            assert [await tool_calls.status(item) for item in (first, revision)] == [403, 403]
+        others = [await tool_calls.status(item, actionId="search") for item in (first, revision)]
+        assert others == [200 if blocked == "action" else 403] * 2
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("blocked", BLOCKS)
+def test_after_a_lift_the_published_revision_decides(
+    publication_store, capability_graph, tool_calls, blocked
+):
+    repository, _container = publication_store
+
+    async def change(store):
+        authority = await repository.read_authority()
+        await store(BLOCKS[blocked], if_match=authority["_etag"], actor_id="manager-fixture")
+
+    async def scenario():
+        first, etag = await repository.initialize(capability_graph, actor_id="manager-fixture")
+        await change(repository.revoke_capabilities)
+        assert await tool_calls.status(first) == 403
+        await change(repository.lift_blocks)
+        assert await tool_calls.status(first) == 200
+        await change(repository.revoke_capabilities)
+        off, _etag = await repository.publish(
+            edited(capability_graph, CHANGES["tool off"][0]),
+            if_match=etag,
+            actor_id="editor-fixture",
+        )
+        await change(repository.lift_blocks)
+        assert blocks(await repository.read_authority()) == (5, [], [], [])
+        assert [await tool_calls.status(item) for item in (first, off)] == [403, 403]
+
+    asyncio.run(scenario())
+
+
+def test_a_block_set_during_a_publication_is_not_lost(
+    cosmos_publication_store, capability_graph, monkeypatch
+):
+    repository, container = cosmos_publication_store
+    write, batches = container.execute_item_batch, []
+
+    async def block_first(**fields):
+        batches.append(fields)
+        if len(batches) == 1:
+            authority = await repository.read_authority()
+            await repository.revoke_capabilities(
+                BLOCKS["tool"], if_match=authority["_etag"], actor_id="manager-fixture"
+            )
+        return await write(**fields)
+
+    async def scenario():
+        _first, etag = await repository.initialize(capability_graph, actor_id="manager-fixture")
+        monkeypatch.setattr(container, "execute_item_batch", block_first)
+        assert await repository.publish(capability_graph, if_match=etag, actor_id="editor-fixture")
+        assert len(batches) == 3
+        assert blocks(await repository.read_authority()) == (2, ["tool-public"], [], [])
+
+    asyncio.run(scenario())
+
+
+def test_a_tool_outside_the_reviewed_catalog_is_neither_published_nor_called(
+    publication_store, capability_graph, tool_calls
+):
+    from management_app.adapters.configuration_repository import ConfigurationRejected
+
+    repository, _container = publication_store
+    foreign = copy.deepcopy(capability_graph)
+    foreign["tools"][0]["toolId"] = "tool-foreign"
+    foreign["agents"][3]["capabilityAssignments"][0]["toolId"] = "tool-foreign"
+
+    async def scenario():
+        first, etag = await repository.initialize(capability_graph, actor_id="manager-fixture")
+        with pytest.raises(ConfigurationRejected):
+            await repository.publish(foreign, if_match=etag, actor_id="manager-fixture")
+        assert await tool_calls.status(first, toolId="tool-foreign") == 403
+        for store in (repository.revoke_capabilities, repository.lift_blocks):
+            authority = await repository.read_authority()
+            await store(
+                NO_BLOCKS | {"disabledToolIds": ["tool-foreign"]},
+                if_match=authority["_etag"],
+                actor_id="manager-fixture",
+            )
+        assert await tool_calls.status(first, toolId="tool-foreign") == 403
+
+    asyncio.run(scenario())
+
+
+def test_save_revocation_is_effective_for_the_next_pinned_gateway_attempt(
+    publication_store, capability_graph, tool_calls
+):
+    repository, _container = publication_store
 
     async def scenario():
         original, etag = await repository.initialize(capability_graph, actor_id="manager-fixture")
-        attempt = CapabilityAttempt(
-            requestId="request-fixture",
-            sessionId="session-fixture",
-            agentId="agent-alpha",
-            agentEpoch=1,
-            pinnedRevisionId=original["id"],
-            toolId="tool-public",
-            actionId="lookup",
-            inputs={},
-            deadlineAt=datetime.now(UTC) + timedelta(seconds=10),
-        )
-        assert (await gateway.execute(attempt, actor_id="runtime-fixture"))["result"][
-            "name"
-        ] == "Synthetic public result"
+        assert await tool_calls.status(original) == 200
         graph = copy.deepcopy(capability_graph)
         graph["agents"][3]["capabilityAssignments"] = []
         saved = await repository.publish(graph, if_match=etag, actor_id="manager-fixture")
         assert saved is not None and saved[0]["id"] != original["id"]
-        with pytest.raises(GatewayError) as failure:
-            await gateway.execute(
-                attempt.model_copy(update={"request_id": "request-next"}),
-                actor_id="runtime-fixture",
-            )
-        assert failure.value.status == 403 and transport.effects == 1
+        assert await tool_calls.status(original, requestId="request-next") == 403
+        assert tool_calls.effects == 1
         assert await repository.read_revision(original["id"]) == original
 
-    try:
-        asyncio.run(scenario())
-    finally:
-        telemetry.close()
+    asyncio.run(scenario())
+
+
+def test_a_publication_between_check_and_admission_makes_the_gateway_check_again(
+    publication_store, capability_graph, tool_calls, monkeypatch
+):
+    repository, _container = publication_store
+    admit, admissions = repository.admit_capability, []
+
+    async def scenario():
+        original, etag = await repository.initialize(capability_graph, actor_id="manager-fixture")
+        before = await repository.read_authority()
+        graph = copy.deepcopy(capability_graph)
+        graph["tools"][0]["enabled"] = False
+
+        async def publish_first(request, *, if_match, actor_id):
+            admissions.append(if_match)
+            assert await repository.publish(graph, if_match=etag, actor_id="manager-fixture")
+            return await admit(request, if_match=if_match, actor_id=actor_id)
+
+        monkeypatch.setattr(repository, "admit_capability", publish_first)
+        assert await tool_calls.status(original) == 403
+        assert admissions == [before["_etag"]] and tool_calls.effects == 0
+        after = await repository.read_authority()
+        assert after["_etag"] != before["_etag"] and after["admissionSequence"] == 0
+        assert blocks(after) == (1, [], [], [])
+
+    asyncio.run(scenario())
 
 
 def test_authority_only_admission_race_retries_without_losing_sequence_or_pointer(
@@ -420,8 +669,8 @@ def test_authority_only_admission_race_retries_without_losing_sequence_or_pointe
         saved = await repository.publish(graph, if_match=etag, actor_id="manager-fixture")
         assert saved is not None and saved[0]["revisionNumber"] == 2
         authority = await repository.read_authority()
-        assert authority["admissionSequence"] == 1 and authority["policyVersion"] == 2
-        assert len(authority["revokedAssignments"]) == 1
+        assert authority["admissionSequence"] == 1
+        assert blocks(authority) == (1, [], [], [])
         assert await repository.read_revision(original["id"]) == original
 
     asyncio.run(scenario())

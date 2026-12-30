@@ -2,8 +2,7 @@
 name: SDD daily dashboard
 description: Optional daily digest that keeps one "SDD dashboard" issue listing every open SDD feature and idea, its phase, and the next human action. Off by default; set the repository variable SDD_DASHBOARD to `on`, or run it by hand.
 on:
-  # Same hour as the former Automation (06:00-07:00 UTC); gh-aw picks a
-  # stable minute in that window.
+  # gh-aw picks a stable minute in that window (UTC).
   schedule: daily between 6:00 and 7:00
   workflow_dispatch:
   steps:
@@ -30,6 +29,7 @@ on:
 # while the agentic workflows are on.
 if: vars.AGENTIC_WORKFLOWS == 'on' && (github.event_name == 'workflow_dispatch' || vars.SDD_DASHBOARD == 'on')
 permissions:
+  actions: read
   contents: read
   issues: read
   pull-requests: read
@@ -60,6 +60,30 @@ tools:
     # Keep pre-agent `gh` calls unfiltered (the author gate must see every comment).
     integrity-proxy: false
     toolsets: [issues, pull_requests]
+pre-agent-steps:
+  - name: Find scheduled workflows whose last run failed
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+    run: |
+      set -euo pipefail
+      mkdir -p /tmp/gh-aw
+      # Only files that still have a schedule: GitHub keeps the old runs of one that was removed.
+      files="$(grep -rlE --include='*.yml' --include='*.yaml' '^[^#]*\bcron:' .github/workflows || true)"
+      for file in $files; do
+        workflow="repos/${GITHUB_REPOSITORY}/actions/workflows/${file##*/}"
+        if ! state="$(gh api "$workflow" | jq -r .state)" ||
+          ! runs="$(gh api "$workflow/runs?event=schedule&branch=${DEFAULT_BRANCH}&status=completed&per_page=100")"; then
+          echo "- \`${file##*/}\`: its runs couldn't be read"
+        elif [ "$state" = active ]; then
+          # All failed runs in a row, newest first. If the whole page failed, there can be older ones.
+          jq -r '.workflow_runs as $runs
+            | ([$runs[].conclusion | IN("failure", "cancelled", "timed_out", "startup_failure")] | index(false) // length) as $bad
+            | select($bad > 0) | $runs[0] | "- [\(.name)](\(.html_url)): "
+              + (if .conclusion == "cancelled" then "cancelled" else "failed" end)
+              + ", no good run since \(if $bad == 100 then "at least " else "" end)\($runs[$bad - 1].created_at[:10])"' <<<"$runs"
+        fi
+      done | tee /tmp/gh-aw/scheduled.txt
 safe-outputs:
   create-issue:
     labels: [sdd:dashboard]
@@ -77,11 +101,13 @@ Maintain the SDD dashboard issue for this repository. It's one issue with the
 label `sdd:dashboard`, titled "SDD dashboard". People read it on GitHub
 Mobile to see what needs them.
 
-1. Find the open issue labeled `sdd:dashboard`. If none exists and there is at
+1. Run `cat /tmp/gh-aw/scheduled.txt`: one line for each scheduled workflow whose
+   last run on the default branch failed or was cancelled. It can be empty.
+   Find the open issue labeled `sdd:dashboard`. If none exists and there is at
    least one open issue labeled `sdd:feature` or `bug` with an `sdd:*` phase
-   label, or `assess:idea` with an `assess:*` phase label, create it with
-   `create_issue` (title "SDD dashboard"). If there is nothing to report, stop
-   without changes.
+   label, or `assess:idea` with an `assess:*` phase label, or a line in that
+   file, create it with `create_issue` (title "SDD dashboard").
+   If there is nothing to report, stop without changes.
 2. Collect every open issue labeled `sdd:feature`, or `bug` with an `sdd:*`
    label, and every open idea labeled `assess:idea`. For each one, find its
    pull request (the open pull request whose body contains
@@ -99,6 +125,8 @@ Mobile to see what needs them.
    - "In progress": a table with the columns Issue, PR, Phase, Last
      activity, and Next step.
    - "Stalled": items with no activity for more than 3 days.
+   - "Scheduled runs that fail": the lines of the file, unchanged. Leave this
+     section out if there are none.
    - A footer with the update time (UTC) and links to `docs/process.md` and
      `docs/assessment.md`.
 4. Don't comment on, label, or modify any other issue or pull request.

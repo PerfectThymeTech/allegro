@@ -85,7 +85,7 @@ free address ranges of these sizes. Somebody who owns the subscription does the 
 | **Resource groups** | Per stage: one for shared parts, one for the app. In `int`, one more for each preview place |
 | **An identity for each stage** | Managed identity. *Contributor* on these resource groups, and *Storage Blob Data Contributor* on the storage for the state |
 | **The right to pass on permissions** | For the same identity: *Role Based Access Control Administrator* with a condition, so that it can only grant the roles of this baseline: [the exact command](#the-right-to-pass-on-permissions) |
-| **The right to use the network** | With `existing-vnet`: `Microsoft.Network/virtualNetworks/subnets/*` on the network. With `existing-subnets`: `Microsoft.Network/virtualNetworks/subnets/join/action` on each subnet |
+| **The right to use the network** | With `existing-vnet`: `Microsoft.Network/virtualNetworks/subnets/*` on the network. With `existing-subnets`: `Microsoft.Network/virtualNetworks/subnets/join/action` on each subnet. If you get a DNS zone, also `Microsoft.Network/privateDnsZones/join/action` on it. If you get a route table, also `Microsoft.Network/routeTables/join/action` on it |
 | **Storage for the state** | A storage account in the resource group for shared parts, with sign-in by identity only (*storage account key access* disabled) |
 | **Registered services** | `Microsoft.App`, `Microsoft.ContainerRegistry`, `Microsoft.ManagedIdentity`, `Microsoft.Network`, `Microsoft.OperationalInsights`, `Microsoft.Storage` in the subscription |
 | **Outgoing traffic** | Port 443 to these *service tags* (names for the addresses of Azure's own services): `MicrosoftContainerRegistry`, `AzureFrontDoor.FirstParty`, `AzureActiveDirectory`, `AzureMonitor`, `AzureContainerRegistry`, `Storage` |
@@ -263,7 +263,8 @@ already signed in. Copy each command into it, with your own values for the parts
 
    *You see* one line for each thing that `int` needs. A line that starts with
    `MISSING` means: it isn't there, or you can't see it. Ask the platform team, and repeat this
-   step until nothing is missing. The command only reads.
+   step until nothing is missing. The command only reads. At the end, it lists what it can't
+   see: ask the platform team about these points, too.
 4. **Let GitHub sign in as `int`.** The name of the repository is from
    [Prepare a stage](#prepare-a-stage), step 2.
 
@@ -303,6 +304,11 @@ already signed in. Copy each command into it, with your own values for the parts
    **Variables**. Click **New repository variable**, enter the name `AZURE` and the value `on`.
 
    *You see* the variable in the list. From now on, `int` follows `main` after each merge.
+
+   **Is the CI workflow of your project not called `CI`?** The name is in the first lines of
+   `.github/workflows/ci.yml`, after `name:`. If it's another one, enter it in
+   `.github/workflows/azure.yml` after `workflows:`, in place of `CI`. Otherwise, nothing ever
+   starts by itself.
 9. **Deploy `int` for the first time.** Open **Actions**, choose **Azure** on the left, click
    **Run workflow**, and click it again in the small window that opens.
 
@@ -311,6 +317,8 @@ already signed in. Copy each command into it, with your own values for the parts
    log give the reason.
 
 ### For previews
+
+Without previews, stop here: nothing of a pull request is then deployed, and it gets no comment.
 
 10. **Create a second environment.** Repeat steps 5 to 7 with the name `preview-1`. Its
     `AZURE_CLIENT_ID` is another one: open the job *int* from step 9 and look for
@@ -362,6 +370,35 @@ decision about security, so a person should read it.
 
 No result blocks the merge. If a pull request also changes the shared part in `infra/base`, the
 preview still uses the shared part of `main`.
+
+**Agents need Terraform in their session.** The template doesn't install it. If you use Azure,
+add it in two places, with the same version as in `infra/base/versions.tf`:
+
+- **For the agent that implements:** copy the step *Set up Terraform* from
+  `.github/workflows/azure-check.yml` into `.github/workflows/copilot-setup-steps.yml`, before
+  *Verify toolchain*. Leave out its line `if:`.
+- **For review triage:** otherwise, it leaves each fix in the Terraform to you. In
+  `.github/workflows/sdd-review-triage.md`, change `network` and `bash`, and add two steps at the
+  start of `pre-agent-steps`. Triage runs in a sandbox that doesn't see where the first step puts
+  Terraform, so the second one copies it.
+
+  ```yaml
+  network:
+    allowed: [defaults, terraform, github] # github: one provider comes from there
+  tools:
+    bash: ["git:*", "python3:*", "python:*", "mktemp:*", "node:*", "jq:*", "terraform:*"]
+  pre-agent-steps:
+    - name: Set up Terraform
+      uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+      with:
+        terraform_version: 1.17.3
+        terraform_wrapper: false
+    - name: Make Terraform visible for triage
+      run: sudo cp "$(command -v terraform)" /usr/local/bin/
+  ```
+
+  Then run `gh aw compile` and commit both workflow files
+  ([more](setup.md#let-review-triage-run-your-checks-and-read-sources)).
 
 Several sessions can work at the same time: the preview place belongs to one pull request at a
 time, and the others wait. `int` only changes from `main`.
@@ -438,7 +475,7 @@ those pull requests. If you use Azure, add this to `.github/dependabot.yml`:
 
 The version of Terraform itself is in four places: both `versions.tf`,
 `.github/workflows/azure-check.yml`, and `infra/deploy.sh` with the digest of the image.
-Change them together.
+Change them together, also [where you installed it for agents](#how-agents-test).
 
 **Make the check required.** *Azure baseline* runs only when `infra/` changes, and GitHub
 can't require such a check. If you use Azure, copy its steps *Set up Terraform* and *Check
@@ -467,8 +504,9 @@ real test. They are in the order in which that test meets them:
    registry, and can the containers read them there?
 6. **Closed storage:** does the app reach it through the private endpoint right after a
    deployment?
-7. **Permissions of a preview place:** is the narrow role enough? Microsoft names a broader one
-   for entries in a private DNS zone.
+7. **Permissions of a preview place:** is the narrow role enough? For entries in a private DNS
+   zone, Microsoft names a broader one (*Private DNS Zone Contributor*). That also applies to
+   the identity of a stage if you get a DNS zone.
 8. **Network rules for previews:** do they let everything through that Container Apps needs?
    And are the rules for the four `100.100.…` ranges needed at all? The first test starts a
    preview without them. If that works, they go.

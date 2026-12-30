@@ -272,6 +272,13 @@ def test_adding_refusing_fixing_and_counting_with_the_keyboard_only(studio: Page
     if theme == "dark":
         studio.get_by_test_id("theme-toggle").click()
     keys, count = studio.keyboard, studio.get_by_test_id("nav-studio")
+    sent: list[str] = []
+    before = 0
+    studio.on(
+        "websocket", lambda socket: socket.on("framesent", lambda data: sent.append(str(data)))
+    )
+    studio.reload(wait_until="networkidle")
+    expect(studio.get_by_test_id("studio-canvas")).to_be_visible()
     tab_to(studio, studio.get_by_test_id("nav-releases"), "Shift+Tab")
     keys.press("Enter")
     studio.wait_for_url(re.compile("/releases/?$"))
@@ -289,6 +296,10 @@ def test_adding_refusing_fixing_and_counting_with_the_keyboard_only(studio: Page
         keys.press("Enter")
         name = dialog.get_by_label("Community name", exact=True)
         expect(name).to_be_focused()
+        if attempt == "saved":
+            # The page sends its messages in order: nothing for the editor came before this dialog.
+            first = next(data for data in sent[before:] if "configuration_editor_state" in data)
+            assert "open_add" in first and '"kind":"community"' in first, first
         keys.type("Welcome")
         if attempt == "closed":
             keys.press("Escape")
@@ -299,10 +310,9 @@ def test_adding_refusing_fixing_and_counting_with_the_keyboard_only(studio: Page
             blocked = studio.get_by_role("menuitem", name="Agent Select a custom community first.")
             keys.press("ArrowDown")
             expect(blocked).to_be_focused()
+            before = len(sent)
             for key in ("Enter", "Space"):
                 keys.press(key)
-                # A round trip to the server would close the menu or open a dialog by now.
-                studio.wait_for_timeout(300)
                 expect(blocked).to_be_focused()
                 expect(blocked.get_by_text("Select a custom community first.")).to_be_visible()
                 expect(studio.get_by_role("dialog")).to_have_count(0)

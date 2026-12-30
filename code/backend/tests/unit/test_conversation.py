@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 from datetime import timedelta
 from functools import partial
 
@@ -9,7 +10,7 @@ import pytest
 
 from caller_runtime.domain.ai_introduction import AGENT_RULE, answer_request
 from caller_runtime.services import modality_defaults
-from caller_runtime.services.speech_parts import ANSWER_NOTE
+from caller_runtime.services.speech_parts import ANSWER_NOTE, REST_NOTE
 from tests.doubles import model_capped, model_reply, model_stream
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
@@ -20,10 +21,15 @@ pytestmark = pytest.mark.usefixtures("answers_are_spoken")
 
 def handoff_to(body, description):
     """The `handover_<n>` tool of a model request whose description names the destination."""
+    from caller_runtime.services.handover_rules import FALLBACK
+
     names = [
         tool["name"]
         for tool in body.get("tools", [])
-        if tool["name"].startswith("handover_") and tool.get("description") == description
+        if tool["name"].startswith("handover_")
+        # Next to further agents, Routing sees the name of the community first.
+        and re.sub(r"^(Alpha|Beta|Gamma): ", "", tool.get("description", "")).removesuffix(FALLBACK)
+        == description
     ]
     assert len(names) == 1, (description, [tool.get("description") for tool in body["tools"]])
     return names[0]
@@ -105,7 +111,10 @@ def test_shared_policy_keeps_source_through_routing_and_denies_stale_epochs(admi
         limits.mark_ready(clock.utc_now())
         work = WorkBudget.accept(limits, clock.utc_now())
         await policy.handover("routing", "lifecycle", work)
-        assert [item.agent_id for item in policy.offered()] == ["a-entry", "b-entry", "goodbye"]
+        assert [item.agent_id for item in policy.offered()] == [
+            *("a-entry", "b-entry", "goodbye"),
+            *("a-peer", "a-source", "b-peer"),
+        ]
         await policy.handover("b-entry", "routing", work)
         # beta has no connection to alpha, so Routing is the way there; it must name the target.
         with pytest.raises(PermissionError, match="handover_not_allowed"):
@@ -114,8 +123,10 @@ def test_shared_policy_keeps_source_through_routing_and_denies_stale_epochs(admi
         assert (record.path, record.target_community_id) == ("routing", "alpha")
         assert policy.active_agent_id == "routing" and policy.active_community_id == "beta"
         assert policy.pending_destination == "alpha"
-        # During a transfer only the pending destination is enabled.
-        assert [item.agent_id for item in policy.offered() if policy.enabled(item)] == ["a-entry"]
+        # During a transfer only the agents of the pending destination are enabled.
+        assert [item.agent_id for item in policy.offered() if policy.enabled(item)] == [
+            *("a-entry", "a-peer", "a-source"),
+        ]
         with pytest.raises(PermissionError, match="handover_not_allowed"):
             await policy.handover("b-entry", "routing", work)
         await policy.handover("a-entry", "routing", work)
@@ -521,15 +532,23 @@ def text_execution_case(admission_case):
                 call = (handoff_to(requests[-1], "Synthetic beta routing"), {})
             elif controls.get("handover") and len(requests) == 1:
                 call = (handoff_to(requests[-1], "b-peer"), {})
-            for chunk in model_stream(
-                "Synthetic greeting that the live model streams before it routes"
-                if call and controls.get("text_with_call")
-                else None
-                if call
-                else text,
-                call,
-            ):
+            before_call = controls.get("text_with_call")
+            if before_call is True:
+                before_call = "Synthetic greeting that the live model streams before it routes"
+            written = ""
+            for chunk in model_stream((before_call or None) if call else text, call):
                 yield chunk
+                pause = controls.get("pause")
+                if pause is None:
+                    continue
+                # The model has written this far and goes on, or fails, only when a test says so.
+                written += json.loads(chunk.removeprefix(b"data: ")).get("delta", "")
+                if pause.after in written:
+                    del controls["pause"]
+                    pause.reached.set()
+                    await pause.go.wait()
+                    if pause.fails:
+                        raise httpx2.ReadError("synthetic-private-provider-response")
 
     async def dispatch(request):
         body = json.loads(request.content)
@@ -643,6 +662,7 @@ def text_execution_case(admission_case):
             utc_now=clock.utc_now,
             cleanup_observations=controls.get("observations"),
             telemetry=controls.get("telemetry"),
+            max_input_tokens=adapter.max_input_tokens,
         )
 
     async def emit(message):
@@ -804,6 +824,120 @@ def test_text_executor_has_one_pending_input_and_busy_does_not_refresh_idle(
         await processing
         assert await controller.process_next(emit=emit)
         assert len(requests) == 2 and second.receipt.work.work_accepted_at < clock.utc_now()
+        await adapter.close()
+
+    asyncio.run(scenario())
+
+
+def further_agents(count, start=50, agent_id="b-peer"):
+    """Handovers that may be left out, made by hand: they come after today's list."""
+    from caller_runtime.services.handover_rules import Destination
+
+    return [
+        Destination(
+            name=f"handover_{start + index}",
+            path="routing",
+            agent_id=agent_id,
+            agent_name=f"Further {index}",
+            role="ordinary",
+            community_id="beta",
+            description=f"Further agent {index}",
+            optional=True,
+        )
+        for index in range(count)
+    ]
+
+
+def test_handovers_that_do_not_fit_into_the_model_request_are_left_out_from_the_end(
+    text_execution_case,
+):
+    """FR-011: what fits here also passes the adapter's own check, to the byte."""
+    from caller_runtime.adapters.foundry_text import request_size
+    from caller_runtime.observability import Telemetry
+
+    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+    controls["telemetry"] = telemetry = Telemetry("caller-runtime", "local")
+    seen = []
+    checked = adapter._settings
+
+    def settings(instructions, inputs, model_settings, tools, handoffs, *rest):
+        seen.append(request_size(instructions, inputs, tools, handoffs))
+        return checked(instructions, inputs, model_settings, tools, handoffs, *rest)
+
+    adapter._settings = settings
+
+    async def scenario():
+        controller = await setup()
+        policy = controller.policy
+        today = [item for item in policy.offered() if not item.optional]
+        asked = 0
+
+        async def ask(extra, limit, words="Synthetic question"):
+            nonlocal asked
+            asked += 1
+            controller.history.clear()
+            # Every question is the first one, so the request for the half sentence counts too.
+            controller.introduced = False
+            policy.offered = lambda: [*today, *extra]
+            controller.max_input_tokens = adapter.max_input_tokens = limit
+            await controller.submit_text(f"text-{asked}", words)
+            await controller.process_next(emit=emit)
+            assert messages[-1]["type"] == "text.completed", messages[-1]
+            return [tool["name"] for tool in requests[-1]["tools"]]
+
+        required = await ask([], 131072)
+        plain, plain_size = requests[-1], seen[-1]
+        extra = further_agents(3)
+        names = [item.name for item in extra]
+        assert await ask(extra, 131072) == [*required, *names]
+        exact = seen[-1]
+        assert await ask(extra, exact) == [*required, *names]
+        assert await ask(extra, exact - 1) == [*required, *names[:2]]
+        # A longer question or longer instructions leave less room.
+        assert await ask(extra, exact, "Synthetic question" + "x" * 1500) == [*required, names[0]]
+        assert await ask(further_agents(120), plain_size) == required
+        for part in ("tools", "instructions", "input"):
+            assert json.dumps(requests[-1][part]) == json.dumps(plain[part])
+        assert await ask(further_agents(120), plain_size) == required
+        assert await ask(extra, 131072) == [*required, *names]
+        offers = [event for event in telemetry.events if event["event"] == "test.routing.offer"]
+        assert [(event["measurement"], event["value"]) for event in offers] == [
+            ("agents_left_out", "1"),
+            ("agents_left_out", "2"),
+            ("agents_left_out", "120"),
+        ]
+        assert "Further" not in json.dumps(offers)
+        await adapter.close()
+
+    asyncio.run(scenario())
+    telemetry.close()
+
+
+def test_long_instructions_leave_less_room_for_further_agents(text_execution_case, monkeypatch):
+    from caller_runtime.services import conversation_agents
+
+    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+    added = ""
+    compose = conversation_agents.agent_instructions
+    monkeypatch.setattr(
+        conversation_agents, "agent_instructions", lambda *values: compose(*values) + added
+    )
+
+    async def scenario():
+        nonlocal added
+        controller = await setup()
+        today = [item for item in controller.policy.offered() if not item.optional]
+        controller.policy.offered = lambda: [*today, *further_agents(8)]
+        counts = []
+        for index, length in enumerate((0, 4000)):
+            added = "x" * length
+            await controller.submit_text(f"text-{index}", "Synthetic question")
+            await controller.process_next(emit=emit)
+            assert messages[-1]["type"] == "text.completed"
+            offered = [tool["name"] for tool in requests[-1]["tools"]]
+            assert {item.name for item in today} <= set(offered)
+            counts.append(len(offered) - len(today))
+        assert 0 < counts[1] < counts[0]
         await adapter.close()
 
     asyncio.run(scenario())
@@ -1219,13 +1353,13 @@ def test_long_speech_reply_is_delivered_in_paced_parts(
         event = json.loads(raw)
         if event["type"] != "session.commentary.append" or event.get("delegation_id") is None:
             return
-        if scenario_name == "acknowledged" and "event_id" in event:
+        if scenario_name in {"acknowledged", "spent"} and "event_id" in event:
             await socket.events.put(
                 json.dumps(
                     {"type": "session.commentary.appended", "client_event_id": event["event_id"]}
                 )
             )
-        if scenario_name == "spent":
+        if scenario_name == "spent" and event["content"].startswith(REST_NOTE):
             clock.advance(40)
 
     socket.send = send
@@ -1279,16 +1413,15 @@ def test_long_speech_reply_is_delivered_in_paced_parts(
         assert all(len(e["content"].encode("utf-8")) <= 500 for e in spoken + notes)
         assert WORK_FAILED_LINE not in json.dumps(spoken)
         if scenario_name in {"acknowledged", "unacknowledged"}:
-            assert "".join(e["content"] for e in spoken) == ANSWER_NOTE + (
-                "I'm your digital assistant \u2013 " + LONG_SPOKEN_REPLY
-            )
+            begun = "I'm your digital assistant \u2013 "
+            assert "".join(e["content"] for e in spoken) == ANSWER_NOTE + begun + LONG_SPOKEN_REPLY
             assert len(spoken) >= 5 and not notes
             assert all("event_id" in e for e in spoken[:-1]) and "event_id" not in spoken[-1]
         elif scenario_name == "interrupted":
             assert len(spoken) == 1 and 1 <= len(notes) <= 3
             assert notes[0]["content"].startswith("The rest of the earlier answer was not spoken: ")
         else:
-            assert len(spoken) == 1 and not notes
+            assert len(spoken) == 2 and not notes
         await segment.close()
         await adapter.close()
         return len(spoken)
@@ -1390,13 +1523,20 @@ def test_text_executor_runs_initial_welcome_routing_and_exact_entry_on_one_budge
             f"{modality_defaults.TEXT_PLATFORM_RULES}\n{AGENT_RULE}\n\n{prompt}\n\n{answer_request()}"
             for prompt in ("Synthetic routing prompt", "Synthetic prompt for b-entry")
         ]
-        # Routing's choices are its handoffs, described by the communities' routing descriptions.
+        # Routing's choices are its handoffs: the entry agents, described by the communities'
+        # routing descriptions, and the other enabled agents.
+        from caller_runtime.services.handover_rules import FALLBACK
+
         descriptions = {
             tool["description"]
             for tool in requests[0]["tools"]
             if tool["name"].startswith("handover")
         }
-        assert {"Synthetic alpha routing", "Synthetic beta routing"} <= descriptions
+        assert {
+            "Alpha: Synthetic alpha routing" + FALLBACK,
+            "Beta: Synthetic beta routing" + FALLBACK,
+            *("Alpha: a-source", "Alpha: a-peer", "Beta: b-peer"),
+        } <= descriptions
         assert all("Synthetic beta request" in json.dumps(request["input"]) for request in requests)
         assert controller.queue.lookup("text-initial") == accepted.receipt
         assert [

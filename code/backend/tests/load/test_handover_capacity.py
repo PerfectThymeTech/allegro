@@ -5,8 +5,11 @@ first, then handed from Routing to beta's entry agent, which tries a handover it
 (refused) and answers; the second delegation arrives before its transcript has caught up and is
 handed on to a colleague. Nothing is refused at admission, every answer after a handover starts
 within the work budget, each session keeps its one Live attempt, and every slot is released.
+
+A second test offers Routing the largest configuration, 200 agents in 50 communities (feature 587).
 """
 
+import copy
 import json
 import struct
 import time
@@ -25,6 +28,7 @@ from tests.contract.test_voice_endpoint import signed_test_permit as signed_test
 from tests.contract.test_voice_endpoint import text_execution_case as text_execution_case
 from tests.load.test_greeting_capacity import SLOTS, open_voice_sessions, provider_event, stop
 from tests.unit.test_conversation import handoff_to
+from tests.unit.test_handover_rules import snapshot_of
 
 REPLY = "Synthetic shared streamed reply"
 # The first answer of a conversation without a greeting says once that it is an AI (feature 604).
@@ -159,3 +163,53 @@ def test_five_voice_sessions_hand_over_refuse_condense_and_release_their_slots(
     assert len(delegations) == 2 * SLOTS
     assert sorted(e["handed_on"] for e in delegations) == ["true"] * (2 * SLOTS)
     assert "First request" not in json.dumps(events)
+
+
+def test_routing_reaches_the_agents_of_the_largest_configuration_that_fit(runtime_revision_v2):
+    """200 agents in 50 communities (SC-005): the offer is built fast and fits the model request."""
+    from agents import Agent
+
+    from caller_runtime.adapters.foundry_text import request_size
+    from caller_runtime.services.conversation_agents import destination_handoff
+    from caller_runtime.services.handover_rules import destinations, with_fallback
+
+    document = copy.deepcopy(runtime_revision_v2())
+    fixed = [agent for agent in document["agents"] if agent["role"] != "ordinary"]
+    pattern = next(agent for agent in document["agents"] if agent["agentId"] == "b-peer")
+    pattern["capabilityAssignments"] = []
+    community = document["communities"][0]
+    document["agents"] = fixed + [
+        {
+            **pattern,
+            "agentId": f"agent-{index}",
+            "name": f"Agent {index:03}",
+            "description": f"Handles synthetic requests of kind {index} " + "x" * 200,
+            "communityId": f"community-{index % 50}",
+        }
+        for index in range(200 - len(fixed))
+    ]
+    document["communities"] = [
+        {**community, "communityId": f"community-{index}", "entryAgentId": f"agent-{index}"}
+        for index in range(50)
+    ]
+    document["relationships"] = document["communityConnections"] = document["tools"] = []
+    snapshot = snapshot_of(document)
+    started = time.perf_counter()
+    offered = destinations(snapshot, "routing")
+    assert time.perf_counter() - started < 1
+    assert len(offered) == 198 and sum(item.optional for item in offered) == 147
+    assert len({item.agent_id for item in offered}) == 198
+
+    def size(items):
+        handoffs = [
+            destination_handoff(
+                item, Agent(name=item.agent_name), enabled=True, invoke=lambda arguments: None
+            )
+            for item in with_fallback(items)
+        ]
+        return request_size("Synthetic routing prompt", "x" * 1000, [], handoffs)
+
+    required = [item for item in offered if not item.optional]
+    assert required == offered[:51] and size(required) <= 131072 < size(offered)
+    fitting = max(count for count in range(51, 199) if size(offered[:count]) <= 131072)
+    assert 51 < fitting < 128

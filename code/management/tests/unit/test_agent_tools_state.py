@@ -51,8 +51,4 @@ def test_without_the_editor_role_there_are_no_rows():
     root = rx.State(_reflex_internal_init=True)
     state = root.get_substate(AgentToolsState.get_full_name().split("."))
     assert not state.authorized
-    assert asyncio.run(_rows(state)) == []
-
-
-async def _rows(state) -> list:
-    return await state.agent_tool_rows
+    assert state.agent_tool_rows == []

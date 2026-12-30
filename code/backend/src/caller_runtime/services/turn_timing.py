@@ -13,6 +13,9 @@ Voice audio has no name, so a pause of `PAUSE_SECONDS` separates one line from t
 first audio of a line can start an answer. For a line that is never an answer (the greeting, a
 remark, a progress update, the line after a failure, the late answer to an interrupted turn) the
 collector is told that it comes, and leaves out the next line that starts.
+
+The first sentence of an answer can be spoken while the agent still writes. Its first word is only
+noted: a tool or a handover takes it back, and it counts once the agent has finished.
 """
 
 import asyncio
@@ -89,6 +92,12 @@ class Turn:
     handovers: list[dict[str, str]] = field(default_factory=list)
     steps: int = 0
     allowed: float = 0.0
+    # Voice: when the agent had finished the answer.
+    written: float | None = None
+    # Voice: the first sentence went out before that; the rest did too; the silence before it.
+    early: bool = False
+    rest: bool = False
+    pause: float | None = None
     # Text: the first text of the step in progress.
     reply: float | None = None
     # Voice: the delegation's position and the caller's words up to it.
@@ -174,7 +183,7 @@ class TurnTiming:
     def failed(self, task_id: str | None = None) -> None:
         """This work item failed, or the newest one did before it ran."""
         turn = self._turn if task_id is None else self._current(task_id)
-        if turn is not None:
+        if turn is not None and not (turn.early and self._answered(turn)):
             self._end(turn, "failed")
 
     # Text.
@@ -285,8 +294,22 @@ class TurnTiming:
             turn.remark = self._answer, words
         self._turn, self._caller, self._answer, self._speech = turn, None, None, None
 
-    def handed_over(self, task_id: str, *, fallback: bool = False) -> None:
-        """A part of an answer or the fixed failure line goes to the voice service."""
+    def written(self, task_id: str) -> None:
+        """The agent has finished the answer."""
+        turn = self._current(task_id)
+        if turn is not None:
+            turn.written = self.clock()
+
+    def taken_back(self, task_id: str) -> None:
+        """A tool or a handover follows the first sentence, so it wasn't the answer."""
+        turn = self._current(task_id)
+        if turn is not None and turn.early:
+            turn.early = False
+            turn.handed_over = turn.first = turn.ended = turn.playing = None
+
+    def handed_over(self, task_id: str, *, early: bool = False, fallback: bool = False) -> None:
+        """A part of an answer or the fixed failure line goes to the voice service. `early` marks
+        the first sentence of an answer that the agent still writes."""
         turn = self._current(task_id)
         if fallback:
             # It can follow other speech without a pause.
@@ -296,10 +319,12 @@ class TurnTiming:
             if task_id in self._interrupted:
                 self.other_line()
         elif turn.handed_over is None:
-            turn.handed_over = self.clock()
+            turn.handed_over, turn.early = self.clock(), early
             # A remark that is still unspoken gives way to the answer.
             if self._other_line == "after_pause":
                 self._other_line = None
+        elif turn.early and not early:
+            turn.rest = True
 
     def other_line(self) -> None:
         """The voice service gets a line that answers nothing: greeting, remark or update."""
@@ -309,7 +334,8 @@ class TurnTiming:
     def audio_received(self) -> float:
         """An audible frame came from the voice service; its time identifies it in `audio_sent`."""
         now = self.clock()
-        paused = now - self._audible_at >= PAUSE_SECONDS
+        silence = now - self._audible_at
+        paused = silence >= PAUSE_SECONDS
         self._audible_at = now
         turn = self._turn
         if self._closed:
@@ -317,7 +343,11 @@ class TurnTiming:
         if self._other_line == "next_audio" or (self._other_line is not None and paused):
             self._other_line = None
         elif turn is not None:
-            if turn.handed_over is not None and turn.first is None:
+            if turn.rest and (turn.first is not None or turn.playing is not None):
+                if paused and turn.pause is None:
+                    turn.pause = silence
+                    self._answered(turn)
+            elif turn.handed_over is not None and turn.first is None:
                 if paused:
                     turn.first = now
                 elif turn.playing is None:
@@ -337,21 +367,26 @@ class TurnTiming:
             heard += [turn.playing, turn.remark[0] if turn.remark is not None else None]
             if turn.first == received:
                 turn.ended = self.clock()
-                self._end(turn, "completed")
+                if not turn.early or turn.pause is not None:
+                    self._answered(turn)
         for speech in heard:
             if speech is not None and speech.received == received and speech.sent is None:
                 speech.sent = self.clock()
 
-    def _played_without_pause(self, turn: Turn) -> bool:
-        """Complete a turn whose answer followed other speech without a pause, as an estimate."""
-        if turn.first is not None or turn.playing is None or turn.playing.sent is None:
+    def _answered(self, turn: Turn) -> bool:
+        """Complete a turn whose answer was written and heard. If the answer followed other speech
+        without a pause, its start is an estimate."""
+        if turn.early and turn.written is None:
             return False
-        turn.ended, turn.estimated = turn.playing.sent, True
+        if turn.ended is None:
+            if turn.first is not None or turn.playing is None or turn.playing.sent is None:
+                return False
+            turn.ended, turn.estimated = turn.playing.sent, True
         self._end(turn, "completed")
         return True
 
     def _interrupt(self, turn: Turn) -> None:
-        if self._played_without_pause(turn):
+        if self._answered(turn):
             return
         turn.interrupted = True
         if turn.task_id is not None:
@@ -374,7 +409,7 @@ class TurnTiming:
         self._closed = True
         turn, answer = self._turn, self._answer
         if turn is not None:
-            if not self._played_without_pause(turn):
+            if not self._answered(turn):
                 self._end(turn, "failed")
         elif answer is not None and self._caller is not None:
             if answer.sent is not None:
@@ -385,6 +420,9 @@ class TurnTiming:
 
     def _end(self, turn: Turn, reason: Reason) -> None:
         self._turn = None
+        if reason != "completed":
+            # A first sentence that was heard isn't an answer; the time runs until now.
+            turn.ended = None
         self._ended_ms = max(self._ended_ms, turn.offset_ms)
         self._report(turn, reason)
 
@@ -459,6 +497,15 @@ class TurnTiming:
         def seconds(milliseconds: int) -> float:
             return min(MAX_LOG_SECONDS, milliseconds / 1000)
 
+        fields: dict[str, bool | float] = {
+            "handover": any(handover["result"] == "applied" for handover in turn.handovers)
+        }
+        if self.mode == "speech":
+            fields["early"] = turn.early
+            if turn.written is not None:
+                fields["written_seconds"] = seconds(at(turn.written))
+            if turn.pause is not None:
+                fields["pause_seconds"] = seconds(round(turn.pause * 1000))
         self._log(
             "failure" if reason == "failed" else "success",
             reason,
@@ -468,6 +515,7 @@ class TurnTiming:
             start_seconds=seconds(start_ms),
             agents_seconds=seconds(agents_ms),
             answer_seconds=seconds(answer_ms),
+            **fields,
         )
         if self._timed and reason == "completed":
             self._timed(total, turn.estimated)

@@ -677,16 +677,21 @@ def _frozen_ready(data):
 
 
 def _named_replies(data, choices, view):
-    """Resolve against the frozen presentation, never a newly allocated or unblocked ID."""
+    """Resolve against the frozen presentation, never a newly allocated or unblocked ID. A reply without an ID can only
+    mean the first list. After an earlier one, also a replaced or settled one, it has to name the ID."""
     shown = _frozen_ready(data)
     frozen = data.get("presentation", {})
+    pid = frozen.get("presentation_id")
+    first = not frozen.get("prior_ids") and all(
+        old.get("presented", {}).get("presentation_id") == pid for old in data["previous"])
     available = {item["id"]: item for item in choices}
     answers = defaultdict(list)
 
     for reply in data["replies"]:
         matches = (reply["gate"] == data["gate"] and _attributed(reply["author"], reply["source"])
-                   and reply.get("presentation_id") == frozen.get("presentation_id")
+                   and reply.get("presentation_id", pid) == pid
                    and reply["revision"] == frozen.get("revision"))
+        usable = {}
         for qid, raw in reply["answers"].items():
             records = shown.get(qid)
             item = available.get(qid)
@@ -700,13 +705,22 @@ def _named_replies(data, choices, view):
                 _reply_issue(view, qid, reply["source"], reply.get("presentation_id"),
                              "ambiguous or invalid answer")
                 continue
+            usable[qid] = answer
+        if "presentation_id" not in reply and not first:
+            named = ", ".join(f"{qid}: {reply['answers'][qid].strip()}" for qid in usable)
+            for qid in usable:
+                _reply_issue(view, qid, reply["source"], None,
+                             f"no presentation ID after an earlier list; answer again with: @copilot {pid} {named}")
+            continue
+        for qid, answer in usable.items():
+            item = available[qid]
             evidence = {
                 "feature": data["feature"], "authority": "human", "author": reply["author"],
                 "answer": answer, "source": reply["source"], "revision": reply["revision"],
                 "scope": item["scope"], "premises": item["premises"],
                 "rationale": f"Explicit reply to {qid} in {data['gate']}",
             }
-            answers[qid].append((evidence, reply["presentation_id"]))
+            answers[qid].append((evidence, pid))
     return answers
 
 
