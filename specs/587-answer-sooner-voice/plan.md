@@ -82,9 +82,9 @@ folder are below `code/backend/src/caller_runtime/`.
     For an early sentence the end of the turn is only noted. A tool or a handover takes it back.
     It counts once the agent has finished the answer and the first word was spoken, and is
     reported when the rest begins or the turn ends in another way. Until both are true, the turn
-    has no answer: an interruption, a failure or the end of the call ends it as today. The live `turn.timing` of
-    the Studio comes at the same moment and always before the next turn, as the Studio needs.
-    `observability.py` allows the new names.
+    has no answer: an interruption, a failure or the end of the call ends it as today. The live
+    `turn.timing` of the Studio comes at the same moment and always before the next turn, as the
+    Studio needs. `observability.py` allows the new names.
 
 ### Both parts
 
