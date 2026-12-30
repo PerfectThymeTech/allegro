@@ -296,7 +296,7 @@ class GatesLedgerTest(unittest.TestCase):
         self.assertEqual(gates.session_start({"SDD_SESSION_START": "1000120"}), ("1000120", "env"))
         with patch.object(gates.time, "time", return_value=1_000_060 + 50 * 60), patch.dict(os.environ, {}, clear=True):
             self.assertEqual(run("budget"), (1, "stop: 9 of 59 minutes left, under the 12-minute reserve. Pause cleanly "
-                                                "now: merge the default branch, log the pause, push, and refresh the "
+                                                "now: log the pause, push once, and refresh the "
                                                 "status block.\n"))
         checkout_copy.write_text("soon\n", encoding="utf-8")
         tmp_copy.unlink()
