@@ -1212,7 +1212,10 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
   before pressing the mic. The recording choice starts off each time. Permission
   denial leaves Text available. Outside interactive controls, Space invokes
   the available mic action. During Voice, **Mute microphone** stops capture;
-  **Mute replies** silences playback without hiding transcripts.
+  **Mute replies** silences playback without hiding transcripts. The status next to the
+  mic says what is going on: **Listening**, **Hearing you** while you speak, **Checking**
+  while the agents work on your request, with the seconds after 3 seconds, **Speaking**
+  while you hear the voice, and **Muted** while your microphone is off.
 - **Voice choice:** **Voice** in the header lists the voices of the catalog. A choice
   applies only to your own voice sessions, until you change it or leave or reload
   the page. It is never saved, and callers keep the published voice. Editors see

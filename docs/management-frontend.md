@@ -1870,6 +1870,51 @@ flowchart TD
     Stop -->|Missing receipt| Pending[No automatic restart]
 ```
 
+#### Voice status
+
+During a voice test, one line next to the microphone says what is going on now. `LabStatus` in
+`components/lab_status_js.py` works it out in the browser and keeps nothing. It uses the level of
+the microphone, the sound that has finished playing, and `request.status`, the event for the start
+and the end of a request.
+
+| Text | When |
+| --- | --- |
+| **Listening** | The microphone is on and nothing else is true |
+| **Hearing you** | The caller speaks: three of the last five 20 ms pieces reach a level of 0.03. It stays for pauses of up to 600 ms |
+| **Checking** | A request is being worked on. After 3 seconds the seconds follow, as in **Checking 7 s**. It stays for up to 1.5 seconds after the end, until the answer sounds or someone speaks |
+| **Speaking** | The voice is heard, also while the caller speaks. It stays for pauses of up to 600 ms |
+| **Muted** | The microphone is off. While a request is open or the voice is heard, the text is **Checking, muted** or **Speaking, muted** |
+
+```mermaid
+stateDiagram-v2
+    [*] --> Listening: microphone on
+    Listening --> Speaking: V
+    Hearing --> Speaking: V
+    Checking --> Speaking: V
+    Muted --> Speaking: V
+    Listening --> Hearing: C, not V
+    Checking --> Hearing: C, not V
+    Speaking --> Hearing: C, not V
+    Listening --> Checking: R, not V, not C
+    Hearing --> Checking: R, not V, not C
+    Speaking --> Checking: R, not V, not C
+    Muted --> Checking: R, not V
+    Hearing --> Listening: not V, not C, not R, microphone on
+    Speaking --> Listening: not V, not C, not R, microphone on
+    Checking --> Listening: not V, not C, not R, microphone on
+    Muted --> Listening: microphone on, not V, not R
+    Listening --> Muted: microphone off, not V, not R
+    Hearing --> Muted: microphone off, not V, not R
+    Speaking --> Muted: microphone off, not V, not R
+    Checking --> Muted: microphone off, not V, not R
+```
+
+V: the voice sounds. C: the caller speaks. R: a request is open. Each includes its time from the table.
+
+A screen reader hears only **Checking** once for each request, and **Listening** or **Muted** when the
+microphone goes on or off. These come from `#test-voice-announcement`, a separate polite live region,
+because the visible text changes every second. Every end of the test clears both and stops the timer.
+
 **Voice** in the header is `components/lab_voice.py` with the state in
 `state/test_session.py`. `LabServices` reads the published revision and the voice
 catalog on the server when the page opens, when a test begins and after it ends. It

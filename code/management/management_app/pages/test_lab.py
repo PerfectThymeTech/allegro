@@ -271,8 +271,8 @@ def _composer() -> rx.Component:
             ),
             rx.el.div(_audio_devices(), grid_area="devices"),
             rx.el.span(
+                rx.el.span(id="test-voice-status"),
                 id="test-capture",
-                role="status",
                 grid_area="capture",
                 color=var("voice-ink"),
                 font_size=var("fs-12"),
@@ -430,6 +430,8 @@ def _conversation() -> rx.Component:
             overflow="hidden",
             clip_path="inset(50%)",
         ),
+        # The visible status counts and changes too often to be read out.
+        rx.el.div(id="test-voice-announcement", aria_live="polite", class_name="allegro-sr-only"),
         rx.el.div(id="test-error", role="alert", color=var("danger-ink")),
         rx.el.div(id="test-error-hint", role="status", color=var("fg-muted")),
         # Scope the existing availability probe to the voice action, not a mode picker.

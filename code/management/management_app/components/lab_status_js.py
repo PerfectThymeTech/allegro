@@ -1,0 +1,115 @@
+"""Browser-only status of a Test Lab voice test: what is going on in the call now."""
+
+LAB_STATUS_CODE = r"""
+// How loud a 20 ms piece of the microphone is while the caller speaks, of 1. Three of the
+// last five have to be, so one knock isn't speech.
+const LAB_CALLER_LEVEL = 0.03;
+// A pause between two words may last this long.
+const LAB_PAUSE_MS = 600;
+// The end of a request can come this long before its answer is heard.
+const LAB_ANSWER_MS = 1500;
+const LAB_SECONDS_AFTER_MS = 3000;
+const LAB_ANNOUNCED_MS = 1000;
+
+// The status is worked out from what the page heard, played and was told. It is never kept.
+class LabStatus {
+    constructor(engine) { this.engine = engine; this.reset(); }
+
+    reset() {
+        clearTimeout(this.timer);
+        // On, off, or null while no voice test runs.
+        this.microphone = null;
+        this.levels = [];
+        this.callerAt = this.voiceAt = this.requestAt = this.endedAt = this.announcedAt = null;
+    }
+
+    // The shared engine names the microphone Active, Muted or Off, and Off at every end.
+    capture(value) {
+        if (value === "Off") {
+            this.reset();
+            this.engine.write("voice-status", "");
+            this.engine.write("voice-announcement", "");
+            return;
+        }
+        this.microphone = value === "Active";
+        this.levels = [];
+        this.callerAt = null;
+        this.announce(this.microphone ? "Listening" : "Muted");
+        this.update();
+    }
+
+    level(peak) {
+        if (!this.microphone) return;
+        this.levels = [...this.levels.slice(-4), peak];
+        if (peak >= LAB_CALLER_LEVEL && (this.callerAt !== null ||
+            this.levels.filter(level => level >= LAB_CALLER_LEVEL).length >= 3))
+            this.callerAt = performance.now();
+        this.update();
+    }
+
+    // The page has finished playing sound of the voice.
+    voice() {
+        if (this.microphone === null) return;
+        this.voiceAt = performance.now();
+        this.update();
+    }
+
+    request(state) {
+        if (this.microphone === null) return;
+        const now = performance.now();
+        if (state === "started") {
+            this.requestAt = now;
+            this.endedAt = null;
+            this.announce("Checking");
+        } else if (this.requestAt !== null) this.endedAt = now;
+        this.update();
+    }
+
+    // Only the changes that matter to a screen reader. The text goes, so nobody reads it later.
+    announce(text) {
+        this.announcedAt = performance.now();
+        this.engine.write("voice-announcement", text);
+    }
+
+    text(now) {
+        const muted = this.microphone ? "" : ", muted";
+        if (this.voiceAt !== null) return "Speaking" + muted;
+        if (this.callerAt !== null) return "Hearing you";
+        if (this.requestAt !== null) {
+            const time = now - this.requestAt;
+            return "Checking" + (time > LAB_SECONDS_AFTER_MS ?
+                " " + Math.floor(time / 1000) + " s" : "") + muted;
+        }
+        return this.microphone ? "Listening" : "Muted";
+    }
+
+    update() {
+        clearTimeout(this.timer);
+        if (this.microphone === null) return;
+        const now = performance.now();
+        const over = (since, time) => since !== null && now - since >= time;
+        if (over(this.callerAt, LAB_PAUSE_MS)) this.callerAt = null;
+        if (over(this.voiceAt, LAB_PAUSE_MS)) this.voiceAt = null;
+        if (over(this.endedAt, LAB_ANSWER_MS) ||
+            this.endedAt !== null && (this.callerAt !== null || this.voiceAt !== null))
+            this.requestAt = this.endedAt = null;
+        if (over(this.announcedAt, LAB_ANNOUNCED_MS)) {
+            this.announcedAt = null;
+            this.engine.write("voice-announcement", "");
+        }
+        const text = this.text(now), element = this.engine.element("voice-status");
+        if (element && element.textContent !== text) element.textContent = text;
+        // The next moment at which something can change without a new sound or event.
+        const next = [[this.callerAt, LAB_PAUSE_MS], [this.voiceAt, LAB_PAUSE_MS],
+            [this.endedAt, LAB_ANSWER_MS], [this.announcedAt, LAB_ANNOUNCED_MS]]
+            .filter(([since]) => since !== null).map(([since, time]) => since + time - now);
+        if (this.requestAt !== null) {
+            const time = now - this.requestAt;
+            next.push((time > LAB_SECONDS_AFTER_MS ? (Math.floor(time / 1000) + 1) * 1000 :
+                LAB_SECONDS_AFTER_MS + 1) - time);
+        }
+        if (next.length)
+            this.timer = setTimeout(() => this.update(), Math.ceil(Math.min(...next)));
+    }
+}
+"""
