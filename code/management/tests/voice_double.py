@@ -86,6 +86,10 @@ class Session:
         elif message["type"] == "turn":
             self.runtime.asked.append(message)
             self.runtime.work(self.runtime.reply(message))
+        elif message["type"] == "drop" and message["id"] != self.runtime.asked[-1]["id"]:
+            self.put("error", code="invalid_control")
+        elif message["type"] == "drop":
+            self.runtime.dropped.append(message["id"])
 
     async def close(self):
         self.closed_at = asyncio.get_running_loop().time()
@@ -164,6 +168,8 @@ class Voices:
         self.recording = None
         # What the text model says about interrupting the next answer, turn by turn.
         self.interrupts = []
+        # The turns whose words the app took back, and how long words arrive before their sound.
+        self.dropped, self.breath = [], 0.0
 
     @property
     def caller(self):
@@ -217,9 +223,12 @@ class Voices:
         interrupts = self.interrupts.pop(0) if self.interrupts else False
         await asyncio.sleep(0.5)
         self.caller.put("turn", id=turn["id"], next=then, interruptNext=interrupts)
-        if then == "wait":
+        if then == "wait" or turn["id"] in self.dropped:
             return
-        await self.caller.say(text, 1.0 if text else 0)
+        # The voice can't be stopped, so the sound of words that are dropped later still arrives.
+        self.caller.words(text)
+        await asyncio.sleep(self.breath)
+        await self.caller.say("", 1.0 if text else 0)
 
     def hears(self):
         if self.answering is not None:

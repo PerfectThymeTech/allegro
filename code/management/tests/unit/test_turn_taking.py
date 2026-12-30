@@ -41,6 +41,24 @@ def interrupted(again, *heard, text="Hello there. Your order will arrive"):
     )
 
 
+def spoken_over(text, *heard, agent=((5, 12),)):
+    """The caller says `text` around an answer, and the agent speaks again much later."""
+    return (
+        GREETING,
+        ASKS,
+        (1, "agent", "Your order will arrive on Friday.", *agent),
+        (2, "caller", text, *heard),
+        (2, "agent", "Anything else?", (20, 21)),
+    )
+
+
+def stopped_after(seconds):
+    return (
+        f"The agent stopped {seconds} seconds after the caller interrupted, "
+        "over the limit of 0.5 seconds."
+    )
+
+
 @pytest.mark.parametrize(
     ("parts", "turn", "reason", "slowest"),
     [
@@ -102,6 +120,34 @@ def interrupted(again, *heard, text="Hello there. Your order will arrive"):
             1,
             "The answer started after 3.0 seconds, over the limit of 2.0 seconds.",
             9000,
+        ),
+        # A listening sound while the agent speaks is no turn, no interruption and no overlap.
+        (spoken_over("Mm-hmm. Okay.", (7, 7.4), (8, 9, 1)), 2, KEPT, 1000),
+        # The transcript can come before both sounds or after them, so one stretch has no words.
+        (spoken_over("Mm-hmm. Okay.", (7, 7.4), (8, 9, 2)), 2, KEPT, 1000),
+        (spoken_over("Mm-hmm. Okay.", (7, 7.4), (8, 9, 0)), 2, KEPT, 1000),
+        (spoken_over("Okay.", (8.1, 9), agent=((5, 8), (8.6, 12, 3))), 2, KEPT, 1000),
+        (spoken_over("हम्म।", (7, 7.5)), 2, KEPT, 1000),
+        (spoken_over("음, 오케이.", (7, 7.8)), 2, KEPT, 1000),
+        # Everything else still counts.
+        (spoken_over("Yes.", (7, 7.5)), 2, stopped_after("5.0"), 12500),
+        (spoken_over("Stop.", (7, 7.5)), 2, stopped_after("5.0"), 12500),
+        (spoken_over("Mm-hmm.", (7, 8.1)), 2, stopped_after("5.0"), 11900),
+        (spoken_over("Mm-hmm. Okay. Okay.", (7, 7.9)), 2, stopped_after("5.0"), 12100),
+        (spoken_over("Okay. And Monday?", (7, 7.4), (8, 9.5, 1)), 2, stopped_after("4.0"), 10500),
+        (spoken_over("Mm-hmm. Stop.", (7, 7.4), (8, 9, 2)), 2, stopped_after("5.0"), 11000),
+        (spoken_over("Mm-hmm. Stop.", (7, 7.4), (8, 9, 0)), 2, stopped_after("5.0"), 11000),
+        (
+            spoken_over("Okay.", (13, 13.5)),
+            2,
+            "The answer started after 6.5 seconds, over the limit of 2.0 seconds.",
+            6500,
+        ),
+        (
+            spoken_over("Okay.", (4.8, 5.4)),
+            2,
+            "Both talked at the same time for 0.4 seconds, over the limit of 0.3 seconds.",
+            800,
         ),
     ],
 )

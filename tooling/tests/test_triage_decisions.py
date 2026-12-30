@@ -224,6 +224,30 @@ class DecisionTest(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         choices.check_inline_outputs([dict(guard, **changes)], proposed)
 
+    def test_a_mistyped_thread_id_is_taken_from_the_reply(self):
+        """#477: one wrong character in one resolution discarded a whole round."""
+        guards = [{"thread": f"PRRT_{n}", "root": n, "resolved": False, "action": "review", "head": HEAD} for n in (11, 12)]
+        says = [{"type": "reply_to_pull_request_review_comment", "comment_id": n, "output_id": f"so_{n}",
+                 "body": f"Not applied: checked.\n{choices.none_line(n)}"} for n in (11, 12)]
+
+        def closes(thread, reply):
+            return {"type": "resolve_pull_request_review_thread", "thread_id": thread, "depends-on": reply}
+
+        items = choices.use_replied_threads(guards, [*says, closes("PRRT_x", "so_11"), closes("PRRT_11", "so_12")])
+        self.assertEqual([i.get("thread_id") for i in items], [None, None, "PRRT_11", "PRRT_12"])
+        choices.check_inline_outputs(guards, items, url=PR_URL)
+        for wrong in (closes("PRRT_x", "so_99"), closes("PRRT_x", None)):
+            with self.subTest(wrong), self.assertRaisesRegex(ValueError, "outside the locked review batch"):
+                choices.check_inline_outputs(guards, choices.use_replied_threads(guards, [*says, wrong]), url=PR_URL)
+
+    def test_a_stopped_round_always_gives_the_reason(self):
+        for error, reason in ((choices.RoundStopped("50% done. Do this."), "50%25 done. Do this."),
+                              (ValueError("E11 has `two`\nreplies."), "`E11 has two replies.` Add `sdd:re-triage` to try again.")):
+            with self.subTest(reason), patch.object(sys, "argv", ["sweep", "--verify-decisions"]), \
+                    patch.object(sweep, "_main", side_effect=error), redirect_stdout(StringIO()) as out:
+                self.assertRaises(ValueError, sweep.main)
+                self.assertEqual(out.getvalue(), f"::error title=Review triage stopped::{reason}\n")
+
     def test_round_without_a_reply_says_whether_the_agent_gave_up(self):
         guard = {"thread": "PRRT_11", "root": 11, "resolved": False}
 

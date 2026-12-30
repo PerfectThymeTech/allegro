@@ -181,9 +181,9 @@ def test_text_model_probe_calls_like_the_runtime(probes):
 @pytest.mark.quick
 def test_wait_probe_follows_the_timetable_and_keeps_no_transcript(probes):
     timing = probes["wait_feedback_timing"]
-    assert timing.cue_times(5, 2.5, 10) == [2.5]
-    assert timing.cue_times(25, 2.5, 10) == [2.5, 12.5, 22.5]
-    assert timing.cue_times(2, 2.5, 10) == []
+    assert timing.cue_times(5, 2.5, (5, 6, 7, 8)) == [2.5]
+    assert timing.cue_times(37, 2.5, (5, 6, 7, 8)) == [2.5, 7.5, 13.5, 20.5, 28.5, 36.5]
+    assert timing.cue_times(2, 2.5, (5, 6, 7, 8)) == []
     assert timing.is_german("Einen Moment bitte, ich prüfe das noch.")
     assert not timing.is_german("One moment please, I am still checking that.")
     first = timing.judge_remark("en", 5, 0, 2.5, 4.1, "One moment please.", None)
@@ -288,7 +288,7 @@ def test_wait_probe_imports_the_runtimes_cues_timetable_and_fallback_goodbye():
         "caller_runtime.services.wait_feedback": {
             "FIRST_REMARK_SECONDS",
             "REMARK_CUES",
-            "REMARK_EVERY_SECONDS",
+            "REMARK_PAUSES_SECONDS",
         },
         "caller_runtime.services.session_end": {"FALLBACK_GOODBYE"},
         # The shipped voice instructions (GPT-Live prompt).

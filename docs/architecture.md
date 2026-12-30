@@ -193,7 +193,8 @@ flowchart LR
 - **Turn-taking** checks the voice calls of simulated callers in `services/turn_taking.py`, without the
   runtime and without a model. It reads the optional `stretches` of a stored part: when each side was
   heard, and how many words came before. They hold no words and no sound. A call without them is **Not
-  applicable**. The slowest answer is worked out from the same times when a page shows the result.
+  applicable**. The slowest answer is worked out from the same times when a page shows the result. Both
+  leave out [listening sounds](management-frontend.md#judges) of the caller while the agent speaks.
   Every new voice call keeps `stretches`, also without such a judge, so an older image can't read any of
   these calls. It can't read a judge of this type or its results either. See
   [Choose limits for Turn-taking](runbooks/evaluation.md#choose-limits-for-turn-taking).
@@ -319,6 +320,10 @@ flowchart LR
 - The caller interrupts by its setting: never, once at the first number in digits (or else in the
   third answer), or in every second answer. For any other text the text model decides. An
   interruption shows in the times: the caller's part starts before Allegro's part stops.
+- Otherwise the caller doesn't talk over Allegro. After one second of silence it prepares its next words
+  or its goodbye. If Allegro is heard again before the caller is, the app drops them. The caller listens
+  to the end and decides again with everything it heard. Dropped words are neither stored nor counted
+  as a turn.
 - A caller with the background "Train, light noise", "Street" or "Busy office" calls with that noise,
   also while it is silent. Allegro and listeners hear it; during the caller's last words Allegro
   hears only the noise. With "Quiet" or any other text the sound is passed on unchanged.
@@ -746,8 +751,10 @@ sequenceDiagram
 ```
 
 The session clock starts at `ready`, not at first speech. Agent changes never reset it.
-Workers compress five-second windows off the audio path. When full, refuse a new recording;
-on overflow or storage failure stop recording, not the call. Management reads under one ETag
+Workers compress five-second windows off the audio path. When full, refuse a new recording.
+A failed write is repeated for up to 30 seconds with its position in the recording as the
+condition, so storage never keeps a part twice. On overflow or a longer storage failure stop
+recording, not the call. Management reads under one ETag
 and mixes only on demand. It completes non-stream audit before releasing the response; a
 stream reserves before the first byte and completes after delivery or disconnect.
 
@@ -783,7 +790,7 @@ flowchart LR
     AP --> TextAgent
     TA --> TextAgent
     Live -- "delegation" --> VoiceAgent
-    VoiceAgent -- "reply parts, progress" --> Live
+    VoiceAgent -- "reply parts, wait remarks" --> Live
     History[("Shared history: one per conversation")] <--> VoiceAgent
     History <--> TextAgent
     Live -. "transcripts" .-> History
@@ -798,21 +805,23 @@ flowchart LR
   shipped voice text. The texts of authors are sent as they are.
 - The **shared history** belongs to the conversation, not to an agent. The runtime owns it: in
   voice it lives in the session's executor, ordered by session time, and holds the caller's and
-  the voice assistant's transcripts, the delegation results, tool calls and results, handovers
-  and progress; it is purged when the session ends. In text it is loaded from and saved to the
+  the voice assistant's transcripts, the delegation results, tool calls and results and
+  handovers; it is purged when the session ends. In text it is loaded from and saved to the
   stored conversation. Every working agent continues from the whole history, and a handover
   passes the same history to the destination within the same work item.
 - Handovers are SDK handoffs that the published graph offers to the active agent and the runtime
   checks again when they are applied; see [conversation endpoints](conversation-endpoints.md#handovers).
 - A working agent's instructions are composed per modality: platform rules, global prompt,
-  prompt, addition, blank-line separated with empty parts skipped, at most 36 KiB. A projection
+  prompt, addition, blank-line separated with empty parts skipped, at most 36 KiB. In voice, one line that there
+  are no progress reports follows the platform rules, on top of that limit in the runtime, when a
+  text of the agent asks for `report_progress`. A projection
   from an earlier management release carries no layers, so the runtime's shipped platform rules
   stand in.
 - Management stores only the values editors set and resolves every absent field to the shipped
   default in the runtime projection before computing `policyHash`. A session keeps the snapshot it
   started with.
-- Working agents report progress with `report_progress`; text streams it as `progress` events and
-  voice speaks it through the speaking model. See [conversation endpoints](conversation-endpoints.md).
+- Working agents in text report progress with `report_progress`, streamed as `progress` events.
+  Voice agents don't have the tool; the runtime fills a wait with remarks of its own. See [conversation endpoints](conversation-endpoints.md).
 
 ## Feature 002 Shared Test Runtime
 
@@ -891,8 +900,10 @@ A failed test frees its slot within 30 seconds. The close of a failed test is bo
 what GPT-Live or a model request does not confirm in time is settled as `released_unconfirmed`. Every
 replica writes an owner heartbeat every 10 seconds while it holds slots and sweeps the authority every
 5 seconds: it releases slots that were fenced 20 seconds ago and slots whose owner has not written a
-heartbeat for 20 seconds (a restarted or lost replica). A voice test the service ends (idle limit while
-listening, 25 seconds before the time limit or the sign-in expiry, or the conversation size limit)
+heartbeat for 20 seconds (a restarted or lost replica). A voice test the service ends (a second idle
+limit without a word after Allegro asked whether the caller is still there, which it does no earlier
+than after 60 seconds if the caller asked for a moment, 25 seconds before the time limit or the
+sign-in expiry, or the conversation size limit)
 moves to `closing`: the open wait's remarks stop, caller audio is no longer forwarded, the Goodbye
 agent writes a short goodbye within 5 seconds (or a fixed guidance stands in), GPT-Live says it, and
 the session closes normally by `closeBy` with `ended` `inactivity`, `time_limit` or
@@ -902,7 +913,8 @@ and [scaling](runbooks/scaling.md#slot-release-after-a-failure).
 ```mermaid
 stateDiagram-v2
     [*] --> active: admission
-    active --> closing: idle limit, time limit, sign-in expiry or size limit
+    active --> active: idle limit, the caller is asked or has a requested moment
+    active --> closing: next idle limit without a word, time limit, sign-in expiry or size limit
     closing --> released: goodbye delivered or closeBy, verified close
     active --> released: Stop, verified close
     active --> fenced: failure (browser, GPT-Live, model, store)

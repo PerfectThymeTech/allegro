@@ -185,7 +185,7 @@ class StatusTest(unittest.TestCase):
     def describe(self, checks=None, findings=(), runs=(), **changes):
         pr = {**self.PR, **changes}
         return "\n".join(tool.describe(pr, {"SDD gates": set()}, [self.GREEN] if checks is None else checks, list(findings),
-                                       tool.running(pr, list(runs)), "main"))
+                                       tool.running(pr, list(runs)), tool.started_workflows(pr, list(runs)), "main"))
 
     def check(self, number, conclusion):
         return {"name": "SDD gates", "conclusion": conclusion, "databaseId": number, "url": f"https://run{number}"}
@@ -217,7 +217,7 @@ class StatusTest(unittest.TestCase):
                 with mock.patch.object(tool.sweep, "gh_pages", return_value=[rules]):
                     required = tool.required_checks(REPO, "main")
                 pr = {**self.PR, "mergeStateStatus": state}
-                self.assertIn(expected, "\n".join(tool.describe(pr, required, checks, [], [], "main")))
+                self.assertIn(expected, "\n".join(tool.describe(pr, required, checks, [], [], [], "main")))
 
     def test_says_what_is_missing(self):
         run = {"head_repository": {"full_name": REPO}, "path": ".github/workflows/sdd-review-triage.lock.yml"}
@@ -228,6 +228,13 @@ class StatusTest(unittest.TestCase):
             ("READY TO MERGE", {"checks": [self.GREEN, self.check(3, "CANCELLED")], "mergeStateStatus": "UNSTABLE"}),
             ("READY TO MERGE", {"checks": [self.GREEN, {**self.check(3, "FAILURE"), "name": "Optional"}]}),
             ("`SDD gates` hasn't started", {"checks": []}),
+            # A job that waits for others isn't listed yet (#478).
+            ("`SDD gates` hasn't started yet (running: `Foundation CI`)", {"checks": [], "runs": [
+                {"path": ".github/workflows/ci.yml", "name": "Foundation CI", "head_sha": HEAD, "head_branch": "feature"},
+                {"path": ".github/workflows/ci.yml", "name": "Old CI", "head_sha": "b" * 40, "head_branch": "feature"},
+                {**run, "name": "SDD review triage", "display_title": "SDD review triage", "head_sha": HEAD}]}),
+            ("draft: Titel – ä\n    missing: to be marked ready for review; a person's answer (`sdd:needs-input`)",
+             {"isDraft": True, "labels": {"nodes": [{"name": "sdd:needs-input"}]}}),
             ("`SDD gates` is running", {"checks": [self.GREEN, self.check(3, None)]}),
             ("`SDD gates` failed: https://run3", {"checks": [self.GREEN, self.check(3, "FAILURE")]}),
             ("`SDD gates` was canceled: https://run3", {"checks": [self.check(3, "CANCELLED")]}),

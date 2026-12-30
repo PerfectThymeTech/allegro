@@ -28,6 +28,7 @@ from caller_runtime.domain.conversation import TestAuthority
 from caller_runtime.domain.latency import Latency
 from caller_runtime.observability import Telemetry
 from caller_runtime.services import conversation as conversation_service
+from caller_runtime.services.idle_question import IdleQuestion
 from caller_runtime.services.record_writer import MAX_PENDING, RecordWriter
 from caller_runtime.services.text_conversation import TextConversationService, TurnRecording
 from tests.contract.test_status_endpoint import AUTH, Workload, build, counting
@@ -372,6 +373,7 @@ class VoiceSession:
         self.request = None
         self.delegations = set()
         self.timing = conversation_service.TurnTiming("speech", log=lambda *_, **__: None)
+        self.idle_question = IdleQuestion()
 
     async def send_timing(self, emit):
         assert self.timing.take() == []

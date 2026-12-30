@@ -672,7 +672,7 @@ open it.
 | Layer | Where you change it |
 |---|---|
 | Voice frontend (Voice only) | Channels. It speaks with the caller, passes each request to the agent and never sees the agent's texts |
-| Platform rules, with the rule added by **Announce agent changes** | Channels |
+| Platform rules, with the rule added by **Announce agent changes** and, in voice, a line that there are no progress reports when a text asks for `report_progress` | Channels |
 | Global prompt | Channels |
 | Agent prompt | Here. **Restore default** resets a pre-defined agent |
 | Voice or text addition | Here, with **Add** and **Remove** |
@@ -738,9 +738,11 @@ Open **Settings** (`/settings`); it needs the editor role. It groups the service
 
 - **Voice**: the voice drop-down lists the runtime's voice catalog grouped by language, labeled
   like "Quartz — English (Australian), feminine", with the environment default marked. The idle
-  timeout is an integer from 30 to 120 seconds. The voice conversation instructions, voice
-  platform rules, voice global prompt and the quiet update on delegation switch are described
-  below.
+  timeout is an integer from 30 to 120 seconds, for voice calls. After this long without a word,
+  Allegro asks whether the caller is still there. It ends the call after the same time again. If
+  the caller asked for a moment, Allegro asks after 60 seconds at the earliest. The voice
+  conversation instructions, voice platform rules, voice global prompt and the quiet update on
+  delegation switch are described below.
 - **Text**: the reply length limit is an integer from 1 to the runtime's limit; it applies to text
   replies and delegated work, not to spoken output. The text platform rules and text global
   prompt are described below.
@@ -836,6 +838,9 @@ line, with empty parts left out:
 3. the agent's prompt,
 4. the agent's addition for that modality.
 
+Voice agents don't have the `report_progress` tool. When one of the four voice texts still asks for
+it, one line that there are no progress reports follows the platform rules.
+
 The composed text is at most 36 KiB in either modality. The speaking model never receives
 platform rules, global prompts, agent prompts or additions: it gets the voice conversation
 instructions and the delegation scope, one line per community it may delegate for, taken from
@@ -864,6 +869,23 @@ the routing descriptions (see [Handovers](#handovers-schema-230)).
   sent as it is: adapt it yourself when the environment changes its voice model.
 - **Quiet update on delegation** (stored key `quietHandover`) is on by default. Switched off, the
   speaking model gets no quiet note when it hands a request to the agents.
+- **Language.** The shipped texts, voice and text alike, start in English and change the language
+  only for a whole sentence in another language, when the user asks for it or, at the start of the
+  conversation, for two or more clear words. A name, a number, an accent or a single word never
+  changes it.
+- **Numbers.** The shipped voice texts ask for order, invoice and phone numbers digit by digit in
+  small groups ("eight, one, five" for 815), and for amounts and dates as people say them. The
+  agents write these numbers in digits, exactly as given.
+- **Answers.** The shipped voice texts ask for the answer first, in one or two short sentences. The
+  voice says a few varied words such as "Sure, one second." only before a lookup or an action,
+  never twice in a row and never before something it can answer itself. It never promises a
+  result, such as a transfer, before the result is known. When something isn't possible, it says
+  so once and offers the best next step.
+- **Listening.** The shipped voice instructions ask for moderate, short listening sounds such as
+  "mm-hmm" while the caller explains something, never over an answer. When the caller interrupts,
+  the voice stops at once, even in the middle of a word, listens to the end and answers only the
+  newest request. After a question, it stays silent until the caller speaks or the application
+  sends text.
 - **No waiting sound.** The shipped voice instructions do not ask GPT-Live for a background sound
   during waits; between the spoken remarks of a wait the caller hears silence (see
   [waits](conversation-endpoints.md#waits)). Feature 008 tried such a sentence on int and removed
@@ -1235,7 +1257,10 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
   before pressing the mic. The recording choice starts off each time. Permission
   denial leaves Text available. Outside interactive controls, Space invokes
   the available mic action. During Voice, **Mute microphone** stops capture;
-  **Mute replies** silences playback without hiding transcripts.
+  **Mute replies** silences playback without hiding transcripts. The status next to the
+  mic says what is going on: **Listening**, **Hearing you** while you speak, **Checking**
+  while the agents work on your request, with the seconds after 3 seconds, **Speaking**
+  while you hear the voice, and **Muted** while your microphone is off.
 - **Voice choice:** **Voice** in the header lists the voices of the catalog. A choice
   applies only to your own voice sessions, until you change it or leave or reload
   the page. It is never saved, and callers keep the published voice. Editors see

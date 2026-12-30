@@ -90,24 +90,26 @@ def audible(pcm: bytes) -> bool:
     return bool(samples) and max(max(samples), -min(samples)) >= AUDIBLE_PEAK
 
 
-# Live's transcript clock is not the forwarded audio: with the microphone paused for 25 s it ran 4 s
-# past it on int, and the browser drops capture whenever its credit arrives late. Against time since
-# the first forwarded frame it ran up to 2.4 s ahead within 75 s and 3.7 s after 294 s on int, and
-# it starts at admission, about a second before the browser's first frame.
-TRANSCRIPT_DRIFT_RATIO = 1.02
-TRANSCRIPT_DRIFT_MS = 10000
 # Live transcribed within about 3 s of the audio on int.
 SPEECH_RECENCY_SECONDS = 10.0
+# Live's session clock also moves forward with every text the runtime appends, so it runs further
+# ahead of the time since the first forwarded frame the longer a call lasts: 13.9 s after 148 s on
+# int. It can't tell whether the caller spoke. A clock beyond this is only logged.
+CLOCK_AHEAD_RATIO = 1.02
+CLOCK_AHEAD_MS = 10000
 
 
-def observed_speech(end_ms: float, frames: tuple[float, float] | None, now: float) -> bool:
-    """Whether a provider transcript belongs to audio this session forwarded.
+def observed_speech(frames: tuple[float, float] | None, now: float) -> bool:
+    """Whether a provider transcript can belong to audio this session forwarded.
 
     `frames` holds the loop times of the first and the latest forwarded frame.
     """
-    if frames is None or now - frames[1] > SPEECH_RECENCY_SECONDS:
-        return False
-    return end_ms <= (now - frames[0]) * 1000 * TRANSCRIPT_DRIFT_RATIO + TRANSCRIPT_DRIFT_MS
+    return frames is not None and now - frames[1] <= SPEECH_RECENCY_SECONDS
+
+
+def clock_far_ahead(end_ms: float, frames: tuple[float, float], now: float) -> bool:
+    """Whether Live's clock is unusually far ahead of the time since the first forwarded frame."""
+    return end_ms > (now - frames[0]) * 1000 * CLOCK_AHEAD_RATIO + CLOCK_AHEAD_MS
 
 
 class OversizedFrame(PermissionError):
@@ -150,6 +152,10 @@ class PlaybackQueue:
         self._bytes += len(pcm)
         self._audible_bytes += len(pcm) if loud else 0
         self._ready.set()
+
+    def clear(self) -> None:
+        self._items.clear()
+        self._bytes = self._audible_bytes = 0
 
     async def get(self) -> tuple[int, bytes, bool, float | None]:
         while not self._items:
@@ -229,6 +235,7 @@ def server_control(event: dict[str, Any]) -> dict[str, Any]:
         "history.condensed": (set(), set()),
         "progress": ({"state", "text"}, set()),
         "turn.timing": ({"timing"}, set()),
+        "request.status": ({"state"}, set()),
         "audio.credit": ({"availableSamples"}, {"acceptedAudioSequence"}),
         "command.ack": ({"acceptedSequence"}, set()),
         "pong": ({"nonce"}, set()),
@@ -246,6 +253,8 @@ def server_control(event: dict[str, Any]) -> dict[str, Any]:
     ):
         raise PermissionError("invalid_server_control")
     checked = dict(event)
+    if kind == "request.status" and checked["state"] not in ("started", "ended"):
+        raise PermissionError("invalid_server_control")
     if kind == "error":
         public = public_error(str(checked["code"]))
         checked["code"] = public.code
@@ -961,7 +970,10 @@ def create_router(
                 greeters.add(asyncio.create_task(session.send_timing(wire.emit)))
 
             async def ender() -> EndRecord:
-                """Say goodbye and end when the service must end the call (R9)."""
+                """Say goodbye and end when the service must end the call (R9).
+
+                A silent caller is asked first whether they are still there (feature 584).
+                """
                 while True:
                     await asyncio.sleep(END_CHECK_SECONDS)
                     if session.context_limit and not end_requested:
@@ -977,8 +989,22 @@ def create_router(
                         )
                     )
                     segments = session.speech_segments
-                    if reason is None or segments is None:
+                    if segments is None:
                         continue
+                    if reason in (None, "inactivity"):
+                        step = session.idle_question.look(
+                            utc_now(), listening=listening.listening, reached=reason is not None
+                        )
+                        if step in ("ask", "wait"):
+                            # The next idle limit starts now, also if nobody hears the question.
+                            deadline = await renew()
+                            if deadline is not None:
+                                listening.renewed(deadline)
+                                if step == "ask":
+                                    await session.ask_idle_question(segments.current)
+                        if step != "goodbye":
+                            continue
+                        reason = "inactivity"
                     return await end_session(
                         session=session,
                         segment=segments.current,
@@ -992,12 +1018,31 @@ def create_router(
             ending = asyncio.create_task(ender())
             tasks.add(ending)
 
+            request_open = False
+
+            async def request_started() -> None:
+                """Tell a client that asked for it that a request is being worked on."""
+                nonlocal request_open
+                # The worker can be done before the acceptance is; then nothing starts.
+                if settings.request_status and session.working:
+                    request_open = True
+                    await wire.emit({"type": "request.status", "state": "started"})
+
+            async def request_ended() -> None:
+                """Tell the client that no accepted request is left, however the last one ended."""
+                nonlocal request_open
+                if request_open and not session.working:
+                    request_open = False
+                    await wire.emit({"type": "request.status", "state": "ended"})
+
             async def work() -> None:
                 while True:
                     await work_ready.wait()
                     work_ready.clear()
-                    while await session.process_next(emit=wire.emit):
-                        pass
+                    more = True
+                    while more:
+                        more = await session.process_next(emit=wire.emit)
+                        await request_ended()
                     if session.ended:
                         return
 
@@ -1017,7 +1062,7 @@ def create_router(
             tasks.add(watcher)
             forwarded: dict[int, tuple[float, float]] = {}
             speech_end: dict[int, float] = {}
-            unobserved_logged: set[int] = set()
+            unobserved_logged: set[bool] = set()
 
             def greeting_event(outcome: str, reason: str, seconds: float | None = None) -> None:
                 activity.event(
@@ -1157,7 +1202,7 @@ def create_router(
                         now = asyncio.get_running_loop().time()
                         frames = forwarded.get(generation)
                         observed = kind == "session.input_transcript.delta" and observed_speech(
-                            event["end_ms"], frames, now
+                            frames, now
                         )
                         input_speech = observed and event["end_ms"] > speech_end.get(generation, -1)
                         if kind == "session.output_transcript.delta":
@@ -1181,11 +1226,16 @@ def create_router(
                                 interrupted_generation = generation
                         if (
                             kind == "session.input_transcript.delta"
-                            and not observed
-                            and generation not in unobserved_logged
+                            and (
+                                not observed
+                                or frames is not None
+                                and clock_far_ahead(event["end_ms"], frames, now)
+                            )
+                            and observed not in unobserved_logged
                         ):
-                            # Timing only, never content, so the next unrenewed idle can be named.
-                            unobserved_logged.add(generation)
+                            # Timing only, never content: once for speech that didn't count and
+                            # once for a clock far ahead, which drops nothing.
+                            unobserved_logged.add(observed)
                             activity.diagnostic(
                                 "test.speech.unobserved",
                                 mode="speech",
@@ -1245,6 +1295,7 @@ def create_router(
                         await session.send_timing(wire.emit)
                         if not accepted.duplicate:
                             awaiting_reply_audio = generation
+                            await request_started()
                         work_ready.set()
 
             if session.speech_segments is None:

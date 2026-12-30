@@ -58,6 +58,7 @@ class Side(Protocol):
     async def hear(self, pcm: bytes) -> None: ...
     async def played(self, sequence: int) -> None: ...
     async def send(self, kind: str, **fields: Any) -> None: ...
+    async def drop(self, turn: str) -> None: ...
 
 
 @dataclass(slots=True)
@@ -217,6 +218,10 @@ class Speaker:
             self._heard = len(self.part.words)
         return done
 
+    def forget(self) -> None:
+        """Its words that wait for their sound won't be heard."""
+        self._waiting = []
+
     def _close(self) -> Part | None:
         done, self.part = self.part, None
         self.agent, self._following = self._following or self.agent, None
@@ -254,6 +259,8 @@ class VoiceCall:
         self._turn = 0
         # The caller decided to speak, and its sound hasn't started.
         self._expected = False
+        # The turn that isn't an interruption, until its sound starts, and the wish before it.
+        self._unheard: tuple[str, bool] | None = None
         # What the caller heard since it was asked last, and until when.
         self._heard: list[str] = []
         # The part that the caller interrupts, and how many of its words it was told already.
@@ -382,7 +389,7 @@ class VoiceCall:
             self._parts.put_nowait(part)
             self._spoken.set()
         if self._expected and self._caller.part is not None:
-            self._turn, self._expected = turn, False
+            self._turn, self._expected, self._unheard = turn, False, None
             self._spoke_at = self._caller.part.started
         part = self._agent.step(now, self._turn, answer, sound)
         self._talk.agent = self._agent.agent
@@ -395,6 +402,12 @@ class VoiceCall:
                 self._heard.append(text)
             if part.agent in self._closing:
                 return True
+        if self._agent.part is not None and self._unheard is not None:
+            # Allegro goes on, so the caller listens to the end and then decides again.
+            (dropped, self._wants_to), self._unheard = self._unheard, None
+            self._expected = False
+            self._caller.forget()
+            await self._speaking.drop(dropped)
         if self._caller_is_next(now) or self._caller_interrupts(now):
             self._ready.set()
         return False
@@ -448,11 +461,12 @@ class VoiceCall:
             number += 1
             self._spoken.clear()
             choice = await self._ask(number)
-            if choice.next == "wait":
+            if choice is None or choice.next == "wait":
                 continue
             if choice.next != "go_on":
                 self._expected = True
-                await self._last_words()
+                if not await self._last_words():
+                    continue
                 self._end(choice.next)
                 return
             # The caller was asked once more, so a goal that it just reached wins over the limit.
@@ -461,7 +475,8 @@ class VoiceCall:
                 return
             self._expected = True
 
-    async def _ask(self, number: int) -> Choice:
+    async def _ask(self, number: int) -> Choice | None:
+        """What the caller does next; None when Allegro went on before the caller had decided."""
         heard: list[str] = []
         size = 0
         part = self._agent.part
@@ -477,23 +492,30 @@ class VoiceCall:
                 break
             heard.insert(0, text)
         self._heard, self._asked_until = [], self._heard_until
-        await self._speaking.send(
-            "turn", id=f"turn-{number}", heard=heard, interrupting=interrupting
-        )
+        turn = f"turn-{number}"
+        self._unheard = None if interrupting else (turn, self._wants_to)
+        await self._speaking.send("turn", id=turn, heard=heard, interrupting=interrupting)
         choice = await self._speaking.choices.get()
-        self._wants_to = choice.interrupt_next
         self._asked_at = asyncio.get_running_loop().time()
         self._ready.clear()
+        if not interrupting and self._unheard is None:
+            return None
+        self._wants_to = choice.interrupt_next
+        if choice.next == "wait":
+            self._unheard = None
         return choice
 
-    async def _last_words(self) -> None:
-        """Until the caller said them, or didn't begin to."""
+    async def _last_words(self) -> bool:
+        """Until the caller said them, or didn't begin to; False when Allegro went on first."""
         loop = asyncio.get_running_loop()
         begin_by = loop.time() + LAST_WORDS_SECONDS
         while not self._spoken.is_set():
+            if not self._expected and self._caller.part is None:
+                return False
             if self._expected and not self._speaking.sound_left and loop.time() > begin_by:
-                return
+                return True
             await asyncio.sleep(STEP_SECONDS)
+        return True
 
     async def _store(self) -> None:
         """Beside the clock, so that slow storage delays neither the sound nor the end."""

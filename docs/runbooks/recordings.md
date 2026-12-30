@@ -116,8 +116,9 @@ owner retry procedure above even if the most recent request is no longer in the 
 ## Failure and rollback
 
 For capture failure check worker saturation, encoder errors, DNS, identity grants, latency
-and throttling. A storage timeout can mean an append committed: never replay it. A prefix
-may remain playable. After 600 seconds plus 15 seconds for finalization, a stale open object
+and throttling. The runtime repeats a failed write by itself for up to 30 seconds, and its
+condition makes that safe. A storage timeout can still mean that the last append committed:
+never repeat a write by hand. A prefix may remain playable. After 600 seconds plus 15 seconds for finalization, a stale open object
 is treated as incomplete or failed. Preserve evidence and investigate; do not merge tracks,
 overwrite the object or restart capture mid-call.
 

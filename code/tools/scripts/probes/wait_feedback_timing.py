@@ -6,7 +6,7 @@ conversation instructions in the words of that model, feeds silent caller audio 
 microphone, and then:
 
 - `--delays 5,15,25`: for each delay, sends the runtime's remark cues on the runtime's timetable
-  (first at `FIRST_REMARK_SECONDS`, then every `REMARK_EVERY_SECONDS` until the delay) as
+  (first at `FIRST_REMARK_SECONDS`, then after each of `REMARK_PAUSES_SECONDS` until the delay) as
   `session.commentary.append`. It records the cue-to-first-word latency of every remark, whether
   the first remark starts within 5 s of the simulated request, and whether a remark repeats the
   previous one word for word.
@@ -45,15 +45,15 @@ GERMAN_WORDS = frozenset(
 )
 
 
-def remark_schedule() -> tuple[tuple[str, ...], float, float]:
+def remark_schedule() -> tuple[tuple[str, ...], float, tuple[float, ...]]:
     """The runtime's remark cues and timetable."""
     from caller_runtime.services.wait_feedback import (
         FIRST_REMARK_SECONDS,
         REMARK_CUES,
-        REMARK_EVERY_SECONDS,
+        REMARK_PAUSES_SECONDS,
     )
 
-    return tuple(REMARK_CUES), float(FIRST_REMARK_SECONDS), float(REMARK_EVERY_SECONDS)
+    return tuple(REMARK_CUES), float(FIRST_REMARK_SECONDS), tuple(REMARK_PAUSES_SECONDS)
 
 
 def fallback_goodbye() -> str:
@@ -87,13 +87,13 @@ def commentary_event(content: str) -> dict[str, Any]:
     return {"type": "session.commentary.append", "delegation_id": None, "content": content}
 
 
-def cue_times(delay: float, first: float, every: float) -> list[float]:
-    """When each remark cue is sent during a wait of `delay` seconds."""
-    times = []
+def cue_times(delay: float, first: float, pauses: Sequence[float]) -> list[float]:
+    """When each remark cue is sent during a wait of `delay` seconds; the last pause repeats."""
+    times: list[float] = []
     moment = first
     while moment < delay:
         times.append(round(moment, 3))
-        moment += every
+        moment += pauses[min(len(times), len(pauses)) - 1]
     return times
 
 
@@ -220,13 +220,13 @@ async def with_session(settings: common.ProbeSettings, credential: Any, work: An
 
 
 async def remarks_run(session: Session, language: str, delay: float) -> list[dict[str, Any]]:
-    cues, first, every = remark_schedule()
+    cues, first, pauses = remark_schedule()
     if language == "de":
         await session.speak(common.GERMAN_TURN, SPEECH_LIMIT_SECONDS)
     began = time.monotonic()
     results: list[dict[str, Any]] = []
     previous: str | None = None
-    for index, at in enumerate(cue_times(delay, first, every)):
+    for index, at in enumerate(cue_times(delay, first, pauses)):
         await asyncio.sleep(max(0.0, began + at - time.monotonic()))
         sent_at = time.monotonic() - began
         latency, _last, transcript = await session.speak(

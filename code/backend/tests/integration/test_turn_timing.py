@@ -28,9 +28,9 @@ from tests.integration.test_conversation import reviewed_runtime_options as revi
 from tests.integration.test_voice_session_end import (
     GOODBYE,
     forwarded,
+    past_the_question,
     said,
     start,
-    to_idle_limit,
 )
 from tests.integration.test_voice_wait_feedback import ANSWER, commentary, remarks
 from tests.unit.test_admission import admission_case as admission_case
@@ -333,7 +333,7 @@ def main_phases(timing):
 
 @pytest.mark.parametrize("asked", [True, False])
 def test_a_delegated_voice_turn_runs_from_caller_stops_to_the_first_audio_of_the_answer(
-    voice_endpoint, clock, asked
+    voice_endpoint, clock, monkeypatch, asked
 ):
     endpoint = voice_endpoint
 
@@ -345,10 +345,12 @@ def test_a_delegated_voice_turn_runs_from_caller_stops_to_the_first_audio_of_the
         clock.advance(0.1)
         # The rest of the sentence arrives after the delegation.
         clock.recorded("caller_words", words, endpoint, 1000, 1200)
-        # Not caller speech: far ahead of the audio this session forwarded.
-        words(endpoint, 50000, 60000)
-        # A remark while the agents work is not the answer.
-        clock.recorded("audio_sent", sound, endpoint)
+        # Not caller speech: no caller audio was forwarded recently.
+        with monkeypatch.context() as quiet:
+            quiet.setattr("caller_runtime.api.voice.SPEECH_RECENCY_SECONDS", -1)
+            words(endpoint, 50000, 60000)
+            # A remark while the agents work is not the answer.
+            clock.recorded("audio_sent", sound, endpoint)
         clock.advance(0.3)
         answered(endpoint, provider, clock, "delegation-1")
 
@@ -501,7 +503,7 @@ def test_an_undelegated_voice_turn_is_sent_when_it_is_final(
         if ending == "goodbye":
             events = played(browser)
             clock.listening()
-            to_idle_limit(endpoint, admission_case[3])
+            past_the_question(endpoint, admission_case[3], provider)
             wait_for(lambda: said(provider, GOODBYE))
             assert turns(endpoint.client.app.state.telemetry)
             sound(endpoint)
@@ -660,23 +662,12 @@ def test_the_greeting_does_not_answer_words_that_overlap_it(
     assert not timings(events) and not entries
 
 
-@pytest.mark.parametrize("line", ["remark", "update"])
-def test_a_line_for_an_interrupted_turn_is_no_answer(voice_endpoint, clock, monkeypatch, line):
+def test_a_remark_for_an_interrupted_turn_is_no_answer(voice_endpoint, clock, monkeypatch):
     from caller_runtime.services import wait_feedback
 
     monkeypatch.setattr(wait_feedback, "FIRST_REMARK_SECONDS", 0.3)
     monkeypatch.setattr(wait_feedback, "SPEAKING_SECONDS", 0.3)
     endpoint = voice_endpoint
-    update = "Checking that for you."
-    if line == "update":
-        endpoint.controls["wire_actions"] = [
-            ("report_progress", {"state": "still_working", "message": update})
-        ]
-
-    def spoken(provider):
-        if line == "remark":
-            return remarks(provider, "delegation-1")
-        return update in commentary(provider, "delegation-1")
 
     def scenario(browser, provider):
         clock.advance(1.0)
@@ -685,9 +676,7 @@ def test_a_line_for_an_interrupted_turn_is_no_answer(voice_endpoint, clock, monk
         wait_for(endpoint.entered.is_set)
         clock.advance(0.6)
         clock.recorded("caller_words", words, endpoint, 1200, 1500)
-        if line == "update":
-            release_model(endpoint)
-        wait_for(lambda: spoken(provider))
+        wait_for(lambda: remarks(provider, "delegation-1"))
         clock.advance(0.5)
         clock.recorded("audio_sent", sound, endpoint)
 

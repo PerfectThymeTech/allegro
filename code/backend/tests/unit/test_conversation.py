@@ -2691,7 +2691,6 @@ def test_progress_rate_limit_repeats_still_working_after_ten_seconds_and_drops_s
             "still_working",
             "completed",
         ]
-        assert state.final_reported
         reasons = [e["reason_code"] for e in telemetry.events if e["event"] == "test.progress"]
         assert reasons == [
             "still_working",
@@ -2755,9 +2754,8 @@ def test_quiet_handover_follows_the_published_switch(
     asyncio.run(scenario())
 
 
-@pytest.mark.parametrize("final", [False, True])
-def test_failure_line_stands_in_only_without_a_final_progress_state(
-    live_case, text_execution_case, monkeypatch, final
+def test_a_failure_in_voice_gives_the_fixed_sentence_once(
+    live_case, text_execution_case, monkeypatch
 ):
     from caller_runtime.observability import Telemetry
     from caller_runtime.services.conversation import WORK_FAILED_LINE, ConversationExecutor
@@ -2778,11 +2776,6 @@ def test_failure_line_stands_in_only_without_a_final_progress_state(
         )
 
         async def failing(item, emit):
-            if final:
-                progress = controller._progress[item.receipt.task_id]
-                await controller._report_progress(
-                    item, progress, "failed", "The lookup failed.", emit
-                )
             raise PermissionError("model_unavailable")
 
         monkeypatch.setattr(controller, "_execute", failing)
@@ -2807,19 +2800,14 @@ def test_failure_line_stands_in_only_without_a_final_progress_state(
             if e["type"] == "session.commentary.append" and e["delegation_id"] == "delegation-fail"
         ]
         reasons = [e["reason_code"] for e in telemetry.events if e["event"] == "test.progress"]
-        if final:
-            assert spoken == ["The lookup failed."] and reasons == ["failed"]
-            last = controller.history.entries[-1]
-            assert last.items()[0]["content"] == "Status (failed): The lookup failed."
-        else:
-            assert spoken == [ANSWER_NOTE + WORK_FAILED_LINE] and reasons == ["fallback_line"]
+        assert spoken == [ANSWER_NOTE + WORK_FAILED_LINE] and reasons == ["fallback_line"]
         await segment.close()
         await controller.close()
 
     asyncio.run(scenario())
 
 
-def test_speech_progress_is_spoken_with_the_delegation_and_shown_in_the_browser(
+def test_a_voice_agent_cannot_report_progress_and_its_question_is_sent_once(
     live_case, text_execution_case
 ):
     from caller_runtime.services.conversation import ConversationExecutor
@@ -2827,7 +2815,8 @@ def test_speech_progress_is_spoken_with_the_delegation_and_shown_in_the_browser(
 
     service, repository, clock, socket, opened = live_case
     setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
-    controls["wire_actions"] = progress_actions(("still_working", "Checking that for you."))
+    question = "Which invoice do you mean?"
+    controls["reply"] = question
 
     async def scenario():
         original, segment = await opened()
@@ -2843,7 +2832,7 @@ def test_speech_progress_is_spoken_with_the_delegation_and_shown_in_the_browser(
                 {
                     "type": "session.delegation.created",
                     "delegation": {
-                        "id": "delegation-progress",
+                        "id": "delegation-question",
                         "type": "delegation",
                         "target": "client",
                     },
@@ -2857,53 +2846,262 @@ def test_speech_progress_is_spoken_with_the_delegation_and_shown_in_the_browser(
             e["content"]
             for e in socket.sent
             if e["type"] == "session.commentary.append"
-            and e["delegation_id"] == "delegation-progress"
+            and e["delegation_id"] == "delegation-question"
         ]
-        assert spoken == [
-            "Checking that for you.",
-            ANSWER_NOTE + "Synthetic shared streamed reply",
-        ]
-        assert [m for m in messages if m["type"] == "progress"] == [
-            {
-                "type": "progress",
-                "state": "still_working",
-                "text": "Checking that for you.",
-                "generation": slot.generation,
-            }
-        ]
+        assert spoken == [ANSWER_NOTE + question]
+        assert "report_progress" not in json.dumps(requests)
         await segment.close()
         await controller.close()
 
     asyncio.run(scenario())
 
 
+def test_a_voice_test_shows_the_agent_and_the_tool_only_in_the_console(
+    live_case, text_execution_case, monkeypatch
+):
+    from caller_runtime.observability import Telemetry
+    from caller_runtime.services.conversation import ConversationExecutor
+    from caller_runtime.services.conversation_policy import ConversationPolicy
+    from caller_runtime.services.wait_feedback import FIRST_REMARK_SECONDS
+
+    service, repository, clock, socket, opened = live_case
+    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+    telemetry = Telemetry("caller-runtime", "local")
+    remarks_due = []
+
+    async def capability(self, *args, **kwargs):
+        return {"name": "Synthetic public result"}
+
+    def route(body):
+        # Routing hands over to b-entry, which uses the same tool twice and then answers.
+        if len(requests) == 1:
+            return handoff_to(body, "Synthetic beta routing"), {}
+        tool = next(t["name"] for t in body["tools"] if t["name"].startswith("public_"))
+        return (tool, {"inputs": {}}) if len(requests) < 4 else None
+
+    monkeypatch.setattr(ConversationPolicy, "capability", capability)
+    controls["route"] = route
+
+    async def scenario():
+        original, segment = await opened()
+        slot = await service.check_output(original.session_id, original.owner_epoch, generation=1)
+        policy = ConversationPolicy(
+            slot=slot, snapshot=service.configuration.pin(), admission=service
+        )
+        controller = ConversationExecutor(
+            policy=policy,
+            text_adapter=adapter,
+            utc_now=clock.utc_now,
+            capability_client=object(),
+            telemetry=telemetry,
+        )
+
+        async def show(message):
+            if message["type"] == "progress":
+                remarks_due.extend(
+                    wait.ready_at() - wait.started for wait in controller._waits.values()
+                )
+            await emit(message)
+
+        event = segment.protocol.accept(
+            json.dumps(
+                {
+                    "type": "session.delegation.created",
+                    "delegation": {
+                        "id": "delegation-lines",
+                        "type": "delegation",
+                        "target": "client",
+                    },
+                    "offset_ms": 10,
+                }
+            )
+        )
+        await controller.submit_delegation(segment, event, task_text="Synthetic clear request")
+        assert await controller.process_next(emit=show)
+        shown = [message for message in messages if message["type"] == "progress"]
+        assert shown == [
+            {"type": "progress", "state": "still_working", "text": text, "generation": 1}
+            for text in (
+                "Routing is working on it",
+                "b-entry is working on it",
+                "b-entry is using public-lookup",
+            )
+        ]
+        assert remarks_due == [pytest.approx(FIRST_REMARK_SECONDS)] * 3
+        kept = [entry.items() for entry in controller.history.entries]
+        for elsewhere in (socket.sent, requests, kept, telemetry.events):
+            assert "is working on it" not in json.dumps(elsewhere)
+            assert "is using" not in json.dumps(elsewhere)
+        await segment.close()
+        await controller.close()
+
+    asyncio.run(scenario())
+
+
+def test_status_lines_are_short_few_and_only_for_voice(text_execution_case, monkeypatch):
+    from caller_runtime.services.conversation import ProgressState
+    from caller_runtime.services.conversation_policy import ConversationPolicy
+
+    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+
+    async def capability(self, *args, **kwargs):
+        return {"name": "Synthetic public result"}
+
+    def route(body):
+        tool = next(t["name"] for t in body["tools"] if t["name"].startswith("public_"))
+        return (tool, {"inputs": {}}) if len(requests) == 1 else None
+
+    monkeypatch.setattr(ConversationPolicy, "capability", capability)
+    controls["route"] = route
+
+    async def scenario():
+        controller = await setup()
+        controller.capability_client = object()
+        item = await controller.submit_text("text-lines", "Synthetic clear request")
+        assert await controller.process_next(emit=emit)
+        assert len(requests) == 2 and messages[-1]["type"] == "text.completed"
+        assert not [message for message in messages if message["type"] == "progress"]
+        controller._progress[item.receipt.task_id] = ProgressState()
+        for text in ("x" * 300, "x" * 250, "a", "a", "b", "a", "c", "d", "e"):
+            await controller._status_line(item, text, emit)
+        shown = [message["text"] for message in messages if message["type"] == "progress"]
+        assert shown == ["x" * 200, "a", "b", "a", "c", "d"]
+        await controller.close()
+
+    asyncio.run(scenario())
+
+
+def test_status_lines_keep_the_whole_name_of_the_tool(live_case, text_execution_case, monkeypatch):
+    from types import SimpleNamespace
+
+    from caller_runtime.services.conversation import (
+        STATUS_LINE_CHARACTERS,
+        ConversationExecutor,
+        ProgressState,
+        StepActions,
+    )
+    from caller_runtime.services.conversation_policy import ConversationPolicy
+
+    service, repository, clock, socket, opened = live_case
+    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+
+    async def capability(self, *args, **kwargs):
+        return {"name": "Synthetic public result"}
+
+    monkeypatch.setattr(ConversationPolicy, "capability", capability)
+    names = ["lookup-" + "x" * 120 + end for end in "ab"]
+    assert {len(name) for name in names} == {128}
+
+    async def scenario():
+        original, segment = await opened()
+        slot = await service.check_output(original.session_id, original.owner_epoch, generation=1)
+        controller = ConversationExecutor(
+            policy=ConversationPolicy(
+                slot=slot, snapshot=service.configuration.pin(), admission=service
+            ),
+            text_adapter=adapter,
+            utc_now=clock.utc_now,
+            capability_client=object(),
+        )
+        event = segment.protocol.accept(
+            json.dumps(
+                {
+                    "type": "session.delegation.created",
+                    "delegation": {
+                        "id": "delegation-long",
+                        "type": "delegation",
+                        "target": "client",
+                    },
+                    "offset_ms": 10,
+                }
+            )
+        )
+        await controller.submit_delegation(segment, event, task_text="Synthetic clear request")
+        item = controller.queue.take(now=clock.utc_now())
+        controller._progress[item.receipt.task_id] = ProgressState()
+        for name in names:
+            tool = controller._tool(
+                "public_lookup",
+                {"inputs": {"type": "object"}},
+                item,
+                slot,
+                StepActions(),
+                tool_id="public",
+                action_id=name,
+                agent_name="Agent " + "y" * 122,
+                emit=emit,
+            )
+            context = SimpleNamespace(tool_call_id="call_" + name[-1])
+            await tool.on_invoke_tool(context, json.dumps({"inputs": {}}))
+        shown = [message["text"] for message in messages if message["type"] == "progress"]
+        assert [text.rpartition(" is using ")[2] for text in shown] == names
+        assert all(text.startswith("Agent y") for text in shown)
+        assert all(len(text) <= STATUS_LINE_CHARACTERS for text in shown)
+        controller.queue.finish(item.receipt)
+        await segment.close()
+        await controller.close()
+
+    asyncio.run(scenario())
+
+
+def test_the_model_request_accepts_the_line_about_reports_on_top_of_the_limit(
+    text_execution_case,
+):
+    from agents import ModelSettings
+
+    from caller_runtime.services.modality_defaults import NO_PROGRESS_RULE
+
+    adapter = text_execution_case[-1]
+    # Only the limit of the instructions counts here, not the one of the whole request.
+    adapter.max_input_tokens = 128 * 1024
+
+    def check(text):
+        adapter._settings(text, [], ModelSettings(), [], [], None, None, None)
+
+    async def scenario():
+        await text_execution_case[0]()
+        full = "x" * 36 * 1024
+        check(full)
+        check("rules\n" + NO_PROGRESS_RULE + full[5:])
+        for text in (full + "x", "rules\n" + NO_PROGRESS_RULE + full):
+            with pytest.raises(PermissionError, match="model_context_limit"):
+                check(text)
+
+    asyncio.run(scenario())
+
+
 @pytest.mark.parametrize(
-    ("end_ms", "since_first_s", "since_last_s", "verified"),
+    ("end_ms", "since_first_s", "since_last_s", "counts", "far_ahead"),
     [
         # Recorded on int: Live transcript time against time since the first forwarded frame.
-        (8400, 8.86, 0.4, True),
-        (75800, 73.38, 0.4, True),
-        (297600, 293.88, 0.4, True),
+        (8400, 8.86, 0.4, True, False),
+        (75800, 73.38, 0.4, True, False),
+        (297600, 293.88, 0.4, True, False),
         # Microphone paused for 25 s: Live ran 4 s past the 21.4 s actually forwarded.
-        (25400, 46.35, 0.4, True),
+        (25400, 46.35, 0.4, True, False),
         # A first utterance shortly after ready, with the Live clock a second ahead.
-        (4600, 2.0, 0.4, True),
+        (4600, 2.0, 0.4, True, False),
         # About ten minutes with Live's clock 12 s ahead.
-        (612000, 600.0, 0.4, True),
-        # Speech after the microphone stopped forwarding, and speech past the forwarded time.
-        (8000, 20.0, 10.5, False),
-        (14000, 3.0, 0.4, False),
-        (700000, 600.0, 0.4, False),
+        (612000, 600.0, 0.4, True, False),
+        # Issue 580: the clock 13.9 s ahead after 147.7 s, and further ahead early and late.
+        (161600, 147.749, 0.4, True, True),
+        (14000, 3.0, 0.4, True, True),
+        (700000, 600.0, 0.4, True, True),
+        # Speech after the microphone stopped forwarding, whatever the clock says.
+        (8000, 20.0, 10.5, False, False),
+        (80000, 20.0, 10.5, False, True),
     ],
 )
-def test_input_speech_counts_while_audio_is_forwarded_and_within_the_live_clock_drift(
-    end_ms, since_first_s, since_last_s, verified
+def test_input_speech_counts_while_audio_is_forwarded_however_far_the_live_clock_is_ahead(
+    end_ms, since_first_s, since_last_s, counts, far_ahead
 ):
-    from caller_runtime.api.voice import observed_speech
+    from caller_runtime.api.voice import clock_far_ahead, observed_speech
 
     # Counting forwarded samples rejected speech once capture had gaps, so idle expired mid-answer.
-    assert observed_speech(end_ms, (100.0 - since_first_s, 100.0 - since_last_s), 100.0) is verified
-    assert observed_speech(end_ms, None, 100.0) is False
+    frames = (100.0 - since_first_s, 100.0 - since_last_s)
+    assert observed_speech(frames, 100.0) is counts
+    assert clock_far_ahead(end_ms, frames, 100.0) is far_ahead
+    assert observed_speech(None, 100.0) is False
 
 
 def test_shared_model_readiness_uses_pinned_welcome_before_initial_ready_without_tools(

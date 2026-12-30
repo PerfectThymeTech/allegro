@@ -173,6 +173,15 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   reply to a fixed finding leaves as it is on purpose, with a reason. Security
   or privacy holes and lost data stay exceptions. Merge `main` into open pull
   requests ([upgrade notes](docs/versioning.md#260-to-261)).
+- Upgraded from 2.6.1 to
+  [agentic-engineering 2.7.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.7.0)
+  ([#232](https://github.com/PerfectThymeTech/allegro/issues/232)).
+  The merge queue skips the browser tests, runtime tests, images, Terraform and
+  the end-to-end journey if a green CI run of the same pull request has tested
+  exactly the same files outside `specs/`. The native checks and the candidate
+  history always run. Agents can finish while `Project checks` is running,
+  because the merge waits for it. Merge `main` into open pull requests
+  ([upgrade notes](docs/versioning.md#261-to-270)).
 
 ### Changed (Allegro differences from the template)
 

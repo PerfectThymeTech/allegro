@@ -76,7 +76,8 @@ Feature 008 adds writes to the test authority and a little model use per voice c
 | Release sweep | One authority read every 5 s per replica; a write only when it releases a slot | Cosmos read, rare replace |
 | Idle renewal while busy | One authority write every 10 s per voice session while a request, a greeting, a goodbye or output is in progress | Cosmos conditional replace |
 | Idle renewal on caller speech | One authority write per caller turn (unchanged) | Cosmos conditional replace |
-| Spoken remarks during a wait | The first after 2.5 s, then one every 10 s, at most 10 per request | GPT-Live commentary (output audio only); no text-model call |
+| Question to a silent caller | One or two authority writes per question, one question per silence; the call then holds its slot for about one more idle limit. During a requested moment (60 s), one more write before each idle limit | Cosmos conditional replace, GPT-Live commentary; no text-model call |
+| Spoken remarks during a wait | The first after 2.5 s (4 s after words of GPT-Live), then after 5, 6, 7 and 8 s without a word, at most 10 per request | GPT-Live commentary (output audio only); no text-model call |
 | Goodbye at a server-side end | One Goodbye-agent request per ended call (low reasoning effort, at most 256 output tokens, 5 s) | Text model |
 
 At the five-slot limit with one replica this is about 0.1 heartbeat writes, 0.2 sweep reads and up to
@@ -711,12 +712,17 @@ network, attempts, timeouts and failures alongside the aggregates below. Do not 
 ### Resource and cost checks
 
 Each replica permits five recording workers including finalizers and five management media
-requests. Each recorder queues at most 512 frames and 256 KiB PCM; each track stops at
-28 MiB compressed or 600 s. Five-second paired windows yield about one append/s for five
-continuous calls, plus starts and finalization (at most 122 writes per full call, under
-96 MiB per object with headers and indexes). Overload stops recording, not the call.
+requests. Each recorder queues at most 6,144 frames and 3 MiB PCM, so that sound can wait
+while a failed write is repeated for up to 30 seconds. Five recorders hold at most 15 MiB of
+sound, about 19 MiB with its objects, before the encoders and the storage client. The sound can
+stay in memory for the call and up to 15 s after it.
+Each track stops at 28 MiB compressed or 600 s. Five-second paired windows yield about one append/s for five
+continuous calls, plus starts and finalization (at most 122 logical writes per full call, under
+96 MiB per object with headers and indexes). During a fault, repeated attempts come on top of
+these writes for requests, throttling and cost. Overload stops recording, not the call.
 The environment owner must price observed stored bytes per call × daily volume × retained
-days (30 plus deletion lag), read/range, list, write and delete transactions, private endpoint
+days (30 plus deletion lag), read/range, list, write (with repeated attempts) and delete
+transactions, private endpoint
 traffic, encoder and decoder CPU, audit RU including checkpoints, diagnostics and alert
 ingestion. Include one cross-partition `call-audit` existence query per bound management
 replica per minute (one scalar result at most, two-second deadline). Measure RU and latency
