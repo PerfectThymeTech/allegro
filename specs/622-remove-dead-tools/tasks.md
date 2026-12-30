@@ -27,7 +27,7 @@ T004 and T005 both edit `docs/development-setup.md`, and the checks need the mac
 
 **Independent Test**: Read *Roll back* from top to bottom; step 2 has everything for the pulls.
 
-- [ ] T002 [US1] Put the texts of plan.md, step 2, into docs/runbooks/image-publishing.md, delete the row about the copy in docs/runbooks/terraform-delivery.md, and delete code/tools/scripts/copy_int_images.py, code/tools/tests/test_copy_int_images.py and the tests of the copy in code/tools/tests/test_static_checks.py (FR-001 to FR-004).
+- [X] T002 [US1] Put the texts of plan.md, step 2, into docs/runbooks/image-publishing.md, delete the row about the copy in docs/runbooks/terraform-delivery.md, and delete code/tools/scripts/copy_int_images.py, code/tools/tests/test_copy_int_images.py and the tests of the copy in code/tools/tests/test_static_checks.py (FR-001 to FR-004).
   - First replace `test_int_copy_and_rollback_share_anonymous_pulls` with the test of step 2. It fails before the guide changes, because the step has no `docker pull` line.
   - Leave `test_rollback_returns_both_apps_to_one_commit` unchanged.
   - Check: `uv run --directory code/tools --no-sync python -m pytest -q tests/test_static_checks.py` and the quick check pass. The docs check prints the notes for spec 113.
