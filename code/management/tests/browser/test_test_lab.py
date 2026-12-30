@@ -722,6 +722,8 @@ def test_lab_voice_choice_restarts_a_voice_session_only_after_confirmation(voice
         expect(choice).to_contain_text("Marin")
         expect(status).to_have_text("Live")
     assert page.evaluate("media.stopped") == 0
+    mic.click()
+    expect(mic).to_have_accessible_name("Unmute the microphone")
     pick_voice(page, "Quartz")
     expect(dialog.get_by_role("button", name="Cancel")).to_be_focused()
     page.keyboard.press("Tab")
@@ -730,12 +732,14 @@ def test_lab_voice_choice_restarts_a_voice_session_only_after_confirmation(voice
     expect(choice).to_contain_text("Quartz")
     expect(mic).to_be_focused()
     expect(status).to_have_text("Press the mic to start Voice.")
+    expect(mic).to_have_accessible_name("Start voice")
     expect(choice).to_be_enabled()
     # One stop, and nothing starts or records before the tester presses the microphone.
     assert page.evaluate("media.stopped === 1 && media.tickets.length === 1")
     expect(page.get_by_role("switch", name="Record this session")).not_to_be_checked()
     page.keyboard.press("Enter")
     expect(status).to_have_text("Live")
+    expect(mic).to_have_accessible_name("Mute the microphone")
     assert page.evaluate("media.voices") == [None, "quartz"]
     # The voice in use asks nothing.
     pick_voice(page, "Quartz")
