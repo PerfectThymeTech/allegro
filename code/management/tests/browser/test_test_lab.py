@@ -1219,6 +1219,10 @@ def test_lab_server_end_after_replacement_stop_starts_once_after_cleanup(voice_p
     page.wait_for_function("!!media.release")
     expect(status).to_have_text("Stopping…")
     expect(new).to_be_disabled()
+    starts = []
+    page.on(
+        "request", lambda sent: starts.append(1) if sent.url.endswith("/auth/session") else None
+    )
     # Read the view in the receipt's own task: the purge precedes any fresh start, and until the
     # receipt there is only the first session.
     released = page.evaluate("""() => {
@@ -1248,12 +1252,13 @@ def test_lab_server_end_after_replacement_stop_starts_once_after_cleanup(voice_p
     expect(thread).not_to_contain_text("Previous thread")
     expect(message).to_have_value("")
     if cleanup == "pending":
-        # The receipt starts a session in its own task, so its ticket precedes this answer.
+        # A start asks for the session in the receipt's own task, long before this request.
         page.evaluate("fetch('/v1/status', {cache: 'no-store'}).then(answer => answer.text())")
     else:
         # A second session would come before the answer to a message in the first one.
         say(page, "Later")
     sessions = 1 if cleanup == "pending" else 2
+    assert len(starts) == sessions - 1
     assert page.evaluate("[media.identities.length, new Set(media.identities).size]") == [
         sessions,
         sessions,
