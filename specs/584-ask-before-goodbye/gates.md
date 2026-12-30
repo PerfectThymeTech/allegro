@@ -59,3 +59,5 @@ as a person's answer or approval.
 - 2026-12-30 — resumed: issue, the open pull request 589 and the full diff compared with the approved design; scope and impacts unchanged; an answer without a listed phrase gets the question at the normal limit, as FR-005 says
 - 2026-12-30 — scope compared before T001: issue, approved design at 47747832 and diff agree, no new impact
 - 2026-12-30 — reproduction {"requirement":"specs/584-ask-before-goodbye/spec.md#requirements","test":"code/backend/tests/integration/test_idle_question.py::test_a_silent_caller_is_asked_before_the_goodbye","revision":"snapshot:b5e585b0625be5c5856cd18739857599bd9f3dee0b1529976715a80e66b0aa1d","expected":"one question at the first idle limit, the goodbye after another","actual":"the goodbye starts at the first idle limit and no question is sent","result":"fail"}
+- 2026-12-30 — scope compared before T002: issue, approved design at 47747832 and diff agree, no new impact
+- 2026-12-30 — T002 checked: 2077 backend tests passed, the new tests passed 10 times while other tests ran, the quick check passed

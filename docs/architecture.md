@@ -886,8 +886,8 @@ A failed test frees its slot within 30 seconds. The close of a failed test is bo
 what GPT-Live or a model request does not confirm in time is settled as `released_unconfirmed`. Every
 replica writes an owner heartbeat every 10 seconds while it holds slots and sweeps the authority every
 5 seconds: it releases slots that were fenced 20 seconds ago and slots whose owner has not written a
-heartbeat for 20 seconds (a restarted or lost replica). A voice test the service ends (idle limit while
-listening, 25 seconds before the time limit or the sign-in expiry, or the conversation size limit)
+heartbeat for 20 seconds (a restarted or lost replica). A voice test the service ends (a second idle
+limit without a word after Allegro asked whether the caller is still there, 25 seconds before the time limit or the sign-in expiry, or the conversation size limit)
 moves to `closing`: the open wait's remarks stop, caller audio is no longer forwarded, the Goodbye
 agent writes a short goodbye within 5 seconds (or a fixed guidance stands in), GPT-Live says it, and
 the session closes normally by `closeBy` with `ended` `inactivity`, `time_limit` or
@@ -897,7 +897,8 @@ and [scaling](runbooks/scaling.md#slot-release-after-a-failure).
 ```mermaid
 stateDiagram-v2
     [*] --> active: admission
-    active --> closing: idle limit, time limit, sign-in expiry or size limit
+    active --> active: idle limit, the caller is asked
+    active --> closing: next idle limit without a word, time limit, sign-in expiry or size limit
     closing --> released: goodbye delivered or closeBy, verified close
     active --> released: Stop, verified close
     active --> fenced: failure (browser, GPT-Live, model, store)

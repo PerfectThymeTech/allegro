@@ -77,6 +77,7 @@ from caller_runtime.services.greeting import (
     VOICE_GREETING_INPUT,
 )
 from caller_runtime.services.handover_rules import Destination
+from caller_runtime.services.idle_question import QUESTION, QUESTION_SEND_SECONDS, IdleQuestion
 from caller_runtime.services.listening import ListeningState
 from caller_runtime.services.speech_parts import (
     ANSWER_NOTE,
@@ -291,6 +292,8 @@ class ConversationExecutor:
         self._waits: dict[str, WaitFeedback] = {}
         self._wait_tasks: set[asyncio.Task[None]] = set()
         self._next_cue = 0
+        # The question before a silent call ends (feature 584).
+        self.idle_question = IdleQuestion()
         # When GPT-Live's last words arrived (an output transcript delta), on the monotonic clock.
         self._assistant_words_at = -math.inf
         # The same for the caller's words that follow the newest request (feature 542).
@@ -746,6 +749,26 @@ class ConversationExecutor:
         self._wait_tasks.add(task)
         task.add_done_callback(self._wait_tasks.discard)
 
+    async def ask_idle_question(self, segment: GptLiveSession) -> None:
+        """Have GPT-Live ask a silent caller whether they are still there (feature 584)."""
+        if self._failed or self._closing_started or not self.idle_question.asked:
+            # The call is ending, or the caller spoke in the meantime.
+            return
+        self.timing.other_line()
+        self._line_sent()
+        sent = True
+        try:
+            async with asyncio.timeout(QUESTION_SEND_SECONDS):
+                await segment.append_context(None, QUESTION)
+        except Exception:
+            sent = False
+        self._event(
+            "test.idle.question",
+            "success" if sent else "failure",
+            reason="asked" if sent else "unavailable",
+            fields={"moment": False},
+        )
+
     def end_waits(self, reason: EndReason, task_id: str | None = None) -> None:
         """End one open voice wait, or all of them, with `reason`; ended waits stay ended."""
         now = time.monotonic()
@@ -805,6 +828,7 @@ class ConversationExecutor:
             raise PermissionError("transcript_limit")
         if speaker == "caller" and input_audio_accepted and event["delta"].strip():
             await self._renew_idle(generation)
+            self.idle_question.caller()
         if event["delta"].strip():
             # Words of either side hold back a due remark; audio alone never does (R10).
             heard = time.monotonic()

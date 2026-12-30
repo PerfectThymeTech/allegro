@@ -361,15 +361,18 @@ def test_expired_queue_clears_the_previous_community_answer(endpoint, admission_
 
 @pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
 def test_server_goodbye_keeps_the_actual_end_code(endpoint, admission_case):
+    from caller_runtime.services.idle_question import QUESTION
+
     endpoint.controls["goodbye"] = GOODBYE
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
         settle(endpoint)
         clock = admission_case[3]
-        slot = endpoint.runtime._sessions[browser.ready["sessionId"]].policy.slot
-        remaining = (slot.idle_expires_at - clock.utc_now()).total_seconds() - 0.5
-        endpoint.client.portal.call(advance_live_voice, endpoint, clock, remaining)
-        wait_for(lambda: said(provider, GOODBYE))
+        listening = endpoint.runtime._sessions[browser.ready["sessionId"]].listening
+        for line in (QUESTION, GOODBYE):
+            remaining = (listening.idle_deadline - clock.utc_now()).total_seconds() - 0.5
+            endpoint.client.portal.call(advance_live_voice, endpoint, clock, remaining)
+            wait_for(lambda line=line: said(provider, line))
         speak(endpoint, GOODBYE)
         assert browser.until_ended()[-1]["code"] == "inactivity"
     endpoint.client.portal.call(endpoint.runtime.records.flush)

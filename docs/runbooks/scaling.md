@@ -31,7 +31,7 @@ flowchart TD
 | Admission deadline | 10 s from the signed permit | A late start is refused; the permit cannot extend it |
 | Work item budget | 20 s per accepted text item (all model rounds of the turn, within the relay's 35 s per turn); 30 s per speech delegation (`RuntimeOptions.speech_work_seconds`, 10–60 s); at most one running and one pending | Excess work is refused, never queued without bound. After 5 s a speech caller hears "One moment, I'm checking that." A work item that fails on its own (`model_unavailable`, `work_deadline_exceeded`, `work_busy`) reports `work_unavailable`, the caller hears "I could not finish that, please try again.", and the session stays open |
 | Model request past its budget | The caller stops waiting; the request finishes in the background for at most 60 s from its start | A completed, incomplete or failed response or a provider refusal settles the attempt and the late reply is discarded; past 60 s the request is cut and settles once its client is confirmed closed. A request that failed without a definite provider outcome (no answer, a 5xx, a broken connection) also settles 60 s after its start, and one that was never sent settles at once. New model work in that session gets `work_busy` until then, except a speech delegation during the greeting's request: it waits for that request within its own budget and fails with `work_deadline_exceeded` if the budget runs out first. Cleanup that waited on it is retried when it finishes |
-| Session lifetime and idle time | 600 s and 120 s since the last accepted user text or verified speech | The session ends; silence and agent output do not extend either |
+| Session lifetime and idle time | 600 s and 120 s since the last accepted user text or verified speech | The session ends; silence does not extend either. A voice call asks a silent caller once whether they are still there and ends after another idle limit without a word, so it holds its slot for about two idle limits (see [idle time](../conversation-endpoints.md#idle-time)) |
 | Cleanup | At most 10 s per close; volatile context cleared within 300 s | What GPT-Live or a model request did not confirm by then is closed or cancelled locally and the slot is released as `released_unconfirmed` (see [slot release](#slot-release-after-a-failure)) |
 | Conversation context | 256 KiB (text turn over the limit gets HTTP 413 before streaming) | The turn fails; context is never trimmed silently |
 | Voice frames | Control 8 KiB, PCM 1,920 bytes, one 64-message writer queue, Live frames 256 KiB | The frame or session is refused with the shared close codes |
@@ -121,7 +121,8 @@ stateDiagram-v2
     [*] --> starting: reserve (permit)
     starting --> active: ready
     starting --> ending: start failed
-    active --> closing: idle limit / time limit / other server reason
+    active --> active: idle limit, the caller is asked
+    active --> closing: next idle limit without a word / time limit / other server reason
     active --> ending: tester stops / failure / restart / broken connection
     closing --> ending: goodbye delivered, or closeBy reached
     closing --> ending: failure during the goodbye

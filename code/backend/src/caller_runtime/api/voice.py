@@ -961,7 +961,10 @@ def create_router(
                 greeters.add(asyncio.create_task(session.send_timing(wire.emit)))
 
             async def ender() -> EndRecord:
-                """Say goodbye and end when the service must end the call (R9)."""
+                """Say goodbye and end when the service must end the call (R9).
+
+                A silent caller is asked first whether they are still there (feature 584).
+                """
                 while True:
                     await asyncio.sleep(END_CHECK_SECONDS)
                     if session.context_limit and not end_requested:
@@ -977,8 +980,19 @@ def create_router(
                         )
                     )
                     segments = session.speech_segments
-                    if reason is None or segments is None:
+                    if segments is None:
                         continue
+                    if reason in (None, "inactivity"):
+                        step = session.idle_question.look(reached=reason is not None)
+                        if step == "ask":
+                            # The next idle limit starts now, also if nobody hears the question.
+                            deadline = await renew()
+                            if deadline is not None:
+                                listening.renewed(deadline)
+                                await session.ask_idle_question(segments.current)
+                        if step != "goodbye":
+                            continue
+                        reason = "inactivity"
                     return await end_session(
                         session=session,
                         segment=segments.current,

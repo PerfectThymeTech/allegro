@@ -569,13 +569,27 @@ speech, each time the call changes from busy to listening, and every 10 seconds 
 long wait or a long answer therefore never ends the call; the idle limit counts from the end of
 the answer.
 
+A silent caller is asked first. 3 seconds before the idle limit, the runtime sends GPT-Live a
+fixed instruction to ask in one short sentence, in the language of the conversation, whether the
+caller is still there. The call stays open and goes on listening:
+
+- **The caller speaks:** the call goes on, and a later silence gets a question of its own.
+- **The caller stays silent for another idle limit,** counted from the end of the question: the
+  goodbye follows (see [server-side end](#server-side-end)).
+
+With a limit of 30 seconds, a silent call therefore ends after about a minute and keeps its place
+among the parallel calls until then. If the question can't be sent, the call ends at the same
+time without it. The limits for the whole call and the sign-in don't wait for an answer. The
+runtime reports each question as `test.idle.question`, without content (see
+[monitoring](runbooks/monitoring.md)). A text conversation gets no question.
+
 ### Server-side end
 
 When the service has to end a voice call, it says goodbye first instead of cutting the call:
 
 | Reason | Starts when | Must end by | `ended` code |
 |--------|-------------|-------------|--------------|
-| Inactivity | 3 s before the idle limit, while listening | idle limit + 15 s, never after the call's time limit | `inactivity` |
+| Inactivity | 3 s before the idle limit, while listening, if the caller was already [asked](#idle-time) and hasn't spoken since | idle limit + 15 s, never after the call's time limit | `inactivity` |
 | Time limit | 25 s before the call's 10-minute limit | 1 s before the limit | `time_limit` |
 | Other | 25 s before the manager's sign-in expires, or the conversation reaches its size limit | 15 s later, and 1 s before the sign-in or call limit | `ended_by_server` |
 
@@ -605,7 +619,14 @@ sequenceDiagram
     participant A as Test authority
     participant G as Goodbye agent (text model)
     participant L as GPT-Live
-    Note over R: 3 s before the idle limit while listening,<br/>or expiresAt − 25 s
+    opt the caller is silent: 3 s before the idle limit while listening
+        R->>A: renew the idle limit
+        R->>L: commentary(ask whether the caller is still there)
+        L-->>R: question audio
+        R-->>M: audio
+        M-->>B: audio (the call goes on listening)
+    end
+    Note over R: 3 s before the next idle limit without a word,<br/>or expiresAt − 25 s
     R->>A: begin_closing(reason, closeBy)
     R->>R: cancel an open wait
     R->>R: stop forwarding caller audio
