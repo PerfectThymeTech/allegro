@@ -73,7 +73,7 @@ def destination_handoff(
 
 
 def uses_fast_model(configured: Document) -> bool:
-    """Whether an editor chose "Fast" for this agent (schema 2.4.0)."""
+    """Whether an editor chose "Fast" for this agent (schema 2.5.0)."""
     return configured.get("model") == "fast"
 
 

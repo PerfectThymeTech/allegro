@@ -19,6 +19,7 @@ from management_app.models.capabilities import (
     Name,
     ToolDefinition,
 )
+from management_app.services.ai_introduction import WORDS_LIMIT, valid_words
 
 # Unicode characters, on the release card and on the server.
 NOTE_LIMIT: Final = 1000
@@ -49,13 +50,25 @@ def _no_nul(value: str | None) -> str | None:
 OptionalText = Annotated[str | None, AfterValidator(_no_nul)]
 
 
+def _one_line(value: str) -> str:
+    if not valid_words(value):
+        raise ValueError("invalid_introduction")
+    return value
+
+
+# Schema 2.4.0: an editor's own words for "your digital assistant" (feature 604).
+IntroductionWords = Annotated[
+    str, StringConstraints(min_length=1, max_length=WORDS_LIMIT), AfterValidator(_one_line)
+]
+
+
 def _chosen(value: str | None) -> str | None:
     if value is None:
         raise ValueError("invalid_agent_model")
     return value
 
 
-# Schema 2.4.0: only an absent field, never a null one, stands for the strong text model.
+# Schema 2.5.0: only an absent field, never a null one, stands for the strong text model.
 FastModel = Annotated[
     Literal["fast"] | None,
     AfterValidator(_chosen),
@@ -75,7 +88,7 @@ class Agent(ConfigurationModel):
     text_addition: OptionalText = Field(default=None, alias="textAddition", exclude_if=_absent)
     # Schema 2.3.0: what the agent handles, offered to the agents that may hand over to it.
     description: OptionalText = Field(default=None, exclude_if=_absent)
-    # Schema 2.4.0: the agent uses the fast text model of the environment, if there is one.
+    # Schema 2.5.0: the agent uses the fast text model of the environment, if there is one.
     model: FastModel = Field(default=None, exclude_if=_absent)
 
     @field_validator("prompt")
@@ -167,13 +180,17 @@ class ConversationSettings(ConfigurationModel):
     announce_agent_changes: bool | None = Field(
         default=None, alias="announceAgentChanges", exclude_if=_absent
     )
+    ai_introduction: IntroductionWords | None = Field(
+        default=None, alias="aiIntroduction", exclude_if=_absent
+    )
 
 
 EMPTY_LAYOUT: Final[dict[str, Any]] = {"communities": [], "agentsByCommunity": {}}
 SCHEMA_VERSION: Final = "2.1.0"
 MODALITY_SCHEMA_VERSION: Final = "2.2.0"
 HANDOVER_SCHEMA_VERSION: Final = "2.3.0"
-MODEL_SCHEMA_VERSION: Final = "2.4.0"
+INTRODUCTION_SCHEMA_VERSION: Final = "2.4.0"
+MODEL_SCHEMA_VERSION: Final = "2.5.0"
 # The 2.2.0 fields: their presence alone makes a published revision 2.2.0.
 MODALITY_SETTINGS: Final = (
     "voiceInstructions",
@@ -187,8 +204,10 @@ AGENT_ADDITIONS: Final = ("voiceAddition", "textAddition")
 # The 2.3.0 fields (feature 007): editor-only, and their presence alone makes a revision 2.3.0.
 HANDOVER_SETTINGS: Final = ("announceAgentChanges",)
 AGENT_HANDOVER_FIELDS: Final = ("description",)
+# The 2.4.0 field (feature 604): editor-only, and its presence alone makes a revision 2.4.0.
+INTRODUCTION_SETTINGS: Final = ("aiIntroduction",)
 DESCRIPTION_LIMIT: Final = 1024
-# The 2.4.0 field (feature 605): editor-only, and its presence alone makes a revision 2.4.0.
+# The 2.5.0 field (feature 605): editor-only, and its presence alone makes a revision 2.5.0.
 AGENT_MODEL_FIELDS: Final = ("model",)
 
 
@@ -210,8 +229,13 @@ def uses_model_fields(graph: dict[str, Any]) -> bool:
     return any(key in agent for agent in graph.get("agents", []) for key in AGENT_MODEL_FIELDS)
 
 
+def uses_introduction(graph: dict[str, Any]) -> bool:
+    settings = graph.get("conversationSettings") or {}
+    return any(key in settings for key in INTRODUCTION_SETTINGS)
+
+
 class ConfigurationGraph(ConfigurationModel):
-    schema_version: Literal["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0"] = Field(
+    schema_version: Literal["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0"] = Field(
         alias="schemaVersion"
     )
     agents: list[Agent] = Field(max_length=200)

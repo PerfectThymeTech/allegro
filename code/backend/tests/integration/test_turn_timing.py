@@ -389,7 +389,8 @@ def test_a_voice_turn_is_interrupted_when_the_caller_speaks_again_before_the_ans
         clock.advance(0.3)
         words(endpoint, 1200, 1300)
         delegate(endpoint, "delegation-2", 1300)
-        answered(endpoint, provider, clock, "delegation-2")
+        # The answer before it already says that Allegro is an AI.
+        answered(endpoint, provider, clock, "delegation-2", "Synthetic shared streamed reply")
 
     events, entries = voice_test(endpoint, scenario)
     first, second = timings(events)
@@ -785,7 +786,8 @@ def test_an_early_answer_after_one_handover_is_timed_by_its_first_sentence(voice
         clock.recorded("delegated", delegate, endpoint, "delegation-1", 1000)
         clock.advance(0.1)
         release_model(endpoint)
-        wait_for(lambda: FIRST_NOTE + first in commentary(provider, "delegation-1"))
+        begins = FIRST_NOTE + "I'm your digital assistant \u2013 " + first
+        wait_for(lambda: begins in commentary(provider, "delegation-1"))
         clock.advance(0.3)
         clock.recorded("audio_sent", sound, endpoint)
         wait_for(pause.reached.is_set)

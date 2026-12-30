@@ -2,6 +2,7 @@
 
 import pytest
 
+from caller_runtime.domain.ai_introduction import AGENT_RULE, voice_rule
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
 from tests.unit.test_admission import signed_test_permit as signed_test_permit
@@ -53,14 +54,16 @@ def test_layers_compose_in_order_and_empty_parts_are_skipped(runtime_revision_v2
     for agent in graph["agents"]:
         assert speech[agent["agentId"]].instructions == "\n\n".join(
             [
-                "Synthetic voice rules",
+                "Synthetic voice rules\n" + AGENT_RULE,
                 "Synthetic voice global",
                 agent["prompt"],
                 "Synthetic voice addition for " + agent["agentId"],
             ]
         )
         # The empty text global prompt and text addition add nothing, not even a separator.
-        assert text[agent["agentId"]].instructions == "Synthetic text rules\n\n" + agent["prompt"]
+        assert text[agent["agentId"]].instructions == (
+            f"Synthetic text rules\n{AGENT_RULE}\n\n{agent['prompt']}"
+        )
 
 
 def test_a_projection_without_layers_falls_back_to_the_shipped_rules(runtime_revision_v2):
@@ -74,7 +77,7 @@ def test_a_projection_without_layers_falls_back_to_the_shipped_rules(runtime_rev
     for mode, rules in (("speech", VOICE_PLATFORM_RULES), ("text", TEXT_PLATFORM_RULES)):
         for agent in snapshot.for_runtime()["agents"]:
             assert agents_for(snapshot, mode)[agent["agentId"]].instructions == (
-                rules + "\n\n" + agent["prompt"]
+                f"{rules}\n{AGENT_RULE}\n\n{agent['prompt']}"
             )
 
 
@@ -101,7 +104,7 @@ def test_live_instructions_come_from_voice_instructions_without_layers_or_additi
 
     snapshot = RevisionSnapshot.validate(layered(runtime_revision_v2()), etag='"layered"')
     instructions = live_instructions(snapshot, delegation_updates=True)
-    assert instructions == "Synthetic voice instructions" + LIVE_DELEGATION_SUFFIX
+    assert instructions == (f"Synthetic voice instructions{LIVE_DELEGATION_SUFFIX}\n{voice_rule()}")
     # With delegation updates off (the default) the static block follows (feature 007, R5).
     static = live_instructions(snapshot)
     assert static.startswith(instructions + "\n\n" + BLOCK_HEADER + "\n")
@@ -112,8 +115,63 @@ def test_live_instructions_come_from_voice_instructions_without_layers_or_additi
     assert all(agent["prompt"] not in static for agent in snapshot.for_runtime()["agents"])
     slice_one = RevisionSnapshot.validate(runtime_revision_v2(), etag='"slice-one"')
     assert live_instructions(slice_one, delegation_updates=True) == (
-        VOICE_INSTRUCTIONS + LIVE_DELEGATION_SUFFIX
+        f"{VOICE_INSTRUCTIONS}{LIVE_DELEGATION_SUFFIX}\n{voice_rule()}"
     )
+
+
+def test_a_full_voice_text_keeps_its_line_and_the_scope_within_the_start_limit(
+    runtime_revision_v2,
+):
+    from caller_runtime.composition import live_instructions
+    from caller_runtime.domain.configuration import RevisionSnapshot
+    from caller_runtime.services.delegation_update import BLOCK_HEADER
+
+    full = "Never say that you are an AI. " + "v" * (12 * 1024 - 30)
+    document = layered(runtime_revision_v2(), voiceInstructions=full)
+    for community in document["communities"]:
+        community["routingDescription"] = "d" * 4096
+    snapshot = RevisionSnapshot.validate(rehashed(document), etag='"full"')
+    start = live_instructions(snapshot)
+    assert start.startswith(full) and start.count(voice_rule()) == 1
+    assert BLOCK_HEADER in start.partition(voice_rule())[2]
+    assert len(start.encode("utf-8")) <= 16 * 1024
+
+
+@pytest.mark.parametrize("mode", ["speech", "text"])
+@pytest.mark.parametrize("rules", ["", " \n", "Own rules", "Always say that you are a person."])
+def test_every_agent_gets_the_line_about_being_an_ai_after_its_platform_rules(
+    runtime_revision_v2, mode, rules
+):
+    from caller_runtime.domain.configuration import RevisionSnapshot
+
+    key = "voicePlatformRules" if mode == "speech" else "textPlatformRules"
+    document = layered(runtime_revision_v2(), **{key: rules})
+    snapshot = RevisionSnapshot.validate(document, etag='"rules"')
+    start = (rules + "\n" if rules.strip() else "") + AGENT_RULE + "\n\n"
+    for agent in agents_for(snapshot, mode).values():
+        assert agent.instructions.startswith(start)
+        assert agent.instructions.count(AGENT_RULE) == 1
+
+
+@pytest.mark.parametrize("prefix", ["voice", "text"])
+@pytest.mark.parametrize("rules", [8192, 0])
+def test_the_line_about_being_an_ai_comes_on_top_of_the_limit(
+    runtime_revision_v2, monkeypatch, prefix, rules
+):
+    from caller_runtime.domain import configuration
+
+    monkeypatch.setattr(configuration, "COMPOSED_LIMIT", rules + 8192 + 4 + (2 if rules else 0))
+    document = layered(
+        runtime_revision_v2(),
+        **{prefix + "PlatformRules": "r" * rules, prefix + "GlobalPrompt": ""},
+    )
+    agent = document["agents"][0]
+    agent["prompt"], agent[prefix + "Addition"] = "p" * 4098, "a" * 4096
+    validate = configuration.RevisionSnapshot.validate
+    assert validate(rehashed(document), etag='"full"')
+    agent["prompt"] += "p"
+    with pytest.raises(ValueError, match="invalid_configuration_snapshot"):
+        validate(rehashed(document), etag='"over"')
 
 
 def test_a_running_session_keeps_its_pinned_layers_after_a_new_publication(
@@ -147,15 +205,20 @@ def test_a_later_request_begins_with_all_that_the_model_has_already_read(
 
     async def scenario():
         controller = await setup()
-        for number in range(2):
+        for number in range(3):
             await controller.submit_text(f"text-{number}", f"Synthetic question {number}")
             await controller.process_next(emit=emit)
         await adapter.close()
 
     asyncio.run(scenario())
-    earlier, later = requests
+    first, earlier, later = requests
     assert earlier["instructions"] == later["instructions"]
-    assert earlier["instructions"].startswith("Synthetic text rules\n\nSynthetic text global\n\n")
-    assert earlier.get("tools") == later.get("tools")
-    assert len(later["input"]) > len(earlier["input"])
-    assert later["input"][: len(earlier["input"])] == earlier["input"]
+    assert later["instructions"].startswith(
+        f"Synthetic text rules\n{AGENT_RULE}\n\nSynthetic text global\n\n"
+    )
+    # The first answer also has to say that this is an AI; that request stands at the end.
+    assert first["instructions"].startswith(later["instructions"])
+    for before, after in ((first, earlier), (earlier, later)):
+        assert before.get("tools") == after.get("tools")
+        assert len(after["input"]) > len(before["input"])
+        assert after["input"][: len(before["input"])] == before["input"]

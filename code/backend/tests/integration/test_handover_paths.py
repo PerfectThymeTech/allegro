@@ -15,7 +15,7 @@ import pytest
 
 from caller_runtime.services.handover_rules import FALLBACK
 from caller_runtime.services.speech_parts import ANSWER_NOTE
-from tests.contract.test_text_endpoint import REPLY
+from tests.contract.test_text_endpoint import FIRST_REPLY, REPLY
 from tests.contract.test_text_endpoint import endpoint as endpoint
 from tests.doubles import parse_sse
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
@@ -146,7 +146,8 @@ def quiet(events):
         "text.delta",
         "text.completed",
     }
-    assert "".join(data["text"] for kind, data in events if kind == "text.delta") == REPLY
+    text = "".join(data["text"] for kind, data in events if kind == "text.delta")
+    assert text in {FIRST_REPLY, REPLY}
 
 
 # --- Text ---------------------------------------------------------------------------------
@@ -191,7 +192,7 @@ def test_text_a2_a8_and_a3_take_the_direct_path_and_return_through_routing(
     record = endpoint.history.records[identifier]
     assert (record["activeAgentId"], record["activeCommunityId"]) == ("tech-1", "tech")
     assert handovers(record["entries"])[-1] == ("tech-1", "direct")
-    assert endpoint.requests[-1]["instructions"].endswith("Synthetic prompt for tech-1")
+    assert "Synthetic prompt for tech-1" in endpoint.requests[-1]["instructions"]
     assert "My line is down." in json.dumps(endpoint.requests[-1]["input"])
 
     # A3: no connection back, so Technical Support names Billing to Routing; Routing asks first.
@@ -241,7 +242,7 @@ def test_text_a9_reaches_the_second_billing_agent_with_the_corrected_fact(
     record = endpoint.history.records[identifier]
     assert record["activeAgentId"] == "bill-2"
     assert handovers(record["entries"])[-1] == ("bill-2", "peer")
-    assert endpoint.requests[-1]["instructions"].endswith("Synthetic prompt for bill-2")
+    assert "Synthetic prompt for bill-2" in endpoint.requests[-1]["instructions"]
     assert "invoice 7, not 9" in json.dumps(endpoint.requests[-1]["input"])
 
 
@@ -323,7 +324,7 @@ async def test_voice_a2_a8_a_topic_change_leaves_the_previously_active_billing_a
     assert controller.policy.active_community_id == "tech"
     entries = [entry.model_dump(by_alias=True) for entry in controller.history.entries]
     assert handovers(entries) == [("bill-1", "routing"), ("tech-1", "direct")]
-    assert requests[-1]["instructions"].endswith("Synthetic prompt for tech-1")
+    assert "Synthetic prompt for tech-1" in requests[-1]["instructions"]
     assert "[Caller, spoken] And my line is down." in json.dumps(requests[-1]["input"])
     assert commentary(socket, "delegation-2100") == [ANSWER_NOTE + REPLY]
     await segment.close()
@@ -382,7 +383,7 @@ async def test_voice_a9_speech_without_delegation_reaches_the_second_billing_age
     await delegate(controller, segment, socket, 2800, "A payment plan for invoice 7.")
     await controller.process_next(emit=emit)
     assert controller.policy.active_agent_id == "bill-2"
-    assert requests[-1]["instructions"].endswith("Synthetic prompt for bill-2")
+    assert "Synthetic prompt for bill-2" in requests[-1]["instructions"]
     sent = requests[-1]["input"]
     assert {"role": "user", "content": "[Caller, spoken] Sorry, it is invoice 7, not 9."} in sent
     assert {
@@ -411,7 +412,7 @@ async def test_voice_an_entry_agent_hands_on_to_its_colleague_without_a_reply(
     await controller.process_next(emit=emit)
     assert controller.policy.active_agent_id == "bill-2"
     # Only the colleague's answer goes to the voice assistant; nothing names the agents.
-    assert commentary(socket, "delegation-100") == [ANSWER_NOTE + REPLY]
+    assert commentary(socket, "delegation-100") == [ANSWER_NOTE + FIRST_REPLY]
     spoken = json.dumps([event for event in socket.sent if event["type"] != "session.start"])
     for marker in ("bill-1", "bill-2", "Billing desk", "Refund desk", "handover_"):
         assert marker not in spoken
@@ -435,6 +436,6 @@ async def test_voice_a_question_for_the_second_agent_reaches_it_with_one_handove
     entries = [entry.model_dump(by_alias=True) for entry in controller.history.entries]
     assert handovers(entries) == [("bill-2", "routing")]
     assert len(streamed(requests)) == 2
-    assert commentary(socket, "delegation-100") == [ANSWER_NOTE + REPLY]
+    assert commentary(socket, "delegation-100") == [ANSWER_NOTE + FIRST_REPLY]
     await segment.close()
     await adapter.close()

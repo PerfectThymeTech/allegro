@@ -53,8 +53,6 @@ US2_REAL_COSMOS_PROFILE = {
         "explicitOptIn": "us2-real-cosmos",
         "requiredTasks": ["T099", "T112", "T117", "T118"],
         "environmentEvidence": "docs/acceptance/live-environment.md",
-        "runner": "code/tools/scripts/verify_release.py",
-        "runnerImplementedBy": "T112",
     },
     "target": {
         "nonProductionOnly": True,

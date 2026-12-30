@@ -165,7 +165,7 @@ class EditorDraft:
                 agent.pop(name, None)
             return
         if name == "model":
-            # "Thorough" is the default, so it is not stored (schema 2.4.0).
+            # "Thorough" is the default, so it is not stored (schema 2.5.0).
             if value == "fast":
                 agent[name] = value
             elif value == "thorough":

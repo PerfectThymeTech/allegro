@@ -49,6 +49,7 @@ from caller_runtime.api.status import create_router as create_status_router
 from caller_runtime.api.text import create_router as create_text_router
 from caller_runtime.api.voice import create_router as create_voice_router
 from caller_runtime.clock import SteadyClock
+from caller_runtime.domain.ai_introduction import voice_rule
 from caller_runtime.domain.caller_voice import Caller, other_voice, voice_instructions
 from caller_runtime.domain.configuration import RevisionCache, RevisionSnapshot
 from caller_runtime.domain.conversation import (
@@ -106,23 +107,21 @@ def live_instructions(
     delegation_updates: bool = False,
     live_model: LiveModel = LIVE_MODEL,
 ) -> str:
-    """GPT-Live instructions: the voice conversation instructions and the delegation suffix,
-    plus the static delegation block when delegation updates are off (feature 007, R5).
+    """GPT-Live instructions: the voice conversation instructions, the delegation suffix and the
+    fixed line about being an AI (feature 604), plus the static delegation block when delegation
+    updates are off (feature 007, R5).
 
     The speaking model never gets an agent prompt, layer or addition. A slice 1 projection has no
     `voiceInstructions`, so the shipped text stands in (FR-014, FR-037). The total stays within
     the 16 KiB the start event allows. A text that a release shipped gets the words for the voice
     model; a text of an author is sent as it is.
     """
-    voice = str(
-        snapshot.conversation_settings().get(
-            "voiceInstructions", modality_defaults.VOICE_INSTRUCTIONS
-        )
-    )
+    settings = snapshot.conversation_settings()
+    voice = str(settings.get("voiceInstructions", modality_defaults.VOICE_INSTRUCTIONS))
     digest = hashlib.sha256(voice.encode("utf-8")).hexdigest()
     if digest in modality_defaults.SHIPPED_VOICE_HASHES:
         voice = for_model(voice, live_model)
-    instructions = voice + LIVE_DELEGATION_SUFFIX
+    instructions = f"{voice}{LIVE_DELEGATION_SUFFIX}\n{voice_rule(settings.get('aiIntroduction'))}"
     if delegation_updates:
         return instructions
     room = 16 * 1024 - len(instructions.encode("utf-8")) - 2

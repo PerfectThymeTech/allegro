@@ -208,7 +208,10 @@ def revision_document_v2(community_configuration_v2):
 
 
 @pytest.fixture
-def runtime_revision_v2(revision_document_v2):
+def runtime_revision_v2(request, revision_document_v2):
+    # Conversation settings of the published version, if a test passes them indirectly.
+    settings = getattr(request, "param", None)
+
     def create(number=1):
         full = revision_document_v2(number)
         fields = {
@@ -223,6 +226,8 @@ def runtime_revision_v2(revision_document_v2):
         policy = {key: copy.deepcopy(full[key]) for key in fields}
         for connection in policy["mcpConnections"]:
             connection.pop("credentialRef")
+        if settings is not None:
+            policy |= {"schemaVersion": "2.4.0", "conversationSettings": dict(settings)}
         body = json.dumps(
             policy, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
         ).encode("utf-8")

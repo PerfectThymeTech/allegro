@@ -47,7 +47,7 @@ def chosen(document, *agents):
     for agent in document["agents"]:
         if agent["agentId"] in agents:
             agent["model"] = "fast"
-            document["schemaVersion"] = "2.4.0"
+            document["schemaVersion"] = "2.5.0"
     return rehashed(document)
 
 

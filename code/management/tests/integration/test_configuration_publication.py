@@ -218,7 +218,7 @@ def test_only_a_version_with_a_fast_agent_has_the_field_and_the_new_schema_versi
         fast = copy.deepcopy(graph_v2)
         fast["agents"][1]["model"] = "fast"
         chosen, etag = await repository.publish(fast, if_match=etag, actor_id="manager-fixture")
-        assert chosen["schemaVersion"] == "2.4.0" and chosen["agents"][1]["model"] == "fast"
+        assert chosen["schemaVersion"] == "2.5.0" and chosen["agents"][1]["model"] == "fast"
         assert sum("model" in agent for agent in chosen["agents"]) == 1
         assert chosen["graphHash"] != before["graphHash"]
         assert (await repository.read_active())[0] == chosen
@@ -248,7 +248,7 @@ def test_restoring_a_version_keeps_its_text_models(publication_store, graph_v2):
             earlier, if_match=etag, actor_id="manager-fixture"
         )
         assert restored["agents"] == chosen["agents"]
-        assert restored["schemaVersion"] == chosen["schemaVersion"] == "2.4.0"
+        assert restored["schemaVersion"] == chosen["schemaVersion"] == "2.5.0"
 
     asyncio.run(scenario())
 

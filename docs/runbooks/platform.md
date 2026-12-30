@@ -169,7 +169,7 @@ deploy, then add it with the new name and deploy again.
 
 `app_environment.model.text_fast` adds a second, faster text model beside `text`, with the same fields. Without it there
 is no deployment and no setting, and every agent uses `text`. No environment has it yet. An agent uses it only if its
-editor chooses ["Fast"](../configuration-guide.md#text-model-of-an-agent-schema-240) and publishes. An example:
+editor chooses ["Fast"](../configuration-guide.md#text-model-of-an-agent-schema-250) and publishes. An example:
 
 ```json
 "text_fast": { "deployment": "gpt-6-luna", "model": "gpt-6-luna", "version": "2026-09-22", "sku": "DataZoneStandard", "capacity": 50 }

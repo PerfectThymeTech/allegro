@@ -21,6 +21,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, Mock
+from uuid import uuid4
 
 import httpx
 import httpx2
@@ -37,6 +38,7 @@ from management_app.adapters.backend_connection import correlation_for
 from management_app.adapters.configuration_repository import graph_document
 from management_app.api.configuration import unique_object
 from management_app.live import build_live_management, reviewed_fingerprint
+from management_app.services.configuration_publication import ConfigurationRejected
 from management_app.settings import Settings as ManagementSettings
 from starlette.websockets import WebSocketDisconnect
 from websockets.exceptions import ConnectionClosedOK
@@ -56,7 +58,9 @@ RUNTIME_HOST = "runtime.e2e.example.net"
 MANAGEMENT_ORIGIN = f"https://{MANAGEMENT_HOST}"
 RUNTIME_ORIGIN = f"https://{RUNTIME_HOST}"
 MODEL_REPLY = "Hello from the model fixture."
-GREETING = "Welcome to the e2e fixture. How can I help?"
+WRITTEN_GREETING = "Welcome to the e2e fixture. How can I help?"
+# The model leaves out that it is an AI, so the application adds the default words.
+GREETING = "Welcome to the e2e fixture, I'm your digital assistant. How can I help?"
 HEARD = {"score": 4, "reason": "The voice is clear and warm."}
 PUBLISHED_PROMPT = "Published by the journey: greet the caller briefly."
 CALLER = struct.pack("<h", 12345) * 480
@@ -233,7 +237,7 @@ def model_transport(
             # The Welcome agent's greeting is one non-streamed request, and so is each choice of a
             # simulated caller, which has a structure of its own.
             chosen = body.get("text", {}).get("format", {}).get("name") == "caller_words"
-            text = json.dumps(choices.pop(0)) if chosen else GREETING
+            text = json.dumps(choices.pop(0)) if chosen else WRITTEN_GREETING
             greeting = {**message, "content": [{**message["content"][0], "text": text}]}
             return httpx2.Response(200, json={**reply, "output": [greeting]})
         return httpx2.Response(200, headers={"Content-Type": "text/event-stream"}, stream=Chunks())
@@ -566,6 +570,75 @@ def test_a_tester_gets_a_model_reply_through_both_apps_and_one_correlation_id(
     assert not any(e["event"].startswith("recording.") for e in runtime_events)
 
 
+def test_own_words_for_the_introduction_reach_text_and_voice_until_the_default_returns(monkeypatch):
+    world = Journey(monkeypatch)
+    world.publish(PUBLISHED_PROMPT)
+    api = world.management.api
+    api.state.ready = True
+    said = []
+
+    class Listening(Live):
+        async def send(self, raw):
+            said.append(json.loads(raw))
+            await super().send(raw)
+
+    world.live.side_effect = lambda *a, **kw: Listening()
+
+    def introduce(words):
+        async def publish():
+            repository = api.state.management_repository
+            document, etag = await repository.read_active()
+            graph = graph_document(document)
+            settings = graph.get("conversationSettings") or {}
+            graph["conversationSettings"] = {**settings, "aiIntroduction": words}
+            assert await repository.publish(graph, if_match=etag, actor_id="e2e-editor")
+
+        asyncio.run(publish())
+
+    with pytest.raises(ConfigurationRejected) as refused:
+        introduce("your friendly helper")
+    assert "introduction_unclear" in repr(refused.value.issues)
+
+    headers = bearer_headers()
+    own = "your virtual concierge assistant"
+    with TestClient(Hosts(world.runtime, api), base_url=MANAGEMENT_ORIGIN) as client:
+        for number, words in enumerate((own, None)):
+            introduce(words)
+            assert client.get("/readyz", headers={"Host": RUNTIME_HOST}).status_code == 200
+            expected = GREETING.replace("your digital assistant", words or "your digital assistant")
+            ticket = client.post(
+                "/v1/console/tickets",
+                json={"mode": "text", "requestId": f"own-words-{number}"},
+                headers=headers,
+            )
+            assert ticket.status_code == 200, ticket.text
+            with connected(
+                client,
+                f"wss://{MANAGEMENT_HOST}" + ticket.json()["socketPath"],
+                subprotocols=["caller.console.v1"],
+                headers=headers,
+            ) as socket:
+                socket.send_json(
+                    {
+                        "type": "authenticate",
+                        "permit": ticket.json()["permit"],
+                        "requestId": f"own-words-{number}",
+                    }
+                )
+                session = receive_until(socket, "ready")[-1]["sessionId"]
+                greeting = receive_until(socket, "text.completed")
+                socket.send_json({"type": "stop", "sessionId": session, "sequence": 1})
+                receive_until(socket, "ended")
+            assert "".join(m["text"] for m in greeting if m["type"] == "text.delta") == expected
+
+            said.clear()
+            speech(client, api, headers, False)
+            session, *spoken = (json.dumps(message) for message in said)
+            assert any(expected in message for message in spoken)
+            assert (own in session) is (words is not None)
+            assert ("your digital assistant" in session) is (words is None)
+
+
 def steppable_clocks(monkeypatch: pytest.MonkeyPatch, apps: str) -> Callable[[int], None]:
     """Let the test step back the system clock that these apps read."""
     step = timedelta()
@@ -791,7 +864,8 @@ def voice_test(client, api, headers, **fields):
             return SimpleNamespace(send=send, recv=recv, close=AsyncMock())
 
         api.state.management_startup.test_relay._factory = connect
-        payload = {"mode": "speech", "requestId": "voice-e2e", **fields}
+        request = f"voice-{uuid4()}"
+        payload = {"mode": "speech", "requestId": request, **fields}
         ticket = client.post("/v1/console/tickets", json=payload, headers=headers)
         assert ticket.status_code == 200
         with connected(
@@ -804,7 +878,7 @@ def voice_test(client, api, headers, **fields):
                 {
                     "type": "authenticate",
                     "permit": ticket.json()["permit"],
-                    "requestId": "voice-e2e",
+                    "requestId": request,
                 }
             )
             ready = receive_until(socket, "ready")[-1]
@@ -1316,6 +1390,7 @@ def test_tester_voice_through_both_apps(monkeypatch, enabled, request_record):
         )
         for content in (
             PUBLISHED_PROMPT,
+            WRITTEN_GREETING,
             GREETING,
             ticket.json()["permit"],
             headers["Authorization"],

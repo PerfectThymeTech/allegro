@@ -412,6 +412,11 @@ run "second_voice" {
 def voice_upgrade_plans(tmp_path_factory):
     infra = tmp_path_factory.mktemp("infra")
     shutil.copytree(validator.ENVIRONMENTS, infra / "environments")
+    # `int` can have the second deployment already; the comparison starts without it.
+    values = read(infra / "environments")
+    for name in ("live_alternate", "live_in_use"):
+        values["app_environment"]["model"].pop(name, None)
+    write(infra / "environments", values)
     for copy_name in ("terraform", "before"):
         shutil.copytree(
             terraform.BASE, infra / copy_name, ignore=shutil.ignore_patterns(".terraform")
@@ -1127,7 +1132,8 @@ NEXT = {**LIVE, "deployment": "gpt-live-1.1", "model": "gpt-live-1.1", "version"
 )
 def test_two_voice_deployments_and_the_choice_between_them(base, values, expected):
     assert read(base)["app_environment"]["model"]["live"] == LIVE
-    for key, value in values.items():
+    # `int` can have a second deployment already; each case starts without one.
+    for key, value in {"live_alternate": None, "live_in_use": None, **values}.items():
         mutate(base, f"app_environment.model.{key}", value)
     assert problems(base) == {("app_environment.model." + path, name) for path, name in expected}
 

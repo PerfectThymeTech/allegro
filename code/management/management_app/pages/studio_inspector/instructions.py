@@ -22,6 +22,7 @@ from management_app.services.default_prompts import (
     ADDITION_LIMIT,
     COMPOSED_LIMIT,
     compose,
+    composed_size,
     layers,
     resolve_settings,
 )
@@ -264,12 +265,13 @@ class PromptStackState(Editor):
 
     @rx.var(cache=False)
     def stack_total(self) -> str:
-        """The size of the full text of the selected mode, as publishing counts it."""
+        """The size of the full text of the selected mode, as publishing counts it: without the
+        fixed line about being an AI."""
         agent = self._stack_source()
         if agent is None:
             return ""
         text = compose(self._settings, agent, MODES[self.stack_mode])
-        return f"{_bytes(text):,} of {COMPOSED_LIMIT:,} bytes"
+        return f"{composed_size(text):,} of {COMPOSED_LIMIT:,} bytes"
 
     @rx.var(cache=False)
     def over_limit(self) -> str:
@@ -277,7 +279,10 @@ class PromptStackState(Editor):
         agent = self._stack_source()
         if agent is None:
             return ""
-        sizes = {mode: _bytes(compose(self._settings, agent, name)) for mode, name in MODES.items()}
+        sizes = {
+            mode: composed_size(compose(self._settings, agent, name))
+            for mode, name in MODES.items()
+        }
         over = [
             f"{mode.capitalize()} has {size:,} of {COMPOSED_LIMIT:,} bytes."
             for mode, size in sizes.items()

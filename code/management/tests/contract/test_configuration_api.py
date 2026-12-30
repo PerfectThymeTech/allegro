@@ -645,9 +645,15 @@ def test_a_description_of_exactly_1_kib_and_the_announce_setting_publish(
         (None, "Synthetic billing questions", "2.3.0"),
         ({"announceAgentChanges": False}, None, "2.3.0"),
         ({"textGlobalPrompt": "Synthetic global", "announceAgentChanges": True}, None, "2.3.0"),
+        ({"aiIntroduction": "your chatbot"}, None, "2.4.0"),
+        (
+            {"aiIntroduction": "your chatbot", "announceAgentChanges": True},
+            "Synthetic billing questions",
+            "2.4.0",
+        ),
     ],
 )
-def test_2_3_0_is_written_only_when_a_description_or_the_announce_setting_is_present(
+def test_a_later_schema_is_written_only_when_one_of_its_fields_is_present(
     validator, configuration_graph, settings, description, version
 ) -> None:
     from management_app.adapters.configuration_repository import publication
@@ -666,7 +672,43 @@ def test_2_3_0_is_written_only_when_a_description_or_the_announce_setting_is_pre
     assert all("description" not in agent for agent in snapshot["agents"][:3])
 
 
-def test_tester_only_users_never_receive_the_description_the_model_or_the_announce_setting(
+def test_own_words_for_being_an_ai_are_checked_on_save_and_publish(
+    validated_api, validator, configuration_graph
+) -> None:
+    client, repository = validated_api
+    payload = copy.deepcopy(configuration_graph)
+    payload["conversationSettings"] = {"aiIntroduction": "your friendly helper"}
+    body = problem(client.put(PATH, json=payload, headers={"If-Match": ETAG}), 422)
+    assert body["code"] == "introduction_unclear"
+    assert [(error["path"], error["rule_id"]) for error in body["errors"]] == [
+        ("conversationSettings.aiIntroduction", "introduction_unclear")
+    ]
+    assert "friendly" not in json.dumps(body) and repository.publications == 0
+    # A stored version with such words still opens, so an editor can correct it.
+    assert validator.validate(payload) == []
+    payload["conversationSettings"] = {
+        "aiIntroduction": "v\u00e1\u0161 digit\u00e1ln\u00ed asistent"
+    }
+    response = client.put(PATH, json=payload, headers={"If-Match": ETAG})
+    assert response.status_code == 200 and repository.publications == 1
+    assert response.json()["conversationSettings"] == payload["conversationSettings"]
+
+
+@pytest.mark.parametrize(
+    "words", ["", " ", "an AI " + "a" * 115, "your AI\nassistant", "your \u27e6AI\u27e7", 1]
+)
+def test_own_words_that_break_the_type_rules_name_the_field(
+    validated_api, configuration_graph, words
+) -> None:
+    client, repository = validated_api
+    payload = copy.deepcopy(configuration_graph)
+    payload["conversationSettings"] = {"aiIntroduction": words}
+    body = problem(client.put(PATH, json=payload, headers={"If-Match": ETAG}), 422)
+    assert body["code"] == "invalid_configuration" and repository.publications == 0
+    assert {error["path"] for error in body["errors"]} == {"conversationSettings.aiIntroduction"}
+
+
+def test_tester_only_users_never_receive_the_newer_editor_fields(
     configuration_graph,
 ) -> None:
     from management_app.api.configuration import create_router
@@ -676,7 +718,11 @@ def test_tester_only_users_never_receive_the_description_the_model_or_the_announ
             return "tester-application"
 
     graph = copy.deepcopy(configuration_graph)
-    graph["conversationSettings"] = {"voice": "marin", "announceAgentChanges": True}
+    graph["conversationSettings"] = {
+        "voice": "marin",
+        "announceAgentChanges": True,
+        "aiIntroduction": "Synthetic private chatbot",
+    }
     graph["agents"][3]["description"] = "Synthetic private description"
     graph["agents"][1]["model"] = "fast"
     repository = RepositoryDouble(revision(graph, 1, "bootstrap-fixture"))

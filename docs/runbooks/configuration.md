@@ -121,19 +121,35 @@ Management writes schema `2.3.0` only when a revision carries an agent `descript
    longer `2.3.0` and that the runtime loads the revision.
 3. Roll management back.
 
-## Schema 2.4.0 Rollback Order
+Stored text conversations of history version 2 are not read by an earlier runtime; they expire
+with their `ttl`.
 
-Management writes schema `2.4.0` only when an agent has the model "Fast" (feature 605). An earlier
+## Schema 2.4.0 Deployment and Rollback Order
+
+Management writes schema `2.4.0` only when a revision carries an editor's own words for the
+introduction as an AI (`conversationSettings.aiIntroduction`, feature 604). A runtime from before
+feature 604 refuses such a revision and keeps serving the last one it loaded, so deploy the runtime
+before or together with management.
+
+To go back:
+
+1. With the current management, publish the content again without the own words. Confirm that
+   `schemaVersion` is no longer `2.4.0` and that the runtime loads the revision.
+2. Roll management back, so that nobody can publish own words again.
+3. Roll the runtime back.
+
+Versions without own words need no step: their content, version and hash are unchanged.
+
+## Schema 2.5.0 Rollback Order
+
+Management writes schema `2.5.0` only when an agent has the model "Fast" (feature 605). An earlier
 runtime and an earlier console both refuse such a revision. To go back:
 
 1. With the current management, set every agent to "Thorough" and publish. If the environment has no
    fast model, Agent Studio doesn't show the choice: restore a revision without it instead. Confirm
-   `schemaVersion` is no longer `2.4.0` and that the runtime loads the revision.
+   `schemaVersion` is no longer `2.5.0` and that the runtime loads the revision.
 2. Roll the runtime back.
 3. Roll management back.
-
-Stored text conversations of history version 2 are not read by an earlier runtime; they expire
-with their `ttl`.
 
 ## Conditional Store Recovery
 

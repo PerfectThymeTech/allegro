@@ -16,6 +16,7 @@ from uuid import uuid4
 from management_app.models.configuration import (
     EMPTY_LAYOUT,
     HANDOVER_SCHEMA_VERSION,
+    INTRODUCTION_SCHEMA_VERSION,
     MODALITY_SCHEMA_VERSION,
     MODEL_SCHEMA_VERSION,
     NOTE_LIMIT,
@@ -24,6 +25,7 @@ from management_app.models.configuration import (
     ConfigurationRevision,
     PublicationRecord,
     uses_handover_fields,
+    uses_introduction,
     uses_modality_fields,
     uses_model_fields,
 )
@@ -135,10 +137,12 @@ def publication(
         raise ConfigurationRejected(errors)
     graph = ConfigurationGraph.model_validate(payload).model_dump(mode="json", by_alias=True)
     # Positions live in the browser now; a revision keeps only the empty layout. Only a revision
-    # that carries a 2.2.0 field is written as 2.2.0, and likewise for 2.3.0 and 2.4.0, so earlier
-    # releases can still read the rest.
+    # that carries a 2.2.0 field is written as 2.2.0, and likewise for 2.3.0, 2.4.0 and
+    # 2.5.0, so earlier releases can still read the rest.
     if uses_model_fields(graph):
         version = MODEL_SCHEMA_VERSION
+    elif uses_introduction(graph):
+        version = INTRODUCTION_SCHEMA_VERSION
     elif uses_handover_fields(graph):
         version = HANDOVER_SCHEMA_VERSION
     elif uses_modality_fields(graph):

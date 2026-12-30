@@ -802,8 +802,9 @@ other behind it, and the session, its generation and its audio path stay as they
 
 ```mermaid
 flowchart LR
-    subgraph Settings["Published configuration (schema 2.4.0)"]
+    subgraph Settings["Published configuration (schema 2.5.0)"]
         VI["Voice conversation instructions"]
+        AI["Own words for the introduction as an AI"]
         VR["Voice platform rules"]
         VG["Voice global prompt"]
         TR["Text platform rules"]
@@ -815,6 +816,9 @@ flowchart LR
         AM["Agent model: Thorough or Fast"]
     end
     VI --> Live["Speaking model (GPT-Live), one session per call"]
+    AI --> Live
+    AI -- "greeting or first answer" --> VoiceAgent
+    AI -- "greeting or first answer" --> TextAgent
     RD --> Scope["Delegation scope: what the backend can do"] --> Live
     VR --> VoiceAgent["Working agents in voice"]
     VG --> VoiceAgent
@@ -840,7 +844,7 @@ flowchart LR
 - Each working agent answers with the text model that its editor chose: the strong one, or the fast
   one of an environment that has a second (`CALLER_TEXT_FAST_DEPLOYMENT`). Without a second model,
   every agent uses the strong one. What else uses the strong model is in the
-  [configuration guide](configuration-guide.md#text-model-of-an-agent-schema-240).
+  [configuration guide](configuration-guide.md#text-model-of-an-agent-schema-250).
 - The requests to both text models share the open connections of their conversation
   (`adapters/foundry_text.py`). No other conversation uses them, and each request still signs in for
   itself. In a voice call, the check of the strong model before the call opens the first one, and in
@@ -866,7 +870,9 @@ flowchart LR
 - A working agent's instructions are composed per modality: platform rules, global prompt,
   prompt, addition, blank-line separated with empty parts skipped, at most 36 KiB. In voice, one line that there
   are no progress reports follows the platform rules, on top of that limit in the runtime, when a
-  text of the agent asks for `report_progress`. A projection
+  text of the agent asks for `report_progress`. One fixed line about being an AI always ends the
+  platform rules, also empty ones, and the speaking model gets one of its own; both come on top of
+  the limits (feature 604). A projection
   from an earlier management release carries no layers, so the runtime's shipped platform rules
   stand in.
 - Management stores only the values editors set and resolves every absent field to the shipped

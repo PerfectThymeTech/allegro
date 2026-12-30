@@ -62,7 +62,7 @@ def test_fast_and_back_leaves_the_draft_as_it_was(opened):  # noqa: F811
     assert not editor.error and row(editor, "agent-routing")["model"] == "fast"
     changed = [agent for agent in editor._draft.graph["agents"] if "model" in agent]
     assert [(agent["agentId"], agent["model"]) for agent in changed] == [("agent-routing", "fast")]
-    ConfigurationGraph.model_validate(editor._draft.graph | {"schemaVersion": "2.4.0"})
+    ConfigurationGraph.model_validate(editor._draft.graph | {"schemaVersion": "2.5.0"})
 
     choose(editor, "agent-routing", "thorough")
     assert editor._draft.graph == before
@@ -101,7 +101,7 @@ def test_only_people_who_may_edit_can_change_it(opened, monkeypatch):  # noqa: F
     ids=["fast", "no-fast-model", "no-status", "unavailable", "timeout"],
 )
 def test_the_choice_is_shown_only_with_a_fast_model(opened, monkeypatch, answer, shown):  # noqa: F811
-    graph = studio_graph() | {"schemaVersion": "2.4.0"}
+    graph = studio_graph() | {"schemaVersion": "2.5.0"}
     graph["agents"][1]["model"] = "fast"
     chosen = graph["agents"][1]["agentId"]
     editor = opened(graph=graph).parent_state

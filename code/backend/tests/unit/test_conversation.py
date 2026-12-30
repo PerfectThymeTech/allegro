@@ -8,6 +8,7 @@ from functools import partial
 
 import pytest
 
+from caller_runtime.domain.ai_introduction import AGENT_RULE, answer_request
 from caller_runtime.services import modality_defaults
 from caller_runtime.services.speech_parts import ANSWER_NOTE, FIRST_NOTE, REST_NOTE
 from tests.doubles import model_capped, model_reply, model_stream
@@ -685,8 +686,13 @@ def test_text_executor_streams_real_sdk_reply_without_live_and_bounds_complete_r
         assert accepted.receipt.work.work_deadline_utc == clock.utc_now() + timedelta(seconds=20)
         await controller.process_next(emit=emit)
         assert len(requests) == 1
-        expected = modality_defaults.TEXT_PLATFORM_RULES + "\n\nSynthetic prompt for b-entry"
-        assert requests[0]["instructions"] == expected
+        expected = (
+            modality_defaults.TEXT_PLATFORM_RULES
+            + "\n"
+            + AGENT_RULE
+            + "\n\nSynthetic prompt for b-entry"
+        )
+        assert requests[0]["instructions"] == expected + "\n\n" + answer_request()
         observed = (
             await repository.read(deadline=asyncio.get_running_loop().time() + 1)
         ).authority.slots[0]
@@ -697,7 +703,7 @@ def test_text_executor_streams_real_sdk_reply_without_live_and_bounds_complete_r
         else:
             assert (
                 "".join(message["text"] for message in messages if message["type"] == "text.delta")
-                == "Synthetic shared streamed reply"
+                == "I'm your digital assistant \u2013 Synthetic shared streamed reply"
             )
             assert messages[-1]["type"] == "text.completed"
             assert observed.resources["model"].attempted == observed.resources["model"].settled == 1
@@ -870,6 +876,8 @@ def test_handovers_that_do_not_fit_into_the_model_request_are_left_out_from_the_
             nonlocal asked
             asked += 1
             controller.history.clear()
+            # Every question is the first one, so the request for the half sentence counts too.
+            controller.introduced = False
             policy.offered = lambda: [*today, *extra]
             controller.max_input_tokens = adapter.max_input_tokens = limit
             await controller.submit_text(f"text-{asked}", words)
@@ -948,8 +956,13 @@ def test_text_executor_applies_an_sdk_handoff_and_the_destination_sees_everythin
         await controller.process_next(emit=emit)
         assert controller.policy.active_agent_id == "b-peer"
         assert controller.policy.agent_epoch == original_epoch + 1 and len(requests) == 2
-        expected = modality_defaults.TEXT_PLATFORM_RULES + "\n\nSynthetic prompt for b-peer"
-        assert requests[1]["instructions"] == expected
+        expected = (
+            modality_defaults.TEXT_PLATFORM_RULES
+            + "\n"
+            + AGENT_RULE
+            + "\n\nSynthetic prompt for b-peer"
+        )
+        assert requests[1]["instructions"] == expected + "\n\n" + answer_request()
         # No reset and no context filter: the destination continues with the full input (FR-007).
         target = requests[1]["input"]
         assert "Synthetic original source-only detail" in json.dumps(target)
@@ -986,8 +999,9 @@ def test_text_executor_applies_an_sdk_handoff_and_the_destination_sees_everythin
     asyncio.run(scenario())
 
 
+@pytest.mark.parametrize("words", [False, True], ids=["no words", "words before it"])
 def test_a_refused_handoff_is_recorded_and_the_requesting_agent_hears_why(
-    text_execution_case, monkeypatch
+    text_execution_case, monkeypatch, words
 ):
     from caller_runtime.services.conversation_policy import ConversationPolicy
 
@@ -998,7 +1012,7 @@ def test_a_refused_handoff_is_recorded_and_the_requesting_agent_hears_why(
 
     async def scenario():
         controller = await setup()
-        controls["handover"] = True
+        controls["handover"], controls["text_with_call"] = True, words
         monkeypatch.setattr(ConversationPolicy, "handover", refuse)
         epoch = controller.policy.agent_epoch
         await controller.submit_text("text-refused", "Synthetic refused request")
@@ -1006,7 +1020,14 @@ def test_a_refused_handoff_is_recorded_and_the_requesting_agent_hears_why(
         assert controller.policy.active_agent_id == "b-entry"
         assert controller.policy.agent_epoch == epoch and len(requests) == 2
         # The requesting agent runs again with the handoff output `refused: <reason>`.
-        expected = modality_defaults.TEXT_PLATFORM_RULES + "\n\nSynthetic prompt for b-entry"
+        expected = (
+            modality_defaults.TEXT_PLATFORM_RULES
+            + "\n"
+            + AGENT_RULE
+            + "\n\nSynthetic prompt for b-entry"
+        )
+        if not words:
+            expected += "\n\n" + answer_request()
         assert requests[1]["instructions"] == expected
         outputs = [
             item["output"]
@@ -1020,6 +1041,11 @@ def test_a_refused_handoff_is_recorded_and_the_requesting_agent_hears_why(
         assert len(refused) == 1 and refused[0].handover.outcome == "refused"
         assert refused[0].handover.reason == "refused_graph"
         assert refused[0].items()[1]["output"] == "refused: refused_graph"
+        # Words that the person read before it are stored, and the model gets them once.
+        kinds = [entry.kind for entry in controller.history.entries]
+        assert kinds == ["user_text", *["agent_answer"] * words, "handover", "agent_answer"]
+        shown = "Synthetic greeting that the live model streams before it routes"
+        assert json.dumps(requests[1]["input"]).count(shown) == int(words)
         await adapter.close()
 
     asyncio.run(scenario())
@@ -1273,9 +1299,17 @@ def test_speech_delegation_uses_shared_executor_and_exact_id_without_guessing(
         assert len(appended) == 1 and appended[0]["delegation_id"] == "delegation-bound"
         assert len(appended[0]["content"].encode("utf-8")) <= 500
         if clear:
-            assert appended[0]["content"] == ANSWER_NOTE + "Synthetic shared streamed reply"
             assert (
-                requests[0]["instructions"] == VOICE_PLATFORM_RULES + "\n\nSynthetic routing prompt"
+                appended[0]["content"]
+                == ANSWER_NOTE + "I'm your digital assistant \u2013 Synthetic shared streamed reply"
+            )
+            assert (
+                requests[0]["instructions"]
+                == VOICE_PLATFORM_RULES
+                + "\n"
+                + AGENT_RULE
+                + "\n\nSynthetic routing prompt\n\n"
+                + answer_request()
             )
         else:
             assert "clarify" in appended[0]["content"].lower()
@@ -1379,10 +1413,11 @@ def test_long_speech_reply_is_delivered_in_paced_parts(
         assert all(len(e["content"].encode("utf-8")) <= 500 for e in spoken + notes)
         assert WORK_FAILED_LINE not in json.dumps(spoken)
         if scenario_name in {"acknowledged", "unacknowledged"}:
-            sentence = LONG_SPOKEN_REPLY[: len(LONG_SPOKEN_REPLY) // 30]
-            assert spoken[0]["content"] == FIRST_NOTE + sentence
+            begun = "I'm your digital assistant \u2013 "
+            cut = len(LONG_SPOKEN_REPLY) // 30
+            assert spoken[0]["content"] == FIRST_NOTE + begun + LONG_SPOKEN_REPLY[:cut]
             rest = "".join(e["content"] for e in spoken[1:])
-            assert rest == REST_NOTE + LONG_SPOKEN_REPLY[len(sentence) :]
+            assert rest == REST_NOTE + LONG_SPOKEN_REPLY[cut:]
             assert len(spoken) >= 5 and not notes
             assert all("event_id" in e for e in spoken[:-1]) and "event_id" not in spoken[-1]
         elif scenario_name == "interrupted":
@@ -1488,7 +1523,7 @@ def test_text_executor_runs_initial_welcome_routing_and_exact_entry_on_one_budge
         # Welcome hands over without a model step (FR-030); Routing hands off to beta's entry.
         assert controller.policy.active_agent_id == "b-entry" and len(requests) == 2
         assert [request["instructions"] for request in requests] == [
-            modality_defaults.TEXT_PLATFORM_RULES + "\n\n" + prompt
+            f"{modality_defaults.TEXT_PLATFORM_RULES}\n{AGENT_RULE}\n\n{prompt}\n\n{answer_request()}"
             for prompt in ("Synthetic routing prompt", "Synthetic prompt for b-entry")
         ]
         # Routing's choices are its handoffs: the entry agents, described by the communities'
@@ -1599,7 +1634,10 @@ def test_speech_handover_keeps_the_socket_and_announces_the_agent_at_the_same_ge
         # The answer goes to the delegation that asked, on the one Live session (FR-013).
         final = [event for event in socket.sent if event["type"] == "session.commentary.append"]
         assert len(final) == 1 and final[0]["delegation_id"] == "delegation-initial"
-        assert final[0]["content"] == ANSWER_NOTE + "Synthetic shared streamed reply"
+        assert (
+            final[0]["content"]
+            == ANSWER_NOTE + "I'm your digital assistant \u2013 Synthetic shared streamed reply"
+        )
         changes = [message for message in messages if message["type"] == "agent.changed"]
         assert [(m["agentId"], m["generation"]) for m in changes] == [
             ("routing", slot.generation),
@@ -2377,8 +2415,8 @@ def test_correlated_fragments_go_to_the_active_agent_within_the_speech_budget(
         await controller.process_next(emit=emit)
         assert [request["stream"] for request in requests] == [True]
         # Welcome never runs a request: the move to Routing comes first (FR-030).
-        expected = VOICE_PLATFORM_RULES + "\n\nSynthetic routing prompt"
-        assert requests[0]["instructions"] == expected
+        expected = VOICE_PLATFORM_RULES + "\n" + AGENT_RULE + "\n\nSynthetic routing prompt"
+        assert requests[0]["instructions"] == expected + "\n\n" + answer_request()
         assert requests[0]["input"][-1] == {
             "role": "user",
             "content": "[Caller, spoken] Synthetic correlated fragment text",
@@ -2388,7 +2426,10 @@ def test_correlated_fragments_go_to_the_active_agent_within_the_speech_budget(
         assert max(controls["timeouts"][0].values()) == 60
         final = [event for event in socket.sent if event["type"] == "session.commentary.append"]
         assert len(final) == 1 and final[0]["delegation_id"] == "delegation-fragments"
-        assert final[0]["content"] == ANSWER_NOTE + "Synthetic shared streamed reply"
+        assert (
+            final[0]["content"]
+            == ANSWER_NOTE + "I'm your digital assistant \u2013 Synthetic shared streamed reply"
+        )
         assert (
             controller.queue.lookup(
                 accepted.receipt.task_id,
@@ -2485,7 +2526,9 @@ def test_slow_speech_delegation_has_no_holding_line_then_fails_alone_and_next_de
         await asyncio.wait_for(adapter.drained(), 5)
         await delegate("delegation-next")
         assert await controller.process_next(emit=emit)
-        assert said("delegation-next") == [ANSWER_NOTE + "Synthetic shared streamed reply"]
+        assert said("delegation-next") == [
+            ANSWER_NOTE + "I'm your digital assistant \u2013 Synthetic shared streamed reply"
+        ]
         observed = (
             await repository.read(deadline=asyncio.get_running_loop().time() + 1)
         ).authority.slots[0]
@@ -2776,7 +2819,10 @@ def test_report_progress_validates_streams_and_lets_the_agent_continue(
             "Status (completed): Your order was updated.",
         ]
         assert entries[-1].kind == "agent_answer"
-        assert entries[-1].content == "Synthetic shared streamed reply"
+        assert (
+            entries[-1].content
+            == "I'm your digital assistant \u2013 Synthetic shared streamed reply"
+        )
         reasons = [
             (event["outcome"], event["reason_code"])
             for event in telemetry.events
@@ -2990,7 +3036,7 @@ def test_a_voice_agent_cannot_report_progress_and_its_question_is_sent_once(
             if e["type"] == "session.commentary.append"
             and e["delegation_id"] == "delegation-question"
         ]
-        assert spoken == [ANSWER_NOTE + question]
+        assert spoken == [ANSWER_NOTE + "I'm your digital assistant \u2013 " + question]
         assert "report_progress" not in json.dumps(requests)
         await segment.close()
         await controller.close()
@@ -3186,11 +3232,12 @@ def test_status_lines_keep_the_whole_name_of_the_tool(live_case, text_execution_
     asyncio.run(scenario())
 
 
-def test_the_model_request_accepts_the_line_about_reports_on_top_of_the_limit(
+def test_the_model_request_accepts_the_added_texts_on_top_of_the_limit(
     text_execution_case,
 ):
     from agents import ModelSettings
 
+    from caller_runtime.domain.ai_introduction import answer_request
     from caller_runtime.services.modality_defaults import NO_PROGRESS_RULE
 
     adapter = text_execution_case[-1]
@@ -3205,7 +3252,9 @@ def test_the_model_request_accepts_the_line_about_reports_on_top_of_the_limit(
         full = "x" * 36 * 1024
         check(full)
         check("rules\n" + NO_PROGRESS_RULE + full[5:])
-        for text in (full + "x", "rules\n" + NO_PROGRESS_RULE + full):
+        asked = "\n\n" + answer_request()
+        check(full + asked)
+        for text in (full + "x", "rules\n" + NO_PROGRESS_RULE + full, full + "x" + asked):
             with pytest.raises(PermissionError, match="model_context_limit"):
                 check(text)
 
@@ -3296,7 +3345,7 @@ def test_greeting_request_uses_welcome_with_mode_rules_low_effort_and_no_tools(
     from caller_runtime.services import modality_defaults
     from caller_runtime.services.conversation import ConversationExecutor
     from caller_runtime.services.conversation_policy import ConversationPolicy
-    from caller_runtime.services.greeting import TEXT_GREETING_INPUT, VOICE_GREETING_INPUT
+    from caller_runtime.services.greeting import greeting_input
 
     setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
     service, repository, container, clock, permit, cache = admission_case
@@ -3318,7 +3367,7 @@ def test_greeting_request_uses_welcome_with_mode_rules_low_effort_and_no_tools(
         now = clock.utc_now()
         work = WorkBudget(now, now + timedelta(seconds=5))
         assert await controller.greeting_text(mode, work) == (
-            "Hello, welcome to the service. How can I help?"
+            "Hello, welcome to the service, I'm your digital assistant. How can I help?"
         )
         body = controls["greeting_requests"][-1]
         rules = (
@@ -3326,8 +3375,8 @@ def test_greeting_request_uses_welcome_with_mode_rules_low_effort_and_no_tools(
             if mode == "speech"
             else modality_defaults.TEXT_PLATFORM_RULES
         )
-        assert body["instructions"] == rules + "\n\nSynthetic welcome prompt"
-        assert body["input"] == (VOICE_GREETING_INPUT if mode == "speech" else TEXT_GREETING_INPUT)
+        assert body["instructions"] == f"{rules}\n{AGENT_RULE}\n\nSynthetic welcome prompt"
+        assert body["input"] == greeting_input(mode)
         assert body["reasoning"] == {"effort": "low"}
         assert body["max_output_tokens"] == 256 and body["store"] is False
         assert not body.get("tools") and not body.get("stream")
@@ -3405,7 +3454,6 @@ def test_text_open_streams_the_greeting_and_keeps_it_as_the_first_assistant_turn
     text_execution_case, outcome
 ):
     from caller_runtime.observability import Telemetry
-    from caller_runtime.services.greeting import TEXT_FALLBACK_GREETING
 
     setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
     telemetry = Telemetry("caller-runtime", "local")
@@ -3417,7 +3465,9 @@ def test_text_open_streams_the_greeting_and_keeps_it_as_the_first_assistant_turn
         if outcome == "failed":
             controls["greeting_status"] = 429
         await controller.open_text(emit, started=asyncio.get_running_loop().time())
-        expected = "Welcome! How can I help?" if outcome == "model" else TEXT_FALLBACK_GREETING
+        start = "Welcome" if outcome == "model" else "Hello and welcome"
+        end = "! How can I help?" if outcome == "model" else "! How can I help you today?"
+        expected = start + ", I'm your digital assistant" + end
         assert [m["type"] for m in messages] == ["text.delta", "text.completed"]
         assert messages[0]["text"] == expected
         assert [(e.kind, e.content) for e in controller.history.entries] == [
@@ -3541,7 +3591,9 @@ def test_configured_agent_registry_reuses_pinned_publication_and_reviewed_tools(
     for agent in configured:
         sdk = agents[agent["agentId"]]
         assert sdk.name == agent["name"]
-        assert sdk.instructions == TEXT_PLATFORM_RULES + "\n\n" + agent["prompt"]
+        assert (
+            sdk.instructions == TEXT_PLATFORM_RULES + "\n" + AGENT_RULE + "\n\n" + agent["prompt"]
+        )
         assert sdk.model is model and sdk.handoffs == []
         assert sdk.model_settings.store is False and sdk.model_settings.parallel_tool_calls is False
         assert sdk.model_settings.retry.max_retries == 0
@@ -3552,7 +3604,7 @@ def test_configured_agent_registry_reuses_pinned_publication_and_reviewed_tools(
     )
     for agent in configured:
         assert speech[agent["agentId"]].instructions == (
-            VOICE_PLATFORM_RULES + "\n\n" + agent["prompt"]
+            VOICE_PLATFORM_RULES + "\n" + AGENT_RULE + "\n\n" + agent["prompt"]
         )
 
 
