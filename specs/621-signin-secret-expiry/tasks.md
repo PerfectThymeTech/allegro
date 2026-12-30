@@ -13,7 +13,7 @@ No task renews a secret or changes a workflow, Terraform or the identity script.
 
 **Independent test**: Run the check against a registration whose secret ends in 10 days, and one with 30 days.
 
-- [ ] T001 [US1] Reproduce `L84` with `code/tools/tests/test_check_environment.py::test_the_sign_in_secret_needs_more_than_14_days`; expected failure: `secrets_present` returns "pass" for a sign-in secret that ends in 10 days; fix task T002
+- [X] T001 [US1] Reproduce `L84` with `code/tools/tests/test_check_environment.py::test_the_sign_in_secret_needs_more_than_14_days`; expected failure: `secrets_present` returns "pass" for a sign-in secret that ends in 10 days; fix task T002
   L84 is the `secrets-present` row of `specs/004-int-environment-setup/contracts/tooling-and-workflows.md`. Write one test with a table of all cases in `quickstart.md` (FR-001 to FR-003). For each failure also check that the message names the sign-in secret and, when known, the latest end, and doesn't contain the `hint` (FR-004). Give the registration in the shared test data a secret with an end date far in the future, so that a healthy environment still passes after T002.
   Check: `<tools> tests/test_check_environment.py` fails only in the cases of the new test that expect a failure.
 - [ ] T002 [US1] Fix `L84` in `code/tools/scripts/check_environment.py`, *The check* in the plan with the results in `data-model.md` (FR-001 to FR-005); rerun `code/tools/tests/test_check_environment.py::test_the_sign_in_secret_needs_more_than_14_days`

@@ -4,6 +4,7 @@ import copy
 import json
 import struct
 import subprocess
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -241,7 +242,12 @@ def good_world(module):
             "value": [{"principalId": MANAGEMENT_PRINCIPAL, "appRoleId": "m1"}]
         },
         "/applications?": {
-            "value": [{"web": {"redirectUris": ["https://management.example.test/auth/callback"]}}]
+            "value": [
+                {
+                    "web": {"redirectUris": ["https://management.example.test/auth/callback"]},
+                    "passwordCredentials": [{"endDateTime": "2126-01-01T00:00:00Z"}],
+                }
+            ]
         },
     }
     return world, graph
@@ -2053,6 +2059,48 @@ def test_secrets_present_checks_names_and_expiry_without_values(case):
     world[f"{VAULT_ID}/secrets/management-signin-secret"]["properties"]["attributes"]["exp"] = 1
     detail = module.secrets_present(build()).detail
     assert "permit-private-key: missing" in detail and "management-signin-secret: expired" in detail
+
+
+@pytest.mark.parametrize(
+    ("secrets", "failure"),
+    [
+        ([30], None),
+        ([15], None),
+        ([10, 30], None),
+        ([30, -1], None),
+        ([14], "ends at"),
+        ([10], "ends at"),
+        ([-1], "ends at"),
+        ([10, 3], "ends at"),
+        ([], "no end date"),
+        ([None], "no end date"),
+        (["soon"], "no end date"),
+        ([30, None], "no end date"),
+        (None, "no end date"),
+    ],
+)
+def test_the_sign_in_secret_needs_more_than_14_days(case, secrets, failure):
+    """A number is the days left, `None` a missing end date or an unreadable registration."""
+    module, _world, graph, build = case
+    now = datetime.now(UTC)
+    if secrets is None:
+        del graph["/applications?"]
+    else:
+        ends = [now + timedelta(days=d) if isinstance(d, int) else d for d in secrets]
+        graph["/applications?"]["value"][0]["passwordCredentials"] = [
+            {
+                "hint": "Q~7",
+                "endDateTime": f"{end:%Y-%m-%dT%H:%M:%SZ}" if isinstance(end, datetime) else end,
+            }
+            for end in ends
+        ]
+    result = module.secrets_present(build())
+    assert result.status == ("fail" if failure else "pass")
+    if failure:
+        assert f"sign-in secret: {failure}" in result.detail
+        assert "Q~7" not in result.detail
+    if failure == "ends at":
+        assert f"{max(ends):%Y-%m-%d %H:%M} UTC" in result.detail
 
 
 def test_the_sign_in_redirect_fails_until_it_is_registered(case):

@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -60,3 +60,4 @@ as a person's answer or approval.
 - 2026-12-30 — approval request Q4 updated to the design at commit 81bbf48
 - 2026-12-30 — approved for implementation by @marvinbuss
 - 2026-12-30 — scope compared before implementation: issue 621 and the contract line are unchanged, the design is the approved one at commit 81bbf48, and only feature documents differ from main
+- 2026-12-30 — reproduction {"requirement":"specs/004-int-environment-setup/contracts/tooling-and-workflows.md#L84","test":"code/tools/tests/test_check_environment.py::test_the_sign_in_secret_needs_more_than_14_days","revision":"snapshot:2562c8d0a573d22642b2ec423d4a4c379336df08b92817ae652434a257deb6a0","expected":"The check after a deployment fails when the console's sign-in secret has 14 days or fewer left, and passes when it has more.","actual":"The check passes with a sign-in secret that ends in 10 days, and also with one that has already ended.","result":"fail"}
