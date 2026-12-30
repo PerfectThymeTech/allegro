@@ -62,9 +62,20 @@ const createLabBudget = (status, volume) => new class extends CallerAudioBudget 
 
     receive(raw) {
         const frame = super.receive(raw);
-        if (frame && this.measure("assistant", frame.pcm) >= LAB_AUDIBLE)
+        if (frame && this.measure("assistant", frame.pcm) >= LAB_AUDIBLE) {
             this.audible.add(frame.sequence);
+            volume.arrives();
+        }
         return frame;
+    }
+
+    // Milliseconds of silence in front of the next waiting sound, or null without one.
+    silence() {
+        if (!this.audible.size) return null;
+        const next = Math.min(...this.audible);
+        let bytes = 0;
+        for (const [sequence, size] of this.output) if (sequence < next) bytes += size;
+        return bytes / 48;
     }
 
     played(sequence, generation) {
@@ -75,6 +86,7 @@ const createLabBudget = (status, volume) => new class extends CallerAudioBudget 
             status.voice();
             volume.voice();
         }
+        if (known) volume.next(this.silence());
         return known;
     }
 }();
@@ -506,6 +518,11 @@ const createLabEngine = (events, authorized = null) =>
     requestStatus(state) { this.voiceStatus.request(state); }
 
     speaker(context) { return this.volume.speaker(context); }
+
+    muteOutput() {
+        super.muteOutput();
+        this.volume.replies(this.outputMuted);
+    }
 
     // A session that ends behind a comparison stays readable, unless the access is lost.
     stays(code) {

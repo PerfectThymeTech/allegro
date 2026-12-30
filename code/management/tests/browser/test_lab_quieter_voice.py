@@ -55,8 +55,8 @@ SETUP = r"""() => {
     };
 }"""
 KEPT = """() => {
-    const {step, levels, callerAt, voiceAt, loweredAt} = lab.volume;
-    return [step, levels, callerAt, voiceAt, loweredAt];
+    const {step, levels, callerAt, voiceAt, nextAt, loweredAt} = lab.volume;
+    return [step, levels, callerAt, voiceAt, nextAt, loweredAt];
 }"""
 
 
@@ -157,6 +157,55 @@ def voice_ends(loud):
     assert min(loud.talk(800, caller=CALLER)) > 0.99
 
 
+def next_words(loud):
+    # They begin just after the pause, before the next piece of the microphone.
+    loud.lower()
+    loud.wait(610)
+    assert loud.volume == pytest.approx(LOWERED, abs=0.01)
+    number = loud.page.evaluate("peak => speak(peak)", VOICE)
+    assert loud.volume == 1
+    loud.wait(PACKET_MS)
+    loud.page.evaluate("number => finished(number)", number)
+    loud.talk(640)
+
+    # The caller stopped shortly before the voice, so the volume is already rising.
+    loud.lower()
+    loud.caller(600, level=0)
+    assert 0.3 < loud.volume < 0.8
+    loud.wait(10)
+    loud.page.evaluate("peak => speak(peak)", VOICE)
+    assert loud.volume == 1
+
+
+def behind_silence(loud, pause):
+    """The volume at the start of the next words and 10 ms later, with 200 ms always waiting."""
+    loud.lower()
+    loud.wait(pause % PACKET_MS)
+    pieces = [0] * (pause // PACKET_MS) + [VOICE]
+    waiting = [loud.page.evaluate("peak => speak(peak)", piece) for piece in pieces[:5]]
+    for following in [*pieces[5:], *[None] * 5]:
+        volumes = [loud.volume]
+        loud.wait(10)
+        loud.page.evaluate("() => hear(6554)")
+        volumes.append(loud.volume)
+        loud.wait(20)
+        loud.page.evaluate("() => hear(6554)")
+        loud.wait(10)
+        loud.page.evaluate("number => finished(number)", waiting.pop(0))
+        if following is not None:
+            waiting.append(loud.page.evaluate("peak => speak(peak)", following))
+    return volumes
+
+
+def waiting_words(loud):
+    assert behind_silence(loud, 605) == [1, 1]
+
+
+def short_pause(loud):
+    # The words begin before 600 ms are over, so the volume doesn't jump in the middle of them.
+    assert behind_silence(loud, 595) == pytest.approx([LOWERED] * 2, abs=0.01)
+
+
 def handover(loud):
     loud.lower()
     # A packet still waits when the next agent takes over.
@@ -191,6 +240,9 @@ def echo(loud):
     [
         long_sound,
         voice_ends,
+        next_words,
+        waiting_words,
+        short_pause,
         handover,
         caller_was_first,
         one_knock,
@@ -212,7 +264,7 @@ def test_the_volume_comes_back(loud, goes_on):
         loud.page.evaluate(goes_on)
         assert loud.page.evaluate("() => lab.terminal") is True
         assert loud.volume == 0
-        assert loud.page.evaluate(KEPT) == [None, [], None, None, None]
+        assert loud.page.evaluate(KEPT) == [None, [], None, None, None, None]
         # The stop is over by now, with or without a receipt.
         loud.wait(11000)
         loud.begin()
@@ -254,8 +306,35 @@ def muted_sound(loud):
     assert loud.volume == pytest.approx(1, abs=0.01)
 
 
+def muted_sound_for_a_moment(loud):
+    # The caller speaks while the replies are muted, and still does when they are back.
+    loud.talk(400)
+    loud.page.evaluate("() => lab.muteOutput()")
+    assert loud.talk(400, caller=CALLER) == [0] * 11
+    loud.page.evaluate("() => lab.muteOutput()")
+    assert loud.volume == 1
+    assert loud.talk(400, caller=CALLER) == [1] * 11
+    loud.talk(640)
+
+    # Muting the replies ends a lowered volume.
+    loud.lower()
+    loud.page.evaluate("() => { lab.muteOutput(); lab.muteOutput(); }")
+    assert loud.volume == 1
+    # What is played meanwhile is still confirmed to the service.
+    played, confirmed = loud.page.evaluate("() => [played, confirmed]")
+    assert played == confirmed == list(range(1, len(played) + 1))
+
+
 @pytest.mark.parametrize(
-    "goes_on", [muted_while_lowered, sound_while_muted, unmuted_again, muted_sound]
+    "goes_on",
+    [
+        muted_while_lowered,
+        sound_while_muted,
+        unmuted_again,
+        muted_sound,
+        muted_sound_for_a_moment,
+    ],
+    ids=lambda case: case.__name__,
 )
 def test_muting_works_as_before(loud, goes_on):
     goes_on(loud)
@@ -299,3 +378,30 @@ def test_the_volume_changes_without_a_jump(page):
     assert 0.3 < sound[again] < 0.95
     assert sound[back + 12000] >= 0.9
     assert max(abs(after - before) for before, after in pairwise(sound)) < 0.01
+
+
+def test_the_volume_is_full_at_once_in_silence(page):
+    from management_app.components.lab_volume_js import LAB_VOLUME_CODE
+
+    page.set_content("")
+    page.add_script_tag(content=LAB_VOLUME_CODE)
+    # The caller stops shortly before the voice, so the volume already rises when the pause ends.
+    sound = page.evaluate("""async () => {
+        const rate = 24000, context = new OfflineAudioContext(1, rate, rate);
+        performance.now = () => context.currentTime * 1000;
+        const volume = new LabVolume(), source = context.createConstantSource();
+        source.connect(volume.speaker(context));
+        source.start();
+        for (let time = 0.02; time < 0.99; time += 0.02)
+            void context.suspend(time).then(() => {
+                volume.level(time > 0.09 && time < 0.21 ? 0.2 : 0);
+                if (time < 0.27) volume.voice();
+                void context.resume();
+            });
+        return Array.from((await context.startRendering()).getChannelData(0));
+    }""")
+    full = next(number for number in range(12000, len(sound)) if sound[number] == 1)
+    # 600 ms after the last sound of the voice, at 0.26 s, and up to one piece later.
+    assert 0.85 * 24000 < full < 0.89 * 24000
+    assert 0.3 < sound[full - 1] < 0.8
+    assert set(sound[full:]) == {1}

@@ -23,7 +23,9 @@ class LabVolume {
         this.step?.disconnect();
         this.context = this.step = null;
         this.levels = [];
-        this.callerAt = this.voiceAt = this.loweredAt = null;
+        this.callerAt = this.voiceAt = this.nextAt = this.loweredAt = null;
+        this.muted = false;
+        this.full = true;
     }
 
     // Its own volume step, so that Mute replies and this one can't undo each other.
@@ -66,12 +68,32 @@ class LabVolume {
     // The page has finished playing sound of the voice.
     voice() {
         this.update();
-        this.voiceAt = performance.now();
+        if (!this.muted) this.voiceAt = performance.now();
+    }
+
+    // Sound of the voice arrived. Until the next packet has been played, it may start at any time.
+    arrives() {
+        this.update();
+        this.nextAt ??= performance.now();
+    }
+
+    // The next sound of the voice starts after this much silence, or none is waiting.
+    next(silence) {
+        this.nextAt = silence === null ? null : performance.now() + silence;
+        this.update();
+    }
+
+    // Nobody hears muted replies, so the caller can't interrupt them.
+    replies(muted) {
+        this.muted = muted;
+        if (!muted) return;
+        this.voiceAt = null;
+        this.update();
     }
 
     // The service dropped the sound that was waiting, for example at a handover.
     dropped() {
-        this.voiceAt = null;
+        this.voiceAt = this.nextAt = null;
         this.update();
     }
 
@@ -81,17 +103,25 @@ class LabVolume {
         const over = (since, time) => since !== null && now - since >= time;
         if (over(this.callerAt, LAB_QUIET_PAUSE_MS)) this.callerAt = null;
         if (over(this.voiceAt, LAB_QUIET_PAUSE_MS)) this.voiceAt = null;
-        if (this.loweredAt === null) return;
-        // Nobody hears the change while Allegro is silent, and its next answer starts loud.
-        const silent = this.voiceAt === null;
-        if (silent || this.callerAt === null || over(this.loweredAt, LAB_QUIET_LIMIT_MS)) {
+        const stopped = this.voiceAt === null ||
+            this.nextAt !== null && this.nextAt - this.voiceAt >= LAB_QUIET_PAUSE_MS;
+        if (stopped && (this.muted || this.nextAt === null || now < this.nextAt)) {
+            // Nobody hears a jump in silence, and the next words start at the full volume. This
+            // also ends a rise that is still going on.
+            if (!this.full) this.step.gain.value = 1;
+            this.full = true;
             this.loweredAt = null;
-            this.change(1, silent ? LAB_QUIET_DOWN_S : LAB_QUIET_UP_S);
+        } else if (this.loweredAt !== null && (stopped || this.callerAt === null ||
+            over(this.loweredAt, LAB_QUIET_LIMIT_MS))) {
+            this.loweredAt = null;
+            // The next words may have just started, so this must not jump.
+            this.change(1, stopped ? LAB_QUIET_DOWN_S : LAB_QUIET_UP_S);
         }
     }
 
     // It starts at the present volume, so there is no click, also in the middle of a change.
     change(share, seconds) {
+        this.full = false;
         this.step.gain.setTargetAtTime(share, this.context.currentTime, seconds);
     }
 }
