@@ -1,13 +1,13 @@
 ---
 feature: 620-windows-check-limit
 issue: 620
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
-analyze_passes: 2
+plan: done
+tasks: done
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -70,3 +70,7 @@ as a person's answer or approval.
 - 2026-12-30 — waiting for the maintainer to start the Windows run on the commit of T004 and to send its link for T005. As the maintainer asked, converge starts only together with T005
 - 2026-12-30 — T004 rewrites the chapter of docs/testing.md that spec.md cites as its fixed requirement source, so the scope can no longer be verified. This is a mistake in the approved spec, not in the guides. The source moves to FR-013 of the approved spec 222, which this change does not touch. What is built stays the same, but the gates are reopened and need a new approval
 - 2026-12-30 — agent decision Q4 (clarify): cite FR-013 of spec 222 as the requirement source — it is approved, names the nightly Windows check and is not changed here, unlike the chapter cited before
+- 2026-12-30 — clarify passed again: a fresh scan found nothing else open. Q1 still applies unchanged
+- 2026-12-30 — plan rechecked and unchanged; in the tasks only the cited requirement of T001 and T002 changed
+- 2026-12-30 — analyze passed after 3 pass(es); waiting for approval
+- 2026-12-30 — approval requested as Q5 for the design at c6242a1b. T001 to T004 are done under the approval Q3. After the new approval, the reproduction and the regression are repeated with the new citation, then T005 and converge follow
