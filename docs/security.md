@@ -332,10 +332,10 @@ approvals behind them.
 | Sign-in secret or permit private key exposed | Written to the vault through the management API, never printed or logged, read only by the management app through its identity, held in the protected remote state and never in files or logs. The sign-in secret is valid for at most 90 days |
 | State storage on a public endpoint | Identity-only access, shared keys off, anonymous access off, versioning, soft delete, a delete lock, and writer roles scoped to two containers |
 | Public images leak code or secrets | The Trivy scan for secrets and HIGH or CRITICAL vulnerabilities blocks publishing; tags are immutable. Publishing exposes the application code, which the owner accepts |
-| Deployment identity abused | OIDC federation limited to this repository's protected environment, required reviewers before plan and apply, and least-privilege roles |
+| Deployment identity abused | OIDC federation limited to this repository's protected environment, a review before plan and apply, and least-privilege roles. The rule asks for another person, and while one person maintains the repository, that person starts the run and approves it as administrator (reviews by other people: [#297](https://github.com/PerfectThymeTech/allegro/issues/297)) |
 | The deployment identity holds the tester role | A compromised pipeline identity could use the test console and model sessions. Controls: protected environments, an OIDC subject limited to this repository, the runtime's admission limit on live sessions, and no directory write permission (it holds only the read permission `Application.Read.All`) |
 | Model sessions abused | Allow-list, sign-in, the test-role check and the admission limit |
-| An application token with the tester role | The management app accepts an app-only token (`idtyp=app`, no scope, audience the management registration, tenant, issuer and `ver` checked, the tester role held) only on `GET /v2/configuration` and the console ticket and socket. It never reaches publishing, capability admission or revocation, which stay editor-only. The permit binds a digest of the bearer token, a socket needs the same token and a cookie next to a token is refused. Decision S-14 (the owner chose a narrow tester path); tests in `code/management/tests/integration/test_live_tester_access.py` |
+| An application token with the tester role | The management app accepts an app-only token (`idtyp=app`, no scope, audience the management registration, tenant, issuer and `ver` checked, the tester role held) only on `GET /v2/configuration` and the console ticket and socket. It never reaches publishing, capability admission or the security blocks (reading, setting and lifting), which stay editor-only. The permit binds a digest of the bearer token, a socket needs the same token and a cookie next to a token is refused. Decision S-14 (the owner chose a narrow tester path); tests in `code/management/tests/integration/test_live_tester_access.py` |
 | A tester's browser learns more than the live revision | The Console v2 Overview shows testers which revision is live, but `GET /v2/configuration` stays closed to their browsers. The server reads the configuration in process, checks the session and its role before and after every read, and returns to testers only the revision number and whether a community is enabled. For editors it also reads which live communities callers can't reach. An editor's page gets a summary of their own draft and the number of colleagues' drafts, never whose they are or what they contain. The reader exists only in the v2 shell, which is off by default; tests in `code/management/tests/unit/test_overview_state.py` |
 | A browser learns who is talking to the service from **Live now** | The server checks the editor or tester role on every read and returns only counts, the time of the last update and at most three rows with channel, agent name, community name and start time. Testers therefore see the published names of agents and communities in use, and nothing else from the configuration. Identifiers never leave `state/live_now.py`. All browsers share one runtime read per five seconds. The reader exists only in the v2 shell; v2 is on in `int` since 2026-12-28, for tests of the maintainer with made-up data, while the independent security review of this access is still open ([#297](https://github.com/PerfectThymeTech/allegro/issues/297)); tests in `code/management/tests/unit/test_live_now.py` |
 | A user learns how much the service is used | The Console v2 Overview shows editors and testers how many conversations took place, when and by which channel, what share was resolved, what share each published community received, and how long callers waited for an answer (p50, p95, p99 and the change of p95). The server checks the session and its role on every read, also when it answers from a result it kept for 60 seconds, and accepts only three fixed ranges. Finished texts, lines, the numbers for each channel and the shares of communities leave it, never content, identifiers, the counts for each community and outcome, the number of voice turns or the name of a removed community, and the log holds no count or name. For the shares the server looks up the published names and checks the role again before it shows them. Both services exist only in the v2 shell; tests in `code/management/tests/unit/test_overview_kpis.py`, `test_overview_traffic.py` and `test_audible_latency.py` |
@@ -465,9 +465,9 @@ a page failed, but not why: reproduce the error and read the browser's own conso
 
 The [private draft contract](../specs/129-per-user-drafts/contracts/drafts.md)
 applies to the disposable test host and to a live console with
-[`CALLER_DRAFT_STORAGE`](configuration-guide.md#draft-storage), which no
-environment sets before the reviews in
-[#298](https://github.com/PerfectThymeTech/allegro/issues/298). It binds
+[`CALLER_DRAFT_STORAGE`](configuration-guide.md#draft-storage), which is on in `int`. Its reviews
+by another person are still due
+([#297](https://github.com/PerfectThymeTech/allegro/issues/297)). The contract binds
 environment, tenant and actor on the server. Every request and socket event for a draft requires a
 current authorized editor session; writes also require same-origin and CSRF checks. In a live console,
 testers use their pages as without drafts and get nothing from one. Role loss
@@ -761,8 +761,9 @@ caller. It needs the same evaluation setting.
 ### Generated speech for test cases
 
 The [speech operation](conversation-endpoints.md#speak-a-test-case) sends the text of a test case to the speech
-model. It exists only where an environment has that model; none has it yet. The independent security and privacy
-review is due before it's switched on ([#273](https://github.com/PerfectThymeTech/allegro/issues/273)).
+model. It exists only where an environment has that model; `int` has it as `GlobalStandard`, so the
+sound can be processed outside the EU. A review agent has reviewed it for `int`; the security and privacy
+reviews by another person are still due ([#273](https://github.com/PerfectThymeTech/allegro/issues/273)).
 
 | Risk | Control |
 | --- | --- |

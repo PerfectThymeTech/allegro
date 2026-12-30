@@ -72,6 +72,7 @@ TEST_OPERATIONS = frozenset(
         "test.wait",
         "test.idle.question",
         "test.turn",
+        "test.routing.offer",
     }
 )
 TEST_MEASUREMENTS = {
@@ -101,6 +102,7 @@ TEST_MEASUREMENTS = {
     "test.session.end": frozenset({"goodbye_seconds"}),
     "test.wait": frozenset({"wait_seconds"}),
     "test.turn": frozenset({"turn_seconds"}),
+    "test.routing.offer": frozenset({"agents_left_out"}),
     "history.store": frozenset({"store_seconds"}),
     "status.probe": frozenset({"text_probe_seconds", "voice_probe_seconds"}),
 }
@@ -158,6 +160,7 @@ TEST_REASONS = frozenset(
         "refused_step_limit",
         "condensed",
         "limit",
+        "limited",
         "recovered",
         "released",
         "unconfirmed",
@@ -219,6 +222,10 @@ TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool] | type[float]]] = {
         "start_seconds": float,
         "agents_seconds": float,
         "answer_seconds": float,
+        "handover": bool,
+        "early": bool,
+        "written_seconds": float,
+        "pause_seconds": float,
     },
 }
 OPERATIONS = (
@@ -556,6 +563,8 @@ class Telemetry:
                 or not 0 <= value <= (600 if name == "test.latency" else 2**31)
                 or measurement.endswith("_tokens")
                 and type(value) is not int
+                or measurement == "agents_left_out"
+                and (type(value) is not int or not 1 <= value <= 200)
             ):
                 raise ValueError("unsafe_test_measurement")
         elif value is not None:

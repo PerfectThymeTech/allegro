@@ -146,7 +146,7 @@ class GroupedReplyTest(unittest.TestCase):
         data = clarify()
         present(data)
         old = deepcopy(data["previous"][0])
-        for reply_id, old_status, new_id in ((None, "ready", None), ("unknown", "ready", None),
+        for reply_id, old_status, new_id in ((None, "ready", "p2"), (None, "superseded", None), ("unknown", "ready", None),
                                               ("p1", "ready", "p2"), ("p1", "superseded", "p2")):
             with self.subTest(reply_id=reply_id, old_status=old_status, new_id=new_id):
                 data["previous"] = [deepcopy(old)]
@@ -164,6 +164,43 @@ class GroupedReplyTest(unittest.TestCase):
                 result = decisions.reconcile(data)
                 self.assertEqual(result["settled"], [])
                 self.assertEqual(len(result["reply_issues"]), 1)
+
+    def test_an_answer_without_an_id_counts_only_for_the_first_list(self):
+        """#497: the framework itself shows `@copilot Q1: A`."""
+        data = clarify()
+        data["candidates"].append(dict(choice("Q2"), scope="Another export"))
+        present(data)
+        short = reply({"Q1": "A", "Q2": " yes "})
+        del short["presentation_id"]
+        data["replies"] = [short]
+        view = decisions.reconcile(data)
+        self.assertEqual(([q["id"] for q in view["settled"]], view["reply_issues"]), (["Q1", "Q2"], []))
+
+        def earlier(status, pid="p0"):
+            shown = {"gate": "clarify", "revision": "old", "status": status, **({"presentation_id": pid} if pid else {})}
+            return dict(choice("Q9"), scope="Other", presented=shown)
+
+        reason = "no presentation ID after an earlier list; answer again with: @copilot p1 Q1: A, Q2: yes"
+        for why, record, prior in (("recorded in the list", None, ["p0"]), ("replaced", earlier("superseded"), ["p0"]),
+                                   ("settled", earlier("settled"), ["p0"]), ("before there were IDs", earlier("settled", None), []),
+                                   ("not recorded how it was shown", dict(choice("Q9"), scope="Other"), [])):
+            with self.subTest(why):
+                later = deepcopy(data)
+                later["presentation"]["prior_ids"] = prior
+                later["previous"] += [record] if record else []
+                view = decisions.reconcile(later)
+                self.assertEqual(view["settled"], [])
+                self.assertEqual([(i["id"], i["reason"]) for i in view["reply_issues"]], [("Q1", reason), ("Q2", reason)])
+                later["replies"][0]["presentation_id"] = "p1"
+                self.assertEqual([q["id"] for q in decisions.reconcile(later)["settled"]], ["Q1", "Q2"])
+        for why, change in (("wrong ID", {"presentation_id": "p0"}), ("another revision", {"revision": "old"}),
+                            ("another gate", {"gate": "analyze"})):
+            with self.subTest(why):
+                view = decisions.reconcile(dict(data, replies=[dict(short, **change)]))
+                self.assertEqual((view["settled"], len(view["reply_issues"])), ([], 2))
+        data["candidates"][0]["options"]["A"] = "UTF-8 with BOM"
+        view = decisions.reconcile(data)
+        self.assertEqual([q["id"] for q in view["settled"]], ["Q2"], "a changed question isn't answered")
 
     def test_changed_question_with_same_decision_label_does_not_reuse_reply(self):
         data = clarify()

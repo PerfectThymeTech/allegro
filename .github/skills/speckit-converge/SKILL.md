@@ -165,11 +165,12 @@ expected outcome. Do not invent a command or waive other checks.
    from the constitution, plan and project checks. A passing `Harness checks`
    or `Project checks` of the pull request for that head is enough proof for
    what it runs: cite its link and the short head SHA. It tests the merge with
-   the base branch, and that counts. So does a skipped `Project checks` when
+   the base branch, and that counts. So does a skipped one when
    only `specs/` changed since the last green commit. A placeholder job or
    `SDD gates` is no such check. Look for it after the comparison and never wait
-   for it. If its run is still queued or running, it counts as `pending`, because
-   the merge waits for it. That needs all of this: *This project's working rules*
+   for it. If its run is still queued or running, or doesn't exist yet, it counts
+   as `pending`, because the merge waits for it. So don't push only to start it:
+   code and ledger go out in one push. That needs all of this: *This project's working rules*
    in `.github/copilot-instructions.md` name it as `Full suite: the check` followed
    by the check name in backticks, on its own line or list item, and `tooling/repo/rulesets/main.json`
    requires it in the active branch ruleset scoped to `~DEFAULT_BRANCH` with no
@@ -196,9 +197,9 @@ expected outcome. Do not invent a command or waive other checks.
      `ordinal`, tested `snapshot`, `scope` (`focused` or `full`), `reference`
      and `outcome` (`success`, `failure`, `skipped`, `cancelled`, `pending`
      or `unavailable`). A check of the pull request that counts as proof
-     (above) is `merge` and `success`, or `pending` with its exact name and the
-     CI run's number and attempt. Never promote narrower, stale or superseded
-     evidence.
+     (above) is `merge` and `success`, or `pending` with its exact name. Only
+     then `run` and `attempt` are null, in both `applicable` and `results`.
+     Never promote narrower, stale or superseded evidence.
 3. **Report and record once per completed comparison.** Start the report
    with a **Pass summary** even when clean: ordinal, type and reason, compared
    revisions and inputs, freshly checked versus omitted keys and coverage
@@ -237,7 +238,7 @@ expected outcome. Do not invent a command or waive other checks.
      If all checks pass, proceed:
      Run `gates.py set converge=converged implement=done awaiting=agent converge_passes=<n>`
      and `gates.py log "converged after <n> pass(es); tests green"` (instead of
-     `tests green`, name a `pending` check and its run, also in the report). Push,
+     `tests green`, name a `pending` check, also in the report). Push once,
      report `Converged` and run the post-execution hooks. This never replaces
      required CI, queue checks, independent review or manual merge.
    - Clean focused (`next=final`), even with every key checked: run only

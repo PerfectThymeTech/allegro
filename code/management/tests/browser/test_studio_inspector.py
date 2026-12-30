@@ -121,6 +121,34 @@ def test_header_and_tabs_offer_every_control_of_todays_agent_form(studio: Page):
     expect(handovers).to_have_text("Goodbye hands over to no one.")
 
 
+def test_only_routing_says_that_it_reaches_every_agent_of_its_communities(studio: Page):
+    text = (
+        "Routing can hand over to any enabled agent of these communities, even without a link. "
+        "If no other agent fits better, the entry agent gets the request."
+    )
+    for agent in ("alpha", "welcome", "goodbye"):
+        node(studio, f"a-agent-{agent}").click()
+        expect(open_tab(studio, "Handovers").get_by_text(text)).to_have_count(0)
+    node(studio, "a-agent-routing").click()
+    handovers = open_tab(studio, "Handovers")
+    sentence = handovers.get_by_text(text, exact=True)
+    expect(sentence).to_be_visible()
+    first = (
+        handovers.get_by_role("list", name="Handovers", exact=True).get_by_role("listitem").first
+    )
+    above, below = sentence.bounding_box(), first.bounding_box()
+    assert above and below and above["y"] + above["height"] <= below["y"]
+    assert sentence.evaluate("e => e.tabIndex < 0 && !e.querySelector('a, button, [tabindex]')")
+    studio.set_viewport_size({"width": 320, "height": 800})
+    expect(sentence).to_be_visible()
+    assert sentence.evaluate(
+        """e => {
+            const box = e.getBoundingClientRect();
+            return e.scrollWidth <= e.clientWidth && box.left >= 0 && box.right <= innerWidth;
+        }"""
+    )
+
+
 def test_handovers_are_added_and_removed_and_the_focus_follows(studio: Page):
     node(studio, "a-agent-alpha").click()
     handovers = open_tab(studio, "Handovers")
@@ -327,7 +355,7 @@ def tool_button(page: Page) -> Locator:
 
 
 def tool_agent(name: str, **assignment) -> dict:
-    """An agent of its own for a test whose publication blocks a tool for good."""
+    """An agent of its own for a test that changes or blocks its tool."""
     graph = inspector_graph()
     alpha = next(agent for agent in graph["agents"] if agent["agentId"] == "agent-alpha")
     identifier = f"agent-{name.lower()}"
@@ -337,6 +365,26 @@ def tool_agent(name: str, **assignment) -> dict:
     agent = {**graph["agents"][-1], "agentId": identifier, "name": name}
     graph["agents"].append(agent | {"capabilityAssignments": given})
     return graph
+
+
+def block_action(host: dict, agent_id: str) -> None:
+    """A security decision against the action of the fixture tool, for one agent."""
+    with api_client(host, EDITOR) as client:
+        etag = client.get("/_test/permission-etag").raise_for_status().json()
+        action = {"agentId": agent_id, "toolId": "tool-public", "actionName": "lookup"}
+        client.put(
+            "/v1/security/revocations",
+            json={
+                "disabledToolIds": [],
+                "disabledConnectionIds": [],
+                "revokedAssignments": [action],
+            },
+            headers={
+                "If-Match": etag,
+                "X-CSRF-Token": client.get("/auth/session").json()["csrf"],
+                "Origin": host["ui"],
+            },
+        ).raise_for_status()
 
 
 def limit_tool(page: Page, constraints: str) -> None:
@@ -385,7 +433,9 @@ def test_unreadable_states_say_so_and_leave_editing_alone(studio: Page, inspecto
     expect(tools.get_by_role("alert")).to_have_count(0)
 
 
-def test_a_publication_that_blocks_a_tool_shows_in_its_row(browser: Browser, inspector_host):
+def test_only_a_security_block_shows_as_blocked_and_no_publication_adds_one(
+    browser: Browser, inspector_host
+):
     publish_graph(inspector_host, tool_agent("Spent"), EDITOR)
     context, page = signed_in(browser, inspector_host, user=EDITOR, target="/studio")
     try:
@@ -394,10 +444,17 @@ def test_a_publication_that_blocks_a_tool_shows_in_its_row(browser: Browser, ins
         tools = open_tab(page, "Tools")
         expect(tool_button(page)).to_contain_text(re.compile("Reviewed$"))
         tool_button(page).click()
-        expect(tools.get_by_role("note", name="Warning")).to_contain_text("for good")
+        expect(tools.get_by_role("note", name="Warning")).to_have_count(0)
         limit_tool(page, '{"type": "object", "maxProperties": 1}')
         publish(page)
+        expect(inspector(page).get_by_text("Changed in draft", exact=True)).to_have_count(0)
+        expect(tool_button(page)).to_contain_text(re.compile("Reviewed$"))
+        block_action(inspector_host, "agent-spent")
+        page.reload()
+        node(page, "a-agent-spent").click()
+        open_tab(page, "Tools")
         expect(tool_button(page)).to_contain_text(re.compile("Blocked$"))
+        tool_button(page).click()
         expect(tools.get_by_text("blocked action: lookup")).to_be_visible()
     finally:
         context.close()
@@ -496,7 +553,7 @@ def test_the_dialog_manages_the_tools_and_connections_of_all_agents(studio: Page
     expect(inspector(studio).get_by_text("Select an agent or a community")).to_be_visible()
     expect(studio.get_by_test_id("tools-section")).to_have_count(0)
     manage.click()
-    expect(dialog.get_by_role("note", name="Warning")).to_contain_text("for good")
+    expect(dialog.get_by_role("note", name="Warning")).to_have_count(0)
     dialog.get_by_role("button", name="Close", exact=True).click()
     expect(manage).to_be_focused()
 

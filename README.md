@@ -31,9 +31,10 @@ Issue ─► specify ─► clarify loop 🧑 ─► plan/tasks ─► analyze l
    `/speckit-agentic-start <issue>` in VS Code, the Copilot CLI or the Copilot app.
 2. Answer questions when the issue or pull request gets `sdd:needs-input`
    (`@copilot Q1: A, Q2: yes`), and approve the plan with `@copilot approve`.
-3. Mark the pull request ready. Review triage handles the review comments. Answer each escalated
-   thread in the thread with `triage: apply`, `triage: reject <reason>`, or
-   `triage: <instructions>`. You can ask `triage: explain <question>` first, but an explanation
+3. Mark the pull request ready. The label `sdd:re-triage` starts review triage, which handles the
+   review comments. Answer each escalated thread in the thread with `triage: apply`,
+   `triage: reject <reason>`, or `triage: <instructions>`. Then add the label again, so that triage
+   carries them out. You can ask `triage: explain <question>` first, but an explanation
    leaves the thread open; reply with a decision afterward. Once the threads are resolved, merge.
 
 New features use the issue number as the feature number (`specs/<NNN>-<slug>/`) and record their

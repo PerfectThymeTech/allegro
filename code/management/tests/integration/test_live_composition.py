@@ -5,6 +5,7 @@ import copy
 import hashlib
 import json
 import time
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from types import SimpleNamespace
 from typing import Any
@@ -936,6 +937,90 @@ def test_the_reviewed_settings_compose_the_live_app_and_the_runtime_identity_is_
     configuration = Cosmos.created[0].containers["configuration"]
     assert any(name != "security-authority" for name in configuration.items)
     assert "security-authority" in configuration.items
+
+
+def test_the_deployed_app_neither_publishes_nor_calls_a_tool_also_after_a_lift(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The reviewed catalog of a deployed app is empty, whatever is blocked or lifted."""
+    from management_app.adapters.configuration_repository import graph_document
+    from management_app.adapters.public_tools import ReviewedTransport
+    from management_app.security import Principal
+    from tests.conftest import capability_graph_document
+
+    settings, reached = settings_for(monkeypatch), []
+
+    async def reach(*_arguments: Any, **keywords: Any) -> None:
+        reached.append(keywords)
+
+    monkeypatch.setattr(ReviewedTransport, "execute", reach)
+
+    async def scenario() -> None:
+        managed = await compose(settings)
+        async with lifecycle(managed.api, settings):
+            identity = managed.api.state.management_identity
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=managed.asgi), base_url=identity.policy.origin
+            ) as client:
+                ticket = identity.sessions.issue(
+                    Principal(
+                        str(uuid4()), TENANT, int(time.time()) + 300, (settings.manager_role,)
+                    )
+                )
+                manager = {
+                    "Cookie": f"{identity.cookie_name}={ticket.cookie}",
+                    "Origin": identity.policy.origin,
+                    "X-CSRF-Token": ticket.csrf,
+                }
+                current = await client.get("/v2/configuration", headers=manager)
+                graph = graph_document(current.json())
+                tools = capability_graph_document()
+                graph |= {name: tools[name] for name in ("tools", "mcpConnections")}
+                condition = manager | {"If-Match": current.headers["etag"]}
+                refused = await client.put("/v2/configuration", headers=condition, json=graph)
+                assert refused.status_code == 422 and "capability_review" in refused.text
+
+                async def refuse_a_call(number: int) -> None:
+                    attempt = {
+                        "requestId": f"deployed-attempt-{number}",
+                        "sessionId": "deployed-session",
+                        "agentId": graph["agents"][0]["agentId"],
+                        "agentEpoch": 1,
+                        "pinnedRevisionId": current.json()["id"],
+                        "toolId": "tool-public",
+                        "actionId": "lookup",
+                        "inputs": {},
+                        "deadlineAt": (datetime.now(UTC) + timedelta(seconds=10)).isoformat(),
+                    }
+                    called = await client.post(
+                        "/v1/runtime/capabilities/execute",
+                        headers={"Authorization": "Bearer " + runtime_token()},
+                        json=attempt,
+                    )
+                    assert called.status_code == 403
+
+                block = {
+                    "disabledToolIds": ["tool-public"],
+                    "disabledConnectionIds": [],
+                    "revokedAssignments": [],
+                }
+                await refuse_a_call(1)
+                path = "/v1/security/revocations"
+                for method, target in (("PUT", path), ("POST", path + "/lift")):
+                    read = await client.get(path, headers=manager)
+                    changed = await client.request(
+                        method,
+                        target,
+                        headers=manager | {"If-Match": read.headers["etag"]},
+                        json=block,
+                    )
+                    assert changed.status_code == 200
+                    await refuse_a_call(changed.json()["policyVersion"])
+                read = await client.get(path, headers=manager)
+                assert read.json()["policyVersion"] == 3 and not read.json()["disabledToolIds"]
+        assert not reached
+
+    asyncio.run(scenario())
 
 
 @pytest.mark.parametrize("registry", [LEGACY, V2])

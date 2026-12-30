@@ -18,6 +18,17 @@ output "action_group_id" {
   value       = azurerm_monitor_action_group.this.id
 }
 
+output "model_budget" {
+  description = "Amount, resource group and counted account of the budget, or null without one."
+  value = one([
+    for b in azurerm_consumption_budget_resource_group.models : {
+      amount            = b.amount
+      resource_group_id = b.resource_group_id
+      account_id        = one(one(one(b.filter).dimension).values)
+    }
+  ])
+}
+
 output "alert_names" {
   description = "Names of the metric and log-query alerts."
   value = concat(

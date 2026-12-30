@@ -68,6 +68,13 @@ SWITCHED_GRANTS = frozenset(
         "azurerm_role_assignment.evaluation[0]",
     }
 )
+# The latency alert is gone, and removing monthly_model_budget deletes the budget (#618, FR-002).
+MONITORING_REMOVABLE = frozenset(
+    {
+        'module.monitoring.azurerm_monitor_scheduled_query_rules_alert_v2.this["latency"]',
+        "module.monitoring.azurerm_consumption_budget_resource_group.models[0]",
+    }
+)
 # Kinds of change in the order of the job summary; None is not listed (#525, FR-002).
 KINDS = {
     "delete": "Destroyed",
@@ -386,9 +393,9 @@ def plan_changes(document: dict[str, Any], *, allow_delete: bool = False) -> int
     """Count resource/output changes; deletion is allowed only for a reviewed destroy plan.
 
     The exceptions are replacing a resource in `REPLACEABLE`, deleting a grant in
-    `SWITCHED_GRANTS`, a deployment in `OPTIONAL_DEPLOYMENTS` or an unused one in
-    `VOICE_DEPLOYMENTS`, and a plan that deletes exactly the `REMOVABLE` addresses and changes no
-    other resource.
+    `SWITCHED_GRANTS`, a deployment in `OPTIONAL_DEPLOYMENTS`, an unused one in
+    `VOICE_DEPLOYMENTS` or an object in `MONITORING_REMOVABLE`, and a plan that deletes exactly the
+    `REMOVABLE` addresses and changes no other resource.
     """
     changes = document.get("resource_changes", [])
     if not isinstance(changes, list):
@@ -403,6 +410,10 @@ def plan_changes(document: dict[str, Any], *, allow_delete: bool = False) -> int
         if actions in (["delete", "create"], ["create", "delete"]) and (
             item.get("address") in REPLACEABLE
         ):
+            count += 1
+            changed = True
+            continue
+        if actions == ["delete"] and item.get("address") in MONITORING_REMOVABLE:
             count += 1
             changed = True
             continue

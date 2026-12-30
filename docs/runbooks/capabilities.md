@@ -28,8 +28,118 @@ discovery or fallback in the client. Qualify actual Azure-issued claims before l
 
 `PUT /v1/security/revocations` uses existing manager authentication and browser CSRF protections,
 not runtime permissions. `If-Match` must name the current authority ETag. No tenant selector or
-permission-grant endpoint was added. Revocations are conservative unions; re-enablement is not
-an implicit removal of previous security decisions.
+permission-grant endpoint was added. Each request adds its blocks to those that are stored. No
+publication adds or removes one, so publishing a tool again doesn't lift a security decision.
+`GET /v1/security/revocations` reads the blocks and `POST /v1/security/revocations/lift` lifts the named
+ones, with the same sign-in and protections. See [Security Blocks](#security-blocks).
+
+Turning a tool off, removing it or changing it stores no block. The published revision alone refuses
+its calls from the next one on, and publishing the tool again allows it again. **Off** is therefore not
+a security measure: any editor can undo it. A security decision needs a block.
+
+## Security Blocks
+
+A block refuses every call of a tool, a connection, or one action of a tool for one agent, whatever is
+published. Only managers can read, set and lift blocks. Blocks that earlier releases stored when somebody
+turned off, removed or changed a tool count as security blocks too. The record doesn't say where a block
+came from, so check with the person responsible for security before you lift one.
+
+### What decides about a tool call
+
+```mermaid
+flowchart TD
+  Editor[Editor publishes a revision] --> Published[(Published revision)]
+  Manager[Manager sets or lifts a block] --> Blocks[(Security blocks)]
+  Call[Agent calls a tool] --> Readable{Permission record readable?}
+  Readable -->|No| Refused[Call refused]
+  Readable -->|Yes| Blocked{Tool, connection or action blocked?}
+  Blocks -.-> Blocked
+  Blocked -->|Yes| Refused
+  Blocked -->|No| Started{Allowed by the revision the conversation started with?}
+  Started -->|No| Refused
+  Started -->|Yes| Now{Allowed by the published revision?}
+  Published -.-> Now
+  Now -->|No| Refused
+  Now -->|Yes| Catalog{In the reviewed catalog, and input valid?}
+  Catalog -->|No| Refused
+  Catalog -->|Yes| Runs[Call admitted]
+```
+
+The order in the diagram is for reading. A call must pass every check. If a block or a publication is
+stored between the checks and the admission, all checks run again.
+
+### Read, set and lift blocks from the browser
+
+There is no page for this. Sign in to the console as a manager, open the browser's developer tools on that
+page and run these lines in the console. Replace the example ID with the ID of the tool.
+
+```javascript
+const path = "/v1/security/revocations";
+const read = async () => {
+  const answer = await fetch(path);
+  return {status: answer.status, version: answer.headers.get("ETag"), blocks: await answer.json()};
+};
+const change = async (method, url, version, blocks) => {
+  const {csrf} = await (await fetch("/auth/session")).json();
+  const answer = await fetch(url, {
+    method,
+    headers: {"Content-Type": "application/json", "If-Match": version, "X-CSRF-Token": csrf},
+    body: JSON.stringify(blocks)
+  });
+  return {status: answer.status, audit: answer.headers.get("X-Audit-Status"), body: await answer.json()};
+};
+
+let current = await read();
+current.blocks;
+
+// Set a block:
+await change("PUT", path, current.version,
+  {disabledToolIds: ["order-lookup"], disabledConnectionIds: [], revokedAssignments: []});
+
+// Lift it. Read again first, because each change gives the record a new version:
+current = await read();
+await change("POST", path + "/lift", current.version,
+  {disabledToolIds: ["order-lookup"], disabledConnectionIds: [], revokedAssignments: []});
+```
+
+All three lists are required. An assignment is
+`{"agentId": "billing", "toolId": "public-search", "actionName": "search"}`. A lift removes exactly the named
+blocks. If one of them isn't stored, or no block is named, nothing changes and the answer is 422.
+
+| Answer | What to do |
+| --- | --- |
+| 200, audit `recorded` | Done. The next call follows the change |
+| 200, audit `pending` | The change is stored and works. Don't repeat it. Only the copy of its audit record is still due: note `policyVersion` and see [Recoverable Security Audit](#recoverable-security-audit) |
+| 412 | Somebody changed or published something, or a call was admitted. Read again, check the blocks and repeat |
+| 503 or 504 | The change may have been stored. Read again first, and repeat it only if the blocks didn't change |
+
+After a lift, the call works only if the published revision allows it. A lift never turns a tool on.
+
+### Before you go back to an earlier image
+
+An image from before this change can neither lift blocks nor read the audit record of a lift, and it stores
+blocks again when somebody publishes. No call is allowed by that, but tools can be blocked again.
+
+1. Stop lifting blocks.
+2. Check that no audit record is pending. An answer with audit `pending` shows one, but after a 503 or 504
+   there can be one as well. Only the store tells for sure. Somebody with read access to the data of the container
+   `configuration` runs this query in its partition `default`, in the Data Explorer of the Azure portal and from a
+   host that reaches the private endpoint:
+
+   ```sql
+   SELECT c.id, c.record.action, c.record.timestamp FROM c
+   WHERE c.recordType = 'security-audit-outbox-v1' AND c.ttl = -1
+   ```
+
+   No result means that every record is delivered.
+3. **If the query finds a record, or can't be run, stop here and don't go back.** Ask the owner of security, who
+   decides how to go on. The console tries to deliver a record only once, right after its change. The next change
+   delivers only its own record, a restart delivers none, and there is no command for it. Don't repeat the change,
+   and don't edit or delete the record. It stays stored: see
+   [Recoverable Security Audit](#recoverable-security-audit). An earlier image can't read the record of a lift and
+   leaves it as it is.
+4. Go back. Until this version runs again, blocks can't be lifted. Afterwards read the blocks and lift those
+   that only came from publishing.
 
 ## Request and Result Contracts
 
@@ -84,7 +194,9 @@ sequenceDiagram
 The authority has fixed ID `security-authority`, organization `default`, policy version,
 disabled tools/connections, revoked exact assignments, admission sequence, UTC actor/time and
 server ETag. It is capped at 128 KiB. Admission increments its sequence, not the policy version;
-revocation advances policy version. Neither changes the active configuration pointer.
+setting or lifting blocks advances policy version. Neither changes the active configuration pointer. A publication
+changes neither the blocks nor the policy version. It still replaces the authority, so its ETag changes
+and a call that was checked against the previous revision is checked again before it is admitted.
 
 Cosmos uses an explicitly injected management container, organization partition `default` and
 Strong point reads. One transactional batch conditionally replaces authority and creates safe
@@ -102,11 +214,13 @@ No new grant can expand an active call's pinned assignments.
 
 ## Recoverable Security Audit
 
-Standalone revocation now creates an immutable `audit-security-<policyVersion>` outbox item
+Setting or lifting blocks creates an immutable `audit-security-<policyVersion>` outbox item
 in the same Strong `default`-partition transaction as the conditional authority update. Later
 revocations, admissions and publications cannot overwrite that event's actor/time/action/outcome.
-It contains only the existing allowlisted audit model, not submitted revocation payloads,
-capability inputs/results, prompts, credentials or conversation content. Audit failure cannot
+It contains only the allowlisted audit model, never capability inputs/results, prompts, credentials or
+conversation content. The record of a lift (`security.lift`, `block_lifted`) also names the lifted tools,
+connections and assignments by their identifiers in `lifted_blocks`, because the authority no longer holds
+them. The record of setting blocks (`security.revoke`) doesn't name them. Audit failure cannot
 revert or replay the committed permission change.
 
 The API reads the immutable record, copies it idempotently into the management-owned audit
@@ -127,11 +241,11 @@ independent retention/migration review. Pending rows require monitored, reviewed
 capacity planning, not automatic deletion. Item TTL does not establish backup deletion or legal
 retention compliance.
 
-`PUT /v1/security/revocations` returns the committed policy version and ETag with
+Setting and lifting return the committed policy version and ETag with
 `X-Audit-Status: recorded` only after copying and acknowledging metadata. `pending` means the
 permission change is already committed and its immutable source remains recoverable. Recovery
 uses `read_revocation_audit(id)` and `AuditService.recover_security(record)`, then acknowledges
-retention after the copy is confirmed; it never resubmits the revocation. A failed or canceled
+retention after the copy is confirmed; it never resubmits the change. A failed or canceled
 reply may still have committed: inspect authoritative metadata before taking any action.
 The original API ten-second budget includes recovery; two seconds are reserved after mutation.
 
@@ -141,8 +255,8 @@ sequenceDiagram
   participant API as Management security API
   participant Config as Strong configuration partition
   participant Audit as Management audit container
-  Manager->>API: Conditional authenticated revocation
-  API->>Config: Atomic authority update and immutable audit-outbox create
+  Manager->>API: Conditional authenticated change (set or lift blocks)
+  API->>Config: Atomic authority update and immutable audit-outbox create (a lift names its blocks)
   Config-->>API: Committed policy version and ETag
   API->>Config: Read exact immutable event
   API->>Audit: Idempotent metadata append with UTC day and reviewed TTL
@@ -193,7 +307,8 @@ notifications are discarded. No arbitrary MCP server is attached directly to an 
 ## Failure Recovery
 
 - For 403, check pinned assignment, current enabled tool/connection, exact revocation and independent
-  review using opaque references only. Do not alter prompts to bypass a denial.
+  review using opaque references only. If the published revision refuses the call, publish the tool
+  again; a stored block remains until a manager [lifts it](#security-blocks). Do not alter prompts to bypass a denial.
 - For 412, reload current authority. A manager must review before resubmitting; the gateway may
   retry admission only after fresh authorization, within the original deadline.
 - For 422, check the approved input/constraint schema. Do not log submitted arguments.

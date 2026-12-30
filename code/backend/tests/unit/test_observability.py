@@ -1037,6 +1037,10 @@ def test_turn_events_hold_only_closed_words_flags_and_durations():
         "start_seconds": 0.7,
         "agents_seconds": 1.3,
         "answer_seconds": 0.35,
+        "handover": True,
+        "early": True,
+        "written_seconds": 2.6,
+        "pause_seconds": 0.4,
     }
 
     def turn(outcome="success", reason="completed", **changes):
@@ -1068,6 +1072,10 @@ def test_turn_events_hold_only_closed_words_flags_and_durations():
                 "value": "2.35",
                 "delegated": "true",
                 "agents_seconds": "1.3",
+                "handover": "true",
+                "early": "true",
+                "written_seconds": "2.6",
+                "pause_seconds": "0.4",
             }.items()
         )
         for changes in (
@@ -1076,9 +1084,45 @@ def test_turn_events_hold_only_closed_words_flags_and_durations():
             {"delegated": "yes"},
             {"start_seconds": 601.0},
             {"answer_seconds": "0.35"},
+            {"early": 1.0},
+            {"pause_seconds": 601.0},
+            {"written": 2.6},
         ):
             with pytest.raises(ValueError, match="unsafe_test_field"):
                 turn(**changes)
         assert len(telemetry.events) == 3
+    finally:
+        telemetry.close()
+
+
+def test_the_offer_of_routing_holds_only_the_number_of_agents_left_out():
+    """`test.routing.offer` (feature 587, FR-011): no agent and no community is named."""
+    telemetry = Telemetry("caller-runtime", "local")
+
+    def offer(value=3, measurement="agents_left_out", fields=None):
+        telemetry.event(
+            "test.routing.offer",
+            "success",
+            mode="speech",
+            reason="limited",
+            measurement=measurement,
+            value=value,
+            fields=fields,
+        )
+
+    try:
+        offer()
+        offer(200)
+        assert telemetry.events[0]["reason_code"] == "limited"
+        assert [event["value"] for event in telemetry.events] == ["3", "200"]
+        for value in (0, 201, 2.0):
+            with pytest.raises(ValueError, match="unsafe_test_measurement"):
+                offer(value)
+        with pytest.raises(ValueError, match="unsafe_test_measurement"):
+            offer(measurement="agents")
+        for fields in ({"agent": "billing"}, {"community": "Billing"}):
+            with pytest.raises(ValueError, match="unsafe_test_field"):
+                offer(fields=fields)
+        assert len(telemetry.events) == 2
     finally:
         telemetry.close()

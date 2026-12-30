@@ -52,23 +52,8 @@ class AgentToolsState(Editor):
     # Only the answer to the latest request counts.
     _states_request: int = 0
 
-    async def _published(self) -> set[str]:
-        """The tools whose publication may block something, for the selected agent."""
-        key = f"Agent:agents:{self.selected_agent_id}"
-        published = {
-            item["toolId"] for item in self._loaded.get(key, {}).get("capabilityAssignments", [])
-        }
-        if self._personal and self._draft is not None:
-            # Shipped builds have no personal drafts and must not load their state.
-            from management_app.state.drafts import DraftState
-
-            if any(row["key"] == key for row in (await self.get_state(DraftState)).markers):
-                # The loaded draft can lack a published tool, so every tool counts as published.
-                published |= {tool["toolId"] for tool in self._draft.graph["tools"]}
-        return published
-
     @rx.var(cache=False)
-    async def agent_tool_rows(self) -> list[dict[str, Any]]:
+    def agent_tool_rows(self) -> list[dict[str, Any]]:
         if not self.authorized or self._draft is None or not self.selected_agent_id:
             return []
         checked = self.states_agent == self.selected_agent_id and not self.states_loading
@@ -88,7 +73,6 @@ class AgentToolsState(Editor):
             reviewed=self._draft.reviewed,
             destinations=self._destinations,
             blocks=blocks,
-            published=await self._published(),
         )
         given = {item["toolId"]: item for item in self._assignments()}
         for row in rows:

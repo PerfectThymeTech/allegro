@@ -19,7 +19,7 @@ owns, and which inputs are reviewed. The picture of the whole environment is in
 | Private endpoints | `private-endpoint` | `app_environment` | One each for the data store, the vault and the Foundry account |
 | Management identity | `workload-identity` | `app_environment` | User-assigned identity with its role assignments |
 | Foundry account and models | `model-access` | `app_environment` | `AIServices` account in `application.live_region` with key access and public network access off, the text deployment, one or two realtime deployments for the [voice model](#voice-model) and an optional [speech model](#speech-model) (versions pinned), and the runtime's least model role |
-| Monitoring | `monitoring` | `app_environment` | Log Analytics workspace, Application Insights, action group and alerts |
+| Monitoring | `monitoring` | `app_environment` | Log Analytics workspace, Application Insights, action group, alerts and an optional [budget for the models](monitoring.md#cost-warning-for-the-models) |
 | State storage | `state-backend` | `state` | See [Terraform state](terraform-state.md) |
 
 The data store's containers are `configuration`, `configuration-audit`, `call-sessions`, `call-audit` and

@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import runpy
 import secrets
 import shlex
 import shutil
@@ -590,6 +591,17 @@ def test_nested_generation_uses_the_outer_fallback_lock(generation, monkeypatch)
     assert (lock / "bun.lock").read_bytes() == b"sha512-reviewed\n"
 
 
+def test_workspace_has_the_alarm_query_that_management_tests_read(generation):
+    ci, _ = generation
+    code = SCRIPTS.parents[1]
+    helper = runpy.run_path(str(code / "contracts/alert_query.py"))
+    relative = "code" / helper["MODULE"].relative_to(code)
+    (ci.ROOT / relative).parent.mkdir(parents=True)
+    (ci.ROOT / relative).write_text("query")
+    with ci.management_workspace() as work:
+        assert (work / relative).read_text() == "query"
+
+
 @pytest.mark.parametrize("link", ["local", "input"])
 def test_generation_rejects_linked_paths(generation, link):
     ci, lock = generation
@@ -1118,8 +1130,42 @@ def test_int_copy_and_rollback_share_anonymous_pulls(int_copy_section: str) -> N
     assert "int.tfvars.json" in final and "no cached image layers" in final
     assert "source digests" in final and "both match" in final
     assert "buildx_unavailable" in final and "inspection_inconclusive" in final
-    assert "last known-good" in rollback and "independently" in rollback
+    assert "last known-good" in rollback
     assert "deployment record" in rollback and "Stop if a pull fails" in rollback
+
+
+def test_rollback_returns_both_apps_to_one_commit() -> None:
+    runbooks = SCRIPTS.parents[2] / "docs/runbooks"
+    publishing = (runbooks / "image-publishing.md").read_text(encoding="utf-8")
+    bring_up = (runbooks / "environment-bring-up.md").read_text(encoding="utf-8")
+    recordings = " ".join((runbooks / "recordings.md").read_text(encoding="utf-8").split())
+    section = publishing.split("\n## Roll back\n", 1)[1].split("\n## ", 1)[0]
+    first = " ".join(section.strip().split("\n\n", 1)[0].split())
+    rollback = " ".join(section.split())
+
+    rule = "Both apps always go back to the same commit, in one deployment."
+    assert first.startswith(rule)
+    assert "`requestStatus`" in first and "`settings_not_supported`" in first
+    assert " ".join(f"{publishing} {bring_up}".split()).count(rule) == 1
+
+    assert "independently" not in rollback
+    assert "runtime first and the console second" not in rollback
+    assert "runtime image can go back at any time" not in rollback
+    assert (
+        "end or cancel recorded calls and runs. The old console can't read calls and runs"
+        in rollback
+    )
+    assert (
+        "Archiving the judge isn't enough, because its versions stay stored. 1. Select" in rollback
+    )
+    assert "1. Select both images of that commit, each with its complete reference" in rollback
+
+    link = bring_up.split("\n## Rollback\n", 1)[1].split("\n## ", 1)[0].strip()
+    assert re.fullmatch(r"See \[[^\]]+\]\(image-publishing\.md#roll-back\)\.", link)
+    assert (
+        "On the [way back](image-publishing.md#roll-back), both apps go back together."
+        in recordings
+    )
 
 
 @pytest.mark.parametrize("shell", ["powershell", "bash"])
@@ -1583,7 +1629,8 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
     jobs = workflow["jobs"]
     assert jobs["harness"]["name"] == "Harness checks"
     assert jobs["dependency-review"]["name"] == "Dependency review"
-    for name in ("harness", "dependency-review", "native"):
+    # The template's own tests check the condition of `harness`.
+    for name in ("dependency-review", "native"):
         assert "if" not in jobs[name] and "needs" not in jobs[name]
     assert "benchmark-mermaid" not in jobs
     for job in jobs.values():
@@ -1774,7 +1821,7 @@ def test_candidate_history_is_required_even_for_drafts_and_dispatch():
 
     project = jobs["project"]
     assert "candidate-history" in project["needs"] and "repository-history" not in project["needs"]
-    assert not jobs["harness"].get("needs") and not jobs["dependency-review"].get("needs")
+    assert not jobs["dependency-review"].get("needs")
 
 
 def test_repository_history_is_an_independent_complete_dispatch_report():

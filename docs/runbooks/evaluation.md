@@ -77,8 +77,10 @@ The runtime gets nothing. Use made-up data only.
    runs expire, and can't start a run once a newer one has marked the counter.
 3. The deployed runtime image accepts the `origin` field and has the
    [judge endpoint](../configuration-guide.md#evaluation-storage).
-4. A cost ceiling is agreed. In `int` it is 50 EUR a month for models and storage of evaluation: look at
-   the cost in Azure after the first larger run, and switch it off when it gets near. A run has at most 200 conversations, and at most 6 runs are open and
+4. A cost ceiling is agreed. In `int` it is 50 EUR a month for models and storage of evaluation. An optional
+   [budget](monitoring.md#cost-warning-for-the-models) sends an e-mail at 80 % and 100 % of the cost of the
+   models. It doesn't count the storage of evaluation and stops nothing: look at the cost of the storage in
+   Azure after the first larger run, and switch evaluation off when the sum gets near. A run has at most 200 conversations, and at most 6 runs are open and
    3 conversations go on at once. That limits the pace, not the cost of a month.
 
 **Switch on:**
