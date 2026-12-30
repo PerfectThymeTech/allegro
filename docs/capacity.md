@@ -76,6 +76,7 @@ Feature 008 adds writes to the test authority and a little model use per voice c
 | Release sweep | One authority read every 5 s per replica; a write only when it releases a slot | Cosmos read, rare replace |
 | Idle renewal while busy | One authority write every 10 s per voice session while a request, a greeting, a goodbye or output is in progress | Cosmos conditional replace |
 | Idle renewal on caller speech | One authority write per caller turn (unchanged) | Cosmos conditional replace |
+| Question to a silent caller | One or two authority writes per question, one question per silence; the call then holds its slot for about one more idle limit. During a requested moment (60 s), one more write before each idle limit | Cosmos conditional replace, GPT-Live commentary; no text-model call |
 | Spoken remarks during a wait | The first after 2.5 s, then one every 10 s, at most 10 per request | GPT-Live commentary (output audio only); no text-model call |
 | Goodbye at a server-side end | One Goodbye-agent request per ended call (low reasoning effort, at most 256 output tokens, 5 s) | Text model |
 

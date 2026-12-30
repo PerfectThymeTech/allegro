@@ -70,6 +70,7 @@ TEST_OPERATIONS = frozenset(
         "test.slot",
         "test.session.end",
         "test.wait",
+        "test.idle.question",
         "test.turn",
     }
 )
@@ -163,6 +164,7 @@ TEST_REASONS = frozenset(
         "inactivity",
         "time_limit",
         "other",
+        "asked",
         "answer",
         "cancelled",
         "budget",
@@ -209,6 +211,7 @@ TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool] | type[float]]] = {
     "test.slot": {"failure": SLOT_FAILURES, "unconfirmed": bool, "by": SLOT_RELEASERS},
     "test.cleanup": {"unconfirmed": UNCONFIRMED_SETS},
     "test.session.end": {"goodbye": GOODBYES, "cancelled_wait": bool},
+    "test.idle.question": {"moment": bool},
     "test.wait": {"remarks": WAIT_REMARKS, "first_remark_seconds": float},
     "test.turn": {
         "delegated": bool,

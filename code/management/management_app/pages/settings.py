@@ -14,7 +14,7 @@ from reflex.event import EventHandler
 from management_app.components.configuration_graph import Interval
 from management_app.components.frame import frame, page_content, saved_changes
 from management_app.pages.community_agent import NOTICE_SECONDS
-from management_app.state.settings import IDLE_RANGE, SettingsState
+from management_app.state.settings import IDLE_HELP, IDLE_RANGE, SettingsState
 from management_app.theme import var
 
 SET_TEXT = cast(EventHandler, SettingsState.set_text)
@@ -279,8 +279,7 @@ def settings_content(*, personal: bool = False) -> rx.Component:
                                 "idleTimeoutSeconds",
                                 SettingsState.idle,
                                 SettingsState.set_idle,
-                                f"Integer, {IDLE_RANGE[0]} to {IDLE_RANGE[1]}. A conversation "
-                                "ends after this long without the caller speaking or writing.",
+                                f"Integer, {IDLE_RANGE[0]} to {IDLE_RANGE[1]}. {IDLE_HELP}",
                             ),
                             _text(
                                 "voiceInstructions",

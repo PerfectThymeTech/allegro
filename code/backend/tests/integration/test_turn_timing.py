@@ -28,9 +28,9 @@ from tests.integration.test_conversation import reviewed_runtime_options as revi
 from tests.integration.test_voice_session_end import (
     GOODBYE,
     forwarded,
+    past_the_question,
     said,
     start,
-    to_idle_limit,
 )
 from tests.integration.test_voice_wait_feedback import ANSWER, commentary, remarks
 from tests.unit.test_admission import admission_case as admission_case
@@ -503,7 +503,7 @@ def test_an_undelegated_voice_turn_is_sent_when_it_is_final(
         if ending == "goodbye":
             events = played(browser)
             clock.listening()
-            to_idle_limit(endpoint, admission_case[3])
+            past_the_question(endpoint, admission_case[3], provider)
             wait_for(lambda: said(provider, GOODBYE))
             assert turns(endpoint.client.app.state.telemetry)
             sound(endpoint)
