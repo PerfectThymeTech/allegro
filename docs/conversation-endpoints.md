@@ -453,8 +453,9 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
   answer; only a first part that nobody heard is sent once more (see below).
   - **A tool or a handover after the first sentence.** A sentence that isn't on its way yet is
     withdrawn. One that is on its way is sent to its end before the tool or the handover starts.
-    The history keeps it as the result the caller heard, the next step is told that the caller
-    heard it, and a new [wait](#waits) begins.
+    The history keeps it as the result the caller heard, and a new [wait](#waits) begins. The next
+    step gets the sentence as an `assistant` item, followed by a `developer` message with fixed
+    text: the caller has heard it, so don't repeat it, and correct it if it turns out to be wrong.
   - **An interruption.** When the caller speaks or a newer request arrives, the rest is dropped and
     summarized in the quiet note, as for spoken parts.
   - **A failure, the work budget or the end of the call.** Nothing more of the answer is sent. What

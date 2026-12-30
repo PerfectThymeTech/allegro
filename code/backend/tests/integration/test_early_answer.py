@@ -268,6 +268,10 @@ WAYS_OUT = {
         ([ANSWER_NOTE + NEXT], [(False, NEXT)]),
         ([FIRST_NOTE + FIRST, ANSWER_NOTE + NEXT], [*HEARD, (False, NEXT)]),
     ),
+    "refused handover": (
+        ([ANSWER_NOTE + NEXT], [(False, NEXT)]),
+        ([FIRST_NOTE + FIRST, ANSWER_NOTE + NEXT], [*HEARD, (False, NEXT)]),
+    ),
     # Nothing is spoken yet, so there is nothing to interrupt.
     "interruption": (WHOLE, DROPPED),
     "new request": (
@@ -279,6 +283,7 @@ WAYS_OUT = {
     "goodbye": (([], []), ([FIRST_NOTE + FIRST], [(True, FIRST)])),
     "end of the call": (([], []), ([FIRST_NOTE + FIRST], [])),
 }
+ACTIONS = ("tool", "handover", "refused handover")
 # Words that came before it make the difference here.
 AFTER_WORDS = {
     "new request": (
@@ -296,7 +301,7 @@ async def test_each_way_out_says_nothing_twice(live_case, call, monkeypatch, way
     await call.open(live_case)
     controller, controls = call.controller, call.controls
     pause = call.write(fails=way == "failure")
-    if way in {"tool", "handover"}:
+    if way in ACTIONS:
         controls["text_with_call"] = FIRST + CHECK
         pause.after = FIRST + CHECK[:4]
         controls["route"] = lambda body: (
@@ -304,7 +309,7 @@ async def test_each_way_out_says_nothing_twice(live_case, call, monkeypatch, way
             if len(call.requests) > 1
             else (LOOKUP, {"inputs": {}})
             if way == "tool"
-            else (handoff_to(body, "b-peer"), {})
+            else (handoff_to(body, "b-peer"), {} if way == "handover" else {"unknown": 1})
         )
     if way == "time limit":
         controller.queue._speech_work_seconds = 1
@@ -325,7 +330,7 @@ async def test_each_way_out_says_nothing_twice(live_case, call, monkeypatch, way
     work = asyncio.create_task(controller.process_next(emit=call.emit))
     await pause.reached.wait()
     await until(lambda: controller._early is not None)
-    if way in {"tool", "handover", "new request"}:
+    if way in {*ACTIONS, "new request"}:
         controls["reply"] = NEXT
     if moment == "writing":
         await call.writing.wait()
@@ -382,14 +387,19 @@ async def test_each_way_out_says_nothing_twice(live_case, call, monkeypatch, way
     said = " ".join(call.given)
     assert all(said.count(text.strip()) <= 1 for text in (FIRST, REST, CHECK, NEXT))
     assert controller._early is None and not controller._speaking
-    if way in {"tool", "handover"}:
+    if way in ACTIONS:
         # The next step knows what the caller heard, and the caller waits anew.
-        lines = [
-            entry["content"]
-            for entry in call.requests[-1]["input"]
-            if entry.get("role") == "developer"
-        ]
-        assert lines == ([] if moment == "before" else [HEARD_LINE + FIRST.strip()])
+        sent = call.requests[-1]["input"]
+        lines = [entry for entry in sent if entry.get("role") == "developer"]
+        # The application's own words are fixed; what an agent said stays the agent's.
+        assert lines == (
+            [] if moment == "before" else [{"role": "developer", "content": HEARD_LINE}]
+        )
+        if lines:
+            assert sent[sent.index(lines[0]) - 1] == {
+                "role": "assistant",
+                "content": FIRST.strip(),
+            }
         assert len(call.events("test.wait")) == (1 if moment == "before" else 2)
     if way == "tool":
         # It ran only when the first sentence was settled.

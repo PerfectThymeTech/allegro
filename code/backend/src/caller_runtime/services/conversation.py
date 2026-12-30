@@ -253,7 +253,10 @@ def heard_line(early: StepSpeech | None) -> list[Any]:
     """Tells the next step what the caller heard before the tool or the handover."""
     if early is None or not early.heard:
         return []
-    return [{"role": "developer", "content": HEARD_LINE + early.heard.strip()}]
+    return [
+        {"role": "assistant", "content": early.heard.strip()},
+        {"role": "developer", "content": HEARD_LINE},
+    ]
 
 
 class ConversationExecutor:

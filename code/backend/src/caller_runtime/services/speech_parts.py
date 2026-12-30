@@ -28,8 +28,12 @@ REST_NOTE: Final = (
     "Tell the caller the following. It continues the answer you have begun: do not repeat what "
     "you have said, and do not mention waiting, checking or ongoing work afterwards.\n\n"
 )
-# For the next agent step, in front of a sentence the caller heard before a tool or a handover.
-HEARD_LINE: Final = "The caller has already heard this sentence. Do not repeat it: "
+# For the next agent step, right after what the caller heard before a tool or a handover. It has
+# fixed text only: the application's authority never covers words of an agent or a caller.
+HEARD_LINE: Final = (
+    "The caller has already heard your previous message. Do not repeat it. If it turns out to be "
+    "wrong, say so and correct it."
+)
 DROPPED_PREFIX: Final = "The rest of the earlier answer was not spoken: "
 DROPPED_NOTE_BYTES: Final = 1500
 _SENTENCE_END = re.compile(r"[.!?…]['\")\]]*\s+|\n\s*")

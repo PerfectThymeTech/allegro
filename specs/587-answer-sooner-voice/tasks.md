@@ -52,7 +52,7 @@ text.
 - [X] T007 [US1] Don't end a first sentence at a full stop in front of a digit in `code/backend/src/caller_runtime/services/speech_parts.py`, step 13 of the plan (FR-003)
   Tests first, in the table of `unit/test_speech_parts.py`: "Bestellung Nr. 4711" and "ca. 3 Tage" stay together, and "!" or "?" in front of a digit still ends the sentence.
   Check: `<pytest> tests/unit/test_speech_parts.py` and `<check>` pass.
-- [ ] T008 [US1] Give the next step the heard sentence as an `assistant` item in `code/backend/src/caller_runtime/services/conversation.py`, step 14 of the plan (FR-002)
+- [X] T008 [US1] Give the next step the heard sentence as an `assistant` item in `code/backend/src/caller_runtime/services/conversation.py`, step 14 of the plan (FR-002)
   Tests first, in `integration/test_early_answer.py`: after a tool, a handover and a refused handover the sentence is in an `assistant` item only, and the `developer` message has the fixed text and nothing else. Update `docs/conversation-endpoints.md`.
   Check: `<pytest> tests/integration/test_early_answer.py` and `<check>` pass.
 - [ ] T009 [US2] Name the community of each agent and leave out what isn't enabled in `code/backend/src/caller_runtime/services/handover_rules.py` and `services/conversation.py`, steps 15 and 16 of the plan (FR-008, FR-011)
