@@ -11,7 +11,7 @@ the history of the gate ledger with `gates.py log`.
 
 **Independent test**: The reproducer of T001 and step 1 of [quickstart.md](quickstart.md).
 
-- [ ] T001 [US1] Reproduce the missing author of FR-002 in `specs/138-releases-history/spec.md#FR-002` with the new test `code/management/tests/integration/test_draft_review.py::test_a_published_draft_names_its_publisher`; expected failure: the revision and the changed agent have an empty name; fix task T002
+- [X] T001 [US1] Reproduce the missing author of FR-002 in `specs/138-releases-history/spec.md#FR-002` with the new test `code/management/tests/integration/test_draft_review.py::test_a_published_draft_names_its_publisher`; expected failure: the revision and the changed agent have an empty name; fix task T002
   - The test publishes a draft that changes one agent. It expects the publisher's name in the revision and in the stamp of this agent.
   - Check: `uv run --directory code/management --no-sync python -m pytest -q tests/integration/test_draft_review.py` fails only in this test, because the name is empty.
 - [ ] T002 [US1] [US2] Fix FR-002 of `specs/138-releases-history/spec.md#FR-002`: pass the publisher's name in `code/management/management_app/adapters/draft_repository.py` and `configuration_repository.py`, extend the tests, change the three documents and two comments in `code/management/management_app/security.py`, and rerun `code/management/tests/integration/test_draft_review.py::test_a_published_draft_names_its_publisher`

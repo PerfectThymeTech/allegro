@@ -130,9 +130,29 @@ def live(access):
     return items[items["active"]["revisionId"]]
 
 
+def release_agents(client, access, auth, *numbers, prompt=PROMPT):
+    """Publish a new prompt for these agents through a draft and return the new live revision."""
+    graph = graph_document(live(access))
+    for number in numbers:
+        graph["agents"][number]["prompt"] = prompt
+    saved = client.put(PATH, headers=auth, json=command(view(client, auth), graph=graph))
+    assert saved.status_code == 200
+    assert publish(client, auth, client.get(PATH + "/review", headers=auth).json()).is_success
+    return live(access)
+
+
 def load(client, auth, revision, current=None, *, replacing=False, **fields):
     fields = {"action": "load", "revision": revision["id"], "replace": replacing} | fields
     return client.put(PATH, headers=auth, json=command(current or view(client, auth), **fields))
+
+
+def test_a_published_draft_names_its_publisher(draft_api):
+    client, access, _ = draft_api
+    rename(access, NAME)
+    published = release_agents(client, access, headers(access), 0)
+    record, changed = published["publication"], published["agents"][0]["agentId"]
+    names = (record["publishedByName"], record["agentStamps"][changed]["changedByName"])
+    assert names == (NAME, NAME)
 
 
 def test_loading_starts_or_replaces_my_draft_and_only_publishing_changes_live(draft_api, caplog):
