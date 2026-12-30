@@ -72,16 +72,23 @@ def destination_handoff(
     )
 
 
+def uses_fast_model(configured: Document) -> bool:
+    """Whether an editor chose "Fast" for this agent (schema 2.4.0)."""
+    return configured.get("model") == "fast"
+
+
 def build_agents(
     snapshot: RevisionSnapshot,
     *,
     model: Model,
+    fast_model: Model | None = None,
     mode: Mode,
     capabilities: Callable[[Document], list[FunctionTool]],
     policy_tools: Callable[[Document], list[FunctionTool]],
     reasoning_effort: ReasoningEffort | None = None,
     handoffs: HandoffFactory | None = None,
 ) -> dict[str, Agent[Any]]:
+    fast_model = fast_model or model
     if not isinstance(model, Model) or capabilities is None or policy_tools is None:
         raise ValueError("explicit_configured_agent_ports_required")
     result: dict[str, Agent[Any]] = {}
@@ -99,7 +106,7 @@ def build_agents(
         result[configured["agentId"]] = Agent(
             name=configured["name"],
             instructions=agent_instructions(configured, mode, graph),
-            model=model,
+            model=fast_model if uses_fast_model(configured) else model,
             tools=list(tools),
             handoffs=[],
             mcp_servers=[],

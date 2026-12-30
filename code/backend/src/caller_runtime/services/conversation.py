@@ -60,6 +60,7 @@ from caller_runtime.services.conversation_agents import (
     build_agents,
     destination_handoff,
     handoff_schema,
+    uses_fast_model,
 )
 from caller_runtime.services.conversation_policy import (
     REFUSALS,
@@ -444,6 +445,7 @@ class ConversationExecutor:
             work,
             instructions=agent_instructions(welcome, mode, self.policy.snapshot.for_runtime()),
             prompt=VOICE_GREETING_INPUT if mode == "speech" else TEXT_GREETING_INPUT,
+            fast=uses_fast_model(welcome),
         )
 
     async def open_text(
@@ -1033,6 +1035,7 @@ class ConversationExecutor:
             work,
             instructions=agent_instructions(goodbye, "speech", self.policy.snapshot.for_runtime()),
             inputs=cast(Any, inputs),
+            fast=uses_fast_model(goodbye),
         )
 
     async def _await_transcript(self, item: WorkItem) -> None:
@@ -1572,6 +1575,7 @@ class ConversationExecutor:
                 self.timing.step(item.receipt.task_id, slot.active_agent_id)
                 self.timing.used(item.receipt.task_id, item.steps)
                 model = self.text_adapter.model_for(slot, item.receipt.work)
+                fast_model = self.text_adapter.model_for(slot, item.receipt.work, fast=True)
                 actions = StepActions()
                 # The running item's own model input, beyond the shared history (R11).
                 pending = [*self._rendered_item_entries(), *own]
@@ -1595,6 +1599,7 @@ class ConversationExecutor:
                 registry = build_agents(
                     self.policy.snapshot,
                     model=model,
+                    fast_model=fast_model,
                     mode=slot.mode,
                     capabilities=partial(
                         self._tools,

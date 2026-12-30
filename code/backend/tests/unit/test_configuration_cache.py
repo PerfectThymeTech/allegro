@@ -268,7 +268,7 @@ def test_conversation_settings_out_of_bounds_are_refused(cache, runtime_revision
         cache.install(schema_two_one(runtime_revision_v2(), **settings), etag='"bounds"')
 
 
-@pytest.mark.parametrize("version", ["1.0.0", "2.4.0", "3.0.0"])
+@pytest.mark.parametrize("version", ["1.0.0", "2.5.0", "3.0.0"])
 def test_other_schema_versions_are_still_refused(cache, runtime_revision_v2, version):
     document = runtime_revision_v2()
     document["schemaVersion"] = version

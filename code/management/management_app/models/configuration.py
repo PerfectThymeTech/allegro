@@ -9,7 +9,7 @@ numbered; the active pointer is a separate document.
 from datetime import UTC, datetime
 from typing import Annotated, Any, Final, Literal
 
-from pydantic import AfterValidator, Field, StringConstraints, field_validator
+from pydantic import AfterValidator, Field, StringConstraints, WithJsonSchema, field_validator
 
 from management_app.models.capabilities import (
     CapabilityAssignment,
@@ -49,6 +49,20 @@ def _no_nul(value: str | None) -> str | None:
 OptionalText = Annotated[str | None, AfterValidator(_no_nul)]
 
 
+def _chosen(value: str | None) -> str | None:
+    if value is None:
+        raise ValueError("invalid_agent_model")
+    return value
+
+
+# Schema 2.4.0: only an absent field, never a null one, stands for the strong text model.
+FastModel = Annotated[
+    Literal["fast"] | None,
+    AfterValidator(_chosen),
+    WithJsonSchema({"const": "fast", "type": "string"}),
+]
+
+
 class Agent(ConfigurationModel):
     agent_id: Identifier = Field(alias="agentId")
     name: Name
@@ -61,6 +75,8 @@ class Agent(ConfigurationModel):
     text_addition: OptionalText = Field(default=None, alias="textAddition", exclude_if=_absent)
     # Schema 2.3.0: what the agent handles, offered to the agents that may hand over to it.
     description: OptionalText = Field(default=None, exclude_if=_absent)
+    # Schema 2.4.0: the agent uses the fast text model of the environment, if there is one.
+    model: FastModel = Field(default=None, exclude_if=_absent)
 
     @field_validator("prompt")
     @classmethod
@@ -157,6 +173,7 @@ EMPTY_LAYOUT: Final[dict[str, Any]] = {"communities": [], "agentsByCommunity": {
 SCHEMA_VERSION: Final = "2.1.0"
 MODALITY_SCHEMA_VERSION: Final = "2.2.0"
 HANDOVER_SCHEMA_VERSION: Final = "2.3.0"
+MODEL_SCHEMA_VERSION: Final = "2.4.0"
 # The 2.2.0 fields: their presence alone makes a published revision 2.2.0.
 MODALITY_SETTINGS: Final = (
     "voiceInstructions",
@@ -171,6 +188,8 @@ AGENT_ADDITIONS: Final = ("voiceAddition", "textAddition")
 HANDOVER_SETTINGS: Final = ("announceAgentChanges",)
 AGENT_HANDOVER_FIELDS: Final = ("description",)
 DESCRIPTION_LIMIT: Final = 1024
+# The 2.4.0 field (feature 605): editor-only, and its presence alone makes a revision 2.4.0.
+AGENT_MODEL_FIELDS: Final = ("model",)
 
 
 def uses_modality_fields(graph: dict[str, Any]) -> bool:
@@ -187,8 +206,14 @@ def uses_handover_fields(graph: dict[str, Any]) -> bool:
     )
 
 
+def uses_model_fields(graph: dict[str, Any]) -> bool:
+    return any(key in agent for agent in graph.get("agents", []) for key in AGENT_MODEL_FIELDS)
+
+
 class ConfigurationGraph(ConfigurationModel):
-    schema_version: Literal["2.0.0", "2.1.0", "2.2.0", "2.3.0"] = Field(alias="schemaVersion")
+    schema_version: Literal["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0"] = Field(
+        alias="schemaVersion"
+    )
     agents: list[Agent] = Field(max_length=200)
     communities: list[Community] = Field(max_length=50)
     relationships: list[Relationship] = Field(max_length=1000)

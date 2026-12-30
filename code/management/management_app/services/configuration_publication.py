@@ -17,6 +17,7 @@ from management_app.models.configuration import (
     EMPTY_LAYOUT,
     HANDOVER_SCHEMA_VERSION,
     MODALITY_SCHEMA_VERSION,
+    MODEL_SCHEMA_VERSION,
     NOTE_LIMIT,
     SCHEMA_VERSION,
     ConfigurationGraph,
@@ -24,6 +25,7 @@ from management_app.models.configuration import (
     PublicationRecord,
     uses_handover_fields,
     uses_modality_fields,
+    uses_model_fields,
 )
 from management_app.models.permissions import AUTHORITY_LIMIT, PermissionAuthority
 from management_app.services import default_prompts
@@ -133,9 +135,11 @@ def publication(
         raise ConfigurationRejected(errors)
     graph = ConfigurationGraph.model_validate(payload).model_dump(mode="json", by_alias=True)
     # Positions live in the browser now; a revision keeps only the empty layout. Only a revision
-    # that carries a 2.2.0 field is written as 2.2.0, and only one with a 2.3.0 field as 2.3.0,
-    # so earlier releases can still read the rest.
-    if uses_handover_fields(graph):
+    # that carries a 2.2.0 field is written as 2.2.0, and likewise for 2.3.0 and 2.4.0, so earlier
+    # releases can still read the rest.
+    if uses_model_fields(graph):
+        version = MODEL_SCHEMA_VERSION
+    elif uses_handover_fields(graph):
         version = HANDOVER_SCHEMA_VERSION
     elif uses_modality_fields(graph):
         version = MODALITY_SCHEMA_VERSION

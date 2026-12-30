@@ -121,6 +121,17 @@ Management writes schema `2.3.0` only when a revision carries an agent `descript
    longer `2.3.0` and that the runtime loads the revision.
 3. Roll management back.
 
+## Schema 2.4.0 Rollback Order
+
+Management writes schema `2.4.0` only when an agent has the model "Fast" (feature 605). An earlier
+runtime and an earlier console both refuse such a revision. To go back:
+
+1. With the current management, set every agent to "Thorough" and publish. If the environment has no
+   fast model, Agent Studio doesn't show the choice: restore a revision without it instead. Confirm
+   `schemaVersion` is no longer `2.4.0` and that the runtime loads the revision.
+2. Roll the runtime back.
+3. Roll management back.
+
 Stored text conversations of history version 2 are not read by an earlier runtime; they expire
 with their `ttl`.
 

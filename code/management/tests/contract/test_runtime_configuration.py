@@ -85,6 +85,23 @@ def test_projection_carries_the_description_and_the_announce_setting_as_2_3_0(
     assert all("description" not in agent for agent in projection["agents"][:3])
 
 
+def test_projection_carries_the_model_of_an_agent_as_2_4_0(
+    runtime_configuration_api, validator, configuration_graph
+):
+    from management_app.adapters.configuration_repository import publication
+
+    client, identity, repository, telemetry = runtime_configuration_api
+    graph = copy.deepcopy(configuration_graph)
+    graph["agents"][1]["model"] = "fast"
+    repository.snapshot = publication(
+        validator, graph, actor="manager-fixture", previous=None, authority=None
+    )[0]
+    projection = client.get(PATH, headers={"X-Fixture-Identity": "runtime"}).json()
+    assert projection["schemaVersion"] == "2.4.0"
+    assert [agent.get("model") for agent in projection["agents"]][:3] == [None, "fast", None]
+    assert sum("model" in agent for agent in projection["agents"]) == 1
+
+
 def test_v2_runtime_projection_has_independent_hash_and_no_layout(runtime_configuration_api):
     from management_app.adapters.configuration_repository import graph_document
     from management_app.services.configuration_validation import encoded
