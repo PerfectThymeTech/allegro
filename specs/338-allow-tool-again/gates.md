@@ -1,7 +1,7 @@
 ---
 feature: 338-allow-tool-again
 issue: 338
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -41,3 +41,5 @@ as a person's answer or approval.
 <!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
 
 ## History
+
+- 2026-12-30 — clarify round 1 posted with four questions about running conversations, reading the blocks, two page texts and the security review
