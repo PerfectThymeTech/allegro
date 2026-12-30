@@ -467,7 +467,8 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
     step gets the sentence as an `assistant` item, followed by a `developer` message with fixed
     text: the caller has heard it, so don't repeat it, and correct it if it turns out to be wrong.
   - **An interruption.** When the caller speaks or a newer request arrives, the rest is dropped and
-    summarized in the quiet note, as for spoken parts. After "okay" or "mm-hmm" the rest still
+    summarized in the quiet note, as for spoken parts. The runtime looks for it once more right
+    before it writes the rest. After "okay" or "mm-hmm" the rest still
     comes; "stop", "no" and every other word drop it.
   - **A rest that nobody heard.** GPT-Live can drop the rest when the caller makes a sound just as
     it arrives. The runtime therefore watches its words, without holding anything up. If the
@@ -536,9 +537,11 @@ sequenceDiagram
     R-->>B: agent.changed
     R->>L: session.instructions.append (when the reachable communities changed)
     R->>A: entry agent step with the shared history
-    A-->>R: answer
-    R->>R: first answer without a greeting: check it or add the words
-    R->>L: session.commentary.append (remarks, reply parts)
+    A-->>R: first sentence
+    R->>R: first answer without a greeting: check that it says it is an AI, or add the words
+    R->>L: session.commentary.append (first sentence)
+    A-->>R: rest of the answer
+    R->>L: session.commentary.append (rest, in parts)
     alt words of GPT-Live follow
         L-->>B: answer audio (via runtime)
     else the caller speaks first, or no word within 4 s
@@ -559,6 +562,11 @@ Every conversation says once at the start that it is an AI, in voice and text (f
   request, and the runtime adds missing words directly before the answer, in the same sentence.
   It also does so when the first agent asks a question. Text before a tool call or handover counts
   as the first answer. A wait remark and the runtime's fixed line for an unclear request don't.
+- **In the first sentence at once.** In a call, the first sentence of that answer can go out before
+  the rest is written. The runtime checks it before that, so it already has the half sentence and no
+  marks, and the rest continues right after it. If the voice assistant says it itself before the
+  sentence is on its way, the runtime holds the sentence back and gives the whole answer without
+  the marked half sentence.
 - **Never again.** Once a greeting was heard, even in part, or the voice assistant said it in clear
   words, no agent is asked for it. An answer that the caller never heard doesn't count.
 - **Languages.** The runtime adds the words in English or German, matching the greeting. If it

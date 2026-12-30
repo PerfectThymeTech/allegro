@@ -1058,3 +1058,35 @@ async def test_the_step_after_an_early_first_answer_says_it_only_when_nobody_hea
         assert call.results() == [(False, ADDED + NEXT)]
         assert HEARD_LINE not in text
     await call.finish(before)
+
+
+async def test_a_stop_while_the_rest_waits_for_its_write_drops_the_rest(
+    live_case, call, monkeypatch
+):
+    from caller_runtime.services import conversation
+
+    monkeypatch.setattr(conversation, "ANSWER_START_SECONDS", 0.3)
+    before = asyncio.all_tasks()
+    await call.open(live_case)
+    controller, lock = call.controller, call.segment._write_lock
+    pause = call.write()
+    await call.ask()
+    call.read()
+    call.words.set()
+    work = asyncio.create_task(controller.process_next(emit=call.emit))
+    await pause.reached.wait()
+    await until(lambda: controller._early is not None and controller._early.given)
+    await lock.acquire()
+    pause.go.set()
+    await until(lambda: lock._waiters)
+    await call.hear("Stop.", "input")
+    controller.interrupt_speech()
+    lock.release()
+    await asyncio.wait_for(work, 4)
+    await asyncio.sleep(0.4)
+    assert call.given == ONCE[:1]
+    assert call.results() == LOST_REST
+    assert REST in "".join(call.quiet)
+    assert not call.events("test.delivery")
+    assert controller._early is None and not controller._speaking
+    await call.finish(before)

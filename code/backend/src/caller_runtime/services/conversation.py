@@ -2246,6 +2246,10 @@ class ConversationExecutor:
             return True
 
         def rest_begins() -> bool:
+            if self._interrupted.is_set():
+                # "Stop" came while the write waited: the rest is dropped, as before it.
+                speech.interrupted = True
+                return False
             # Asked right before the write: what came earlier says nothing about the rest.
             self._spoke_again = False
             speech.rest_at, speech.newest = time.monotonic(), self._newest_request
