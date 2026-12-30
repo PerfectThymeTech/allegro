@@ -11,7 +11,7 @@ that lost their target, and the rollback guide gets its two pull lines. See [dec
 
 Rationale: Deleting is the smallest change that ends the upkeep, and version control keeps the old tools. The docs check comes first, because the later steps break links in finished specs. Keeping the tools without their tests was rejected, because agents would still find and read them.
 
-Checks: Each step runs `ci.py check` (Ruff, mypy, documentation, module and repository checks) and the pytest files it touches. `Project checks` runs the complete suite in CI. The quickstart searches for the old names and counts the lines.
+Checks: Each step runs `ci.py check` (Ruff, mypy, module and repository checks), the docs check `verify_docs.py`, which `ci.py check` doesn't include, and the pytest files it touches. `Project checks` runs the complete suite in CI. The quickstart searches for the old names and counts the lines.
 
 Evidence: {"track":"standard","reason":"intentChanged","required":["spec","ledger","scope","expected outcome","acceptance scenarios","plan","rationale","checks","research","data model","quickstart","tasks","current scope"]}
 
