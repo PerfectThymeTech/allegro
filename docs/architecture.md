@@ -394,6 +394,12 @@ flowchart LR
     doesn't apply to.
   - A run fails when a judge that can block a release is below its threshold. A cancelled or stopped
     run has no verdict, and its finished results stay.
+  - A run of **Quality** also fails when its answers miss a
+    [limit for the time to the answer](management-frontend.md#time-to-the-answer) and the editor
+    switched on that a missed limit blocks a release. The run keeps the limits from its start, so later
+    changes don't affect it. A limit that couldn't be checked, for example after fewer than 10 answers,
+    doesn't fail a run. Limits that are kept don't replace a judge: without one that can block a
+    release, the run still has no verdict.
 - Messages, reasons and results [expire after 30 days](runbooks/evaluation.md#what-expires). Logs and
   audit records hold none of them.
 

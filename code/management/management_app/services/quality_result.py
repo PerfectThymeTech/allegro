@@ -67,7 +67,9 @@ class QualityResult:
         """The conversations that passed and that ended, for a verdict about them."""
         if self.state not in {"passed", "failed"} or not self.latest or not self.latest.summary:
             return None
-        return self.latest.summary.share
+        share = self.latest.summary.share
+        # A missed limit can fail a run in which no conversation counts.
+        return share if share[1] else None
 
 
 @dataclass(frozen=True, slots=True)

@@ -8,6 +8,7 @@ import pytest
 import reflex as rx
 from reflex.istate.data import RouterData
 
+from management_app.models.answer_limits import SUGGESTED
 from management_app.models.evaluation_runs import (
     AnswerGroup,
     CallerItem,
@@ -16,12 +17,13 @@ from management_app.models.evaluation_runs import (
     RunFigures,
 )
 from management_app.page_registry import V2
+from management_app.services.answer_times import judged_by
 from management_app.services.caller_runs import Estimate
 from management_app.services.evaluation_runs import PlannedCaller
 from management_app.services.quality_comparison import Comparison, LiveRun
 from management_app.services.quality_runs import Parts, QualityOverview, Trend
 from management_app.services.run_reading import CallerConversation, Latest
-from management_app.services.run_summary import ConversationSummary, RunSummary
+from management_app.services.run_summary import ConversationSummary, JudgeSummary, RunSummary
 from management_app.services.run_target import Target
 from management_app.state import evaluation_page
 from management_app.state.quality import QualityState
@@ -641,3 +643,49 @@ def test_a_recorded_call_in_which_nobody_spoke_has_its_times(opened):
         assert 35 <= int(dialog["left"]) <= 40
 
     asyncio.run(scenario())
+
+
+def judged(handover, *, blocks=False, below=False, direct=None, version=1):
+    """The suggested limits applied to a run whose judges passed it, or one of them didn't."""
+    latest = timed(handover, direct or AnswerGroup(count=0))
+    limits = SUGGESTED.model_copy(update={"blocks": blocks, "version": version})
+    gate = JudgeSummary("judge", 1, "Judge", True, 90, 0 if below else 1, 0, 1)
+    found = judged_by(limits, latest.figures.answers)
+    late = blocks and any(one.state == "missed" for one in found)
+    summary = replace(
+        latest.summary,
+        verdict="failed" if late or below else "passed",
+        judges=[gate],
+        limits=found,
+        applied=limits,
+    )
+    return replace(latest, summary=summary)
+
+
+SLOW = AnswerGroup(count=12, half_ms=4100, most_ms=8400, slowest=0, slowest_ms=9000)
+LATE = AnswerGroup(count=12, half_ms=3900, most_ms=8400, slowest=0, slowest_ms=9000)
+FAST = AnswerGroup(count=12, half_ms=3000, most_ms=6000, slowest=0, slowest_ms=9000)
+JUDGE_BELOW = "A judge that can block a release is below its threshold."
+
+
+@pytest.mark.parametrize(
+    ("latest", "sentence"),
+    [
+        (judged(FAST, blocks=True, below=True), JUDGE_BELOW),
+        (judged(LATE, below=True), JUDGE_BELOW),
+        (
+            judged(LATE, blocks=True),
+            "The answers miss a limit that blocks a release: 90 % with a handover.",
+        ),
+        (
+            judged(SLOW, blocks=True, below=True),
+            f"{JUDGE_BELOW} The answers miss limits that block a release: half with a handover, "
+            "90 % with a handover.",
+        ),
+    ],
+)
+def test_a_failed_run_says_whether_a_judge_or_a_limit_failed_it(opened, latest, sentence):
+    opened.answers["draft"] = seen(latest=latest)
+    asyncio.run(opened.open())
+    banner = opened.state.banner
+    assert (banner["title"], banner["detail"]) == ("Draft R14 fails the gate", sentence)

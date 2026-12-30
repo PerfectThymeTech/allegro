@@ -16,8 +16,13 @@ from management_app.services.evaluation import Actor
 from management_app.services.evaluation_runs import is_call
 from management_app.services.quality_comparison import Label
 from management_app.services.run_reading import CallerConversation, Latest, Score
-from management_app.services.run_summary import ConversationSummary, RunSummary, passes
-from management_app.state.answer_times import waits_of
+from management_app.services.run_summary import (
+    ConversationSummary,
+    RunSummary,
+    RunVerdict,
+    passes,
+)
+from management_app.state.answer_times import limit_name, waits_of
 from management_app.state.caller_try import RESULTS as ENDINGS
 from management_app.state.caller_try import SIGN_IN, shown_messages, storing, why
 from management_app.state.judge_try import CAUSES as CASE_CAUSES
@@ -32,9 +37,10 @@ CAUSES = CASE_CAUSES | {
     "agent_silent": "The agent said nothing in this call.",
     "sound_gone": "The sound of this call is gone, so nobody could listen to it in time.",
 }
+JUDGE_BELOW = "A judge that can block a release is below its threshold."
 VERDICTS = {
     "passed": ("Passed", "Every judge that can block a release reached its threshold."),
-    "failed": ("Failed", "A judge that can block a release is below its threshold."),
+    "failed": ("Failed", JUDGE_BELOW),
     "no_verdict": ("No verdict", "No conversation has a judge that can block a release."),
     "scoring": ("Scoring goes on", "The conversations have ended. The judges aren't done yet."),
     "cancelled": ("Cancelled", "An editor cancelled this run, so it has no verdict."),
@@ -76,6 +82,17 @@ def progress(run: RunDetails, sentences: Mapping[str, str]) -> dict[str, Any]:
         "done": "Waiting" if run.state == "waiting" else f"{done} of {total} done",
         "percent": done * 100 // total,
     }
+
+
+def verdict_of(summary: RunSummary, verdict: RunVerdict) -> tuple[str, str]:
+    """The label and the sentence of a verdict. One that failed says whether by judge or limit."""
+    label, sentence = VERDICTS[verdict]
+    if verdict != "failed" or not summary.late:
+        return label, sentence
+    limits = "limits that block" if len(summary.late) > 1 else "a limit that blocks"
+    named = ", ".join(limit_name(limit) for limit in summary.late)
+    missed = f"The answers miss {limits} a release: {named}."
+    return label, f"{sentence} {missed}" if summary.below else missed
 
 
 def beside(summary: RunSummary) -> list[str]:

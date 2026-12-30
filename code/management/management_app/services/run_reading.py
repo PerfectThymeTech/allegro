@@ -91,8 +91,9 @@ async def latest_of(
     Whoever has read the `results` of the run already passes them.
     """
     if known and known.run.number == run.number and known.summary and known.summary.scored:
-        # They are stored after the last score.
-        return known if known.figures == run.figures else replace(known, figures=run.figures)
+        # The figures are stored after the last score, and a missed limit can change the verdict.
+        if known.figures == run.figures:
+            return known
     try:
         refs = [ref for caller in run.callers or [] for ref in caller.judges]
         versions = await _judges(runs, refs + (run.judges or []))

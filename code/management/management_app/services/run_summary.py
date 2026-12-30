@@ -5,9 +5,11 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Literal
 
+from management_app.models.answer_limits import AnswerLimits
 from management_app.models.evaluation import EvaluationDamaged, Judge, SpeechJudge
 from management_app.models.evaluation_runs import CallerItem, JudgeRef, Run, RunItem
 from management_app.models.judging import Result, misfit
+from management_app.services.answer_times import LimitResult, judged_by
 
 PASSING_SCORE = 4
 
@@ -71,6 +73,25 @@ class RunSummary:
     called: tuple[int, int] = (0, 0)
     # The same for each version of a dataset.
     datasets: dict[tuple[str, int], tuple[int, int]] = field(default_factory=dict)
+    # The limits for the time to the answer that applied to the run, and how it kept each.
+    applied: AnswerLimits | None = None
+    limits: list[LimitResult] = field(default_factory=list)
+
+    @property
+    def late(self) -> list[LimitResult]:
+        """The missed limits that block a release."""
+        if self.applied is None or not self.applied.blocks:
+            return []
+        return [limit for limit in self.limits if limit.state == "missed"]
+
+    @property
+    def gates(self) -> list[JudgeSummary]:
+        """The judges that can block a release and scored a conversation."""
+        return [judge for judge in self.judges if judge.gate and judge.counted]
+
+    @property
+    def below(self) -> list[JudgeSummary]:
+        return [judge for judge in self.gates if judge.below]
 
     @property
     def share(self) -> tuple[int, int]:
@@ -204,8 +225,8 @@ def summarize(
         caller.id: share(shown for shown in conversations if shown.caller == caller.id)
         for caller in run.callers or []
     }
-    return RunSummary(
-        _verdict(run, scored, judges),
+    counts = RunSummary(
+        None,
         scored,
         conversations,
         judges,
@@ -221,17 +242,20 @@ def summarize(
             )
             for ref in run.datasets
         },
+        applied=run.limits,
+        limits=judged_by(run.limits, run.figures.answers if run.figures else None),
     )
+    return replace(counts, verdict=_verdict(run, counts))
 
 
-def _verdict(run: Run, scored: bool, judges: list[JudgeSummary]) -> RunVerdict | None:
+def _verdict(run: Run, counts: RunSummary) -> RunVerdict | None:
     if run.ended_at is None:
         return None
     if run.state == "cancelled" or run.state == "stopped":
         return run.state
-    if not scored:
+    if not counts.scored:
         return "scoring"
-    gates = [judge for judge in judges if judge.gate and judge.counted]
-    if not gates:
-        return "no_verdict"
-    return "failed" if any(judge.below for judge in gates) else "passed"
+    if counts.late or counts.below:
+        return "failed"
+    # Limits that are kept don't say whether the answers were right.
+    return "passed" if counts.gates else "no_verdict"

@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from management_app.models.answer_limits import SUGGESTED
 from management_app.services.attention import QUALITY
 from management_app.services.configuration_publication import runtime_projection
 from management_app.services.quality_gate import QualityGate
@@ -597,5 +598,47 @@ def test_a_call_counts_for_the_gate_like_a_text_conversation(lab, broken):
             "failed",
             ["passed", "passed", "error" if broken else "failed"],
         )
+
+    play(scenario)
+
+
+@gate_required
+@pytest.mark.parametrize(
+    ("blocks", "gate_judge", "most_ms", "state", "code"),
+    [
+        (False, True, 6001, "passed", None),
+        (True, True, 6001, "failed", "quality_failed"),
+        (True, False, 6001, "failed", "quality_failed"),
+        (True, True, 6000, "passed", None),
+        (True, False, 6000, "no_verdict", "quality_no_verdict"),
+    ],
+)
+def test_a_missed_limit_refuses_a_release_only_if_it_blocks(
+    lab, blocks, gate_judge, most_ms, state, code
+):
+    async def scenario():
+        gate = Gate(lab)
+        await gate.prepared(gate=gate_judge)
+        await gate.add_caller(digit=6, channel="voice", judges=[f"judge-{1:032x}"])
+        await gate.scored()
+        limits = SUGGESTED.model_copy(update={"blocks": blocks, "version": 1})
+        group = {"count": 10, "halfMs": 1000, "mostMs": most_ms, "slowest": 2, "slowestMs": 9000}
+        run = gate.run()
+        run["limits"] = limits.model_dump(mode="json", by_alias=True)
+        run["figures"]["answers"] = {
+            "handover": group,
+            "direct": {"count": 0},
+            "untimed": 0,
+            "estimated": 0,
+        }
+        result = await gate.result()
+        assert result.state == state
+        # Without a judge that can block, no conversation passed or failed.
+        counts = gate_judge and state in {"passed", "failed"}
+        assert result.share == ((3, 3) if counts else None)
+        if code:
+            assert gate.refuses(code)
+        else:
+            assert gate.publish().status_code == 200
 
     play(scenario)

@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from typing import Final, Literal
 
 from management_app.models.evaluation_runs import AnswerGroup, AnswerTime, RunAnswers
+from management_app.services.answer_times import LimitResult
 from management_app.services.audible_latency import seconds
 
 UNMEASURED: Final = "Not measured"
@@ -52,6 +53,11 @@ def answer_rows(answers: RunAnswers, names: Sequence[str]) -> list[dict[str, str
             row["slowest"] = f"Slowest {name.lower()}: {caller}, {seconds(group.slowest_ms)}"
         rows.append(row)
     return rows
+
+
+def limit_name(limit: LimitResult) -> str:
+    share = "half" if limit.share == 50 else f"{limit.share} %"
+    return f"{share} {'with' if limit.group == 'handover' else 'without'} a handover"
 
 
 def answer_notes(answers: RunAnswers) -> list[str]:

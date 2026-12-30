@@ -35,13 +35,13 @@ from management_app.state.run_view import (
     SECONDS,
     SHOWN_FAILURES,
     STOPS,
-    VERDICTS,
     RunView,
     beside,
     caller_names,
     change,
     many,
     progress,
+    verdict_of,
 )
 from management_app.state.test_revision import limited_sentence
 
@@ -148,7 +148,7 @@ def banner_of(seen: QualityOverview) -> dict[str, str]:
             "title": f"The result of {name} can't be read",
             "detail": f"Something of run {run.number} is missing or damaged. Run all again.",
         }
-    label, sentence = VERDICTS[summary.verdict]
+    label, sentence = verdict_of(summary, summary.verdict)
     if state == "none":
         return none | {"detail": STOPS.get(run.reason or "", sentence)}
     if state == "scoring":
@@ -175,12 +175,11 @@ def _numbers(seen: QualityOverview) -> dict[str, Any]:
     summary = latest.summary
     if summary.verdict not in {"passed", "failed", "no_verdict"}:
         return {}
-    gates = [judge for judge in summary.judges if judge.gate and judge.counted]
     return (
         {
             "rate": _rate(summary),
             "response": _response(latest),
-            "below": f"{sum(judge.below for judge in gates)} of {len(gates)}",
+            "below": f"{len(summary.below)} of {len(summary.gates)}",
             "ended": latest.run.ended_at.isoformat(),
             "beside": " · ".join(beside(summary)),
         }

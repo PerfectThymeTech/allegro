@@ -4,8 +4,9 @@ from datetime import UTC, datetime
 
 import pytest
 
+from management_app.models.answer_limits import SUGGESTED
 from management_app.models.evaluation_runs import AnswerGroup, CallerItem, RunAnswers, RunFigures
-from management_app.services.answer_times import answers_of
+from management_app.services.answer_times import answers_of, judged_by
 from management_app.services.run_figures import figures
 
 CALLER = {"id": f"caller-{1:032x}", "version": 1}
@@ -101,3 +102,29 @@ def test_values_that_dont_fit_together_are_damage(wrong):
     for damaged in (answers | {"handover": GROUP | wrong}, answers | {"estimated": 11}):
         with pytest.raises(ValueError, match="invalid_run_figures"):
             RunFigures.model_validate(kept | {"answers": damaged})
+
+
+@pytest.mark.parametrize(
+    ("measured", "state"), [(5999, "kept"), (6000, "kept"), (6001, "missed"), (None, "open")]
+)
+def test_a_limit_is_kept_missed_or_open_by_the_exact_time(measured, state):
+    half = None if measured is None else 100
+    group = AnswerGroup(
+        count=10 if measured else 9, half_ms=half, most_ms=measured, slowest=3, slowest_ms=9000
+    )
+    answers = RunAnswers(handover=group, direct=NONE, untimed=0, estimated=0)
+    found = judged_by(SUGGESTED, answers)
+    named = [(one.group, one.share, one.limit_ms) for one in found]
+    assert named == [
+        ("handover", 50, 4000),
+        ("handover", 90, 6000),
+        ("direct", 50, 2500),
+        ("direct", 90, 4000),
+    ]
+    assert (found[1].state, found[1].measured_ms, found[1].slowest) == (state, measured, 3)
+    assert [one.state for one in found[2:]] == ["open", "open"]
+
+
+def test_limits_without_times_are_open_and_a_run_without_limits_has_none():
+    assert [one.state for one in judged_by(SUGGESTED, None)] == ["open"] * 4
+    assert judged_by(None, None) == []

@@ -106,7 +106,20 @@ The runtime gets nothing. Use made-up data only.
 **Not applicable** with "This call is older than this check, so its times weren't kept." means that the
 call was made before the console measured the times. Such calls don't count.
 
-**Going back to an older image:** it can't read any voice call that a newer image stored, also when no
+## Choose limits for the time to the answer
+
+1. Leave the limits as advice at first. Then a run says whether it keeps them, but no release is blocked.
+2. Make some runs with calls and compare their times with the limits. A limit needs at least 10 answers
+   of its kind, with a handover or without. With fewer it isn't checked and blocks nothing.
+3. Change the limits if they don't fit, make another run, and only then switch on that a missed limit
+   blocks a release.
+
+A change applies from the next run. To release a version again that only missed a limit, switch the block
+off or correct the limit, and then start a new run: the old run keeps its result.
+
+## Go back to an older image
+
+An older image can't read any voice call that a newer image stored, also when no
 Turn-taking judge was used, because every new call keeps its times.
 
 The same applies to an image from before the **time to the answer**
