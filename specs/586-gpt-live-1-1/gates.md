@@ -1,7 +1,7 @@
 ---
 feature: 586-gpt-live-1-1
 issue: 586
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -60,3 +60,6 @@ as a person's answer or approval.
 - 2026-12-30 — analyze pass 3 at 7f6c748: no findings; all artifacts read again, every requirement has a task
 - 2026-12-30 — analyze passed after 3 pass(es); waiting for approval
 - 2026-12-30 — approval question Q10 posted for the design at 7f6c748
+- 2026-12-30 — scope compared on resume with issue 586, the approval comment and the design at 1de31ff: nothing changed, main has nothing new
+- 2026-12-30 — approved for implementation by marvinbuss at 1de31ff, option A with Q4 to Q9 and the move in the state (https://github.com/PerfectThymeTech/allegro/pull/594#issuecomment-8207807986)
+- 2026-12-30 — deferred to #273: the platform review of a second voice deployment, its cost, quota and allowed deletion; owner marvinbuss; due before a second voice deployment is added to any environment; planned proof: the tests that nothing changes without the new values
