@@ -25,8 +25,8 @@ setting, stored field or log event.
 **1. Drop (FR-001 to FR-003), console.**
 
 - `services/voice_conversation.py` remembers the ID of a turn that isn't on purpose,
-  from the moment the caller is asked until its sound starts. If the agent is heard
-  while this ID is set, the console sends `drop` with it, and the turn is over.
+  from the moment the caller is asked until its sound starts or it chooses to wait. If
+  the agent is heard while this ID is set, the console sends `drop` with it, and the turn is over.
 - The choice of a dropped turn decides nothing: no end of the call, no turn for the
   limit, no wish to interrupt. When the agent's part ends, the caller is asked again,
   as after every answer.

@@ -13,6 +13,7 @@ Transition: None. The slowest answer of an old call is worked out when it is sho
 | Asked, not on purpose | The caller's sound starts | A turn, as today |
 | Asked, not on purpose | The agent is heard first | Dropped; asked again after the agent's part |
 | Asked, with a goodbye to come | The agent is heard first | Dropped in the same way; the call goes on |
+| The caller chose to wait | The agent is heard | It listens, as today |
 | Asked, on purpose | The agent goes on | A turn, as today |
 | The caller's sound has started | The agent is heard | Both speak, as today |
 

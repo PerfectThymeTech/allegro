@@ -5,9 +5,9 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
-analyze: pending
-analyze_passes: 0
+tasks: done
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -50,3 +50,9 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q5: new words wait until the voice has finished the dropped ones — otherwise the caller would say the dropped words first
 - 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-30 — plan created or updated
+- 2026-12-30 — tasks created: 4 tasks
+- 2026-12-30 — analyze pass 1: 3 findings (F1 MEDIUM, F2 LOW, F3 LOW), no size limit exceeded
+- 2026-12-30 — agent decision Q6 (F1 MEDIUM, F2 LOW): T001 and T002 also run the integration tests of voice calls, and T004 also changes the architecture document — they use the same double and describe the same rule
+- 2026-12-30 — agent decision Q7 (F3, LOW): a caller that chose to wait has nothing to drop — it has no words
+- 2026-12-30 — plan and tasks updated for pass 1
+- 2026-12-30 — correction for pass 1: it read tasks.md from the working tree, because commit 4a1d0d89 was pushed without that file; pass 2 repeats the whole scan on a commit that has every artifact
