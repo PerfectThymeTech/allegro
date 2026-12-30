@@ -11,8 +11,8 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-30
@@ -69,3 +69,4 @@ as a person's answer or approval.
 - 2026-12-30 — T003: the T001 test passes, actionlint passes, and the quick check passes except for the planned test of T004, with 1757 tools tests passed. The shell lines that get the image and add the version ran against a local registry: both tags had the same digest. The read-only check also ran against the real registry: a published commit passed and the unpublished branch commit failed with the sentence of the spec. Scope compared with the approved design and unchanged.
 - 2026-12-30 — regression {"requirement":"specs/098-fix-image-publish-path/spec.md#FR-002","test":"code/tools/tests/test_verify_published_images.py::test_a_release_of_a_published_commit_only_adds_its_version","revision":"snapshot:5bdf320be873041958c5e56338c58e90d8f450ac7b82062936525ad20d06240d","expected":"Releasing a commit that main has published adds the version tag to both images with the digest they already have, and runs for the same commit never write at the same time.","actual":"Releasing a commit that main has published adds the version tag to both images with the digest they already have, and runs for the same commit never write at the same time.","result":"pass"}
 - 2026-12-30 — T004: the grouping test failed before the change and passes after it. All 51 tests of the file, actionlint and the complete quick check pass.
+- 2026-12-30 — implementation complete. Final diff compared with the issue and the approved design: only the workflow, its check script, their tests, two guides and this directory changed. Scope unchanged.
