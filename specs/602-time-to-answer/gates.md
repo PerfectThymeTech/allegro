@@ -87,3 +87,4 @@ as a person's answer or approval.
 - 2026-12-30 — quick check on T009 at ce118f28 passed, then T009 was pushed
 - 2026-12-30 — scope before and after T010 compared with issue 602, the approved spec, plan and data model and the whole diff: unchanged. The verdict follows Design 6 and FR-016 and FR-017
 - 2026-12-30 — T010 evidence: before the change the gate test failed for the named reason, a run that misses a blocking limit passed or had no verdict instead of failed. After it the four unit files and the gate file pass: 324 tests, 2 skipped. A summary that was read before the figures were stored is judged again, and a run in which no conversation counts shows no 0 of 0. mypy and ruff are clean
+- 2026-12-30 — T010 quick check passed in a prepared copy of the commit: 1720 tests and all static checks
