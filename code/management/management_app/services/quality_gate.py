@@ -52,6 +52,8 @@ def told(result: QualityResult | None, *, required: bool) -> dict[str, Any]:
         answer["passed"], answer["total"] = result.share
     if result.stopped:
         answer["reason"] = result.stopped
+    if result.unchecked:
+        answer["limitsUnchecked"] = True
     return answer
 
 

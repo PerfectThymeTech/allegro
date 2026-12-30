@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -95,3 +95,13 @@ as a person's answer or approval.
 - 2026-12-30 — T012 evidence: before the change the unit file could not import the comparison and the two integration cases failed because an overview had no earlier run. After it the browser file and the integration file pass with 97 tests, and the two unit files with 104. mypy and ruff are clean
 - 2026-12-30 — T012 quick check passed at 992d13ae: 1720 tests and all static checks
 - 2026-12-30 — paused after T012: session time budget
+- 2026-12-30 — resumed: T013, after the comment 8219360444 of @marvinbuss
+- 2026-12-30 — main merged with 615, which only changes the image tags of int. 608 is still an open draft, so there is no merged definition of the time to compare with FR-001. Scope compared with issue 602, the approved spec, plan, data model and the whole diff: unchanged
+- 2026-12-30 — T013 quickstart, automated part, on the final code: quick check passed with 1720 tests and 12 skipped, runtime times 77, values and verdict 114, calls and limits 66, page in the browser 9, end-to-end suite passed. The int part comes with the deployment
+- 2026-12-30 — T013 comparison with every requirement found one fault: a slow read of the limits after a return to Quality could replace limits saved meanwhile. The test failed first, then passed after the fix (FR-013, FR-020)
+- 2026-12-30 — T013 end-to-end: the simulated caller test now also asserts the answer time that the real runtime sends and the real console stores. It passed 12 more runs under load
+- 2026-12-30 — Independent review of 950c28ca by an agent, comment 8219645694: acceptable for int with conditions, nothing critical or high. M1 the last time of a call was lost when the connection refuses a second reader: the double now refuses it, the test failed, then passed after the console waits for its cancelled tasks
+- 2026-12-30 — Review M2 and M3: the runbook for evaluation names what to do before going back to an older image with its three effects, and how to repair a damaged record of the limits in place
+- 2026-12-30 — Review L1: Releases now says that limits for the time to the answer were not checked; tests failed first, then passed. It changes no verdict and follows the approved answer to Q3 and FR-017. L2: the too short time before a first handover is named in the page description and the runbook. L3: a time that comes during an interruption stays with the turn before; the test failed first, then passed
+- 2026-12-30 — T013 screenshots of the block and the form at 1440 and 320 px in light and dark are attached to the pull request comment. Scope compared again with the issue, the approved design and the whole diff: unchanged, no gate reopened
+- 2026-12-30 — implementation complete: all 13 tasks are done

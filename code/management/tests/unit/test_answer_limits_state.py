@@ -183,6 +183,43 @@ def test_an_earlier_audit_record_must_be_there_first(opened):
     asyncio.run(scenario())
 
 
+@pytest.mark.parametrize("unread", [False, True])
+def test_a_slow_read_of_a_new_visit_does_not_hide_limits_saved_meanwhile(opened, unread):
+    state, service = opened()
+
+    async def scenario():
+        fill(state)
+        reads, stored, go_on = service.limits, asyncio.Event(), asyncio.Event()
+        save_limits = service.save_limits
+
+        async def slow_save(*arguments):
+            await stored.wait()
+            return await save_limits(*arguments)
+
+        async def slow_read(actor):
+            earlier = await reads(actor)
+            await go_on.wait()
+            if unread:
+                raise EvaluationRefused("unavailable")
+            return earlier
+
+        service.save_limits, service.limits = slow_save, slow_read
+        saving = asyncio.create_task(save(state))
+        await asyncio.sleep(0)
+        state.load()
+        reading = asyncio.create_task(AnswerLimitsState.read.fn(state))
+        await asyncio.sleep(0)
+        stored.set()
+        await saving
+        go_on.set()
+        await reading
+        assert service.current == STORED
+        assert state.saved == "Saved. The limits apply from the next run."
+        assert state.status == "ready" and "7.5 s" in state.rule
+
+    asyncio.run(scenario())
+
+
 def test_a_tester_reads_the_limits_and_can_change_nothing(opened):
     state, service = opened(TESTER)
 

@@ -756,6 +756,32 @@ def test_an_answer_right_after_a_remark_belongs_to_the_turn_before_too():
     play(scenario)
 
 
+def test_a_time_that_comes_while_the_caller_interrupts_belongs_to_the_answer_before():
+    guess = spoken(estimated=True, totalMs=2000, firstSoundMs=500)
+
+    async def scenario():
+        async def first(allegro):
+            allegro.words("One moment. One")
+            heard = allegro.heard
+            while allegro.heard == heard:
+                await allegro.say("", 0.02)
+            # The caller speaks, and the rest of the answer is still heard for a moment.
+            await allegro.say("", 0.2)
+            times(allegro, guess)
+            await allegro.say("", 0.2)
+
+        async def second(allegro):
+            allegro.sound()
+            times(allegro, spoken(totalMs=600, firstSoundMs=600))
+            await allegro.say("Two")
+
+        voices = Voices([("go_on", "A"), ("go_on", "B")], [first, second])
+        found, untimed, _ = await timed_call(voices, turns=2, setting="Often")
+        assert (found, untimed) == ([(1, 2000, 500), (2, 600, 600)], 0)
+
+    play(scenario)
+
+
 def test_a_time_without_a_fitting_turn_is_left_out():
     async def scenario():
         voices = Voices([("go_on", "A card"), ("goal_reached", "Bye")])

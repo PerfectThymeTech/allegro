@@ -12,7 +12,7 @@ from statistics import fmean
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-from websockets.exceptions import ConnectionClosedOK
+from websockets.exceptions import ConcurrencyError, ConnectionClosedOK
 
 from management_app.adapters.backend_connection import TurnPermits
 from management_app.adapters.caller_voice_client import CallerVoiceClient, samples_of
@@ -42,13 +42,20 @@ class Session:
         self.generation = 1
         self.controls, self.heard, self.played, self.closed_at = [], 0, 0, None
         self.received = []
-        self.ended = False
+        self.ended = self.reading = False
         self.id = "session-caller" if self.simulated else "session-allegro"
 
     async def recv(self):
+        # Like the library, which refuses a second reader until the first one has ended.
+        if self.reading:
+            raise ConcurrencyError("recv() is already running")
         if self.ended and self.waiting.empty():
             raise ConnectionClosedOK(None, None)
-        found = await self.waiting.get()
+        self.reading = True
+        try:
+            found = await self.waiting.get()
+        finally:
+            self.reading = False
         if isinstance(found, Exception):
             raise found
         return found

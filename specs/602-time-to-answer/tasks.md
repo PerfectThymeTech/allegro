@@ -56,7 +56,7 @@ Observed results go to the ledger history, never into this file.
 
 ## Phase 6: Polish
 
-- [ ] T013 Go through the automated part of `specs/602-time-to-answer/quickstart.md`, compare the result with every requirement of `specs/602-time-to-answer/spec.md`, and correct what is wrong in the files of the tasks above. Attach screenshots of the block and the form at 320 px and on a wide screen in both themes to the pull request. Merge `origin/main`. Check: all commands of the quickstart pass, and the CI check `Project checks` is green.
+- [X] T013 Go through the automated part of `specs/602-time-to-answer/quickstart.md`, compare the result with every requirement of `specs/602-time-to-answer/spec.md`, and correct what is wrong in the files of the tasks above. Attach screenshots of the block and the form at 320 px and on a wide screen in both themes to the pull request. Merge `origin/main`. Check: all commands of the quickstart pass, and the CI check `Project checks` is green.
 
 ## Dependencies
 

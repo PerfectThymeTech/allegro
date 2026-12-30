@@ -55,6 +55,12 @@ class QualityResult:
         return "outdated" if self.outdated else verdict
 
     @property
+    def unchecked(self) -> bool:
+        """The run passed, but a limit that blocks a release had too few answers or no times."""
+        summary = self.latest.summary if self.latest else None
+        return self.state == "passed" and summary is not None and summary.unchecked
+
+    @property
     def stopped(self) -> str | None:
         """Why the run stopped on its own."""
         summary = self.latest.summary if self.latest else None

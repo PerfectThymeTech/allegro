@@ -859,7 +859,10 @@ run. A measured time that would look the same as its limit has two decimals.
 - If somebody else has changed the limits, the form says so, shows them and keeps what you entered.
   **Save** then replaces theirs.
 - **A missed limit blocks a release** is off at first, so a limit is only advice. When it's on, a run that
-  misses a limit [doesn't pass](#quality). A limit that couldn't be checked never blocks.
+  misses a limit [doesn't pass](#quality). A limit that couldn't be checked never blocks, and the release
+  then says that the limits weren't checked.
+- Until the first handover of a call, the time of an answer without a handover can be too short, because
+  the runtime can only estimate when the caller stopped speaking.
 
 ### Overview
 

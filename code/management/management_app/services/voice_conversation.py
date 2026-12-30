@@ -171,8 +171,8 @@ class Speaker:
     def __init__(self, speaker: Literal["caller", "agent"], agent: str | None, now: float) -> None:
         self.speaker, self.agent = speaker, agent
         self.part: Part | None = None
-        # When this side was heard last.
-        self.stopped = now
+        # When this side was heard last, and when that stretch began.
+        self.started = self.stopped = now
         # How many texts the part had then. Those that come in a pause belong to the next sound.
         self._heard = 0
         self._following: str | None = None
@@ -216,6 +216,7 @@ class Speaker:
                 self._waiting, self._heard = [], 0
             if not self.part.stretches or quiet >= HANDOVER_SECONDS:
                 self.part.stretches.append(Heard(now, now, self._heard))
+                self.started = now
             self.part.stretches[-1].stopped = self.stopped = now + STEP_SECONDS
             self._heard = len(self.part.words)
         return done
@@ -300,6 +301,8 @@ class VoiceCall:
             for task in tasks:
                 task.cancel()
             self._parts.shutdown()
+            # The connection has one reader at a time, and `stop` reads the last time.
+            await asyncio.gather(*tasks, return_exceptions=True)
             broke = self._over.exception()
             if broke is None or isinstance(broke, Ended) and broke.reason == "time_limit":
                 self._timed(await self._answering.stop())
@@ -438,8 +441,9 @@ class VoiceCall:
         """Give each time its turn. The greeting is no answer, so it takes none."""
         for timing in times:
             # The time of an answer without a handover, or right after a remark, can come only
-            # when the caller speaks again. It then belongs to the turn before.
-            current = timing.delegated and self._agent.stopped > self._spoke_at
+            # when the caller speaks again. It then belongs to the turn before, also while the
+            # rest of an interrupted answer is still heard.
+            current = timing.delegated and self._agent.started > self._spoke_at
             turn = self._turn if current else self._answered
             if turn in self._said and timing.total_ms is not None:
                 self.times.append((turn, timing))

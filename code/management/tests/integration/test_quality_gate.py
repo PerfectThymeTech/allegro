@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from management_app.models.answer_limits import SUGGESTED
+from management_app.services import quality_gate
 from management_app.services.attention import QUALITY
 from management_app.services.configuration_publication import runtime_projection
 from management_app.services.quality_gate import QualityGate
@@ -636,6 +637,9 @@ def test_a_missed_limit_refuses_a_release_only_if_it_blocks(
         # Without a judge that can block, no conversation passed or failed.
         counts = gate_judge and state in {"passed", "failed"}
         assert result.share == ((3, 3) if counts else None)
+        # Without such an answer, the limits without a handover can't be checked.
+        unchecked = quality_gate.told(result, required=True).get("limitsUnchecked", False)
+        assert unchecked == (blocks and state == "passed")
         if code:
             assert gate.refuses(code)
         else:

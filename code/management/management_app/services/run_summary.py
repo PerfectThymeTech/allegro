@@ -85,6 +85,12 @@ class RunSummary:
         return [limit for limit in self.limits if limit.state == "missed"]
 
     @property
+    def unchecked(self) -> bool:
+        """Whether a limit that blocks a release couldn't be checked."""
+        blocks = self.applied is not None and self.applied.blocks
+        return blocks and any(limit.state == "open" for limit in self.limits)
+
+    @property
     def gates(self) -> list[JudgeSummary]:
         """The judges that can block a release and scored a conversation."""
         return [judge for judge in self.judges if judge.gate and judge.counted]

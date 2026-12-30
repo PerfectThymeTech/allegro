@@ -69,6 +69,7 @@ class AnswerLimitsState(rx.State):
                 self.status, self.can_edit = "missing", False
                 return
             session, opened = self.router.session, self._opened
+            known = self._version()
         limits, editor = None, False
         try:
             actor = evaluation_page.actor_of(app, session, mutation=False)
@@ -80,7 +81,12 @@ class AnswerLimitsState(rx.State):
         async with self:
             if opened == self._opened:
                 self.can_edit = editor
-                self._show(limits)
+                # A save that ended since then knows better.
+                if known == self._version():
+                    self._show(limits)
+
+    def _version(self) -> int | None:
+        return self._limits.version if self._limits else None
 
     def _show(self, limits: AnswerLimits | None) -> None:
         self._limits, self.status = limits, "ready" if limits else "failed"
