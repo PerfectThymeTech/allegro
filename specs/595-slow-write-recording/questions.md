@@ -2,7 +2,7 @@
 feature: 595-slow-write-recording
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Approval: analyze round 2
@@ -46,5 +46,6 @@ The other limits are in the [plan](plan.md#known-limits), the trial is in the [r
 - Q1: B, 30 seconds for each fault ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/597#issuecomment-8208033255)).
 - Q2: A, 15 seconds after the call, as today ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/597#issuecomment-8208033255)).
 - Q3: A, one line in the existing log; no new alert, page or setting ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/597#issuecomment-8208033255)).
+- Q5: approved at `29284048`, including the known limits ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/597#issuecomment-8208447892)).
 
 The agent decisions are in the [ledger](gates.md#history).

@@ -1,7 +1,7 @@
 ---
 feature: 595-slow-write-recording
 issue: 595
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -52,3 +52,5 @@ as a person's answer or approval.
 - 2026-12-30 — tasks checked against the changed plan: no task changes; a trial of the planned change in a scratch copy is in research.md
 - 2026-12-30 — analyze pass 2: 0 findings
 - 2026-12-30 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-30 — approved for implementation by @marvinbuss at revision 29284048, including the known limits: https://github.com/PerfectThymeTech/allegro/pull/597#issuecomment-8208447892
+- 2026-12-30 — scope compared before T001: issue 595, the approved design and the branch are unchanged since the approval
