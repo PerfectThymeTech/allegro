@@ -2,10 +2,10 @@
 feature: 652-draft-publish-author
 issue: 652
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -46,3 +46,5 @@ as a person's answer or approval.
 - 2026-12-30 — clarify round 1: 1 question posted, with the revision of the spec in questions.md
 - 2026-12-30 — clarify round 1: 1 answered, 0 deferred: marvinbuss chose option A, the name is kept for good, which replaces Q20 of feature 481, in https://github.com/PerfectThymeTech/allegro/pull/653#issuecomment-8238151269
 - 2026-12-30 — scope compared on resume: the issue is unchanged, the answer confirms the recorded change of intent, and only the feature directory differs from the base; no impact is added
+- 2026-12-30 — clarify passed after 1 round; fresh scan found no remaining questions
+- 2026-12-30 — plan and tasks written: two arguments pass the publisher name to the existing publish function; 2 tasks, reproducer first; size check found nothing over the limit
