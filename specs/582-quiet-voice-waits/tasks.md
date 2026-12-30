@@ -41,7 +41,7 @@ the voice itself.
 **Independent test**: Run a voice test in which an agent hands over and uses a tool, and
 read the status lines.
 
-- [ ] T004 [US3] Send the status lines of a voice test from `code/backend/src/caller_runtime/services/conversation.py`, step 4 of the plan (FR-007, FR-008, FR-010)
+- [X] T004 [US3] Send the status lines of a voice test from `code/backend/src/caller_runtime/services/conversation.py`, step 4 of the plan (FR-007, FR-008, FR-010)
   Tests first, in `unit/test_conversation.py`: a line for the first agent, for the agent after a handover and for a tool; no line twice in a row, at most 6 per request, and at most 200 characters with long names. The lines aren't in the text for the voice model, the shared history or the logs, and they don't move a remark. A text conversation gets none. In `contract/test_voice_endpoint.py`: the message has the same fields as before. Update "Progress" in `docs/conversation-endpoints.md`.
   Check: `<pytest> tests/unit tests/contract tests/integration` and `<check>` pass.
 
