@@ -1,0 +1,155 @@
+# Implementation Plan: Answer sooner in voice
+
+**Branch**: `copilot/feature-answer-sooner-in-voice` | **Date**: 2026-12-30 | **Spec**: [#587](spec.md)
+
+## Summary
+
+Two parts that work on their own. First, Routing is offered every enabled agent of the
+communities it can reach, so one handover is enough. Then, in voice, the first sentence is
+spoken while the agent still writes, and the log shows the times. Decisions are in the
+[research](research.md), states in the [data model](data-model.md), log fields in the
+[contract](contracts/turn-log-fields.md) and the checks in the [quickstart](quickstart.md).
+
+Rationale: Both parts extend code that exists: the list of allowed handovers, the delivery of answers in parts and the event for each turn. No new service, dependency, setting or message is needed. Sentence by sentence, a fixed number of agents and a second log event were rejected, see the research.
+
+Checks: Tests come first and fail before each part. pytest for the runtime and the console, the repository check with its linters, the browser test of the Handovers tab, and Project checks in CI. Before a release, a Test Lab check in int as constitution XVIII requires.
+
+Evidence: {"track": "high-risk", "reason": "intentChanged, interaction, interface, access", "required": ["spec", "ledger", "scope", "expected outcome", "visual decision", "acceptance scenarios", "plan", "rationale", "checks", "research", "data model", "quickstart", "flow", "layout", "reading order", "accessible use", "contract", "compatibility", "impact", "rollout", "success and failure checks", "recovery", "tasks", "current scope"]}
+
+## Technical Context
+
+Python 3.15 and asyncio in `code/backend` (FastAPI, OpenAI Agents SDK) and `code/management`
+(Reflex); pytest. No new dependency, storage, permission or Terraform change. Paths without a
+folder are below `code/backend/src/caller_runtime/`.
+
+## Design
+
+### Part 1: direct handovers
+
+1. **Allowed (FR-008, FR-010).** `services/handover_rules.py`: for Routing, `destinations` also
+   returns the other enabled agents of each routable community, with the path `routing`, their
+   community and `optional`. The order by name and the names `handover_<n>` stay. A transfer to
+   one community already allows only destinations of that community, so all its agents are
+   offered then. `ConversationPolicy.handover` checks against this complete list and needs no
+   change. What other agents may do stays as it is.
+2. **Fallback (FR-009).** The first agent's description gets the sentence from the research if
+   its community offers further agents. The rules for asking one short question stay.
+3. **Fit (FR-011).** `services/conversation.py`, `_handoffs`: before each step, optional
+   destinations are left out from the end until there are at most 128 tools and handovers and
+   the request fits into `max_input_tokens`. One function computes the size, and
+   `adapters/foundry_text.py` uses it for its own check too, so both always agree.
+   `composition.py` passes the limit on. The event `test.routing.offer` says how many are left
+   out.
+4. **Same rule everywhere.** `domain/visibility.py`, `resolve_handover`, still has the old rule
+   and is used only by tests. It gets the new rule.
+5. **Console (FR-014).** `management_app/pages/studio_inspector/handovers.py`: one sentence for
+   Routing. The rows stay one for each community. `code/contracts/handover_vectors.py` gets the
+   second agent, and the console's test compares its rows by community.
+
+### Part 2: the first sentence
+
+6. **Find it (FR-003, FR-004).** `services/speech_parts.py`: `first_sentence(text)` returns the
+   text up to the first sentence end that counts, or nothing.
+7. **Speak it (FR-001, FR-007).** `services/conversation.py`, `_execute`: in voice, as soon as
+   `first_sentence` finds one, a task gives it to the voice with the new note. It uses today's
+   delivery, with the wait for silence and the second attempt. A long sentence is split by size
+   as today. Text conversations never enter this path (FR-013).
+8. **Settle it (FR-002, FR-005, FR-006).** One method ends this task and is called on every way
+   out:
+   - *The answer is complete*: if nothing was sent yet, the whole answer is spoken as today.
+     Otherwise the rest follows as a later part does today: after the acknowledgement of the
+     first sentence or 2 seconds, and without the wait for silence.
+   - *A tool was used, or a handover is about to be applied*: a sentence that was heard is
+     recorded, the next step gets the line that says so, and a new wait begins. A sentence
+     that was not sent stays unheard. A handover is applied only after this.
+   - *Failure or time limit*: a heard sentence is recorded, then comes today's failure sentence.
+   - *Goodbye or end of the call*: the task is cancelled.
+9. **Interruptions.** The conversation counts as speaking from the first sentence until the rest
+   is given. An interruption in between is therefore seen, and the rest is dropped into the
+   quiet note of today. If nobody heard the first sentence, the whole answer is dropped, as today.
+10. **Remarks (FR-006).** Giving the first sentence ends the wait of this request before
+    anything is sent, so a remark that waits is dropped at its last check. That check also
+    refuses remarks of other open requests while the conversation counts as speaking. This
+    builds on the waits of #590.
+11. **Times (FR-012).** `services/turn_timing.py`: `test.turn` gets the fields of the contract.
+    For an early sentence the end of the turn is kept but not reported until the rest begins. A
+    tool or a handover takes it back. An interruption, a failure, the next turn or the end of
+    the call reports it. The live timing in the Studio comes at the same moment as the log line.
+    `observability.py` allows the new names.
+
+### Both parts
+
+12. **Documents (constitution III).** Each part changes its own:
+    - Part 1: `docs/configuration-guide.md` (communities, the Handovers tab and the notice for
+      editors in *Handovers*), `docs/conversation-endpoints.md` (handovers),
+      `docs/runbooks/communities.md`, `docs/runbooks/monitoring.md` (the new event), and
+      `docs/capacity.md` and `docs/management-frontend.md` where they name the old rule.
+    - Part 2: `docs/conversation-endpoints.md` (speaking, waits, turn timing) and
+      `docs/runbooks/monitoring.md` (fields and query).
+
+Flow: The caller asks. Routing hands over once. The agent writes, the first sentence is spoken, and the rest follows when it is complete. An editor opens Routing in the Studio, selects Handovers and reads the sentence above the list of communities.
+
+Layout: One paragraph above the list of communities in the Handovers tab of Routing, in the style of the text around it: "Routing can hand over to any enabled agent of these communities, even without a link. If no other agent fits better, the entry agent gets the request." Rows, buttons and all other agents stay the same.
+
+Reading order: The paragraph comes after the heading of the group and before its first row, in the page and for screen readers.
+
+Accessible use: Plain text in the page. Neither color, an icon nor a tooltip carries its meaning alone. It takes no focus, needs no new control and wraps at 320 px and 200 % zoom.
+
+Impact: Callers can reach every enabled agent of a routable community from Routing, also one without a link, and with it that agent's tools. Tools, sign-in, roles and the other agents' handovers stay. Every handover is still checked when it is applied, and an editor keeps an agent away by disabling it. Callers may hear a sentence of an answer that then fails or changes direction.
+
+Rollout: One release of the runtime and the console, with no setting, migration or new publication. New conversations use it at once with the published configuration. Editors are told by the notice before the release. Only int, with made-up data and one person, until the Test Lab check has passed and the affected owners have reviewed it.
+
+Success and failure checks: Success is a lower turn_seconds than on 30 December and mostly one handover for a first request. Failure is a sentence said twice, a remark after the first sentence, more failed requests, a worse Test Lab result for the right agent, or a large pause_seconds.
+
+Recovery: Deploy the previous images of the runtime and the console. Nothing is stored, so nothing has to be migrated back. Running conversations end with their replica, as in every release. Each part is in commits of its own and can be reverted alone.
+
+## Known limits
+
+- **Pause before the rest**: if the agent writes for longer than the first sentence is spoken,
+  the caller hears silence. `pause_seconds` shows it. Nothing is prepared for it (Q3).
+- **Wrong sentence end**: an abbreviation such as "Dr." after five words can cause a pause at
+  the wrong place. No word is lost.
+- **Handover after a spoken sentence**: it waits until the first word of the sentence is heard.
+  If the voice loses the sentence, this takes about 4 seconds and the second attempt. It
+  happens only if the agent wrote more than one sentence first.
+- **Time limit**: if the time for a request is nearly over when the answer is complete, the rest
+  is dropped, as later parts are today.
+- **Very many communities**: the first agents and Goodbye are never left out. If they alone
+  don't fit, the request fails as it does today.
+
+## Constitution Check
+
+Before design: no violation. After design: no violation.
+
+- **II, Security-First**: no new right or secret. The published configuration still decides, and
+  the log holds times, yes or no, and a number.
+- **III, Documentation**: each part changes its documents.
+- **VI, Real-Time Call Handling**: the stream is read on while the voice speaks. There is at
+  most one task for each step, and it is always settled.
+- **VII, Logging**: fixed fields through the existing list of allowed names.
+- **IX, Test-First**: every task that changes behavior starts with a failing test.
+- **X, Specification**: Enhanced track, because callers reach more agents. Threats and failures
+  are under Impact, Recovery and Known limits. The cost is a longer request at Routing: up to
+  about 1,024 counted tokens for each offered agent, against one saved step. The affected
+  owners' review is due before anybody else gets access, before real callers and before any
+  other environment.
+- **XVI, Simplicity**: no setting and no preparation for sentence by sentence.
+- **XVII, Accessible Frontends**: plain text in the reading order.
+- **XVIII, Evaluated Agent Behavior**: a recorded Test Lab check in `int` before the release.
+
+## Project Structure
+
+```text
+code/backend/src/caller_runtime/
+  services/{handover_rules,conversation,conversation_agents,speech_parts,turn_timing}.py
+  domain/visibility.py  adapters/foundry_text.py  composition.py  observability.py
+code/backend/tests/{unit,integration,load}/   new: integration/test_early_answer.py
+code/contracts/handover_vectors.py
+code/management/management_app/pages/studio_inspector/handovers.py
+code/management/tests/{unit/test_handover_rows.py,browser/test_studio_inspector.py}
+docs/
+```
+
+## Rollback
+
+See Recovery. Reverting part 2 leaves the direct handovers in place, and the other way round.

@@ -75,6 +75,9 @@ All answers are from @marvinbuss in [this comment](https://github.com/PerfectThy
 - Q: What does the caller hear when a sentence was spoken and the agent then uses a tool or
   hands over? (Q6, FR-006) → A: A new wait begins, with the same pauses and remarks as any
   other wait. (agent decision Q6)
+- Q: Which time counts when a sentence was spoken before a tool or a handover? (Q7, FR-012)
+  → A: The time to the answer that follows. What came before counts like a remark. (agent
+  decision Q7)
 
 ## User Scenarios & Testing
 
@@ -185,8 +188,8 @@ count the handovers, in voice and in text.
 - **FR-012**: For each answered voice request, the log MUST hold the time from the caller's
   last words to the first spoken word of the answer, and the times at which the voice got
   the first sentence and the agent finished writing. It MUST show a silence between the
-  first sentence and the rest, and whether the request was handed over. Greetings, remarks
-  and failure sentences aren't answers. The names and meanings MUST fit #602, and the log
+  first sentence and the rest, and whether the request was handed over. Greetings, remarks,
+  failure sentences and what was spoken before a tool or a handover aren't answers. The names and meanings MUST fit #602, and the log
   MUST NOT hold words of the call.
 - **FR-013**: Text conversations MUST stay unchanged, except for FR-008 to FR-011.
 - **FR-014**: The Handovers tab of Routing MUST say that callers can be handed to every

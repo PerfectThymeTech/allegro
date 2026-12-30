@@ -4,7 +4,7 @@ issue: 587
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -48,3 +48,7 @@ as a person's answer or approval.
 - 2026-12-30 — clarify round 1: 5 answered, 0 deferred. The reply names no presentation ID; P587-C1 is the only list ever posted, the reply came after it and answers every question by its number
 - 2026-12-30 — agent decision Q6 (clarify): after a spoken sentence, a tool or a handover starts a new wait with the usual remarks — a slow tool would otherwise leave the caller in silence
 - 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-30 — clarify reopened for decision Q7, before the plan was written
+- 2026-12-30 — agent decision Q7 (clarify): the logged time ends at the answer after a tool or a handover, not at a sentence spoken before it — a remark is not an answer, and the time never looks shorter than it is
+- 2026-12-30 — clarify passed; fresh scan after decision Q7 found no remaining questions
+- 2026-12-30 — plan created or updated
