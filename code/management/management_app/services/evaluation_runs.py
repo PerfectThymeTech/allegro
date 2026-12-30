@@ -26,6 +26,7 @@ from management_app.adapters.caller_voice_client import CallerVoiceClient
 from management_app.adapters.configuration_repository import Publication
 from management_app.adapters.evaluation_run_store import EvaluationRunStore
 from management_app.adapters.evaluation_store import EvaluationStore, Item
+from management_app.models.answer_limits import SUGGESTED, AnswerLimits
 from management_app.models.evaluation import (
     Caller,
     Case,
@@ -263,6 +264,11 @@ class EvaluationRuns:
             raise EvaluationRefused("limit_reached")
         return estimated(seconds, audio)
 
+    async def _limits(self) -> AnswerLimits:
+        """The limits for the time to the answer as they are now, the suggested ones at first."""
+        found = await self.datasets.limits()
+        return found[0].values if found else SUGGESTED
+
     async def recordable(self) -> bool:
         """Whether a call that starts now can be recorded."""
         return self.can_record is not None and await self.can_record()
@@ -330,6 +336,7 @@ class EvaluationRuns:
             if judge.summary["appliesTo"] != "callers"
         ]
         recorded = record and purpose == "quality" and bool(voices) and await self.recordable()
+        limits = await self._limits() if purpose == "quality" and voices else None
         async with self.changes:
             tested = revision if draft and revision else await self.live_revision()
             if revision is not None and revision != tested:
@@ -354,6 +361,7 @@ class EvaluationRuns:
                     purpose=purpose,
                     draft=draft,
                     recordings=token_hex(16) if recorded else None,
+                    limits=limits,
                 )
 
             run = await self.store.start(

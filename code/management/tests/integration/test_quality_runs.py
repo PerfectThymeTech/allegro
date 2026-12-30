@@ -9,20 +9,23 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
+from azure.cosmos.exceptions import CosmosHttpResponseError
 from fastapi import FastAPI
 
 from management_app.api import runtime_test_revision
+from management_app.models.answer_limits import SUGGESTED
 from management_app.models.capabilities import ApprovedCapabilities
 from management_app.models.evaluation import EvaluationRefused, parse
 from management_app.observability import Telemetry
 from management_app.services.caller_runs import CallerRuns
 from management_app.services.capability_gateway import CapabilityGateway, GatewayError
 from management_app.services.capability_policy import CapabilityPolicy
-from management_app.services.evaluation import Actor
+from management_app.services.evaluation import Actor, EvaluationService
 from management_app.services.quality_runs import QualityRuns
 from management_app.state.quality import QualityState, banner_of
 from tests.contract.test_drafts import command, draft_access, publish
 from tests.evaluation_double import DATASET, JUDGE, JUDGE_ID, TOOL_USE_JUDGE
+from tests.integration.test_answer_limits import LIMITS, RECORD
 from tests.integration.test_caller_tries import ENDS, recorded
 from tests.integration.test_evaluation_runs import (
     DATASET_ID,
@@ -567,6 +570,46 @@ def test_the_numbers_before_the_start_match_the_calls_of_the_run(lab):
             "no_verdict",
             "no_verdict",
         ]
+
+    play(scenario)
+
+
+def test_a_run_with_calls_keeps_the_limits_of_its_start(lab, validator):
+    async def scenario():
+        board = Board(lab)
+        await board.add_caller(channel="voice")
+        limits = EvaluationService(board.datasets, validator.detector, clock=board.clock)
+        await board.started()
+        assert board.run()["limits"] == SUGGESTED.model_dump(mode="json", by_alias=True)
+        await limits.save_limits(EDITOR, LIMITS, 0)
+        assert board.run()["limits"]["version"] == 0
+        await board.mine.cancel(EDITOR, 1)
+        await board.started()
+        await limits.save_limits(EDITOR, LIMITS | {"blocks": False}, 1)
+        assert board.run(2)["limits"] == LIMITS | {"version": 1}
+
+    play(scenario)
+
+
+def test_a_run_with_calls_doesnt_start_without_its_limits(lab, monkeypatch):
+    async def scenario():
+        board = Board(lab)
+        await board.filled()
+        read = board.control.read_item
+
+        async def broken(**about):
+            if about["item"] == RECORD:
+                raise CosmosHttpResponseError(status_code=503, message=PRIVATE)
+            return await read(**about)
+
+        monkeypatch.setattr(board.control, "read_item", broken)
+        # A run without calls has no use for them.
+        await board.started()
+        assert "limits" not in board.run()
+        await board.mine.cancel(EDITOR, 1)
+        await board.add_caller(digit=6, channel="voice")
+        await refused(board.started(), "unavailable")
+        assert not [document for document in board.records.documents if "run-2" in document]
 
     play(scenario)
 

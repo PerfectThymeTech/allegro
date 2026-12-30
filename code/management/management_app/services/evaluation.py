@@ -100,10 +100,6 @@ class LimitsChange:
     audit_pending: bool
 
 
-def _limits(stored: StoredLimits) -> AnswerLimits:
-    return AnswerLimits.model_validate(stored.model_dump(include=set(AnswerLimits.model_fields)))
-
-
 def _view(item: Item) -> ItemView:
     return ItemView(
         id=item.id,
@@ -239,7 +235,7 @@ class EvaluationService:
         """The limits for the time to the answer, the suggested ones if nobody has saved any."""
         self._require_reader(actor)
         found = await self._store.limits()
-        return _limits(found[0]) if found else SUGGESTED
+        return found[0].values if found else SUGGESTED
 
     async def save_limits(
         self, actor: Actor, content: object, expected_version: int
@@ -264,7 +260,7 @@ class EvaluationService:
             if not await self._store.commit_limits(saved, etag):
                 raise EvaluationRefused("conflict")
             pending = await self._pending(self._store.record_limits(saved))
-            return LimitsChange(_limits(saved), pending)
+            return LimitsChange(saved.values, pending)
 
     async def items(self, actor: Actor, kind: Kind) -> list[ItemView]:
         """The items that aren't archived, newest change first."""

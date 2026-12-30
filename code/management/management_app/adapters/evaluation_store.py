@@ -29,7 +29,7 @@ from management_app.adapters.configuration_repository import (
     Document,
 )
 from management_app.metrics import ManagementMetrics
-from management_app.models.answer_limits import LimitValues
+from management_app.models.answer_limits import AnswerLimits, LimitValues
 from management_app.models.capabilities import ConfigurationModel
 from management_app.models.evaluation import (
     ITEM_ID,
@@ -153,6 +153,11 @@ class StoredLimits(_Stored, LimitValues):
     changed_at: AwareDatetime
     changed_by: UserId = Field(repr=False)
     changed_by_name: UserName = Field(repr=False)
+
+    @property
+    def values(self) -> AnswerLimits:
+        """What the pages and the runs use of it."""
+        return AnswerLimits.model_validate(self.model_dump(include=set(AnswerLimits.model_fields)))
 
 
 _KIND: TypeAdapter[Kind] = TypeAdapter(Kind)

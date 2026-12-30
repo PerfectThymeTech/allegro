@@ -80,3 +80,6 @@ as a person's answer or approval.
 - 2026-12-30 — T008 scope compared: issue 602, the approved design and the full diff including uncommitted changes agree. No new impact. The case without storage for evaluation is proven by the present test of the live composition in test_live_composition.py: without it the whole service that keeps the limits does not exist.
 - 2026-12-30 — T008 evidence: before the change the new tests stop because the module with the limits is missing. Then they found that content which is no form crashed instead of being refused, which is fixed. With the change test_answer_limits.py and test_evaluation.py pass with 84 tests, and the linters and the type check find nothing.
 - 2026-12-30 — paused after T008: session time budget
+- 2026-12-30 — resumed: T009, after the quick check on the merge of main
+- 2026-12-30 — Scope compared before T009: issue 602, the approved design at 973f8c63 and the diff are unchanged in scope. T009 keeps every approved obligation and adds no impact.
+- 2026-12-30 — T009: the new cases failed first because the run had no limits and because a start without readable limits was accepted. Afterwards both named files passed. The model also refuses limits on a run without calls. A start that is refused as unavailable keeps the copy of a draft until it expires, as for every other failed read.

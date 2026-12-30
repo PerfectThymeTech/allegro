@@ -22,6 +22,7 @@ from pydantic import (
 )
 from pydantic.alias_generators import to_camel
 
+from management_app.models.answer_limits import AnswerLimits
 from management_app.models.capabilities import ConfigurationModel, Identifier
 from management_app.models.recording import RecordingId, RunId
 from management_app.models.test_session import Milliseconds
@@ -311,6 +312,8 @@ class Run(RunDetails):
     figures: RunFigures | None = Field(default=None, exclude_if=lambda value: value is None)
     # The ID that its recordings share, only if whoever started this run chose to record its calls.
     recordings: RunId | None = Field(default=None, exclude_if=lambda value: value is None)
+    # The limits for the time to the answer at the start, only for a Quality run with calls.
+    limits: AnswerLimits | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @field_validator("purpose", mode="before")
     @classmethod
@@ -363,11 +366,13 @@ class Run(RunDetails):
                 if (item.ending is not None) != (item.state == "finished"):
                     raise ValueError("invalid_ending")
                 check_recording(item.recording, self.recordings if item.channel else None)
-        if self.recordings is not None and not (
-            self.quality
-            and any(isinstance(item, CallerItem) and item.channel for item in self.items)
-        ):
+        calls = self.quality and any(
+            isinstance(item, CallerItem) and item.channel for item in self.items
+        )
+        if self.recordings is not None and not calls:
             raise ValueError("invalid_recordings")
+        if self.limits is not None and not calls:
+            raise ValueError("invalid_run_limits")
         return self
 
     def judges_of(self, item: RunItem | CallerItem) -> list[JudgeRef]:
