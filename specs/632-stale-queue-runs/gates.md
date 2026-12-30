@@ -1,13 +1,13 @@
 ---
 feature: 632-stale-queue-runs
 issue: 632
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: passed
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -50,3 +50,6 @@ as a person's answer or approval.
 - 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-30 — plan done: a separate workflow from main, no forced second request; constitution checked before and after the design
 - 2026-12-30 — tasks done: 4 tasks, the failing tests come first
+- 2026-12-30 — independent design review before the analyze pass: four findings; workflow ID, empty fields and more test cases added to the design, the limit of 100 runs kept with a reason
+- 2026-12-30 — agent decision Q5 (LOW): read only the 100 newest queue runs — more than a whole busy day, and each new run looks again
+- 2026-12-30 — analyze passed after 1 pass(es); waiting for approval
