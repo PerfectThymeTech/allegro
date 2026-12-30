@@ -1,8 +1,8 @@
 ---
 feature: 620-windows-check-limit
 issue: 620
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-30 — spec created from issue 620; the three newest relevant Windows runs and the triggers of CI were read
+- 2026-12-30 — clarify round 1: 1 question(s) posted
