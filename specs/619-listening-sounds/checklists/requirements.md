@@ -13,8 +13,8 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
-- [ ] Requirements are testable and unambiguous
+- [x] No [NEEDS CLARIFICATION] markers remain
+- [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
 - [x] All acceptance scenarios are defined
@@ -31,5 +31,4 @@
 
 ## Notes
 
-- Two items stay open until Q1 is answered: whether a sound of Allegro that runs past
-  the end of the caller's turn is an answer.
+- All items pass since Q1 was answered.

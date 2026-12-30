@@ -1,8 +1,8 @@
 ---
 feature: 619-listening-sounds
 issue: 619
-awaiting: human
-clarify: in-progress
+awaiting: agent
+clarify: passed
 clarify_rounds: 1
 plan: pending
 tasks: pending
@@ -46,3 +46,6 @@ as a person's answer or approval.
 - 2026-12-30 — design trial, discarded: one rule for both sides corrects both cases; it also showed that the first turn is missing in the response time today, and one open choice for a sound of Allegro that runs past the end of the caller
 - 2026-12-30 — agent decision (visual): no visible change, existing results and numbers reused, because only the measurement changes
 - 2026-12-30 — clarify round 1: 1 question(s) posted as C619-1
+- 2026-12-30 — resumed with the answer to C619-1; scope compared: issue 619, FR-006 and FR-007 of spec 581, the artifacts and the diff against main; the answer stays within the recorded scope, no new impact, no reset, main has not moved
+- 2026-12-30 — clarify round 1: 1 answered, 0 deferred; Q1 is A, answered by the maintainer in pull request comment 8218816242
+- 2026-12-30 — clarify scan 2: every requirement, edge case and scenario read again after the answer; nothing left to ask, clarify passed

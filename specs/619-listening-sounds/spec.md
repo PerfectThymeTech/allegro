@@ -71,6 +71,15 @@ sound counts as an answer that began before the caller had finished.
 
 ## Clarifications
 
+### Session 2026-12-30
+
+- Q1: If Allegro's "Mm-hmm" or "Okay" starts just before the caller stops and ends just
+  after, does the wait for the answer go on? → A: Yes. The sound is no answer, and the
+  wait runs from the caller's last word to Allegro's next words. If only "Okay" comes,
+  the turn has no answer (FR-003;
+  [answer](https://github.com/PerfectThymeTech/allegro/pull/627#issuecomment-8218816242)
+  by @marvinbuss: an honest measurement matters more than a good number).
+
 ## User Scenarios & Testing
 
 ### User Story 1 - Allegro may show that it is listening (Priority: P2)
@@ -91,6 +100,13 @@ while the caller speaks.
    in the response time is 1.0 seconds.
 3. **Given** Allegro says "Yes." or a whole sentence while the caller speaks, for
    longer than the limit, **When** the call is judged, **Then** it fails as today.
+4. **Given** Allegro says "Mm-hmm." over the caller's last word and for 0.2 seconds
+   after it, **When** the real answer comes 5 seconds after the caller, **Then** the
+   judge fails the call for a slow answer, and the slowest answer and the response time
+   use 5.0 seconds.
+5. **Given** Allegro says only "Okay." over the caller's last word, **When** the caller
+   speaks again after 5 seconds, **Then** the judge fails the call because the caller
+   got no answer, and the turn has no wait in the response time.
 
 ### User Story 2 - The response time counts only real turns (Priority: P2)
 
@@ -111,7 +127,9 @@ an answer.
 ### Edge Cases
 
 - Allegro's sound begins while the caller speaks and ends after the caller has
-  stopped: [NEEDS CLARIFICATION: is it an answer, or does the wait go on?]
+  stopped: it is no answer, and the wait goes on (Q1).
+- Only such a sound comes, and then the call ends: the turn has no answer and no wait.
+  As today, the judge doesn't hold the last turn of a call against Allegro.
 - Allegro says "Mm-hmm" after the caller has stopped, or in a pause of the caller of
   1 second or more: it counts as an answer, as today. The rule covers only sounds
   that begin while the other side speaks.
@@ -133,8 +151,10 @@ an answer.
 - **FR-002 Judge**: A listening sound of Allegro MUST NOT count as talking at the same
   time, as a late stop or as a sentence that starts again. All other words of Allegro
   MUST count as today.
-- **FR-003 Answer**: A listening sound of Allegro that ends before the caller stops MUST
-  NOT count as an answer, in the judge, in the slowest answer and in the response time.
+- **FR-003 Answer**: A listening sound of Allegro MUST NOT count as an answer, in the
+  judge, in the slowest answer and in the response time, also if it ends after the
+  caller has stopped. The wait MUST run from the caller's last word to Allegro's next
+  words. Without any, the turn has no answer.
 - **FR-004 Response time**: A listening sound of the caller MUST NOT be a turn that waits
   for an answer in the response time on Quality.
 - **FR-005 Stored results**: Results and response times that are already stored MUST stay
@@ -146,7 +166,9 @@ an answer.
 
 - **SC-001**: Both calls in the table above give the expected results: the judge passes
   both, and the response time uses 1.0 and 0.5 seconds.
-- **SC-002**: All existing cases of the judge, the slowest answer and the response time
+- **SC-002**: The calls of scenarios 4 and 5 of User Story 1 give the results that are
+  named there, instead of a pass with a slowest answer of 0 seconds.
+- **SC-003**: All existing cases of the judge, the slowest answer and the response time
   give the same results as before.
 
 ## Assumptions

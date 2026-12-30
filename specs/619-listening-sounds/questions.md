@@ -2,7 +2,7 @@
 feature: 619-listening-sounds
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: C619-1
 ---
 
@@ -10,15 +10,7 @@ presentation_id: C619-1
 
 Presentation ID: **C619-1**
 
-Answer on the pull request with one comment that starts with `@copilot`. To accept
-the recommendation:
-
-`@copilot C619-1 Q1: yes`
-
-Or name the other option: `@copilot C619-1 Q1: B`. The answer doesn't approve the
-implementation; that is a separate question after the plan.
-
-## Ready
+Q1 is answered, and nothing is open.
 
 ## Q1: Sound across the end of a turn
 
@@ -37,17 +29,14 @@ Why it matters: The caller asks "Where is my order?", Allegro says "Mm-hmm" over
 Depends on: none. Covers: FR-003 and the first edge case in the [spec](spec.md).
 Not affected: a sound that ends before the caller stops is never an answer, and one that begins after the caller has stopped is an answer as today.
 
-## Blocked
-
-None.
-
-## Settled
-
-None.
+**Answer:** A, by @marvinbuss on 2026-12-30
+([comment](https://github.com/PerfectThymeTech/allegro/pull/627#issuecomment-8218816242)):
+"An honest measurement matters more than a good number." The spec has it in FR-003, the
+first edge case, scenarios 4 and 5 of User Story 1, and SC-002.
 
 ## Record for the agent
 
-The published list, kept unchanged until it is replaced.
+The published choice with its answer.
 
 ```json
 {
@@ -84,12 +73,27 @@ The published list, kept unchanged until it is replaced.
     "specs/619-listening-sounds/spec.md#requirements"
    ],
    "findings": [],
-   "evidence": [],
+   "evidence": [
+    {
+     "feature": "619-listening-sounds",
+     "authority": "human",
+     "author": "@marvinbuss",
+     "answer": "Yes. The sound is no answer, and the wait runs from the caller's last word to Allegro's next words. If only \"Okay\" comes, the turn has no answer.",
+     "source": "https://github.com/PerfectThymeTech/allegro/pull/627#issuecomment-8218816242",
+     "revision": "commit:ec1a1e26a8c1ce2f1f8f91f396fb5811ca9681a3",
+     "scope": "A listening sound of Allegro that begins while the caller speaks and ends after the caller stopped; judge, slowest answer and response time.",
+     "premises": [
+      "The issue asks for the rule of #588 for both speakers.",
+      "That rule looks only at when a sound begins, not when it ends."
+     ],
+     "rationale": "Explicit reply to Q1 in clarify"
+    }
+   ],
    "presented": {
     "gate": "clarify",
     "revision": "commit:ec1a1e26a8c1ce2f1f8f91f396fb5811ca9681a3",
     "presentation_id": "C619-1",
-    "status": "ready"
+    "status": "settled"
    }
   }
  ]
