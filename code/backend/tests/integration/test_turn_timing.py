@@ -388,7 +388,8 @@ def test_a_voice_turn_is_interrupted_when_the_caller_speaks_again_before_the_ans
         clock.advance(0.3)
         words(endpoint, 1200, 1300)
         delegate(endpoint, "delegation-2", 1300)
-        answered(endpoint, provider, clock, "delegation-2")
+        # The answer before it already says that Allegro is an AI.
+        answered(endpoint, provider, clock, "delegation-2", "Synthetic shared streamed reply")
 
     events, entries = voice_test(endpoint, scenario)
     first, second = timings(events)

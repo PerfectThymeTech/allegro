@@ -64,6 +64,12 @@ def quick_delivery(monkeypatch):
     monkeypatch.setattr(conversation, "CLOSE_SECONDS", conversation.RELEASE_RESERVE_SECONDS + 0.5)
 
 
+def long_reply(sentences):
+    """A first answer that says that Allegro is an AI, so that nothing is added to it."""
+    text = "This sentence is one part of a long answer to the caller. "
+    return "I'm your digital assistant \u2013 " + text * sentences
+
+
 def deliveries(endpoint):
     return [
         (event["outcome"], event["reason_code"])
@@ -189,7 +195,7 @@ def test_the_first_word_may_come_after_the_time_limit(
 
     monkeypatch.setattr(DelegationQueue, "__init__", short)
     monkeypatch.setattr(conversation, "ANSWER_START_SECONDS", limit + 1.0)
-    reply = "This sentence is one part of a long answer to the caller. " * 12
+    reply = long_reply(12)
     endpoint.controls.update(stream_block=True, reply=reply)
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
@@ -260,7 +266,7 @@ def test_only_the_check_of_the_first_word_gets_more_time(endpoint, monkeypatch, 
 
 
 def test_later_parts_of_a_lost_answer_are_not_sent(endpoint, results):
-    reply = "This sentence is one part of a long answer to the caller. " * 20
+    reply = long_reply(20)
     endpoint.controls.update(stream_block=True, reply=reply)
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
@@ -297,7 +303,7 @@ def test_an_answer_that_is_spoken_is_sent_once(endpoint, results, late_words):
 
 @pytest.mark.parametrize("caller", ["late words of the request", "new speech"])
 def test_only_new_speech_drops_the_later_parts(endpoint, results, caller):
-    reply = "This sentence is one part of a long answer to the caller. " * 20
+    reply = long_reply(20)
     endpoint.controls.update(stream_block=True, reply=reply)
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
@@ -336,7 +342,7 @@ def test_an_answer_with_a_slow_first_word_is_sent_once(
 
     monkeypatch.setattr(conversation, "ANSWER_START_SECONDS", limit)
     monkeypatch.setattr(wait_feedback, "SPEAKING_SECONDS", quiet)
-    reply = "This sentence is one part of a long answer to the caller. " * 12
+    reply = long_reply(12)
     endpoint.controls.update(stream_block=True, reply=reply)
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket)
