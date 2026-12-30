@@ -1,7 +1,7 @@
 ---
 feature: 598-lab-microphone-name
 issue: 598
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -52,3 +52,4 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q2 (F1, LOW): check the name also before, after and in the voice test after a muted one, in the existing restart test (T002) — the spec names these cases, no task tested them, and it needs no new test
 - 2026-12-30 — plan and tasks updated for Q2; analyze pass 1 found 1 finding, F1, fixed
 - 2026-12-30 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-30 — approval requested as Q3 for the design at commit b813a7b
