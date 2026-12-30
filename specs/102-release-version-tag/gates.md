@@ -1,7 +1,7 @@
 ---
 feature: 102-release-version-tag
 issue: 102
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -58,3 +58,5 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q8 (C1, LOW): T003 also corrects the advice to run the first publication again — that run fails because its tags exist, and the image guide says so
 - 2026-12-30 — analyze pass 2: no finding
 - 2026-12-30 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-30 — approved for implementation by @marvinbuss: the design at 1b2367a with the agent decisions Q4 to Q8 (https://github.com/PerfectThymeTech/allegro/pull/631#issuecomment-8220463176); CI runs of drafts with open tasks are cancelled on purpose, Project checks is recorded as pending and not waited for, and the pull request stays a draft
+- 2026-12-30 — scope compared before implementation: the issue text, the cited spec of issue 98 and the approved design at 1b2367a are unchanged, and the diff holds only the artifacts of this feature

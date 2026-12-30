@@ -2,7 +2,7 @@
 feature: 102-release-version-tag
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval
