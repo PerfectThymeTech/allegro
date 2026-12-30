@@ -1,7 +1,7 @@
 ---
 feature: 583-natural-voice-texts
 issue: 583
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -52,3 +52,6 @@ as a person's answer or approval.
 - 2026-12-30 — plan updated for F1; the tasks still fit and stay as they are
 - 2026-12-30 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-30 — approval question Q6 published for the clean design; the answers to Q1 to Q4 are in https://github.com/PerfectThymeTech/allegro/pull/592#issuecomment-8207073807
+- 2026-12-30 — approved for implementation by @marvinbuss
+- 2026-12-30 — approval of Q6 and Q5 for the design at 70dd8848 is in https://github.com/PerfectThymeTech/allegro/pull/592#issuecomment-8207501198
+- 2026-12-30 — scope check before T001: the issue, the approved design and the diff are unchanged; only feature documents differ from main

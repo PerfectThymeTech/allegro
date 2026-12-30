@@ -2,7 +2,7 @@
 feature: 583-natural-voice-texts
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval
@@ -28,3 +28,9 @@ Approval doesn't authorize a merge.
 The answers to Q1 to Q4 are in
 [@marvinbuss's comment](https://github.com/PerfectThymeTech/allegro/pull/592#issuecomment-8207073807)
 and in the clarifications of the [spec](spec.md).
+
+## Answer
+
+Q6: A, approved at `70dd8848`, including the exact texts and Q5, in
+[@marvinbuss's comment](https://github.com/PerfectThymeTech/allegro/pull/592#issuecomment-8207501198).
+The result of the repeated calls is linked in this pull request.
