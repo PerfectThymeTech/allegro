@@ -1,11 +1,11 @@
 ---
 feature: 598-lab-microphone-name
 issue: 598
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
-plan: pending
-tasks: pending
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -44,3 +44,8 @@ as a person's answer or approval.
 
 - 2026-12-30 — agent decision (visual): nothing visible changes — the issue is about what a screen reader says
 - 2026-12-30 — clarify round 1: 1 question(s) posted
+- 2026-12-30 — scope compared on resume: issue 598 is unchanged; the maintainer limits the change to the name of the large button and its tests, because issue 603 changes the playback in the same files
+- 2026-12-30 — clarify round 1: 1 answered, 0 deferred. The reply names no presentation ID; P598C1 is the only list ever posted, the reply came after it and says the decision in its own words: https://github.com/PerfectThymeTech/allegro/pull/607#issuecomment-8216148766
+- 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-30 — plan created or updated
+- 2026-12-30 — tasks created or updated

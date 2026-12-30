@@ -50,6 +50,15 @@ microphone is on. It changes how: the name says the action instead of the state
 - A voice test has a second, small control for the same microphone, "Mute microphone".
   Its name never changes, and it is "pressed" while the microphone is off.
 
+## Clarifications
+
+### Session 2026-12-30
+
+- Q: Should the small control "Mute microphone" stay as it is for a screen reader? → A: Yes. A fixed name together with "pressed" is right in every state. This issue changes only the large button. (Q1, covers FR-003; [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/607#issuecomment-8216148766))
+
+In the same comment, the maintainer asked to keep the change small and to touch only the name of the
+button and its tests, because #603 changes the playback in Test Lab at the same time.
+
 ## User Scenarios & Testing *(mandatory)*
 
 Acceptance scenarios: the scenarios of User Story 1 are the new cases for the changed intent.
@@ -93,7 +102,8 @@ read it again.
   it is off, whichever control changed it. Otherwise it stays "Start voice".
 - **FR-002 No state**: The microphone button MUST NOT report a state to a screen reader,
   neither in its name nor as "pressed".
-- **FR-003 Small control**: [NEEDS CLARIFICATION: does the small control "Mute microphone" keep its fixed name and pressed state?]
+- **FR-003 Small control**: The small control MUST keep its fixed name "Mute microphone" and
+  MUST stay "pressed" while the microphone is off and not "pressed" while it is on.
 - **FR-004 Unchanged**: The look of both controls in each state, what they do, the keys,
   the focus, the status and its announcements MUST stay as they are.
 - **FR-005 Documentation**: The maintained documentation MUST name the button's two
@@ -104,7 +114,9 @@ read it again.
 Visual decision: nothing visible changes. The button keeps its icon, and its colors still
 show whether the microphone is on.
 
-Diagram decision: not required. The state diagram of the voice status stays valid.
+Diagram decision: not required
+
+The state diagram of the voice status stays valid, because the status doesn't change.
 
 ## Success Criteria *(mandatory)*
 
@@ -120,6 +132,8 @@ Diagram decision: not required. The state diagram of the voice status stays vali
 
 - The names are the examples of the issue.
 - Only Test Lab changes. The previous test page has no such button.
+- FR-002 belongs to the small change that the maintainer asked for: the issue wants the state only
+  from the status, and "Unmute the microphone, not pressed" would contradict itself.
 
-**Out of scope**: the status and its announcements (#585), "Mute replies", and removing one of
-the two microphone controls.
+**Out of scope**: the status and its announcements (#585), the playback (#603), "Mute replies", and
+removing one of the two microphone controls.

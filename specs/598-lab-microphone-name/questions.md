@@ -2,7 +2,7 @@
 feature: 598-lab-microphone-name
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P598C1
 ---
 
@@ -21,6 +21,11 @@ implementation; that is a separate question after the plan.
 The issue already decides the large microphone button: it is named "Mute the
 microphone" or "Unmute the microphone" and no longer reports "pressed". Nothing
 visible changes.
+
+## Answers
+
+- Q1: A, by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/607#issuecomment-8216148766). The reply names no presentation ID. P598C1 is the only list ever
+  posted, the reply came after it and says the decision in its own words.
 
 ## Ready
 
