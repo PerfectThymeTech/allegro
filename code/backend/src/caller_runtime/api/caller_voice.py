@@ -80,6 +80,8 @@ PAUSE_BYTES = 2 * 48000
 DROPPED_PAUSE_SECONDS, DROPPED_BEGIN_SECONDS = 1.0, 3.0
 # One append takes 500 bytes, and the order to read takes some of them.
 READ_BYTES = PART_BYTES - len(READ_START + READ_END)
+# How a call ends regularly. Everything else is a failure.
+COMPLETED = frozenset({"stopped", "time_limit"})
 # Closes of sessions whose handler was cancelled, held strongly until they finish.
 _CLOSES: set[asyncio.Future[bool]] = set()
 
@@ -158,6 +160,7 @@ def create_router(
         counted = False
         began, turns, result = time.monotonic(), 0, "failed"
         failure: str | None = None
+        saying_goodbye = False
 
         def opened() -> None:
             nonlocal opening, counted
@@ -392,23 +395,28 @@ def create_router(
             stopped.set()
             await settle()
             released = await session.close()
+            saying_goodbye = True
             wire.discard()
             writer = asyncio.create_task(wire.write())
             tasks.add(writer)
-            await wire.emit(
-                {
-                    "type": "ended",
-                    "code": result,
-                    "cleanupStatus": "complete" if released else "pending",
-                }
-            )
-            async with asyncio.timeout(1):
-                await wire.flushed()
-            await socket.close(code=1000, reason=result)
+            # The call is over, and the app may already be gone: a failed goodbye changes nothing.
+            with suppress(Exception):
+                async with asyncio.timeout(1):
+                    await wire.emit(
+                        {
+                            "type": "ended",
+                            "code": result,
+                            "cleanupStatus": "complete" if released else "pending",
+                        }
+                    )
+                    await wire.flushed()
+            with suppress(Exception):
+                await socket.close(code=1000, reason=result)
         except WebSocketDisconnect:
             result, failure = "disconnected", "browser"
         except asyncio.CancelledError:
-            result, failure = "disconnected", "browser"
+            if not saying_goodbye:
+                result, failure = "disconnected", "browser"
             raise
         except Exception as raised:
             error: Exception = raised
@@ -441,7 +449,7 @@ def create_router(
                     with suppress(Exception):
                         telemetry().event(
                             "evaluation.caller_voice",
-                            "success" if result in {"stopped", "time_limit"} else "failure",
+                            "success" if result in COMPLETED else "failure",
                             reason=result,
                             measurement="latency_ms",
                             value=round((time.monotonic() - began) * 1000),
