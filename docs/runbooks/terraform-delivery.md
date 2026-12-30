@@ -40,13 +40,17 @@ flowchart TD
   without any value.
 - **Apply.** The apply job downloads the stored plan, checks the hash, the manifest and the inputs, and applies
   that exact plan. Nothing is re-planned. A deletion in a plan is blocked unless the plan was created with
-  `destroy`. There are six exceptions:
+  `destroy`. There are seven exceptions:
   - the replacement of the text model deployment
     (`module.model_access.azurerm_cognitive_deployment.text`): a model change renames it, and Azure can only
     replace a deployment to rename it;
   - the deletion of the [speech model](platform.md#speech-model)
     (`module.model_access.azurerm_cognitive_deployment.audio[0]`), when `app_environment.model.audio` is taken out,
     also next to creates and updates. Replacing it stays blocked;
+  - the deletion of the [fast text model](platform.md#fast-text-model)
+    (`module.model_access.azurerm_cognitive_deployment.text_fast[0]`), once `app_environment.model.text_fast` is taken
+    out, also next to creates and updates. The check reads the file's values from the plan: while they name the model,
+    or can't be read, its deletion stays blocked. Replacing it stays blocked too;
   - the deletion of a [voice deployment](platform.md#voice-model) that isn't in use
     (`module.model_access.azurerm_cognitive_deployment.live[0]` or `.live_alternate[0]`), also next to creates and
     updates. The check reads `CALLER_LIVE_DEPLOYMENT` and `CALLER_LIVE_MODEL` of the runtime from the plan, before and

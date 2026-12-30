@@ -207,6 +207,17 @@ editor chooses ["Fast"](../configuration-guide.md#text-model-of-an-agent-schema-
 once. This needs no deployment. An image from before #605 refuses a version with "Fast", so publish one without it before
 you go back to such an image.
 
+### Taking the fast text model out
+
+1. In Agent Studio, choose "Thorough" for every agent that has "Fast", and publish. New conversations then use only the
+   strong model. Wait until the running ones have ended: a request to a model that is deleted fails, so a caller could
+   lose an answer.
+2. Remove the value, merge and deploy. The plan deletes only this deployment, which holds no data, and removes the
+   setting. The [delivery](terraform-delivery.md) accepts that only once the file no longer names the model.
+
+An agent that still has "Fast" uses the strong model afterwards. **Changing the deployment name** replaces the
+deployment, and a replacement stays blocked: take it out, deploy, then add it with the new name and deploy again.
+
 ## Notifications of the console
 
 One value, `app_environment.data_store.notifications_enabled`, adds the `notifications` container,
