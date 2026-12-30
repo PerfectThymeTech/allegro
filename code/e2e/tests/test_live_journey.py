@@ -846,6 +846,7 @@ class LateVoice(Voice):
     """A caller whose words `dropped` are still on their way when the agent goes on."""
 
     dropped, sound_of_dropped = "Hello, are you there?", CALLER
+    rest_of_dropped = "Can anybody hear me?"
     agent: Voice
 
     async def say(self, text: str) -> None:
@@ -869,7 +870,9 @@ def evaluation_double() -> Any:
     return module
 
 
-@pytest.mark.parametrize(("record", "drops"), [(True, False), (False, False), (True, True)])
+@pytest.mark.parametrize(
+    ("record", "drops"), [(True, None), (False, None), (True, "sound"), (True, "words")]
+)
 def test_a_simulated_caller_speaks_with_allegro_through_both_apps(monkeypatch, record, drops):
     from management_app.services.evaluation import Actor
 
@@ -912,8 +915,29 @@ def test_a_simulated_caller_speaks_with_allegro_through_both_apps(monkeypatch, r
     editor = Actor(TESTER_PRINCIPAL, "Made-up Editor", editor=True, tester=True)
     caller, tries = f"caller-{1:032x}", api.state.caller_tries
     apps = Hosts(world.runtime, api)
-    paths, sessions, commands, late = [], [], [], []
-    asked_again = asyncio.Event()
+    paths, sessions, commands, late, played, late_words = [], [], [], [], [], []
+    asked_again, may_answer = asyncio.Event(), asyncio.Event()
+    model = world.service.caller_model
+    answer_of_model = model.answer
+
+    async def slow_answer(*question):
+        words = await answer_of_model(*question)
+        if commands == ["turn", "drop", "turn"]:
+            await may_answer.wait()
+        return words
+
+    async def rest_of_dropped():
+        """Words of the dropped reply after its last confirmed sound, before the next `turn`."""
+        await asked_again.wait()
+        await asyncio.sleep(0.3)
+        assert played[-1] == struct.unpack(">BII", late[-1]["bytes"][:9])[2]
+        words = {"delta": LateVoice.rest_of_dropped, "start_ms": 1200, "end_ms": 1600}
+        await voices[0].put("session.output_transcript.delta", **words)
+        await asyncio.sleep(0.3)
+        may_answer.set()
+
+    if drops == "words":
+        monkeypatch.setattr(model, "answer", slow_answer)
 
     async def connect(url, *, additional_headers, subprotocols, **options):
         """The app's own upgrade, passed to the runtime on the same event loop."""
@@ -945,11 +969,18 @@ def test_a_simulated_caller_speaks_with_allegro_through_both_apps(monkeypatch, r
         async def send(data):
             kind = "text" if isinstance(data, str) else "bytes"
             await sent.put({"type": "websocket.receive", kind: data})
-            if kind == "text" and (command := json.loads(data)["type"]) in {"turn", "drop"}:
-                commands.append(command)
+            if kind == "bytes" or target.path != "/v1/evaluation/caller-voice":
+                return
+            command = json.loads(data)
+            if command["type"] == "audio.played":
+                played.append(command["audioSequence"])
+            if command["type"] in {"turn", "drop"}:
+                commands.append(command["type"])
                 if commands == ["turn", "drop", "turn"]:
                     # Until then, an answer that doesn't wait has arrived behind the old sound.
                     asyncio.get_running_loop().call_later(0.3, asked_again.set)
+                    if drops == "words":
+                        late_words.append(asyncio.create_task(rest_of_dropped()))
 
         async def recv():
             message = await received.get()
@@ -958,6 +989,10 @@ def test_a_simulated_caller_speaks_with_allegro_through_both_apps(monkeypatch, r
             if (message.get("bytes") or b"")[9:] == LateVoice.sound_of_dropped:
                 late.append(message)
                 await asked_again.wait()
+            if LateVoice.rest_of_dropped in (message.get("text") or ""):
+                # The console reads it together with the next `turn`, between two steps of sound.
+                while received.empty():
+                    await asyncio.sleep(0.01)
             return message.get("text") or message["bytes"]
 
         async def close():
@@ -980,7 +1015,7 @@ def test_a_simulated_caller_speaks_with_allegro_through_both_apps(monkeypatch, r
             async with asyncio.timeout(20):
                 while (found := await tries.conversation(editor, number)).result == "running":
                     await asyncio.sleep(0.05)
-                await asyncio.gather(*sessions)
+                await asyncio.gather(*sessions, *late_words)
             return found
 
         found = client.portal.call(scenario)
@@ -1028,8 +1063,10 @@ def test_a_simulated_caller_speaks_with_allegro_through_both_apps(monkeypatch, r
     assert world.live.await_count == 2 and not world.choices
     assert commands == (["turn", "drop", "turn", "turn"] if drops else ["turn", "turn"])
     # The drop emptied the queue: only what the runtime had sent before, or was sending, arrived.
-    assert len(late) <= 26 and bool(late) == drops
-    assert LateVoice.dropped not in json.dumps(world.model_requests)
+    assert len(late) <= 26 and bool(late) == bool(drops)
+    assert len(late_words) == (drops == "words")
+    for words in (LateVoice.dropped, LateVoice.rest_of_dropped):
+        assert words not in json.dumps(world.model_requests)
 
 
 def test_a_text_case_gets_its_speech_through_both_apps(monkeypatch):

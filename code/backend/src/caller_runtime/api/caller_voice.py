@@ -291,10 +291,10 @@ def create_router(
                         quiet = quiet + len(pcm)
                         if audible(pcm):
                             quiet, sounded_at = 0, time.monotonic()
-                        # Nobody plays the rest of dropped words.
+                        # Nobody hears or reads the rest of dropped words.
                         if quiet <= PAUSE_BYTES and not waiting:
                             playback.put(generation, pcm)
-                    elif event["type"] == "session.output_transcript.delta":
+                    elif event["type"] == "session.output_transcript.delta" and not waiting:
                         for offset in range(0, len(event["delta"]), 512):
                             await wire.emit(
                                 {

@@ -1313,8 +1313,9 @@ sequenceDiagram
 - **Words that nobody heard.** With `drop` the app takes back the words of the last turn, because Allegro
   went on before the caller was heard. The voice gets no more of these words, and they leave the
   conversation that the text model sees. What the caller heard stays. The `turn` of the runtime still
-  follows if it hasn't been sent. The runtime sends no more sound of the dropped words. What was already
-  on its way can still arrive: the app confirms it and doesn't play it. The voice can't be stopped, so the
+  follows if it hasn't been sent. The runtime sends no more sound or transcript of the dropped words. What
+  was already on its way can still arrive: the app confirms the sound, doesn't play it and ignores the
+  transcript. The voice can't be stopped, so the
   next `turn` waits until it has been quiet for one second, at least three seconds after it got the
   dropped words, and until the app has confirmed all sound that was sent. A `drop` of a turn without
   words, or a second one, changes nothing. Any other `id` is `invalid_request`.

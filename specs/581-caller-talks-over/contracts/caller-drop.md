@@ -20,10 +20,10 @@ heard and won't be.
 | Another ID, or no turn yet | `invalid_control`, and the call ends |
 
 The rules for `turn` stay: a second one is refused until the first is answered. After a
-drop, the runtime sends no more sound of the dropped words, apart from what it is sending at
-that moment. The answer to the next `turn` comes only when the voice has finished them and
-the console has confirmed all sound that was sent. So sound after that `turn` message
-belongs to its words.
+drop, the runtime sends no more sound or transcript of the dropped words, apart from what it
+is sending at that moment. The answer to the next `turn` comes only when the voice has
+finished them and the console has confirmed all sound that was sent. So sound and transcript
+after that `turn` message belong to its words.
 
 The console still confirms sound that it doesn't play with `audio.played`.
 

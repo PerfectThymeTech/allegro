@@ -307,18 +307,20 @@ def test_the_next_words_wait_until_the_voice_has_finished_dropped_ones(
         until(socket, "turn")
         wait_for(lambda: given(endpoint.provider_sockets[0]))
         send(socket, ready, 2, "drop", id="turn-1")
+        send(socket, ready, 3, "ping", nonce="after")
+        until(socket, "pong")
         if begins:
             since = time.monotonic()
             delta = base64.b64encode(b"\0\x10" * 480).decode()
             provider_event(endpoint, {"type": "session.output_audio.delta", "delta": delta})
             words = {"delta": WORDS, "start_ms": 0, "end_ms": 20}
             provider_event(endpoint, {"type": "session.output_transcript.delta"} | words)
-            # The next message isn't the sound, because nobody would play it.
-            assert json.loads(socket.receive()["text"])["type"] == "transcript.delta"
-        turn(socket, ready, 3)
-        assert until(socket, "turn")["id"] == "turn-3"
+            asked[1]["delay"] = 0.1  # Both have arrived before the next words are ready.
+        turn(socket, ready, 4)
+        # Neither the sound nor the transcript of the dropped words comes before it.
+        assert json.loads(socket.receive()["text"])["id"] == "turn-4"
         assert time.monotonic() - since >= 0.7
-        send(socket, ready, 4, "stop")
+        send(socket, ready, 5, "stop")
         until(socket, "ended")
     assert WORDS not in str(asked[0][1])
 
