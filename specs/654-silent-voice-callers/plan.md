@@ -64,8 +64,10 @@ all stay. The stand-in for the voice in `code/e2e` now says such words, and igno
   failure keeps its sentence.
 
 Between two turns there are at least 15 quiet seconds, longer than both attempts. So the
-next turn never overtakes them, and the failure comes about 25 seconds after the
-silence begins, before Allegro asks at 30.
+next turn never overtakes them. With a quick text model, the failure comes about 25 seconds
+after the silence begins, before Allegro asks at 30. With a slower one, Allegro's question
+drops the second turn. The caller is then asked again at once, so the failure still comes
+before Allegro says goodbye at 60 (SC-003).
 
 **Documents (FR-008).** `docs/conversation-endpoints.md`, `docs/management-frontend.md`
 and `docs/runbooks/evaluation.md` change with the behavior they describe.

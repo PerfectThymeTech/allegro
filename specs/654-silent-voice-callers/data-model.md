@@ -1,7 +1,7 @@
 # Data model: Simulated voice callers speak in every turn
 
-One stored value is new: the `reason` of a failed call, in a run or a try, can be
-`caller_silent`. No field or format changes.
+One stored value is new: `CallerItem.reason` (a call of a run) and `TryItem.reason` (a try)
+can be `caller_silent`. No field or format changes.
 
 Integrity: Stored calls keep their reason and ending. A call with the new reason has the state "failed" and no ending, as with every other reason, so it is never scored as passed or failed.
 
@@ -25,6 +25,6 @@ Transition: Nothing is converted. The new console reads all old calls. An older 
 | Field | Value |
 | --- | --- |
 | `turns` | as today |
-| `second_attempts` | turns that needed the second attempt |
-| `silent_turns` | turns without sound after both attempts |
-| `longest_start_seconds` | longest time from the words to the first sound; missing without sound |
+| `second_attempts` | number of turns that needed the second attempt, 0 if none |
+| `silent_turns` | number of turns without sound after both attempts, 0 if none |
+| `longest_start_seconds` | longest time from the words to the first sound, in seconds with one decimal; missing without sound |

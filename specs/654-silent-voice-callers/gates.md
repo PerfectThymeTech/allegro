@@ -52,3 +52,4 @@ as a person's answer or approval.
 - 2026-12-30 — clarify reopened for one edge case: late words count as said only until the caller is asked again, part of agent decision Q6; fresh scan found nothing else
 - 2026-12-30 — plan created or updated: the event of the first attempt comes first and stands alone, as the maintainer asked
 - 2026-12-30 — tasks created or updated
+- 2026-12-30 — plan and tasks corrected before analysis: the time of the failure with a slow text model, the exact fields of the error, and the field names in the tasks
