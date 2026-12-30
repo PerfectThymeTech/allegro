@@ -1,7 +1,7 @@
 ---
 feature: 585-test-lab-voice-status
 issue: 585
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -44,3 +44,4 @@ as a person's answer or approval.
 
 - 2026-12-30 — Specified the voice status of Test Lab for issue 585. The page is not told when a request starts or ends, so the issue's request-handed-over signal is missing.
 - 2026-12-30 — agent decision (visual): three small level bars and the status word in the place of the old text, because the word alone cannot show that the microphone picks up sound
+- 2026-12-30 — clarify round 1: 4 question(s) posted
