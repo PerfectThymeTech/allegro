@@ -11,10 +11,10 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: done
+implement: in-progress
 converge: in-progress
-converge_passes: 0
-converge_gap_passes: 0
+converge_passes: 1
+converge_gap_passes: 1
 updated: 2026-12-30
 ---
 
@@ -78,3 +78,5 @@ as a person's answer or approval.
 - 2026-12-30 — implementation complete
 - 2026-12-30 — Converge comparison started, no pass counted: the diff of the runtime, Terraform, checks, delivery and documents was read against the spec and no gap was found so far. The checks are still open, because CI for the pushed head had not started and the local commands do not cover Terraform and the documents completely
 - 2026-12-30 — paused in converge after pass 0: session time budget
+- 2026-12-30 — resumed: converge pass 1
+- 2026-12-30 — converge pass 1, full, first comparison of head ba7fac46 with the approved design of 3e5a8cf0: all 58 keys checked (15 FR, 9 acceptance scenarios, 4 SC, 8 plan decisions, 5 tasks, 9 principles, 8 test groups). One LOW gap at T003: the comment beside the two voice settings in test_application_settings_contract.py says that Terraform does not set them yet, but it does since T003. The assertions are right. CI was still running, so no check counts as proof. Next is repair: T003 reopened
