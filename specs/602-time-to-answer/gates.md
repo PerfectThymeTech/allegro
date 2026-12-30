@@ -1,7 +1,7 @@
 ---
 feature: 602-time-to-answer
 issue: 602
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -41,3 +41,6 @@ as a person's answer or approval.
 <!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
 
 ## History
+
+- 2026-12-30 — agent decision (visual): one block with a row for each group, limits sentence first — it reads like the present Quality page and fits 320 px
+- 2026-12-30 — clarify round 1: 7 question(s) posted
