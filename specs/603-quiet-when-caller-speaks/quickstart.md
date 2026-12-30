@@ -7,7 +7,8 @@ environment, first run `<ci> prepare` and `<ci> frontend`, where `<ci>` is
 ```bash
 uv run --directory code/management --no-sync python -m pytest -q \
   tests/browser/test_lab_quieter_voice.py tests/browser/test_lab_voice_status.py \
-  tests/browser/test_test_lab.py tests/browser/test_test_page.py tests/unit/test_test_console.py
+  tests/browser/test_test_lab.py tests/browser/test_test_lab_replay.py \
+  tests/browser/test_test_page.py tests/unit/test_test_console.py
 uv run --project code/tools --locked python code/tools/scripts/ci.py check
 ```
 
@@ -17,6 +18,7 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py check
 | After a short sound it goes back to 1 when 0.6 s are over, and every packet is played once and in order | FR-004, FR-005, SC-002 |
 | A sound of 10 s: up after 5 s, and not down again before a pause of 0.6 s | FR-004, Q5 |
 | The voice goes silent after the caller spoke: the next answer starts at 1 | FR-003, Q6, SC-003 |
+| A handover while the volume is lower: the next agent starts at 1 | FR-003, FR-009 |
 | The real browser functions change the volume without a jump, also when it turns around | FR-001, FR-004, SC-002 |
 | An echo of 0.06, one knock, a muted microphone and a caller who already spoke: always 1 | FR-006, FR-008, SC-004 |
 | With **Mute sound** on, nothing is heard. Turned off again, Allegro is heard as usual | FR-007, SC-004 |

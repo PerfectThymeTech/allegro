@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -54,3 +54,6 @@ as a person's answer or approval.
 - 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-30 — plan created with the notes of the maintainer: quick ramp down without a click, slower one up, all numbers in one place, loudspeaker test after the deployment to int
 - 2026-12-30 — tasks created: T001 lowers and raises the volume, T002 covers muting
+- 2026-12-30 — analyze pass 1: 2 findings, U1 MEDIUM (no rule and test for a handover while the volume is lower) and I1 LOW (the quickstart left out the replay test)
+- 2026-12-30 — agent decision Q8 (U1, I1): a handover that drops the waiting sound counts as the end of the answer, so the next agent starts at full volume, and the quickstart names the replay test — the spec says a handover stays as today
+- 2026-12-30 — plan and tasks updated for Q8

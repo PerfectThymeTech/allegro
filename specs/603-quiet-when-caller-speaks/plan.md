@@ -46,7 +46,8 @@ Checked before and after design; no violation.
 
 A new `components/lab_volume_js.py` holds the class `LabVolume`. It is wired like `LabStatus`: the Lab
 budget in `components/lab_audio_js.py` gives both the level of each microphone piece and each played packet
-with sound, and the engine gives both the state of the microphone.
+with sound, and the engine gives both the state of the microphone. The budget also tells `LabVolume` when
+the service dropped the waiting sound (`reset`).
 
 | Moment | Rule |
 | --- | --- |
@@ -54,7 +55,7 @@ with sound, and the engine gives both the state of the microphone.
 | Allegro is heard | A packet with sound was played in the last 0.6 s |
 | **Down** to 0.2 | The caller starts while Allegro is heard |
 | **Up** to 1 | The caller has been quiet for 0.6 s, or 5 s have passed since it went down, or the microphone is muted |
-| **Up** to 1, quickly | Allegro hasn't been heard for 0.6 s. Nobody hears this, and the next answer starts at full volume |
+| **Up** to 1, quickly | Allegro hasn't been heard for 0.6 s, or the service dropped its waiting sound, for example at a handover. Nobody hears this, and what comes next starts at full volume |
 
 "Quiet" means that no level reaches 0.1. The rules look only at the start of the caller. So a caller who
 already spoke when Allegro began lowers nothing, and neither does a noise that goes on after the 5 s,
