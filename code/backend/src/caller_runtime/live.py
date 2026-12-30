@@ -39,6 +39,7 @@ def runtime_options(live: LiveSettings) -> RuntimeOptions:
             management_audience=live.management_audience,
             text_endpoint=live.text_endpoint,
             text_deployment=live.text_deployment,
+            text_fast_deployment=live.text_fast_deployment,
             audio_deployment=live.audio_deployment,
             live_endpoint=live.live_endpoint,
             live_deployment=live.live_deployment,

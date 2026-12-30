@@ -165,6 +165,42 @@ def test_an_invalid_speech_deployment_stops_the_start(monkeypatch, value) -> Non
         settings.live()
 
 
+def test_the_fast_text_deployment_is_optional(monkeypatch: pytest.MonkeyPatch) -> None:
+    from caller_runtime.live import runtime_options
+
+    without = load(monkeypatch, complete()).live()
+    assert without.text_fast_deployment is None
+    assert runtime_options(without).text_fast_deployment is None
+    values = complete() | {"CALLER_TEXT_FAST_DEPLOYMENT": "gpt-6-luna"}
+    live = load(monkeypatch, values).live()
+    assert live.text_fast_deployment == "gpt-6-luna"
+    assert runtime_options(live).text_fast_deployment == "gpt-6-luna"
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "",
+        " ",
+        "https://model.openai.azure.com",
+        "a" * 129,
+        # Names of the text, speech and voice deployments.
+        "gpt-text",
+        "speech",
+        "voice-next",
+        "gpt-live-1",
+    ],
+)
+def test_an_invalid_fast_text_deployment_stops_the_start(monkeypatch, value) -> None:
+    values = complete() | {
+        "CALLER_AUDIO_DEPLOYMENT": "speech",
+        "CALLER_TEXT_FAST_DEPLOYMENT": value,
+    }
+    values |= voice_model("voice-next", "gpt-live-1.1")
+    with pytest.raises(StartupError, match="^settings_invalid$"):
+        load(monkeypatch, values).live()
+
+
 def voice_model(deployment: str | None, model: str | None) -> dict[str, str]:
     given = {"CALLER_LIVE_DEPLOYMENT": deployment, "CALLER_LIVE_MODEL": model}
     return {name: value for name, value in given.items() if value is not None}
@@ -229,6 +265,9 @@ def test_the_options_refuse_a_voice_deployment_that_another_model_uses(monkeypat
     for changes in (
         {"live_deployment": options.text_deployment},
         {"audio_deployment": options.live_deployment},
+        {"text_fast_deployment": options.text_deployment},
+        {"text_fast_deployment": options.live_deployment},
+        {"text_fast_deployment": "speech", "audio_deployment": "speech"},
         {"live_model_version": None},
         {"live_model": "gpt-live-1.1"},
     ):

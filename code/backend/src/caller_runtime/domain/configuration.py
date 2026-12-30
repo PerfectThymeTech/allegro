@@ -85,6 +85,17 @@ def _one_line(value: str) -> str:
 
 # Schema 2.4.0 (feature 604): an editor's own words for "your digital assistant".
 Introduction = Annotated[str, AfterValidator(_one_line)]
+
+
+def _chosen(value: str | None) -> str | None:
+    if value is None:
+        raise ValueError("invalid_agent_model")
+    return value
+
+
+# Schema 2.5.0 (feature 605): the agent uses the fast text model. Only an absent field, never a
+# null one, stands for the strong model.
+FastModel = Annotated[Literal["fast"] | None, AfterValidator(_chosen)]
 COMPOSED_LIMIT = 36 * 1024
 MODES: tuple[Literal["speech", "text"], ...] = ("speech", "text")
 
@@ -100,6 +111,7 @@ class _Agent(_Strict):
     voiceAddition: Addition = None
     textAddition: Addition = None
     description: Description = None
+    model: FastModel = None
 
     @field_validator("prompt")
     @classmethod
@@ -193,7 +205,7 @@ class _ConversationSettings(_Strict):
 class _Revision(_Strict):
     id: Identifier
     organizationId: Literal["default"]
-    schemaVersion: Literal["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0"]
+    schemaVersion: Literal["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0"]
     revisionNumber: int = Field(ge=1)
     createdAt: datetime
     createdBy: Identifier

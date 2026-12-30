@@ -905,6 +905,13 @@ setting the entry is missing and the answer is the same as before; an empty or i
 [judge for speech and tone](#judge-how-the-agent-sounds) call it. See
 [the speech model](runbooks/platform.md#speech-model).
 
+## Fast text model in the status
+
+A runtime with `CALLER_TEXT_FAST_DEPLOYMENT` adds `"fastText": {"deployment": "<name>"}` to `GET /v1/status`, and
+Agent Studio reads it. The entry says that a second text model is configured, not that it answers. Without the
+setting the entry is missing and the answer is the same as before. A console from before this entry refuses such a
+status, so update the console before the runtime gets the setting.
+
 ## Conversation record reads
 
 The [OpenAPI 1.2.0 contract](../code/contracts/conversation-records.openapi.json) is for
@@ -1228,7 +1235,8 @@ the existing codes, or `503 status_unavailable`. The full body is in the
 - `text` and `voice` name the model host (never a URL, key or token), the text deployment, the
   voice region and, in `voice.model`, the voice deployment in use (`gpt-live-1` without a setting), with `reachable`, `checkedAt` and the outcome
   and time of the last real model call. `lastCallOutcome` (`success` or `failure`) and
-  `lastCallAt` (UTC) are a pair, both null if no call is known. A voice connection alone does
+  `lastCallAt` (UTC) are a pair, both null if no call is known. For `text`, only calls of the strong
+  model count, not those of `fastText`. A voice connection alone does
   not count as success: the runtime observes the session's terminal result or a failed start.
   Only `close_requested` and `expired` count as successful voice closures. A provider-initiated
   `remote_hangup` counts as failure even when the runtime receives a valid closure receipt.
@@ -1261,7 +1269,9 @@ Both endpoints emit the same event names with a `kind` attribute (`text` or `voi
 outcome, fixed reason and bounded measurements only: never content, credentials or provider
 bodies. The history store emits `history.store` with outcome and `store_seconds`. Each model call
 logs `test.usage` with `input_tokens`, `output_tokens` and `reasoning_tokens`, and each work item
-logs `test.latency` with `backend_first_text_seconds` and `work_seconds`. Handovers, voice
+logs `test.latency` with `backend_first_text_seconds` and `work_seconds`. Each request of an agent
+logs `test.model.request`: which of the two text models answered, how long it took, how much of the
+request the model reused and whether the connection was already open. Handovers, voice
 delegations and the history size are reported by `test.handover`, `test.delegation`,
 `test.history` and `test.latency` (`handover_seconds`, `transcription_wait_seconds`); see
 [monitoring](runbooks/monitoring.md#handover-delegation-and-history-events).

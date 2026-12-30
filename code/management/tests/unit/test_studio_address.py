@@ -37,7 +37,7 @@ def studio(monkeypatch, configuration_graph):
 def enter(state, query: str = "") -> list:
     """Run the v2 page's load handler; returns the browser events it sends."""
     address(state, query)
-    entry = next(page.bind(V2)[1] for page in V2.pages if page.route == "/studio")
+    entry, _models = next(page.bind(V2)[1] for page in V2.pages if page.route == "/studio")
 
     async def run() -> list:
         return [event async for event in entry.fn(state) if event is not None]
@@ -141,4 +141,4 @@ def test_a_refused_read_selects_nothing(studio, monkeypatch) -> None:
 
 def test_the_legacy_page_keeps_its_load_handler() -> None:
     entries = [page.bind(LEGACY)[1] for page in LEGACY.pages if page.route == "/communities"]
-    assert entries == [ConfigurationEditorState.enter_view]
+    assert entries == [[ConfigurationEditorState.enter_view, ConfigurationEditorState.read_models]]

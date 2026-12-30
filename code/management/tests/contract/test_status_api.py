@@ -402,8 +402,9 @@ def test_client_sends_the_workload_token_and_checks_the_body() -> None:
         httpx.Response(200, json={"text": {}}),
         httpx.Response(200, json={**RUNTIME_BODY, "secret": "x"}),
         *(
-            httpx.Response(200, json=RUNTIME_BODY | {"audio": audio})
-            for audio in (None, {}, {"deployment": ""}, {"deployment": "x", "key": "x"})
+            httpx.Response(200, json=RUNTIME_BODY | {name: entry})
+            for name in ("audio", "fastText")
+            for entry in (None, {}, {"deployment": ""}, {"deployment": "x", "key": "x"})
         ),
         httpx.Response(
             200,
@@ -423,6 +424,14 @@ def test_client_refuses_failures_and_unexpected_bodies(response) -> None:
     client, _credential = client_for(lambda request: response)
     with pytest.raises((PermissionError, ValueError)):
         asyncio.run(client.fetch())
+
+
+@pytest.mark.parametrize("fast", [True, False])
+def test_client_says_whether_there_is_a_fast_text_model(fast) -> None:
+    body = RUNTIME_BODY | ({"fastText": {"deployment": "gpt-6-luna"}} if fast else {})
+    client, _credential = client_for(lambda request: httpx.Response(200, json=body))
+    assert asyncio.run(client.fetch()) == body
+    assert asyncio.run(client.has_fast_text_model()) is fast
 
 
 def test_client_accepts_a_speech_model() -> None:

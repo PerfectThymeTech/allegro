@@ -90,6 +90,9 @@ SUMMARY_LIST_BYTES = 899_000
 # Removing app_environment.model.audio deletes only this deployment (#520, FR-005).
 OPTIONAL_DEPLOYMENTS = frozenset({"module.model_access.azurerm_cognitive_deployment.audio[0]"})
 
+# Taking app_environment.model.text_fast out deletes only this deployment (#605, FR-005).
+FAST_TEXT_DEPLOYMENT = "module.model_access.azurerm_cognitive_deployment.text_fast[0]"
+
 # The two places for a voice deployment; an unused one may be deleted (#586, FR-008).
 VOICE_DEPLOYMENTS = frozenset(
     f"module.model_access.azurerm_cognitive_deployment.{name}[0]"
@@ -389,13 +392,23 @@ def voice_unused(item: dict[str, Any], changes: list[dict[str, Any]]) -> bool:
     return name not in {voice_in_use(runtimes[0].get(moment)) for moment in ("before", "after")}
 
 
+def fast_text_removed(document: dict[str, Any]) -> bool:
+    """Whether the environment file of this plan names no fast text model."""
+    try:
+        model = document["variables"]["app_environment"]["value"]["model"]
+        return isinstance(model, dict) and model.get("text_fast") is None
+    except TypeError, KeyError:
+        return False
+
+
 def plan_changes(document: dict[str, Any], *, allow_delete: bool = False) -> int:
     """Count resource/output changes; deletion is allowed only for a reviewed destroy plan.
 
     The exceptions are replacing a resource in `REPLACEABLE`, deleting a grant in
-    `SWITCHED_GRANTS`, a deployment in `OPTIONAL_DEPLOYMENTS`, an unused one in
-    `VOICE_DEPLOYMENTS` or an object in `MONITORING_REMOVABLE`, and a plan that deletes exactly the
-    `REMOVABLE` addresses and changes no other resource.
+    `SWITCHED_GRANTS`, a deployment in `OPTIONAL_DEPLOYMENTS`, `FAST_TEXT_DEPLOYMENT` once the
+    environment file no longer names it, an unused one in `VOICE_DEPLOYMENTS` or an object in
+    `MONITORING_REMOVABLE`, and a plan that deletes exactly the `REMOVABLE` addresses and changes no
+    other resource.
     """
     changes = document.get("resource_changes", [])
     if not isinstance(changes, list):
@@ -418,6 +431,15 @@ def plan_changes(document: dict[str, Any], *, allow_delete: bool = False) -> int
             changed = True
             continue
         if actions == ["delete"] and item.get("address") in SWITCHED_GRANTS | OPTIONAL_DEPLOYMENTS:
+            count += 1
+            changed = True
+            continue
+        if (
+            actions == ["delete"]
+            and item.get("address") == FAST_TEXT_DEPLOYMENT
+            and not allow_delete
+            and fast_text_removed(document)
+        ):
             count += 1
             changed = True
             continue

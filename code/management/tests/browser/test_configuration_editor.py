@@ -127,6 +127,50 @@ def open_editor(browser: Browser, host: dict, actor: str = "manager-one"):
     return context, page
 
 
+def set_status(host: dict, mode: str) -> None:
+    with api_client(host, next(iter(host["sessions"]))) as client:
+        client.get(f"/_test/status/{mode}").raise_for_status()
+
+
+def check_model_choice(page: Page, suggested: str) -> Locator:
+    """Choose "Fast" by keyboard; the sentence below the choice is its description."""
+    choice = page.get_by_role("combobox", name="Model", exact=True)
+    expect(choice).to_have_value("thorough")
+    expect(choice).to_have_accessible_description(
+        f"Fast answers sooner, and Thorough suits harder tasks; {suggested} is suggested for "
+        "this agent."
+    )
+    keyboard_reach(page, choice)
+    page.keyboard.press("f")
+    expect(choice).to_have_value("fast")
+    expect(choice.locator("option:checked")).to_have_text("Fast")
+    return choice
+
+
+def test_the_model_choice_appears_only_with_a_fast_model(browser: Browser, editor_host):
+    from tests.browser.test_releases import check_axe
+
+    context, page = open_editor(browser, editor_host)
+    try:
+        outline(page, "agent-alpha (Custom, Entry)").click()
+        expect(page.locator("#agent-alpha-prompt")).to_be_visible()
+        expect(page.get_by_label("Model", exact=True)).to_have_count(0)
+        set_status(editor_host, "fast")
+        page.reload(wait_until="networkidle")
+        outline(page, "agent-alpha (Custom, Entry)").click()
+        check_model_choice(page, "Thorough")
+        expect(status(page)).to_have_text("Unsaved")
+        check_axe(page, "[data-testid=agent-settings]")
+        page.set_viewport_size({"width": 320, "height": 800})
+        choice = page.get_by_role("combobox", name="Model", exact=True)
+        expect(choice).to_be_visible()
+        assert choice.bounding_box()["width"] >= 200
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    finally:
+        set_status(editor_host, "up")
+        context.close()
+
+
 def outline(page: Page, label: str) -> Locator:
     return page.get_by_test_id("graph-outline").get_by_role("button", name=label, exact=True)
 

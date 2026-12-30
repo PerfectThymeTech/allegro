@@ -18,6 +18,11 @@ output "text_deployment" {
   value       = azurerm_cognitive_deployment.text.name
 }
 
+output "text_fast_deployment" {
+  description = "Name of the fast text deployment, or null without one."
+  value       = one(azurerm_cognitive_deployment.text_fast[*].name)
+}
+
 output "live_deployment" {
   description = "Name of the realtime deployment in use."
   value       = try(local.voice.deployment, null)

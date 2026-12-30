@@ -605,12 +605,14 @@ def _handover_description(row: ObjectVar[Description]) -> rx.Component:
 
 
 def instructions_tab() -> rx.Component:
-    fields = agent_fields(Editor.selected_agent_row)
+    # The prompt stack replaces the fields after the model.
+    names, model, *_ = agent_fields(Editor.selected_agent_row)
     description = cast("ArrayVar[list[Description]]", STATE.handover_description)
     return cast(
         rx.Component,
         rx.vstack(
-            fields[0],
+            names,
+            model,
             prompt_stack(),
             rx.foreach(description, _handover_description),
             _actions(),

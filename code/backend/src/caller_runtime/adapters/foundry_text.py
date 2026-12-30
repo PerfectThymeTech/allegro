@@ -13,10 +13,17 @@ import json
 import logging
 import math
 import re
-from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Sequence
-from dataclasses import replace
+from collections.abc import (
+    AsyncGenerator,
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Mapping,
+    Sequence,
+)
+from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Any, Protocol, TypeVar, cast
+from typing import Any, Literal, Protocol, Self, TypeVar, cast
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -60,12 +67,29 @@ CONDENSE_OUTPUT_TOKENS = 2048
 # A request still running when its work budget ends is left to finish in the background up to
 # this cap, so its outcome is known and the slot can be released; it is never sent again.
 MODEL_REQUEST_CAP_SECONDS = 60.0
+# After this time without use, a connection isn't used again, since the service may be closing it.
+IDLE_CONNECTION_SECONDS = 45.0
+# How long the end of a finished answer may take, before its connection is closed instead of reused.
+ANSWER_END_SECONDS = 1.0
+# How long the next request waits for that end, so that it can use the same connection.
+CONNECTION_WAIT_SECONDS = 0.05
 # Events after which the provider has finished the request.
 FINISHED_EVENTS = frozenset({"response.completed", "response.incomplete", "response.failed"})
 # Codes a model failure diagnostic may carry; anything else is replaced by the failing stage.
 FIXED_CODE = re.compile(r"[a-z][a-z0-9_]{0,63}")
+# Codes of a request that the runtime cut, since the caller went on or the conversation ended.
+CUT_CODES = frozenset(
+    {
+        "stale_owner",
+        "stale_generation",
+        "stale_agent_epoch",
+        "session_closing",
+        "session_expired",
+        "terminal",
+    }
+)
 PROVIDER_CODE = re.compile(r"[a-z][a-z0-9_]{0,40}")
-# Detached request drains, held strongly until they finish.
+# Detached request drains and the ends of answers, held strongly until they finish.
 _DRAINS: set[asyncio.Task[None]] = set()
 
 
@@ -81,6 +105,83 @@ def _answered(response: Response) -> bool:
 def _reasoning_tokens(usage: object) -> int | None:
     tokens = getattr(getattr(usage, "output_tokens_details", None), "reasoning_tokens", None)
     return tokens if type(tokens) is int else None
+
+
+@dataclass(frozen=True, slots=True)
+class RequestReport:
+    """How one sent request went, without content. The tokens are missing without an answer."""
+
+    reason: Literal["ready", "unavailable", "deadline", "interrupted"]
+    seconds: float
+    connection_reused: bool
+    input_tokens: int | None
+    cached_tokens: int | None
+
+
+RequestObserver = Callable[[RequestReport], None]
+
+
+class _RequestWatch:
+    """Reports one request to its observer when the runtime no longer waits for the answer."""
+
+    def __init__(self, observer: RequestObserver | None) -> None:
+        self._observer = observer
+        self._started = 0.0
+        self._ended: float | None = None
+        self._sent = self._answered = self._connected = self._transmitted = False
+        self._tokens: tuple[int | None, int | None] = (None, None)
+
+    def start(self) -> None:
+        """The request is ready; what it waits for from here on counts."""
+        self._started = asyncio.get_running_loop().time()
+
+    def sent(self) -> None:
+        self._sent = True
+
+    def answer(self, usage: object, *, complete: bool) -> None:
+        self._ended, self._answered = asyncio.get_running_loop().time(), complete
+        read = getattr(usage, "input_tokens", None)
+        if type(read) is int:
+            reused = getattr(getattr(usage, "input_tokens_details", None), "cached_tokens", None)
+            self._tokens = read, reused if type(reused) is int else 0
+
+    async def trace(self, name: str, _info: Mapping[str, Any]) -> None:
+        """Steps of the connection: only a new one connects before it sends the request."""
+        if name == "connection.connect_tcp.started":
+            self._connected = True
+        elif name.endswith(".send_request_headers.started"):
+            self._transmitted = True
+
+    def _reason(
+        self, error: BaseException | None
+    ) -> Literal["ready", "unavailable", "deadline", "interrupted"]:
+        code = str(error) if isinstance(error, (AdmissionError, PermissionError)) else ""
+        if isinstance(error, TimeoutError) or code == "work_deadline_exceeded":
+            return "deadline"
+        if self._answered:
+            return "ready"
+        if isinstance(error, (asyncio.CancelledError, GeneratorExit)) or code in CUT_CODES:
+            return "interrupted"
+        return "unavailable"
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(self, _kind: object, error: BaseException | None, _trace: object) -> None:
+        if self._observer is None or not self._sent:
+            return
+        ended = asyncio.get_running_loop().time() if self._ended is None else self._ended
+        try:
+            self._observer(
+                RequestReport(
+                    self._reason(error),
+                    max(0.0, ended - self._started),
+                    self._transmitted and not self._connected,
+                    *self._tokens,
+                )
+            )
+        except Exception:
+            pass  # A log entry never decides over an answer.
 
 
 class FoundryCredential(Protocol):
@@ -106,8 +207,16 @@ class _BoundedStream(httpx2.AsyncByteStream):
 
 
 class _BoundedTransport(httpx2.AsyncBaseTransport):
-    def __init__(self, delegate: httpx2.AsyncBaseTransport | None, limit: int) -> None:
-        self._limit = limit
+    def __init__(
+        self,
+        delegate: httpx2.AsyncBaseTransport | None,
+        limit: int,
+        *,
+        shared: bool = False,
+        watch: _RequestWatch | None = None,
+    ) -> None:
+        self._limit, self._shared, self._watch = limit, shared, watch
+        self._streams: list[_BoundedStream] = []
         self._delegate = (
             delegate
             if delegate is not None
@@ -121,6 +230,8 @@ class _BoundedTransport(httpx2.AsyncBaseTransport):
     async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
         # Compressed bodies could expand past the size bound after the limit check.
         request.headers["Accept-Encoding"] = "identity"
+        if self._watch is not None:
+            request.extensions = {**request.extensions, "trace": self._watch.trace}
         response = await self._delegate.handle_async_request(request)
         length = response.headers.get("content-length")
         if (
@@ -130,15 +241,33 @@ class _BoundedTransport(httpx2.AsyncBaseTransport):
         ):
             await response.aclose()
             raise ValueError("model_response_limit")
+        stream = _BoundedStream(response.stream, self._limit)
+        self._streams.append(stream)
         return httpx2.Response(
             response.status_code,
             headers=response.headers,
-            stream=_BoundedStream(response.stream, self._limit),
+            stream=stream,
             extensions=response.extensions,
         )
 
     async def aclose(self) -> None:
-        await self._delegate.aclose()
+        """End what this client still reads; connections of a shared pool stay open for others."""
+        try:
+            for stream in self._streams:
+                await stream.aclose()
+        finally:
+            if not self._shared:
+                await self._delegate.aclose()
+
+
+def connection_pool() -> httpx2.AsyncBaseTransport:
+    """The connections of one conversation; nothing is sent twice."""
+    return httpx2.AsyncHTTPTransport(
+        verify=True,
+        trust_env=False,
+        retries=0,
+        limits=httpx2.Limits(keepalive_expiry=IDLE_CONNECTION_SECONDS),
+    )
 
 
 def request_size(
@@ -179,9 +308,13 @@ def bounded_client(
     transport: httpx2.AsyncBaseTransport | None,
     seconds: float,
     limit: int = 256 * 1024,
+    *,
+    shared: bool = False,
+    watch: _RequestWatch | None = None,
 ) -> AsyncOpenAI:
+    """A client for one request; with `shared`, closing it leaves `transport` open."""
     http = httpx2.AsyncClient(
-        transport=_BoundedTransport(transport, limit),
+        transport=_BoundedTransport(transport, limit, shared=shared, watch=watch),
         verify=True,
         trust_env=False,
         follow_redirects=False,
@@ -214,6 +347,7 @@ class FoundryTextAdapter:
         *,
         endpoint: str,
         deployment: str,
+        fast_deployment: str | None = None,
         approved_hosts: frozenset[str],
         credential: FoundryCredential,
         admission: TestAdmissionService,
@@ -244,6 +378,13 @@ class FoundryTextAdapter:
                 or any(ord(character) < 33 for character in endpoint)
                 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", deployment)
                 or deployment == "gpt-live-1"
+                or (
+                    fast_deployment is not None
+                    and (
+                        not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", fast_deployment)
+                        or fast_deployment in {deployment, "gpt-live-1"}
+                    )
+                )
                 or credential is None
                 or admission is None
                 or type(max_input_tokens) is not int
@@ -258,9 +399,12 @@ class FoundryTextAdapter:
         except ValueError, TypeError:
             raise ValueError("invalid_foundry_text_binding") from None
         self.endpoint, self.deployment = endpoint.rstrip("/"), deployment
+        self.fast_deployment = fast_deployment
         self.credential, self.admission, self.utc_now = credential, admission, utc_now
         self.max_input_tokens, self.max_output_tokens = max_input_tokens, max_output_tokens
-        self._transport, self._closed = transport, False
+        # Every request of the conversation uses these connections, to either model.
+        self._transport = connection_pool() if transport is None else transport
+        self._closed = False
         self._clients: set[AsyncOpenAI] = set()
         self._settlement_observer = settlement_observer
         self._call_observer = call_observer
@@ -274,21 +418,37 @@ class FoundryTextAdapter:
         self.reasoning_effort = reasoning_effort
         self._drains: set[asyncio.Task[None]] = set()
         self._detached: set[AsyncOpenAI] = set()
+        # Answers that are complete, but whose connection isn't free yet.
+        self._endings: set[asyncio.Task[None]] = set()
         # Attempts left running after their budget, until they settle: id -> (intent, settled).
         self._open: dict[str, tuple[AttemptIntent, asyncio.Event]] = {}
-        self.binding_hash = hashlib.sha256(
+        self.binding_hash = self._binding_hash(deployment)
+        quiet_model_diagnostics()
+
+    def _binding_hash(self, deployment: str) -> str:
+        return hashlib.sha256(
             json.dumps(
                 {"endpoint": self.endpoint, "deployment": deployment, "mode": "responses"},
                 sort_keys=True,
                 separators=(",", ":"),
             ).encode("utf-8")
         ).hexdigest()
-        quiet_model_diagnostics()
 
-    def model_for(self, slot: TestSlot, work: WorkBudget) -> Model:
+    def _deployment(self, fast: bool) -> str:
+        """The deployment of one request; without a second model, "Fast" uses the strong one."""
+        return self.fast_deployment if fast and self.fast_deployment else self.deployment
+
+    def model_for(
+        self,
+        slot: TestSlot,
+        work: WorkBudget,
+        *,
+        fast: bool = False,
+        observer: RequestObserver | None = None,
+    ) -> Model:
         if self._closed:
             raise PermissionError("model_unavailable")
-        return _FoundryModel(self, slot, work)
+        return _FoundryModel(self, slot, work, self._deployment(fast), observer)
 
     @property
     def disposed(self) -> bool:
@@ -334,8 +494,9 @@ class FoundryTextAdapter:
             settled = True
         return settled
 
-    def _observe_call(self, success: bool) -> None:
-        if self._call_observer is not None:
+    def _observe_call(self, success: bool, deployment: str | None) -> None:
+        # The status names the strong model, so it tells only how that one's last call went.
+        if self._call_observer is not None and deployment in {None, self.deployment}:
             try:
                 self._call_observer(success)
             except Exception:
@@ -398,12 +559,63 @@ class FoundryTextAdapter:
             pass
 
     async def _dispose_client(self, client: AsyncOpenAI) -> None:
+        if client not in self._clients:
+            return  # Already closed, or `_end_answer` closes it.
         try:
             await client.close()
             self._clients.discard(client)
         except BaseException:
             self._disposal_unknown = True
             raise
+
+    async def _dispose_pool(self) -> None:
+        try:
+            await self._transport.aclose()
+        except BaseException:
+            self._disposal_unknown = True
+            raise
+
+    def _end_answer(
+        self, source: AsyncGenerator[TResponseStreamEvent], client: AsyncOpenAI
+    ) -> bool:
+        """Read a complete answer to its end in the background, which frees its connection.
+
+        The request is over for everybody else: it neither counts as running nor delays the close.
+        """
+        if self._closed or client not in self._clients:
+            return False
+        self._clients.discard(client)
+
+        async def finish() -> None:
+            try:
+                try:
+                    async with asyncio.timeout(ANSWER_END_SECONDS):
+                        async for _event in source:
+                            pass
+                finally:
+                    await source.aclose()
+            except Exception:
+                pass  # The answer is complete; only its connection is lost.
+            finally:
+                try:
+                    await client.close()
+                except Exception:
+                    self._disposal_unknown = True
+
+        ending = asyncio.create_task(finish())
+        for tasks in (self._endings, _DRAINS):
+            tasks.add(ending)
+            ending.add_done_callback(tasks.discard)
+        return True
+
+    async def _connection_free(self) -> None:
+        """Give the last answer a moment to end; otherwise the request opens a connection."""
+        if self._endings:
+            await asyncio.wait(
+                tuple(self._endings),
+                timeout=CONNECTION_WAIT_SECONDS,
+                return_when=asyncio.FIRST_COMPLETED,
+            )
 
     def _settings(
         self,
@@ -475,6 +687,8 @@ class FoundryTextAdapter:
         previous_response_id: str | None,
         conversation_id: str | None,
         prompt: ResponsePromptParam | None,
+        deployment: str,
+        observer: RequestObserver | None,
     ) -> ModelResponse:
         if self._closed:
             raise PermissionError("model_unavailable")
@@ -491,7 +705,7 @@ class FoundryTextAdapter:
 
         async def request(client: AsyncOpenAI) -> ModelResponse:
             # Reasoning deployments accept function tools only on the Responses API.
-            delegate = OpenAIResponsesModel(model=self.deployment, openai_client=client)
+            delegate = OpenAIResponsesModel(model=deployment, openai_client=client)
             return await delegate.get_response(
                 system_instructions=instructions,
                 input=inputs,
@@ -502,7 +716,7 @@ class FoundryTextAdapter:
                 tracing=ModelTracing.DISABLED,
             )
 
-        result = await self._attempt(slot, work, request)
+        result = await self._attempt(slot, work, request, deployment=deployment, observer=observer)
         if self._telemetry is not None:
             self._telemetry.model_usage(
                 mode=slot.mode,
@@ -546,16 +760,24 @@ class FoundryTextAdapter:
         return True
 
     async def greeting(
-        self, slot: TestSlot, work: WorkBudget, *, instructions: str, prompt: str
+        self,
+        slot: TestSlot,
+        work: WorkBudget,
+        *,
+        instructions: str,
+        prompt: str,
+        fast: bool = False,
+        observer: RequestObserver | None = None,
     ) -> str:
         """Ask for a short, tool-free greeting; cancelling the caller abandons the request."""
         if self._closed:
             raise PermissionError("model_unavailable")
         self._settings(instructions, prompt, ModelSettings(), [], [], None, None, None)
+        deployment = self._deployment(fast)
 
         async def request(client: AsyncOpenAI) -> Response:
             return await client.responses.create(
-                model=self.deployment,
+                model=deployment,
                 instructions=instructions,
                 input=prompt,
                 store=False,
@@ -564,7 +786,9 @@ class FoundryTextAdapter:
             )
 
         self._greeting_over = over = asyncio.Event()
-        response = await self._attempt(slot, work, request, settled=over)
+        response = await self._attempt(
+            slot, work, request, settled=over, deployment=deployment, observer=observer
+        )
         if self._telemetry is not None and response.usage is not None:
             self._telemetry.model_usage(
                 mode=slot.mode,
@@ -584,15 +808,18 @@ class FoundryTextAdapter:
         *,
         instructions: str,
         inputs: list[TResponseInputItem],
+        fast: bool = False,
+        observer: RequestObserver | None = None,
     ) -> str:
         """Ask the Goodbye agent for a short, tool-free goodbye from the shared history (R9)."""
         if self._closed:
             raise PermissionError("model_unavailable")
         self._settings(instructions, inputs, ModelSettings(), [], [], None, None, None)
+        deployment = self._deployment(fast)
 
         async def request(client: AsyncOpenAI) -> Response:
             return await client.responses.create(
-                model=self.deployment,
+                model=deployment,
                 instructions=instructions,
                 input=inputs,
                 store=False,
@@ -600,7 +827,9 @@ class FoundryTextAdapter:
                 max_output_tokens=GREETING_OUTPUT_TOKENS,
             )
 
-        response = await self._attempt(slot, work, request)
+        response = await self._attempt(
+            slot, work, request, deployment=deployment, observer=observer
+        )
         if self._telemetry is not None and response.usage is not None:
             self._telemetry.model_usage(
                 mode=slot.mode,
@@ -656,7 +885,10 @@ class FoundryTextAdapter:
         call: Callable[[AsyncOpenAI], Awaitable[Reply]],
         *,
         settled: asyncio.Event | None = None,
+        deployment: str | None = None,
+        observer: RequestObserver | None = None,
     ) -> Reply:
+        watch = _RequestWatch(observer)
         client: AsyncOpenAI | None = None
         intent: AttemptIntent | None = None
         dispatched: list[asyncio.Task[Reply]] = []
@@ -670,7 +902,7 @@ class FoundryTextAdapter:
             )
             remaining = work.remaining(utc(self.utc_now()))
             work.require(utc(self.utc_now()))
-            async with asyncio.timeout(remaining):
+            async with watch, asyncio.timeout(remaining):
                 stage = "identity"
                 token = await self.credential.get_token("https://ai.azure.com/.default")
                 if (
@@ -679,14 +911,16 @@ class FoundryTextAdapter:
                     or token.expires_on <= work.work_deadline_utc.timestamp()
                 ):
                     raise PermissionError("model_identity_unavailable")
-                client = self._client(token.token)
+                watch.start()
+                await self._connection_free()
+                client = self._client(token.token, watch)
                 opened = client
                 stage = "admission"
                 intent = await self.admission.begin_attempt(
                     slot.session_id,
                     slot.owner_epoch,
                     kind="model",
-                    binding_hash=self.binding_hash,
+                    binding_hash=self._binding_hash(deployment or self.deployment),
                     generation=slot.generation,
                     work=work,
                 )
@@ -697,20 +931,29 @@ class FoundryTextAdapter:
                     try:
                         result = await call(opened)
                     except APIStatusError as error:
-                        self._observe_call(False)
+                        self._observe_call(False, deployment)
                         if await self._settle_refusal(recorded, error):
                             settled.set()
                         raise
                     except BaseException:
-                        self._observe_call(False)
+                        self._observe_call(False, deployment)
                         raise
-                    self._observe_call(not isinstance(result, Response) or _answered(result))
+                    self._observe_call(
+                        not isinstance(result, Response) or _answered(result), deployment
+                    )
+                    if isinstance(result, (Response, ModelResponse)):
+                        watch.answer(
+                            result.usage,
+                            complete=not isinstance(result, Response)
+                            or result.status == "completed",
+                        )
                     await self._settle(recorded)
                     settled.set()
                     return result
 
                 async def dispatch() -> asyncio.Task[Reply]:
                     dispatched.append(asyncio.create_task(request()))
+                    watch.sent()
                     return dispatched[0]
 
                 pending = await self.admission.perform(intent, dispatch, work=work)
@@ -746,9 +989,13 @@ class FoundryTextAdapter:
             finally:
                 self._active_operations -= 1
 
-    def _client(self, token: str) -> AsyncOpenAI:
+    def _client(self, token: str, watch: _RequestWatch) -> AsyncOpenAI:
         # The request may run in the background up to the cap, so the client timeout is the cap.
-        client = bounded_client(self.endpoint, token, self._transport, self._request_cap)
+        if self._closed:
+            raise PermissionError("model_unavailable")
+        client = bounded_client(
+            self.endpoint, token, self._transport, self._request_cap, shared=True, watch=watch
+        )
         self._clients.add(client)
         return client
 
@@ -814,7 +1061,11 @@ class FoundryTextAdapter:
             raise
         finally:
             self._detached.discard(client)
-            self._active_operations -= 1
+            try:
+                if self._closed and not self._detached:
+                    await self._dispose_pool()
+            finally:
+                self._active_operations -= 1
             if settled.is_set():
                 self._open.pop(intent.attempt_id, None)
 
@@ -831,6 +1082,8 @@ class FoundryTextAdapter:
         previous_response_id: str | None,
         conversation_id: str | None,
         prompt: ResponsePromptParam | None,
+        deployment: str,
+        observer: RequestObserver | None,
     ) -> AsyncIterator[TResponseStreamEvent]:
         if self._closed:
             raise PermissionError("model_unavailable")
@@ -844,6 +1097,7 @@ class FoundryTextAdapter:
             conversation_id,
             prompt,
         )
+        watch = _RequestWatch(observer)
         client: AsyncOpenAI | None = None
         iterator: AsyncGenerator[TResponseStreamEvent] | None = None
         intent: AttemptIntent | None = None
@@ -858,19 +1112,22 @@ class FoundryTextAdapter:
             )
             remaining = work.remaining(utc(self.utc_now()))
             work.require(utc(self.utc_now()))
-            async with asyncio.timeout(remaining):
+            async with watch, asyncio.timeout(remaining):
                 stage = "identity"
                 token = await self.credential.get_token("https://ai.azure.com/.default")
                 if not token.token or token.expires_on <= work.work_deadline_utc.timestamp():
                     raise PermissionError("model_identity_unavailable")
-                client = self._client(token.token)
-                delegate = OpenAIResponsesModel(model=self.deployment, openai_client=client)
+                watch.start()
+                await self._connection_free()
+                client = self._client(token.token, watch)
+                opened = client
+                delegate = OpenAIResponsesModel(model=deployment, openai_client=client)
                 stage = "admission"
                 intent = await self.admission.begin_attempt(
                     slot.session_id,
                     slot.owner_epoch,
                     kind="model",
-                    binding_hash=self.binding_hash,
+                    binding_hash=self._binding_hash(deployment),
                     generation=slot.generation,
                     work=work,
                 )
@@ -892,21 +1149,27 @@ class FoundryTextAdapter:
                 async def pump() -> None:
                     # Reads the provider stream in its own task, so a consumer that stops early
                     # never cuts the request; a finished response settles the attempt here.
-                    observed = False
+                    observed = ending = False
                     try:
                         async for event in source:
                             if event.type in FINISHED_EVENTS:
-                                self._observe_call(event.type == "response.completed")
+                                complete = event.type == "response.completed"
+                                self._observe_call(complete, deployment)
+                                watch.answer(
+                                    getattr(getattr(event, "response", None), "usage", None),
+                                    complete=complete,
+                                )
                                 observed = True
                                 await self._settle(recorded)
                                 settled.set()
+                                ending = self._end_answer(source, opened)
                                 events.put_nowait(event)
                                 return
                             events.put_nowait(event)
                         events.put_nowait(None)
                     except APIStatusError as error:
                         if not observed:
-                            self._observe_call(False)
+                            self._observe_call(False, deployment)
                             observed = True
                         if await self._settle_refusal(recorded, error):
                             settled.set()
@@ -915,15 +1178,17 @@ class FoundryTextAdapter:
                         events.put_nowait(error)
                     finally:
                         if not observed:
-                            self._observe_call(False)
+                            self._observe_call(False, deployment)
                         try:
-                            await source.aclose()
+                            if not ending:
+                                await source.aclose()
                         except BaseException:
                             self._disposal_unknown = True
                             raise
 
                 async def dispatch() -> asyncio.Task[None]:
                     dispatched.append(asyncio.create_task(pump()))
+                    watch.sent()
                     return dispatched[0]
 
                 await self.admission.perform(intent, dispatch, work=work)
@@ -1000,11 +1265,27 @@ class FoundryTextAdapter:
         clients = tuple(self._clients - self._detached)
         for client in clients:
             await self._dispose_client(client)
+        endings = tuple(self._endings)
+        for ending in endings:
+            ending.cancel()
+        if endings:
+            await asyncio.wait(endings)
+        # The last detached request closes the connections after itself.
+        if not self._detached:
+            await self._dispose_pool()
 
 
 class _FoundryModel(Model):
-    def __init__(self, adapter: FoundryTextAdapter, slot: TestSlot, work: WorkBudget) -> None:
+    def __init__(
+        self,
+        adapter: FoundryTextAdapter,
+        slot: TestSlot,
+        work: WorkBudget,
+        deployment: str,
+        observer: RequestObserver | None,
+    ) -> None:
         self._adapter, self._slot, self._work = adapter, slot, work
+        self._deployment, self._observer = deployment, observer
 
     async def get_response(
         self,
@@ -1031,6 +1312,8 @@ class _FoundryModel(Model):
             previous_response_id,
             conversation_id,
             prompt,
+            self._deployment,
+            self._observer,
         )
 
     def stream_response(
@@ -1058,4 +1341,6 @@ class _FoundryModel(Model):
             previous_response_id,
             conversation_id,
             prompt,
+            self._deployment,
+            self._observer,
         )

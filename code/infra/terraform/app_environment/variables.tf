@@ -126,6 +126,8 @@ variable "app_environment" {
       live_in_use    = optional(string)
       # Optional speech model with the fields of text. The validation below refuses any other field.
       audio = optional(any)
+      # Optional second, faster text model with the fields of text. The validation below refuses any other field.
+      text_fast = optional(any)
     })
 
     # Preserve unknown keys and raw types for validation before object conversion.
@@ -272,6 +274,14 @@ variable "app_environment" {
       false
     )
     error_message = "app_environment.model.audio accepts exactly deployment, model, version, sku and capacity."
+  }
+
+  validation {
+    condition = var.app_environment.model.text_fast == null ? true : try(
+      toset(keys(var.app_environment.model.text_fast)) == toset(["deployment", "model", "version", "sku", "capacity"]),
+      false
+    )
+    error_message = "app_environment.model.text_fast accepts exactly deployment, model, version, sku and capacity."
   }
 
   validation {

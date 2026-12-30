@@ -724,6 +724,7 @@ def test_tester_only_users_never_receive_the_newer_editor_fields(
         "aiIntroduction": "Synthetic private chatbot",
     }
     graph["agents"][3]["description"] = "Synthetic private description"
+    graph["agents"][1]["model"] = "fast"
     repository = RepositoryDouble(revision(graph, 1, "bootstrap-fixture"))
     app = FastAPI()
     app.include_router(
@@ -739,7 +740,19 @@ def test_tester_only_users_never_receive_the_newer_editor_fields(
         reader = client.get(PATH)
     assert reader.status_code == 200 and "Synthetic private" not in reader.text
     assert reader.json()["conversationSettings"] == {"voice": "marin"}
-    assert all("description" not in agent for agent in reader.json()["agents"])
+    assert all(not {"description", "model"} & agent.keys() for agent in reader.json()["agents"])
+
+
+@pytest.mark.parametrize("value", ["thorough", "Fast", "", "gpt-fixture", None, True, 1])
+def test_an_agent_accepts_no_other_model_than_fast(validated_api, configuration_graph, value):
+    client, repository = validated_api
+    payload = copy.deepcopy(configuration_graph)
+    payload["agents"][1]["model"] = value
+    problem(client.put(PATH, json=payload, headers={"If-Match": ETAG}), 422)
+    assert repository.publications == 0
+    payload["agents"][1]["model"] = "fast"
+    response = client.put(PATH, json=payload, headers={"If-Match": ETAG})
+    assert response.status_code == 200 and response.json()["agents"][1]["model"] == "fast"
 
 
 def test_tester_only_users_never_receive_or_change_the_modality_texts(configuration_graph) -> None:

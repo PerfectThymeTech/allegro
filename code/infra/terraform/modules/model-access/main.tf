@@ -115,6 +115,32 @@ resource "azurerm_cognitive_deployment" "audio" {
   depends_on = [azurerm_cognitive_deployment.live, azurerm_cognitive_deployment.live_alternate]
 }
 
+# Only an environment that names a second, faster text model gets it. It comes last, so that adding or removing it
+# changes no other deployment.
+resource "azurerm_cognitive_deployment" "text_fast" {
+  count = var.text_fast == null ? 0 : 1
+
+  name                   = var.text_fast.deployment
+  cognitive_account_id   = azurerm_cognitive_account.this.id
+  version_upgrade_option = "NoAutoUpgrade"
+
+  model {
+    format  = "OpenAI"
+    name    = var.text_fast.model
+    version = var.text_fast.version
+  }
+
+  sku {
+    name     = var.text_fast.sku
+    capacity = var.text_fast.capacity
+  }
+
+  depends_on = [
+    azurerm_cognitive_deployment.text, azurerm_cognitive_deployment.live,
+    azurerm_cognitive_deployment.live_alternate, azurerm_cognitive_deployment.audio,
+  ]
+}
+
 resource "azurerm_role_assignment" "runtime" {
   scope                = azurerm_cognitive_account.this.id
   role_definition_name = "Cognitive Services OpenAI User"
