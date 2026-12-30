@@ -11,7 +11,13 @@ from typing import Any, Literal, cast
 import reflex as rx
 
 from management_app.models.evaluation import EvaluationRefused
-from management_app.models.evaluation_runs import COPY_ID, RUN_CALLS, RUN_ITEMS, RunDetails
+from management_app.models.evaluation_runs import (
+    COPY_ID,
+    RUN_CALLS,
+    RUN_ITEMS,
+    RunAnswers,
+    RunDetails,
+)
 from management_app.services.audible_latency import seconds, tenths
 from management_app.services.evaluation import Actor
 from management_app.services.evaluation_runs import is_call
@@ -23,6 +29,7 @@ from management_app.services.run_reading import Latest
 from management_app.services.run_summary import RunSummary
 from management_app.services.run_target import Target
 from management_app.state import evaluation_page
+from management_app.state.answer_times import GROUPS, answer_notes, answer_rows
 from management_app.state.run_view import (
     FAILED_START,
     SECONDS,
@@ -31,6 +38,7 @@ from management_app.state.run_view import (
     VERDICTS,
     RunView,
     beside,
+    caller_names,
     change,
     many,
     progress,
@@ -304,6 +312,38 @@ class QualityState(RunView, rx.State):
         if self._seen is None or self.banner["state"] in {"loading", "running", "none", "damaged"}:
             return None
         return self._seen.latest.summary if self._seen.latest else None
+
+    def _listed(self, name: str) -> set[str]:
+        if name not in GROUPS:
+            return super()._listed(name)
+        return {
+            row["position"] for row in self.answer_rows if row["listed"] == name and row["slowest"]
+        }
+
+    def _measured(self) -> RunAnswers | None:
+        """The times of the shown run, also beside a result that is out of date."""
+        latest = self._seen.latest if self._seen else None
+        return latest.figures.answers if latest and latest.figures else None
+
+    @rx.var
+    def answers_state(self) -> str:
+        """Whether the shown run has times. It is empty for a run that needs none."""
+        latest = self._seen.latest if self._seen else None
+        if latest is None or not self.banner.get("response"):
+            return ""
+        return "measured" if self._measured() else "unmeasured"
+
+    @rx.var
+    def answer_rows(self) -> list[dict[str, str]]:
+        measured = self._measured() if self.answers_state else None
+        if measured is None or self._seen is None or self._seen.latest is None:
+            return []
+        return answer_rows(measured, caller_names(self._seen.latest))
+
+    @rx.var
+    def answer_notes(self) -> list[str]:
+        measured = self._measured() if self.answers_state else None
+        return answer_notes(measured) if measured else []
 
     @rx.var
     def loading(self) -> bool:

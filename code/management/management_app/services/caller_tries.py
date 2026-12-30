@@ -13,6 +13,7 @@ from management_app.adapters.caller_voice_client import CallerVoiceClient
 from management_app.adapters.judge_client import JudgeClient
 from management_app.models.evaluation import Caller, EvaluationRefused
 from management_app.models.evaluation_runs import (
+    AnswerTime,
     CallerEnding,
     CallerRef,
     CallerTry,
@@ -65,6 +66,8 @@ class Conversation:
     recorded: bool = False
     # What the reader may delete now: the ID that the recordings of this call share.
     deletable: str | None = None
+    # The times to the answers of a call that has ended.
+    answers: list[AnswerTime] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -232,6 +235,7 @@ class CallerTries:
             recording=run.item.recording,
             recorded=run.recordings is not None,
             deletable=deletable(run, actor),
+            answers=run.item.answers,
         )
 
     async def _start(self, actor: Actor, caller_id: str, version: int, record: bool) -> int:

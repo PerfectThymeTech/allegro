@@ -14,6 +14,7 @@ from management_app.models.evaluation import (
     TurnTakingJudge,
 )
 from management_app.models.evaluation_runs import (
+    AnswerTime,
     CallerEnding,
     DatasetRef,
     JudgeRef,
@@ -53,7 +54,7 @@ class Score:
     name: str
     gate: bool
     result: Result | None = field(repr=False)
-    # The slowest answer of the call in milliseconds, for a judge that checks its times.
+    # The longest wait for a sound in milliseconds, for a judge that checks the times of the call.
     longest_wait: int | None = None
 
 
@@ -78,6 +79,8 @@ class CallerConversation:
     # When the call began and ended. It can end before anybody spoke.
     started_at: datetime | None = None
     ended_at: datetime | None = None
+    # The times to the answers of a call. One from before they were kept has none.
+    answers: list[AnswerTime] | None = None
 
 
 async def latest_of(
@@ -151,6 +154,7 @@ async def conversation_of(runs: EvaluationRuns, run: Run, position: int) -> Call
         recording=item.recording,
         started_at=item.started_at,
         ended_at=item.ended_at,
+        answers=item.answers,
     )
 
 

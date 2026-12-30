@@ -8,7 +8,13 @@ import pytest
 import reflex as rx
 from reflex.istate.data import RouterData
 
-from management_app.models.evaluation_runs import CallerItem, RunCaller, RunFigures
+from management_app.models.evaluation_runs import (
+    AnswerGroup,
+    CallerItem,
+    RunAnswers,
+    RunCaller,
+    RunFigures,
+)
 from management_app.page_registry import V2
 from management_app.services.caller_runs import Estimate
 from management_app.services.evaluation_runs import PlannedCaller
@@ -367,6 +373,69 @@ def test_a_run_without_calls_has_no_response_time(opened):
     opened.answers["draft"] = seen(latest=called(80, None, 0, calls=False))
     asyncio.run(opened.open())
     assert opened.state.banner["response"] == ""
+
+
+def timed(handover, direct, untimed=0, estimated=0):
+    """A run with calls that kept the times of both groups."""
+    latest = called(80, 1200)
+    answers = RunAnswers(handover=handover, direct=direct, untimed=untimed, estimated=estimated)
+    figures = latest.figures.model_copy(update={"answers": answers})
+    return replace(latest, figures=figures, callers=[callers(1)[0].entry])
+
+
+def test_the_page_shows_the_times_to_the_answer_of_both_groups(opened):
+    async def scenario():
+        slow = AnswerGroup(count=12, half_ms=4149, most_ms=8400, slowest=0, slowest_ms=9000)
+        few = AnswerGroup(count=9, slowest=0, slowest_ms=2500)
+        opened.answers["draft"] = seen(latest=timed(slow, few, untimed=1, estimated=2))
+        await opened.open()
+        state = opened.state
+        handover, direct = state.answer_rows
+        assert [handover[name] for name in ("name", "half", "most", "count")] == [
+            "With a handover",
+            "4.1 s",
+            "8.4 s",
+            "12",
+        ]
+        few_answers = "Too few answers"
+        assert [direct[name] for name in ("half", "most", "count")] == [few_answers] * 2 + ["9"]
+        assert handover["slowest"] == "Slowest with a handover: Caller 1, 9.0 s"
+        assert direct["slowest"] == "Slowest without a handover: Caller 1, 2.5 s"
+        missing, estimated = state.answer_notes
+        assert missing.startswith("1 turn has no time") and "2 of the times" in estimated
+        await QualityState.open_conversation.fn(state, "0", "slowest-handover")
+        assert state.dialog["opener"] == "run-slowest-handover-0"
+        state.dialog = {}
+        await QualityState.open_conversation.fn(state, "1", "slowest-direct")
+        assert not state.dialog
+
+    asyncio.run(scenario())
+
+
+def test_a_group_without_an_answer_has_no_slowest_conversation(opened):
+    none = AnswerGroup(count=0)
+    opened.answers["draft"] = seen(latest=timed(none, none))
+    asyncio.run(opened.open())
+    assert [(row["count"], row["half"], row["slowest"]) for row in opened.state.answer_rows] == [
+        ("0", "Too few answers", "")
+    ] * 2
+    assert opened.state.answer_notes == []
+
+
+@pytest.mark.parametrize(
+    ("latest", "state"),
+    [
+        (called(80, 1200), "unmeasured"),
+        (called(80, None, stored=False), "unmeasured"),
+        (called(80, None, 0, calls=False), ""),
+        (result("passed", scored=False), ""),
+        (None, ""),
+    ],
+)
+def test_a_run_without_the_times_says_so_and_a_text_run_has_no_block(opened, latest, state):
+    opened.answers["draft"] = seen(latest=latest)
+    asyncio.run(opened.open())
+    assert (opened.state.answers_state, opened.state.answer_rows) == (state, [])
 
 
 def test_a_line_needs_two_runs(opened):

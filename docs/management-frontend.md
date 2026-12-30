@@ -518,11 +518,12 @@ only two or three. The judge applies only to simulated callers and voice, and ca
 page. A fail names the first turn that broke a rule, and for a limit the measured time and the limit in
 one sentence, for example "The answer started after 5.4 seconds, over the limit of 2.0 seconds." If a
 turn broke several rules, it names the one that was broken first: a limit counts from the moment when it
-was passed. The dialog of a conversation shows the slowest answer of the call next to the result, also
-after a pass.
+was passed. The dialog of a conversation shows the **longest wait for a sound** next to the result, also
+after a pass. A remark such as "One moment" ends that wait, but not the [time to the
+answer](#time-to-the-answer).
 
 A **listening sound** of the caller, such as "Mm-hm" or "Okay", is no interruption, no talking at the
-same time and no turn that waits for an answer, also for the slowest answer. It has one or two words of
+same time and no turn that waits for an answer, also for the longest wait. It has one or two words of
 a fixed list for the languages of the voices, lasts at most one second and begins while the agent
 speaks, a pause of less than one second included. "Yes", "right" and "stop" aren't in the list. If
 the caller pauses between two sounds and the transcript gives one of them no words, all words of that
@@ -748,6 +749,8 @@ module](architecture.md#evaluation-module) runs, scores and decides.
   heard, and 95 % of the voice turns are faster. A short text below it explains the number. The page says
   **Too few voice turns** with fewer than 20 that count and **Not measured** for a run that was scored
   before the number existed. [How it is calculated](architecture.md#response-time-and-the-last-runs).
+- Below it, a run with calls shows the [time to the answer](#time-to-the-answer), which a quick remark
+  doesn't end.
 - The pass rate and the response time each have a small line of the last eight finished runs that
   have the number, once there are two. For a draft these are runs on published versions and on your own
   drafts, for the live version only runs on published versions.
@@ -784,6 +787,36 @@ module](architecture.md#evaluation-module) runs, scores and decides.
   goes on. Testers read the result of the live version and see no controls.
 - Without [drafts](configuration-guide.md#draft-storage) a live app offers only the live version. Without the
   [evaluation setting](configuration-guide.md#evaluation-storage) the page says that Quality isn't set up.
+
+#### Time to the answer
+
+A quick "One moment" ends the response time, although the caller still waits. So Quality also shows the
+time to the answer: from the end of the caller's words to the first spoken word of the real answer.
+
+```mermaid
+flowchart LR
+    A[The caller stops<br/>speaking] -->|First sound: 0.9 s| B["A remark:<br/>One moment"]
+    B -->|the caller still waits| C[First word of<br/>the real answer]
+    A -->|Answer: 8.4 s| C
+```
+
+In this turn the caller hears a remark after 0.9 seconds, so the first sound is 0.9 s. The answer
+starts 8.4 seconds after the caller stopped, so the time to the answer is 8.4 s. Without a remark both
+times are the same.
+
+- **A conversation:** the dialog of a call and a tried call that has ended show **First sound** and
+  **Answer**, each with the slowest time of the call. They can be from two turns, so the answer names its
+  turn.
+- **A run:** the block **Time to the answer** has one row for answers with a handover and one for those
+  without. **Half within** and **90 % within** say within which time that share of the answers came. A
+  group with fewer than 10 answers says **Too few answers**. Each group links to its slowest
+  conversation.
+- Turns without a time are counted below the rows, for example because the caller spoke again before
+  the answer. So are the times that the runtime could only estimate.
+- A call or a run from before the times were kept says **Not measured**. A run without calls has no block.
+
+[Where the times come from](architecture.md#time-to-the-answer) and
+[what the runtime reports](conversation-endpoints.md#turn-timing).
 
 ### Overview
 

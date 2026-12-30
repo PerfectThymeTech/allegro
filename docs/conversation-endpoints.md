@@ -711,7 +711,8 @@ session's `authenticate` message. A client that doesn't ask gets no such event.
 an older runtime refuses the setting with `settings_not_supported`, so a test wouldn't start.
 Today's console doesn't ask, so it works with either runtime. For `firstSoundMs` it is the other
 way round: deploy the console first, because an older one drops an event with this field. The
-console accepts events without it.
+console accepts events without it. Quality shows both times of a call, with a [time line of one
+turn](management-frontend.md#time-to-the-answer).
 
 | `timing` | Meaning |
 |----------|---------|

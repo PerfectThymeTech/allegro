@@ -128,7 +128,7 @@ def test_an_editor_runs_everything_with_the_keyboard_and_a_tester_reads_the_resu
         transcript = page.get_by_role("dialog", name="Booked hotel")
         expect(transcript).to_contain_text("I need another day.")
         expect(transcript).to_contain_text("Nobody named the new date.")
-        expect(transcript).not_to_contain_text("Slowest answer")
+        expect(transcript).not_to_contain_text("Longest wait for a sound")
         page.keyboard.press("Escape")
         expect(opener).to_be_focused()
 
@@ -138,7 +138,7 @@ def test_an_editor_runs_everything_with_the_keyboard_and_a_tester_reads_the_resu
         reach(page, caller).press("Enter")
         expect(transcript.get_by_role("list", name="Messages").locator("time")).to_have_count(2)
         # Two more judges have a result here, but only Turn-taking measures the call.
-        expect(transcript.get_by_text("Slowest answer: 5.4 s")).to_have_count(1)
+        expect(transcript.get_by_text("Longest wait for a sound: 5.4 s")).to_have_count(1)
         expect(transcript.get_by_role("link", name="Open caller")).to_have_attribute(
             "href", f"/callers?caller=caller-{2:032x}"
         )

@@ -58,10 +58,13 @@ from management_app.management_app import create_app, editor_asgi
 from management_app.models.capabilities import ApprovedCapabilities
 from management_app.models.evaluation import EvaluationRefused, TurnTakingJudge, parse
 from management_app.models.evaluation_runs import (
+    AnswerGroup,
+    AnswerTime,
     Counts,
     JudgeRef,
     Message,
     Run,
+    RunAnswers,
     RunCaller,
     RunDraft,
     RunFigures,
@@ -935,6 +938,8 @@ class MadeUpQuality(MadeUpRuns):
     """Runs on an editor's draft; a tester sees the same result as one of the live version."""
 
     changed = failing = passing = False
+    # Whether the calls kept the times of their answers.
+    timed = False
     live_run = None
 
     def __init__(self) -> None:
@@ -1019,7 +1024,7 @@ class MadeUpQuality(MadeUpRuns):
             parts=self.parts(seen.callers),
             going_on=seen.going_on,
             busy="quality" if seen.going_on else None,
-            latest=seen.latest and replace(seen.latest, figures=self.measured(33, 1840)),
+            latest=seen.latest and replace(seen.latest, figures=self.figures()),
             outdated=self.changed,
             limited=[],
             comparison=comparison,
@@ -1054,6 +1059,16 @@ class MadeUpQuality(MadeUpRuns):
             items.append(item.model_copy(update={"recording": recording}) if recording else item)
         self.runs[-1] = run.changed(items=items, recordings="a" * 32, purpose="quality")
 
+    def figures(self):
+        """The first call has the slowest answer without a handover, the second one with it."""
+        figures = self.measured(33, 1840)
+        if not self.timed:
+            return figures
+        handover = AnswerGroup(count=12, half_ms=4149, most_ms=8400, slowest=2, slowest_ms=8900)
+        direct = AnswerGroup(count=3, slowest=1, slowest_ms=2500)
+        answers = RunAnswers(handover=handover, direct=direct, untimed=1, estimated=2)
+        return figures.model_copy(update={"answers": answers})
+
     @staticmethod
     def measured(rate, time):
         return RunFigures(pass_rate=rate, response_ms=time, voice_turns=20)
@@ -1068,6 +1083,9 @@ class MadeUpQuality(MadeUpRuns):
             about = {"spoken": True, "recording": recording}
             ended = run.ended_at and run.ended_at - self.ago
             about |= {"started_at": run.started_at - self.ago, "ended_at": ended}
+            if self.timed:
+                times = {"turn": 1, "answer_ms": 8900, "first_sound_ms": 900}
+                about["answers"] = [AnswerTime(**times, handover=True, estimated=False)]
             return replace(found, caller_id=self.caller.id, **about)
         return replace(
             found,
@@ -1097,6 +1115,8 @@ async def fixture_quality(step: str):
         runs.failing = step == "fail"
     elif step == "pass":
         runs.passing = True
+    elif step == "times":
+        runs.timed = True
     elif step == "advise":
         advising = {"gate": False}
         runs.judges = {ref: judge.model_copy(update=advising) for ref, judge in runs.judges.items()}

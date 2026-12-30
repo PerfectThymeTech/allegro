@@ -26,6 +26,19 @@ STACK = {
 SECONDS_BETWEEN_READS = 2
 
 
+def call_waits(shown: Any) -> rx.Component:
+    """The slowest first sound and the slowest answer of a call that has ended."""
+    return cast(
+        rx.Component,
+        rx.cond(
+            shown["answer"],
+            facts(
+                ("First sound", shown["first_sound"].to(str)), ("Answer", shown["answer"].to(str))
+            ),
+        ),
+    )
+
+
 def message_bubble(message: Any) -> rx.Component:
     caller = message["speaker"].to(str) == "caller"
     return cast(
@@ -204,6 +217,7 @@ def caller_try() -> rx.Component:
                                 facts(*known, ("Started by", started_by)),
                                 facts(*known),
                             ),
+                            call_waits(panel),
                             rx.cond(
                                 panel["channel"].to(str) == "voice",
                                 call_recording(

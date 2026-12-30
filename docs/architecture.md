@@ -193,7 +193,7 @@ flowchart LR
 - **Turn-taking** checks the voice calls of simulated callers in `services/turn_taking.py`, without the
   runtime and without a model. It reads the optional `stretches` of a stored part: when each side was
   heard, and how many words came before. They hold no words and no sound. A call without them is **Not
-  applicable**. The slowest answer is worked out from the same times when a page shows the result. Both
+  applicable**. The longest wait for a sound is worked out from the same times when a page shows the result. Both
   leave out [listening sounds](management-frontend.md#judges) of the caller while the agent speaks.
   Every new voice call keeps `stretches`, also without such a judge, so an older image can't read any of
   these calls. It can't read a judge of this type or its results either. See
@@ -640,6 +640,7 @@ flowchart LR
 The response time ends with the agent's first sound, also if that is only "One moment". So each ended
 call also keeps the times that the runtime reports in `turn.timing`: the time to the first sound and the
 time to the first word of the real answer. The console measures neither of them itself.
+[What the Quality page shows](management-frontend.md#time-to-the-answer).
 
 ```mermaid
 flowchart LR

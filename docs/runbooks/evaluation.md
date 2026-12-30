@@ -99,7 +99,7 @@ The runtime gets nothing. Use made-up data only.
 
 1. Add a **Turn-taking** judge and choose it for a simulated caller with voice. Leave **Can block a
    release** off. With the goal of 2.0 seconds, almost every call failed in the first measurements.
-2. Make a run with calls, then open some conversations. **Slowest answer** next to the result helps to
+2. Make a run with calls, then open some conversations. **Longest wait for a sound** next to the result helps to
    choose a limit that fits.
 3. Set the limit, make another run, and only then switch the gate on.
 
