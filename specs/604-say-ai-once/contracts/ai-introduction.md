@@ -28,7 +28,8 @@ Compatibility: Both services accept 2.0.0 to 2.4.0. An older runtime refuses a 2
 | German | Ihr digitaler Assistent | ich bin Ihr digitaler Assistent |
 
 Own words replace the words in both rows. In a text that is neither English nor German, they are
-added without "I'm".
+added without "I'm". If the text is German and the own words are English, or the other way round, the
+default words in the language of the text are added instead.
 
 ## Added to the greeting request
 

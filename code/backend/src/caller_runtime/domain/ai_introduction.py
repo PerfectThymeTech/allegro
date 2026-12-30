@@ -245,10 +245,10 @@ def _addition(text: str, own: str | None) -> str:
     """The words to add to this text, with "I'm" where its language allows it."""
     spoken = language(text)
     own = words_in_use(own)
-    if own is None:
+    # Own words in the other of the two languages would mix them in one sentence.
+    if own is None or {spoken, language(own)} == {"en", "de"}:
         return "ich bin " + DEFAULT_WORDS["de"] if spoken == "de" else "I'm " + DEFAULT_WORDS["en"]
-    written = language(own)
-    if spoken == "unclear" or written not in (spoken, "unclear") or _SPEAKER.match(own):
+    if spoken == "unclear" or _SPEAKER.match(own):
         return own
     return ("ich bin " if spoken == "de" else "I'm ") + own
 

@@ -917,6 +917,9 @@ the language of the greeting.
   all languages; in a conversation in another language, Allegro is asked to say the same in that
   language. Without it, the default words apply. A new version applies to conversations that start
   after it is published.
+- **Own words in the other language.** If the application has to add the words, and yours are
+  English in a German greeting or the other way round, it adds the default words in the language of
+  the greeting.
 - **Words that don't say it.** Publishing refuses own words such as "your friendly helper" with
   `introduction_unclear` and names words that count. If such words reach a conversation anyway, it
   uses the default words.

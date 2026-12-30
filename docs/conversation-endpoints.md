@@ -518,7 +518,8 @@ Every conversation says once at the start that it is an AI, in voice and text (f
 - **Never again.** Once a greeting was heard, even in part, or the voice assistant said it in clear
   words, no agent is asked for it. An answer that the caller never heard doesn't count.
 - **Languages.** The runtime adds the words in English or German, matching the greeting. If it
-  can't tell the language, it adds the English words.
+  can't tell the language, it adds the English words. An editor's own words in the other one of the
+  two languages give way to the default words.
 - **Same rule everywhere.** Simulated calls and Test Lab use these endpoints, so they get the same
   greeting. Clients never see the marks, and no event changes.
 

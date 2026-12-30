@@ -136,6 +136,10 @@ GREETINGS = [
     ),
     ("Hello! How can I help?", "I'm a bot", "Hello, I'm a bot! How can I help?"),
     ("Hello! How can I help?", "your friendly helper", f"Hello, {EN}! How can I help?"),
+    # Own words in the other supported language: the default words in the greeting's language.
+    ("Hallo! Wie kann ich helfen?", "your chatbot", f"Hallo, {DE}! Wie kann ich helfen?"),
+    ("Hallo! Wie kann ich helfen?", "I'm a bot", f"Hallo, {DE}! Wie kann ich helfen?"),
+    ("Hello! How can I help you?", "Ihr KI-Helfer", f"Hello, {EN}! How can I help you?"),
 ]
 
 
@@ -193,6 +197,17 @@ def test_a_first_answer_in_pieces_says_it_once(text, expected, size):
     sent += first.finish()
     assert sent == expected == intro.complete_answer(text)
     assert intro.OPEN_MARK not in sent and intro.CLOSE_MARK not in sent
+
+
+@pytest.mark.parametrize(
+    ("text", "own", "words"),
+    [
+        ("Your order ships tomorrow.", "Ihr KI-Helfer", EN),
+        ("Ihre Bestellung kommt heute.", "your chatbot", "I" + DE[1:]),
+    ],
+)
+def test_a_first_answer_keeps_its_language_with_own_words_in_the_other_one(text, own, words):
+    assert intro.complete_answer(text, own) == f"{words} \u2013 {text}"
 
 
 def test_the_requests_name_the_words_in_use():
