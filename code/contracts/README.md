@@ -200,3 +200,13 @@ offered as `(path, target agent, community, communities Routing reaches)`. The r
 test compares `destinations` with them, and the management app's test compares the rows
 of the Handovers tab, so that both keep giving the same answer. Add an example here when
 the rules for handovers change.
+
+## Alarm query
+
+Load [alert_query.py](alert_query.py) with `runpy.run_path` in tests only.
+`alert_query(name)` reads the query of a log alarm from the
+[monitoring module](../infra/terraform/modules/monitoring/main.tf), and `count(query, lines)`
+applies it to log lines. The tests of both applications use it with lines they really logged,
+so that an alarm can't search for text that neither writes. It knows only the steps of the
+`dependency-failures` query and raises an error for anything else. Add a step here when that
+query needs one.
