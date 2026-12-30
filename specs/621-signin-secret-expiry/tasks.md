@@ -26,6 +26,6 @@ T002 needs T001. Both are pushed together, so that the branch stays green. Nothi
 
 ## Phase 2: Convergence
 
-- [ ] T003 [US1] Report a request to Entra that times out as an unreadable registration in `code/tools/scripts/check_environment.py`, instead of stopping the whole check, per FR-002 (partial)
+- [X] T003 [US1] Report a request to Entra that times out as an unreadable registration in `code/tools/scripts/check_environment.py`, instead of stopping the whole check, per FR-002 (partial)
   First add a failing test in `code/tools/tests/test_check_environment.py` in which the request for the end date times out: `secrets-present` fails with the message of `data-model.md`, and the other checks still report.
   Check: `<tools> tests/test_check_environment.py` and `<ci> check` pass.

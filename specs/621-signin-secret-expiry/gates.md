@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 1
 converge_gap_passes: 1
@@ -69,3 +69,6 @@ as a person's answer or approval.
 - 2026-12-30 — scope compared before T003: issue 621 and the approved design are unchanged; the task completes FR-002 in the same function and its tests, so the approval stays valid
 - 2026-12-30 — T003 added a test to the test file of the reproduction, so the gate no longer accepts the earlier runs; both ran again with the final file: the 9 cases of T001 that expect a failure fail on the check without the fix, and all cases pass with it
 - 2026-12-30 — reproduction {"requirement":"specs/004-int-environment-setup/contracts/tooling-and-workflows.md#L84","test":"code/tools/tests/test_check_environment.py::test_the_sign_in_secret_needs_more_than_14_days","revision":"snapshot:e36b38b5a1a9be4b5ef4c744d24a653e10add76e658fd7e975cbf94b0a39279b","expected":"The check after a deployment fails when the console's sign-in secret has 14 days or fewer left, and passes when it has more.","actual":"The check passes with a sign-in secret that ends in 10 days, and also with one that has already ended.","result":"fail"}
+- 2026-12-30 — regression {"requirement":"specs/004-int-environment-setup/contracts/tooling-and-workflows.md#L84","test":"code/tools/tests/test_check_environment.py::test_the_sign_in_secret_needs_more_than_14_days","revision":"snapshot:b64829b3ab23806357503abbd6601d5961006695681b5abe9b32cd7b882364e7","expected":"The check after a deployment fails when the console's sign-in secret has 14 days or fewer left, and passes when it has more.","actual":"The check after a deployment fails when the console's sign-in secret has 14 days or fewer left, and passes when it has more.","result":"pass"}
+- 2026-12-30 — T003: the new test failed because the time limit error stopped the whole check, and passes with the fix; 222 tests of the check pass and the quick check passed with 1903 tests
+- 2026-12-30 — implementation complete again after T003
