@@ -11,7 +11,7 @@ uv run --directory code/backend --no-sync python -m pytest -q \
 uv run --directory code/management --no-sync python -m pytest -q \
   tests/unit/test_request_status.py tests/unit/test_turn_timing.py tests/unit/test_backend_connection.py \
   tests/integration/test_live_composition.py tests/browser/test_lab_voice_status.py \
-  tests/browser/test_test_lab.py tests/browser/test_test_page.py
+  tests/browser/test_lab_voice_bars.py tests/browser/test_test_lab.py tests/browser/test_test_page.py
 uv run --project code/tools --locked python code/tools/scripts/ci.py check
 ```
 
