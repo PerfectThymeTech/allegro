@@ -1,7 +1,7 @@
 ---
 feature: 654-silent-voice-callers
 issue: 654
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-30 — agent decision (visual): no new visual and no diagram; the pages keep their structure
+- 2026-12-30 — clarify round 1: 4 question(s) posted
