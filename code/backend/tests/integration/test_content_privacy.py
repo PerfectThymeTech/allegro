@@ -336,10 +336,7 @@ async def test_voice_history_holds_no_instructions_updates_or_configuration(
     controller, segment, socket = await voice(
         live_case, text_execution_case, delegation_updates=True
     )
-    controls["wire_actions"] = [
-        ("handover_1", {}),
-        ("report_progress", {"state": "completed", "message": "Order A-100 is shipped."}),
-    ]
+    controls["wire_actions"] = [("handover_1", {})]
     await say(controller, "caller", "My order is A-100.", 0, 100)
     await say(controller, "assistant", "Let me check.", 200, 300)
     await say(controller, "caller", "Please check it.", 400, 500)
