@@ -4,7 +4,7 @@ issue: 582
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -50,3 +50,4 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q7: at most 6 status lines per request — as many as agents could report until now, and the console has a row limit
 - 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-30 — scope comparison: the answers stay within the issue; standard track, only spec files changed so far
+- 2026-12-30 — plan created or updated
