@@ -43,7 +43,9 @@ Line numbers are those of `2a888961`. Each step is one commit and leaves the che
 missing heading keep their reasons. If the document is under `specs/` and the target is inside the
 repository but outside `specs/`, the check prints the
 [note](data-model.md#note-of-the-docs-check) and goes on; otherwise it raises as today. A target that
-can't be read still raises. The note takes two lines, one that builds it and one that prints it. If it needs more after formatting, it is left out, as the answer to Q1 says. The description at the top of the file gets one sentence about this.
+can't be read still raises. The note takes two lines, one that builds it and one that prints it. If it
+needs more after formatting, it is left out, as the answer to Q1 says. The description at the top of the
+file gets one sentence about this.
 
 Tests in `code/tools/tests/test_verify_docs.py`, in one table:
 
