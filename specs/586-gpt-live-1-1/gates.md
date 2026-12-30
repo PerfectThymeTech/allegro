@@ -11,8 +11,8 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-30
@@ -74,3 +74,5 @@ as a person's answer or approval.
 - 2026-12-30 — T004 done: 156 tests of the delivery and the quick check pass. The accepted cases failed before the change, the blocked ones held before and after. The reading of the setting also works on two real plans of the Terraform tests
 - 2026-12-30 — Scope check before T005: issue 586, the approved design and the diff still match. The task adds no requirement, no impact and no new clip. The main branch has nothing new, so pull requests 588, 590 and 592 need nothing yet
 - 2026-12-30 — T005 done: the tests of the scripts failed first and pass now, with the other Python tests of the quickstart and the quick check. The shipped text was also built in both probes in the environment of the runtime and has the words of the later models. A new test runs the sending of the update, because the linter found an undefined name there
+- 2026-12-30 — Final scope check against the merged diff: unchanged against issue 586 and the approved design. No environment file, shared asset or dependency changed. Pull request 579 was merged from main and its tests pass with this change
+- 2026-12-30 — implementation complete
