@@ -1932,6 +1932,35 @@ A screen reader hears only **Checking** once for each request, and **Listening**
 microphone goes on or off. These come from `#test-voice-announcement`, a separate polite live region,
 because the visible text changes every second. Every end of the test clears both and stops the timer.
 
+##### Quieter while the caller speaks
+
+When the caller starts to speak while the voice is heard, the page lowers the voice to a fifth of
+its volume within 0.2 seconds, without waiting for the server. `LabVolume` in
+`components/lab_volume_js.py` does this with its own volume step behind the one of **Mute replies**.
+All sound is still played and confirmed, only quieter, so nothing of the answer is lost. The page
+doesn't send, store or log any of it.
+
+| The volume | When |
+| --- | --- |
+| Goes down | Three of the last five 20 ms pieces of the microphone reach a level of 0.1, after a pause of the caller of at least 600 ms, and the voice was heard in the last 600 ms |
+| Goes back up in about half a second | The caller has been quiet for 600 ms, or 5 seconds are over. After the 5 seconds it goes down again only after a new pause of the caller |
+| Is full again for the next answer | The voice hasn't been heard for 600 ms, for example because the voice model stopped it, or a handover dropped the waiting sound |
+
+```mermaid
+stateDiagram-v2
+    [*] --> Full: voice test starts
+    Full --> Lowered: caller starts while the voice is heard
+    Lowered --> Full: caller quiet for 600 ms
+    Lowered --> Full: 5 seconds over
+    Lowered --> Full: voice stopped or handover
+```
+
+A caller who already spoke when the voice began doesn't lower it. The level of 0.1 is higher than the
+0.03 of **Hearing you**, so that the voice's own echo from the loudspeaker stays below it. All
+numbers are constants at the top of the file. Only a
+[test with real loudspeakers](../specs/603-quiet-when-caller-speaks/quickstart.md#with-real-loudspeakers)
+shows whether they fit.
+
 **Voice** in the header is `components/lab_voice.py` with the state in
 `state/test_session.py`. `LabServices` reads the published revision and the voice
 catalog on the server when the page opens, when a test begins and after it ends. It

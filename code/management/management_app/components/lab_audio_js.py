@@ -4,6 +4,7 @@ from management_app.components.lab_replay_js import REPLAY_CODE
 from management_app.components.lab_status_js import LAB_STATUS_CODE
 from management_app.components.lab_trace_js import TRACE_CODE
 from management_app.components.lab_turns_js import TURNS_CODE
+from management_app.components.lab_volume_js import LAB_VOLUME_CODE
 from management_app.components.save_case_js import SAVE_CASE_CODE
 from management_app.components.session_caller_js import SESSION_CALLER_CODE
 from management_app.components.turn_judging_js import TURN_JUDGING_CODE
@@ -17,11 +18,12 @@ LAB_CODE = (
     + SESSION_CALLER_CODE
     + REPLAY_CODE
     + LAB_STATUS_CODE
+    + LAB_VOLUME_CODE
     + r"""
 // Peaks from here on are sound, as in the runtime (`AUDIBLE_PEAK`). The rest is silence.
 const LAB_AUDIBLE = 256 / 32768;
 
-const createLabBudget = status => new class extends CallerAudioBudget {
+const createLabBudget = (status, volume) => new class extends CallerAudioBudget {
     peaks = {user: [], assistant: []};
 
     measure(speaker, pcm) {
@@ -40,6 +42,7 @@ const createLabBudget = status => new class extends CallerAudioBudget {
     reset(generation) {
         super.reset(generation);
         this.audible = new Set();
+        volume.dropped();
     }
 
     clear() {
@@ -49,7 +52,11 @@ const createLabBudget = status => new class extends CallerAudioBudget {
 
     capture(pcm, generation, captureEpoch) {
         const frame = super.capture(pcm, generation, captureEpoch);
-        if (frame) status.level(this.measure("user", pcm));
+        if (frame) {
+            const peak = this.measure("user", pcm);
+            status.level(peak);
+            volume.level(peak);
+        }
         return frame;
     }
 
@@ -64,7 +71,10 @@ const createLabBudget = status => new class extends CallerAudioBudget {
         const known = super.played(sequence, generation);
         const heard = known ? [...this.audible].filter(number => number <= sequence) : [];
         for (const number of heard) this.audible.delete(number);
-        if (heard.length) status.voice();
+        if (heard.length) {
+            status.voice();
+            volume.voice();
+        }
         return known;
     }
 }();
@@ -93,7 +103,8 @@ const UNTESTED = "The chosen revision couldn't be tested, and the live revision 
 const createLabEngine = (events, authorized = null) =>
     new class CallerLabEngine extends CallerTestEngine {
     voiceStatus = new LabStatus(this);
-    budget = createLabBudget(this.voiceStatus);
+    volume = new LabVolume();
+    budget = createLabBudget(this.voiceStatus, this.volume);
     attribution = labNames(authorized);
     turns = new LabTurns(this);
     trace = new LabTrace(this);
@@ -222,7 +233,10 @@ const createLabEngine = (events, authorized = null) =>
     write(name, value) {
         // The snapshot has identifiers but no display names.
         if (name === "agent") this.attribute();
-        if (name === "capture") this.voiceStatus.capture(value);
+        if (name === "capture") {
+            this.voiceStatus.capture(value);
+            this.volume.capture(value);
+        }
         if (!["capture", "status", "agent", "revision", "community"].includes(name))
             super.write(name, value);
     }
@@ -490,6 +504,8 @@ const createLabEngine = (events, authorized = null) =>
     timing(timing) { this.turns.receive(timing); }
 
     requestStatus(state) { this.voiceStatus.request(state); }
+
+    speaker(context) { return this.volume.speaker(context); }
 
     // A session that ends behind a comparison stays readable, unless the access is lost.
     stays(code) {

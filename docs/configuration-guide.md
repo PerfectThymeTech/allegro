@@ -1237,7 +1237,9 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
   **Mute replies** silences playback without hiding transcripts. The status next to the
   mic says what is going on: **Listening**, **Hearing you** while you speak, **Checking**
   while the agents work on your request, with the seconds after 3 seconds, **Speaking**
-  while you hear the voice, and **Muted** while your microphone is off.
+  while you hear the voice, and **Muted** while your microphone is off. When you start to
+  speak while the voice does, it gets quieter at once. It then stops, or it gets louder again
+  after a short sound such as "mm-hm".
 - **Voice choice:** **Voice** in the header lists the voices of the catalog. A choice
   applies only to your own voice sessions, until you change it or leave or reload
   the page. It is never saved, and callers keep the published voice. Editors see

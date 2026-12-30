@@ -660,6 +660,8 @@ class CallerTestEngine {
         }
     }
     recorded() { return "This session is recorded."; }
+    // What the sound of the voice is connected to.
+    speaker(context) { return context.destination; }
     current(epoch) { return !this.terminal && epoch === this.epoch; }
     playing(active) {
         clearTimeout(this.idleTimer);
@@ -725,10 +727,11 @@ class CallerTestEngine {
         this.node = new AudioWorkletNode(context, "caller-pcm", {
             numberOfInputs: 1, numberOfOutputs: 1,
             outputChannelCount: [1], channelCount: 1, channelCountMode: "explicit"});
+        const speaker = this.speaker(context);
         this.source = context.createMediaStreamSource(stream); this.gain = context.createGain();
         this.gain.gain.value = 0;
         this.source.connect(this.node); this.node.connect(this.gain);
-        this.gain.connect(context.destination);
+        this.gain.connect(speaker);
         this.node.onprocessorerror = () => this.stop("unavailable");
         this.node.port.onmessage = event => {
             if (!this.current(epoch) || this.snapshot.status !== "ready") return;

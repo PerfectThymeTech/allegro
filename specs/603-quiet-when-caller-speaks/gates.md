@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -62,3 +62,5 @@ as a person's answer or approval.
 - 2026-12-30 — approved for implementation by @marvinbuss
 - 2026-12-30 — source of the approval: https://github.com/PerfectThymeTech/allegro/pull/611#issuecomment-8216690493, for the plan and the tasks at commit 6c0f0162 with the agent decisions Q5 to Q8; Project checks is recorded as pending with its run at the end of converge, and the pull request stays a draft
 - 2026-12-30 — scope compared before T001: issue 603, the approved design and the branch match, main has nothing new, only feature artifacts changed so far
+- 2026-12-30 — scope comparison before T001 on resume: the issue, the approved spec, plan and tasks and the diff against main are unchanged; T001 stays within them, so no gate reopens
+- 2026-12-30 — T001 done: before the change the new tests failed as expected, with the volume still full after 0.2 s; afterwards the 289 tests that the task names and the quick check passed, and the new tests passed in 21 runs in a row, 6 of them while other browser tests ran
