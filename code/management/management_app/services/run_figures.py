@@ -2,13 +2,20 @@
 
 from collections.abc import Iterable
 
-from management_app.models.evaluation_runs import Message, RunFigures
+from management_app.models.evaluation_runs import Message, RunAnswers, RunFigures
 from management_app.services.turn_waits import turn_waits
 from management_app.targets import MIN_VOICE_TURNS
 
 
-def figures(share: tuple[int, int], calls: Iterable[Iterable[Message]]) -> RunFigures:
-    """From how many conversations passed and count, and from the parts of each finished call."""
+def figures(
+    share: tuple[int, int],
+    calls: Iterable[Iterable[Message]],
+    answers: RunAnswers | None = None,
+) -> RunFigures:
+    """From how many conversations passed and count, and from the parts of each finished call.
+
+    `answers` are the times to the answers of the same calls.
+    """
     passed, counted = share
     waits = sorted(wait for call in calls for wait in turn_waits(call))
     return RunFigures(
@@ -19,4 +26,5 @@ def figures(share: tuple[int, int], calls: Iterable[Iterable[Message]]) -> RunFi
         if len(waits) >= MIN_VOICE_TURNS
         else None,
         voice_turns=len(waits),
+        answers=answers,
     )

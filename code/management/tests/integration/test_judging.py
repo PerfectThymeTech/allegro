@@ -18,7 +18,7 @@ from management_app.adapters.evaluation_run_store import EvaluationRunStore
 from management_app.adapters.judge_client import JudgeClient
 from management_app.models.configuration import RevisionDamaged
 from management_app.models.evaluation import EvaluationRefused, parse
-from management_app.models.evaluation_runs import LISTED_RUNS, JudgeRef, Message
+from management_app.models.evaluation_runs import LISTED_RUNS, AnswerTime, JudgeRef, Message
 from management_app.models.judging import Result
 from management_app.services.evaluation import EvaluationService
 from management_app.services.judging import Judging, JudgingTask
@@ -819,7 +819,7 @@ def test_a_call_shows_its_slowest_answer_only_for_the_check_of_turn_taking(limit
     play(scenario)
 
 
-async def called(bench, *, purpose="quality", state="finished"):
+async def called(bench, *, purpose="quality", state="finished", timed=None):
     """A run of two calls that has ended: one with 20 voice turns, and one that broke off."""
     judge = await bench.add_judge(1, JUDGE | {"gate": True, "channels": "both"})
     for digit in (5, 6):
@@ -839,8 +839,12 @@ async def called(bench, *, purpose="quality", state="finished"):
         talked, broken = run.items
         ids = {"caller": "evaluation-1", "conversation_id": "made-up-conversation"}
         items = [
-            talked.model_copy(update=ids | {"state": "finished", "ending": "goal_reached"}),
-            broken.model_copy(update={"state": "failed", "reason": "conversation_broke"}),
+            talked.model_copy(
+                update=ids | {"state": "finished", "ending": "goal_reached"} | (timed or {})
+            ),
+            broken.model_copy(
+                update={"state": "failed", "reason": "conversation_broke"} | (timed or {})
+            ),
         ]
         return run.changed(state=state, items=items, ended_at=NOW + timedelta(minutes=9))
 
@@ -859,6 +863,44 @@ def test_a_scored_quality_run_keeps_its_numbers_and_never_changes_them():
         del bench.records.documents["run-1", "run-1-item-0-message-39"]
         assert not await JudgingTask(Judging(*bench.parts))._judge(1)
         assert bench.run() == before
+
+    play(scenario)
+
+
+@pytest.mark.parametrize("damaged", [False, True])
+def test_a_scored_run_keeps_the_times_to_the_answers_of_its_finished_calls_once(damaged):
+    async def scenario():
+        bench = Bench()
+        told = {"first_sound_ms": 700, "estimated": False}
+        answers = [
+            AnswerTime(turn=turn, answer_ms=1000 * turn, handover=turn > 1, **told)
+            for turn in range(1, 12)
+        ]
+        await called(bench, timed={"answers": answers, "untimed": 9, "ended_at": NOW})
+        if damaged:
+            bench.records.documents["run-1", "run-1-item-0-message-3"]["turn"] = PRIVATE
+        async with bench.scoring():
+            await bench.judged()
+        if damaged:
+            assert "figures" not in bench.run()
+            return
+        # The call that broke off doesn't count.
+        assert bench.run()["figures"]["answers"] == {
+            "handover": {
+                "count": 10,
+                "halfMs": 6000,
+                "mostMs": 10_000,
+                "slowest": 0,
+                "slowestMs": 11_000,
+            },
+            "direct": {"count": 1, "slowest": 0, "slowestMs": 1000},
+            "untimed": 9,
+            "estimated": 0,
+        }
+        before = copy.deepcopy(bench.run())
+        bench.run()["items"][0]["answers"][0]["answerMs"] = 9000
+        assert not await JudgingTask(Judging(*bench.parts))._judge(1)
+        assert bench.run()["figures"] == before["figures"]
 
     play(scenario)
 

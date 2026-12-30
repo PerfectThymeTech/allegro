@@ -635,6 +635,27 @@ flowchart LR
 - Runs that were scored before this, or whose stored calls are damaged, have no numbers and are never
   calculated later.
 
+### Time to the answer
+
+The response time ends with the agent's first sound, also if that is only "One moment". So each ended
+call also keeps the times that the runtime reports in `turn.timing`: the time to the first sound and the
+time to the first word of the real answer. The console measures neither of them itself.
+
+```mermaid
+flowchart LR
+    T[turn.timing of<br/>the runtime] -->|services/voice_conversation.py<br/>gives each its turn| C[(answers and untimed<br/>of the call)]
+    C -->|services/answer_times.py| F[(figures.answers<br/>of the run)]
+```
+
+- `figures.answers` has one group for answers with an applied handover (`handover`) and one for the others
+  (`direct`). It is stored in the same write as the other figures and never changes.
+- The times of a group are the shortest ones that at least 50 % and 90 % of its answers don't exceed. They
+  need 10 answers. The slowest answer and its conversation are kept from the first answer on.
+- Only finished calls count. `untimed` counts the turns without a time, for example because the caller spoke
+  again before the answer, and `estimated` the times whose start the runtime could only estimate.
+- A run without calls has no such block. Neither has a run in which a finished call was made before the times
+  were kept: it is "not measured".
+
 ### Quality result before publishing
 
 What the [Quality page](management-frontend.md#quality) says about a draft or a version is also shown
