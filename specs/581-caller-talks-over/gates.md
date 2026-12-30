@@ -1,7 +1,7 @@
 ---
 feature: 581-caller-talks-over
 issue: 581
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -59,3 +59,5 @@ as a person's answer or approval.
 - 2026-12-30 — analyze pass 2: no finding, 4 tasks, all requirements covered, on commit 847d1b66
 - 2026-12-30 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-30 — clarify round 1 as presented is kept in https://github.com/PerfectThymeTech/allegro/blob/847d1b6647c6645102c0e3fec0ef40f6510269c6/specs/581-caller-talks-over/questions.md
+- 2026-12-30 — approved by marvinbuss for commit d1ed679e in https://github.com/PerfectThymeTech/allegro/pull/588#issuecomment-8207311354 ; all agent decisions confirmed. He reports from run 21 that the voice answered its own words instead of saying them, which FR-004 and T003 already cover
+- 2026-12-30 — scope compared at the start: issue 581, the approved design and the diff against main are unchanged; the report from run 21 confirms fault 2 and adds no requirement
