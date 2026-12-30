@@ -473,6 +473,9 @@ for this check.
 
 ## Roll back
 
+Both apps always go back to the same commit, in one deployment. The console always sends `requestStatus`, and an
+older runtime answers it with `settings_not_supported`, so every voice test in Test Lab is refused.
+
 The int deployment maintainer owns the rollback. Use the configuration from the last known-good int deployment
 to identify the image for each app; do not assume that a tag exists in both namespaces.
 
@@ -495,8 +498,8 @@ version has calls, **Quality** also says there that the storage can't be reached
 or another version is live. Nothing is lost.
 
 Before you go back to images without the [recorded calls of simulated
-callers](https://github.com/PerfectThymeTech/allegro/issues/549), end or cancel recorded calls and runs. Then
-deploy the runtime first and the console second. The old console can't read calls and runs that were started
+callers](https://github.com/PerfectThymeTech/allegro/issues/549), end or cancel recorded calls and runs. The
+old console can't read calls and runs that were started
 with **Record the calls**, until the newer image is back. Never edit or delete these records. Often it is
 enough to switch recording off: the choice disappears, and existing recordings still play and expire.
 
@@ -505,10 +508,9 @@ judge](https://github.com/PerfectThymeTech/allegro/issues/373) can't read a stor
 someone has added one, [switch evaluation off](evaluation.md#switch-it-off) before you go back to such an
 image. If the [release gate](platform.md#release-gate-of-the-console) is on, switch it off in the same change,
 because the console doesn't start with the gate and without evaluation. Archiving the judge isn't enough,
-because its versions stay stored. The runtime image can go back at any time: the judge's results then become
-**Error**.
+because its versions stay stored.
 
-1. Select the complete image reference (repository and tag or digest) independently for each app:
+1. Select both images of that commit, each with its complete reference (repository and tag or digest):
    - **If the target is available under the new path**, select the app's organization repository from the address
      table above and the target tag or digest. Select that repository even if an earlier rollback left the app
      on the old path. This also works for the migrated int pin after the one-time copy has been verified.

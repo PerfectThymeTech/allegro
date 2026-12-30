@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -53,3 +53,5 @@ as a person's answer or approval.
 - 2026-12-30 — analyze passed after 1 pass; waiting for approval
 - 2026-12-30 — approved for implementation by marvinbuss with both agent choices, design at commit 2c94043: https://github.com/PerfectThymeTech/allegro/pull/626#issuecomment-8218974181
 - 2026-12-30 — scope reassessed before T001: issue, answer to Q1, approved design and branch compared; nothing changed, no code changed yet
+- 2026-12-30 — T001 before the text changes: of the two rollback tests only the new one fails, because the rule is missing at the top of Roll back
+- 2026-12-30 — T001 after the text changes: both rollback tests pass and the quick check passes with 1721 tests; the three guides contain only the planned changes

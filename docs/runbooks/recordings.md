@@ -44,7 +44,7 @@ prevention or publication prerequisites, including #196, are met. Do not reuse t
    they record. For the [recorded calls of simulated callers](https://github.com/PerfectThymeTech/allegro/issues/549),
    deploy the console first and the runtime second. The console before that feature refuses the new field in the
    runtime's status, so in the other order its status page and the recording choice in Test Lab fail until
-   it is updated. The [way back](image-publishing.md#roll-back) is the other way round.
+   it is updated. On the [way back](image-publishing.md#roll-back), both apps go back together.
 3. From the approved environment verify private Blob resolution and TLS, deny public and key
    access and inspect effective grants including inheritance: the runtime has only `add/action`,
    management only read/list/delete, and neither identity can mint delegation keys. Wait for role

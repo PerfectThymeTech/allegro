@@ -1338,8 +1338,42 @@ def test_int_copy_and_rollback_share_anonymous_pulls(int_copy_section: str) -> N
     assert "int.tfvars.json" in final and "no cached image layers" in final
     assert "source digests" in final and "both match" in final
     assert "buildx_unavailable" in final and "inspection_inconclusive" in final
-    assert "last known-good" in rollback and "independently" in rollback
+    assert "last known-good" in rollback
     assert "deployment record" in rollback and "Stop if a pull fails" in rollback
+
+
+def test_rollback_returns_both_apps_to_one_commit() -> None:
+    runbooks = SCRIPTS.parents[2] / "docs/runbooks"
+    publishing = (runbooks / "image-publishing.md").read_text(encoding="utf-8")
+    bring_up = (runbooks / "environment-bring-up.md").read_text(encoding="utf-8")
+    recordings = " ".join((runbooks / "recordings.md").read_text(encoding="utf-8").split())
+    section = publishing.split("\n## Roll back\n", 1)[1].split("\n## ", 1)[0]
+    first = " ".join(section.strip().split("\n\n", 1)[0].split())
+    rollback = " ".join(section.split())
+
+    rule = "Both apps always go back to the same commit, in one deployment."
+    assert first.startswith(rule)
+    assert "`requestStatus`" in first and "`settings_not_supported`" in first
+    assert " ".join(f"{publishing} {bring_up}".split()).count(rule) == 1
+
+    assert "independently" not in rollback
+    assert "runtime first and the console second" not in rollback
+    assert "runtime image can go back at any time" not in rollback
+    assert (
+        "end or cancel recorded calls and runs. The old console can't read calls and runs"
+        in rollback
+    )
+    assert (
+        "Archiving the judge isn't enough, because its versions stay stored. 1. Select" in rollback
+    )
+    assert "1. Select both images of that commit, each with its complete reference" in rollback
+
+    link = bring_up.split("\n## Rollback\n", 1)[1].split("\n## ", 1)[0].strip()
+    assert re.fullmatch(r"See \[[^\]]+\]\(image-publishing\.md#roll-back\)\.", link)
+    assert (
+        "On the [way back](image-publishing.md#roll-back), both apps go back together."
+        in recordings
+    )
 
 
 @pytest.mark.parametrize("shell", ["powershell", "bash"])

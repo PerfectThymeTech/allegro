@@ -144,8 +144,7 @@ in `app_environment.container_apps`.
 
 ## Rollback
 
-Set the previous `sha-<40 hex>` tag again and apply. Published tags are never deleted, so the earlier image is
-always available.
+See [Roll back](image-publishing.md#roll-back).
 
 ## Recovery
 
