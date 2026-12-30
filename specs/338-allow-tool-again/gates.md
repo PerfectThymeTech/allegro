@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -70,3 +70,5 @@ as a person's answer or approval.
 - 2026-12-30 — analyze pass 3 on the two additions: no finding, 3 tasks, all requirements covered, on commit 5c6f3009
 - 2026-12-30 — analyze passed after 3 pass(es)
 - 2026-12-30 — approved for implementation by marvinbuss: spec, plan and tasks with exactly the two additions of commit 5c6f3009, including Q5 and Q7 to Q9, see https://github.com/PerfectThymeTech/allegro/pull/610#issuecomment-8216930193
+- 2026-12-30 — scope compared before T001: the issue, the approved design and the diff agree, and only feature documents have changed
+- 2026-12-30 — T001 done: 70 tests of the two files pass on the unchanged code. Each case is refused with empty lists, for a new and an earlier conversation, and a publication between check and admission makes the gateway check again, so the design holds

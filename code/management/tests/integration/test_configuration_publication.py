@@ -343,68 +343,118 @@ def test_twenty_publications_retain_old_revisions_and_reject_stale_manager_edits
     asyncio.run(scenario())
 
 
-def test_save_revocation_is_effective_for_the_next_pinned_gateway_attempt(
-    publication_store, capability_graph, validator
-):
+@pytest.fixture
+def tool_calls(publication_store, capability_graph, validator):
+    """Calls of the reviewed tool through the gateway, on the store of the test."""
     from management_app.models.capabilities import ApprovedCapabilities
     from management_app.models.permissions import CapabilityAttempt
     from management_app.observability import Telemetry
     from management_app.services.capability_gateway import CapabilityGateway, GatewayError
     from management_app.services.capability_policy import CapabilityPolicy
 
-    repository, container = publication_store
-
-    class Transport:
+    class Calls:
         effects = 0
 
         async def execute(self, selected, *, request_id, deadline):
             self.effects += 1
             return {"name": "Synthetic public result"}
 
-    transport, telemetry = Transport(), Telemetry("management", "local")
+        async def status(self, revision, **changes):
+            """The answer to one call by a conversation that started with this revision."""
+            attempt = CapabilityAttempt(
+                **{
+                    "requestId": "request-fixture",
+                    "sessionId": "session-fixture",
+                    "agentId": "agent-alpha",
+                    "agentEpoch": 1,
+                    "pinnedRevisionId": revision["id"],
+                    "toolId": "tool-public",
+                    "actionId": "lookup",
+                    "inputs": {},
+                    "deadlineAt": datetime.now(UTC) + timedelta(seconds=10),
+                    **changes,
+                }
+            )
+            effects = self.effects
+            try:
+                answer = await gateway.execute(attempt, actor_id="runtime-fixture")
+            except GatewayError as error:
+                assert self.effects == effects
+                return error.status
+            assert answer["result"] == {"name": "Synthetic public result"}
+            assert self.effects == effects + 1
+            return 200
+
+    calls, telemetry = Calls(), Telemetry("management", "local")
     gateway = CapabilityGateway(
-        repository=repository,
+        repository=publication_store[0],
         policy=CapabilityPolicy(
             reviewed=ApprovedCapabilities.from_reviewed(capability_graph),
             destinations={"fixture-public-endpoint": "https://public.example.invalid/rpc"},
             detector=validator.detector,
         ),
-        transport=transport,
+        transport=calls,
         telemetry=telemetry,
     )
+    yield calls
+    telemetry.close()
+
+
+def test_save_revocation_is_effective_for_the_next_pinned_gateway_attempt(
+    publication_store, capability_graph, tool_calls
+):
+    repository, _container = publication_store
 
     async def scenario():
         original, etag = await repository.initialize(capability_graph, actor_id="manager-fixture")
-        attempt = CapabilityAttempt(
-            requestId="request-fixture",
-            sessionId="session-fixture",
-            agentId="agent-alpha",
-            agentEpoch=1,
-            pinnedRevisionId=original["id"],
-            toolId="tool-public",
-            actionId="lookup",
-            inputs={},
-            deadlineAt=datetime.now(UTC) + timedelta(seconds=10),
-        )
-        assert (await gateway.execute(attempt, actor_id="runtime-fixture"))["result"][
-            "name"
-        ] == "Synthetic public result"
+        assert await tool_calls.status(original) == 200
         graph = copy.deepcopy(capability_graph)
         graph["agents"][3]["capabilityAssignments"] = []
         saved = await repository.publish(graph, if_match=etag, actor_id="manager-fixture")
         assert saved is not None and saved[0]["id"] != original["id"]
-        with pytest.raises(GatewayError) as failure:
-            await gateway.execute(
-                attempt.model_copy(update={"request_id": "request-next"}),
-                actor_id="runtime-fixture",
-            )
-        assert failure.value.status == 403 and transport.effects == 1
+        assert await tool_calls.status(original, requestId="request-next") == 403
+        assert tool_calls.effects == 1
         assert await repository.read_revision(original["id"]) == original
 
-    try:
-        asyncio.run(scenario())
-    finally:
-        telemetry.close()
+    asyncio.run(scenario())
+
+
+def test_a_publication_between_check_and_admission_makes_the_gateway_check_again(
+    publication_store, capability_graph, tool_calls, monkeypatch
+):
+    from management_app.adapters import configuration_repository
+
+    repository, _container = publication_store
+    admit, admissions = repository.admit_capability, []
+    build = configuration_repository.publication
+
+    def without_blocks(*arguments, **fields):
+        # The stored lists stay empty, so that only the published revision can refuse.
+        snapshot, pointer, permission = build(*arguments, **fields)
+        permission.update(disabledToolIds=[], disabledConnectionIds=[], revokedAssignments=[])
+        return snapshot, pointer, permission
+
+    monkeypatch.setattr(configuration_repository, "publication", without_blocks)
+
+    async def scenario():
+        original, etag = await repository.initialize(capability_graph, actor_id="manager-fixture")
+        before = await repository.read_authority()
+        graph = copy.deepcopy(capability_graph)
+        graph["tools"][0]["enabled"] = False
+
+        async def publish_first(request, *, if_match, actor_id):
+            admissions.append(if_match)
+            assert await repository.publish(graph, if_match=etag, actor_id="manager-fixture")
+            return await admit(request, if_match=if_match, actor_id=actor_id)
+
+        monkeypatch.setattr(repository, "admit_capability", publish_first)
+        assert await tool_calls.status(original) == 403
+        assert admissions == [before["_etag"]] and tool_calls.effects == 0
+        after = await repository.read_authority()
+        assert after["_etag"] != before["_etag"] and after["admissionSequence"] == 0
+        assert not after["disabledToolIds"] + after["revokedAssignments"]
+
+    asyncio.run(scenario())
 
 
 def test_authority_only_admission_race_retries_without_losing_sequence_or_pointer(

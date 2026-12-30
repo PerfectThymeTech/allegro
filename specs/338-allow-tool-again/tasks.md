@@ -13,7 +13,7 @@ Results go to the ledger's history, not here.
 **Goal**: Tests show that calls are refused without any stored block, before anything changes.
 **Independent test**: the new tests pass on the code of today.
 
-- [ ] T001 Prove with tests, before any code changes, that the check against the published revision refuses every case that the lists cover today (FR-003, FR-004, SC-002). Only tests change.
+- [X] T001 Prove with tests, before any code changes, that the check against the published revision refuses every case that the lists cover today (FR-003, FR-004, SC-002). Only tests change.
   - In `code/management/tests/integration/test_mcp_policy.py`: one table with the rows of *The check that remains* in the plan (tool off, tool removed, connection off, connection removed, assignment removed, action removed, agent off, agent removed, community off, community removed). Each row has a permission record with three empty lists and is refused twice: for a conversation on the published revision, and for one that started while the tool was allowed. Further rows for changed constraints: a new conversation follows the new ones, and an earlier one makes only calls that fit both. If the tool points to another connection or destination, an earlier conversation is refused.
   - In `code/management/tests/integration/test_configuration_publication.py`, through the gateway with empty lists, for the local repository and the Cosmos double: a tool is turned off by a publication between the check and the admission. The gateway checks again, refuses the call and never reaches the tool.
   - These tests pass at once, because they describe what the code does today. If a case isn't refused, stop, log it and reopen the design. Don't add a rule.
