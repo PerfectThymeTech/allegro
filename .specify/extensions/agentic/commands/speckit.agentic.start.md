@@ -54,20 +54,13 @@ specify → [human] clarify loop → plan → tasks → [human] analyze loop + a
 - Respect the session budget. Before each task, and before each round or
   pass of the clarify, analyze, and converge loops, run
   `gates.py budget --feature-dir <FEATURE_DIR>`. When it exits non-zero, the
-  command pauses cleanly: it merges the default branch, logs
-  `paused ...` in the ledger, pushes, refreshes the status block, and ends
-  the session. A hook also checks the budget after every tool call and adds
+  command pauses cleanly: it logs `paused ...` in the ledger, pushes once,
+  refreshes the status block, and ends the session. A hook also checks the budget after every tool call and adds
   a ⏱️ stop notice to the tool's result under the reserve: pause the same way
   as soon as you see it. Otherwise go on with the next task, phase or gate.
-- Follow *This project's working rules* in `.github/copilot-instructions.md`.
-- Keep the branch mergeable. When you resume an existing branch, before the
-  first task, and before the last push of a session, merge the latest default
-  branch into it: `git fetch origin <default>` and
-  `git merge --no-edit origin/<default>` (if git reports a shallow clone, run
-  `git fetch --unshallow origin` first). Never rebase or force-push. Resolve
-  conflicts so both sides' changes survive, then rerun the tests that they
-  affect. GitHub doesn't run pull request checks (CI, SDD gates) while a pull
-  request conflicts with its base, so a conflict blocks every gate silently.
+- Follow *This project's working rules* and *Keep the branch mergeable* in
+  `.github/copilot-instructions.md`: merge the default branch only for a reason
+  named there, on resume and before the last push of a session.
 - End every session with a clean working tree: commit and push everything,
   ledger updates included, and make sure the pull request's status block
   matches the ledger (step 7).
