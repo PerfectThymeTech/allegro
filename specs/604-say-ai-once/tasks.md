@@ -101,7 +101,7 @@ fixed before the next task is ticked.
 
 ## Phase 6: Completion
 
-- [ ] T008 Follow `specs/604-say-ai-once/quickstart.md`, except its part about `int`, and confirm that `code/backend/src/caller_runtime/services/modality_defaults.py` and the default texts in `code/management/management_app/services/default_prompts.py` have no changed text
+- [X] T008 Follow `specs/604-say-ai-once/quickstart.md`, except its part about `int`, and confirm that `code/backend/src/caller_runtime/services/modality_defaults.py` and the default texts in `code/management/management_app/services/default_prompts.py` have no changed text
   The calls in `int` (SC-004) are a check of the maintainer after the merge and no task here. The description of the pull request names them.
   Check: every step gives the expected result, and Project checks is green for the pushed head.
 

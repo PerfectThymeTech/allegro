@@ -11,7 +11,7 @@ analyze_passes: 4
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -80,3 +80,5 @@ as a person's answer or approval.
 - 2026-12-30 — resumed: open checks of T006, then T007, T008 and the converge pass. Issue 604, the approved design and the whole diff compared: scope unchanged. Pull request 594 is not merged, and main has nothing that this work needs.
 - 2026-12-30 — T006 complete: the quick check passed with 1720 tests, 12 skipped. All 27 end-to-end tests passed on the T006 state. The 929 affected backend tests passed with one of the five store variants, and Project checks runs all of them. The scope is unchanged. The quick check overlapped with the first edits for T007 in management, so it runs again with T007.
 - 2026-12-30 — T007 complete: Channels and the older settings page have the section Introduction with the default words, their state, both fixed sentences and the refusal at the field. The 120 unit and browser tests of the task and of the command palette passed, the new browser tests passed ten more times in separate runs, and the quick check passed with 1720 tests, 12 skipped. Screenshots showed that the menu entry broke in the middle of the word next to its label Changed; the menu now keeps words whole, also at 320 px. The error message stands directly under the field, where every other text field has it, and not at the end of the section. Issue, approved design and whole diff compared: scope unchanged.
+- 2026-12-30 — T008 complete: a new end-to-end test takes own words through both real applications into a text greeting, a voice greeting and the fixed line of the voice, refuses unclear words, and gets the default words back after a restore. It failed as it should when the text or the voice ignored the own words. The helper for voice tests sent the same request ID each time, which management refuses on purpose; each voice test now has its own. All 28 end-to-end tests passed, and the quick check passed with 1720 tests, 12 skipped. Quickstart steps 1, 2, 4, 5 and 6 passed on this state. Step 3, the voice tests, passed with T006 on the same backend code; the repeat of today had reached test 395 of 429 without a result yet. The steps by hand in Channels were not done by hand: the browser tests and the new end-to-end test cover them. No default text and no line of modality_defaults changed. Project checks for the pushed head is pending, as marvinbuss asked, and is recorded with converge. Main is two commits ahead without pull request 594 and without a conflict, so it was not merged.
+- 2026-12-30 — implementation complete: all eight tasks are done. Issue 604, the approved design and the whole diff compared: scope unchanged
