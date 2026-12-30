@@ -44,8 +44,9 @@ FOUNDRY_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,62}[a-z0-9]")
 DEPLOYMENT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
 DEPLOYMENT_TYPES = ("GlobalStandard", "DataZoneStandard", "Standard")
 DEPLOYMENT_FIELDS = ("deployment", "model", "version", "sku", "capacity")
-# The runtime's Live session requests this deployment by name.
-LIVE_MODEL = "gpt-live-1"
+LIVE_MODELS = ("gpt-live-1", "gpt-live-1.1", "gpt-live-1.2")
+# The runtime uses this voice deployment without a setting, so no other model can have the name.
+LIVE_DEPLOYMENT = "gpt-live-1"
 FORBIDDEN_BACKEND = ("access_key", "sas_token", "client_secret")
 BACKEND_KEYS = {
     "resource_group_name",
@@ -262,15 +263,23 @@ def check_model(data: dict[str, Any], report: Report, file: str) -> None:
     if model is None:
         return
     for key in model:
-        if key not in ("account_name", "text", "live", "audio"):
+        if key not in (
+            "account_name",
+            "text",
+            "live",
+            "live_alternate",
+            "live_in_use",
+            "audio",
+        ):
             report.error(file, f"{prefix}.{key}", "unknown_key")
     name = get(data, f"{prefix}.account_name", report, file)
     if name is not None and not FOUNDRY_NAME.fullmatch(name):
         report.error(file, f"{prefix}.account_name", "invalid_format")
-    deployments: dict[str, str | None] = {}
-    purposes = ["text", "live"]
+    voices = [name for name in ("live", "live_alternate") if model.get(name) is not None]
+    purposes = ["text", *(voices or ["live"])]
     if model.get("audio") is not None:
         purposes.append("audio")
+    deployments: dict[str, str] = {}
     for purpose in purposes:
         base = f"{prefix}.{purpose}"
         node = get(data, base, report, file, kinds=(dict,))
@@ -282,28 +291,33 @@ def check_model(data: dict[str, Any], report: Report, file: str) -> None:
         deployment = get(data, f"{base}.deployment", report, file)
         if deployment is not None and not DEPLOYMENT_NAME.fullmatch(deployment):
             report.error(file, f"{base}.deployment", "invalid_format")
-        deployments[purpose] = deployment
+        elif deployment is not None and (
+            deployment in deployments.values()
+            or (deployment == LIVE_DEPLOYMENT and purpose not in voices)
+        ):
+            report.error(file, f"{base}.deployment", "must_differ")
+        elif deployment is not None:
+            deployments[purpose] = deployment
         for field in ("model", "version"):
             value = get(data, f"{base}.{field}", report, file)
             if value is not None and not value.strip():
                 report.error(file, f"{base}.{field}", "missing")
+            elif field == "model" and purpose in voices and value not in (None, *LIVE_MODELS):
+                report.error(file, f"{base}.model", "invalid_format")
         sku = get(data, f"{base}.sku", report, file)
         if sku is not None and sku not in DEPLOYMENT_TYPES:
             report.error(file, f"{base}.sku", "invalid_format")
         capacity = get(data, f"{base}.capacity", report, file, kinds=(int,))
         if capacity is not None and capacity < 1:
             report.error(file, f"{base}.capacity", "invalid_format")
-    live = data["app_environment"]["model"].get("live")
-    if isinstance(live, dict):
-        for field in ("deployment", "model"):
-            if live.get(field) not in (None, LIVE_MODEL):
-                report.error(file, f"{prefix}.live.{field}", "invalid_format")
-    text = deployments.get("text")
-    if text is not None and text in (LIVE_MODEL, deployments.get("live")):
-        report.error(file, f"{prefix}.text.deployment", "must_differ")
-    audio = deployments.get("audio")
-    if audio is not None and audio in (LIVE_MODEL, text, deployments.get("live")):
-        report.error(file, f"{prefix}.audio.deployment", "must_differ")
+    in_use = model.get("live_in_use")
+    if in_use is not None:
+        # The places themselves, so that another problem of a place isn't reported here again.
+        names = [node.get("deployment") for name in voices if isinstance(node := model[name], dict)]
+        if in_use not in names:
+            report.error(file, f"{prefix}.live_in_use", "invalid_format")
+    elif voices == ["live_alternate"]:
+        report.error(file, f"{prefix}.live_in_use", "missing")
 
 
 def check_approver_role(data: dict[str, Any], report: Report, file: str) -> None:

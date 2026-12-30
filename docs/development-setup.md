@@ -191,7 +191,7 @@ Store actual private decisions locally or in the approved review system, not in 
 | Review | Decision and Evidence Needed |
 |--------|------------------------------|
 | Identity | Confirm the tenant/application identity, approved authentication method, secret expiry where applicable and least-privilege access to both existing Foundry deployments. Do not grant roles or discover credentials as part of this review. |
-| Provider | Confirm actual GPT-Live deployment mapping to `gpt-live-1` version `2026-09-10`, the separate reasoning deployment and its required streaming/function-tool/storage/structured-output features. |
+| Provider | Confirm the mapping of the GPT-Live deployment in use to its reviewed model and version (`gpt-live-1` version `2026-09-10`, or the later model that the environment names), the separate reasoning deployment and its required streaming/function-tool/storage/structured-output features. |
 | Quota | Record at least five available Live session slots plus reviewed text RPM/TPM, accounting for other usage and unconfirmed closures. Published defaults are not free subscription capacity. |
 | Residency | Check actual deployment type and permitted processing locations. A Sweden Central resource using Global Standard does not establish Sweden-only or EU-only inference. |
 | Lifecycle | Verify the deployed version's current availability, preview/lifecycle terms and any applicable retirement dates before approving the binding. |

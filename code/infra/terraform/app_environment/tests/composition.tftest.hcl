@@ -873,6 +873,118 @@ run "the_speech_model_accepts_no_unknown_field" {
   expect_failures = [var.app_environment]
 }
 
+run "the_voice_model_adds_no_setting_without_a_choice" {
+  command = plan
+  assert {
+    condition = (
+      !contains(keys(module.runtime_app.settings), "CALLER_LIVE_DEPLOYMENT") &&
+      !contains(keys(module.runtime_app.settings), "CALLER_LIVE_MODEL")
+    )
+    error_message = "With the values of today, the runtime must not get a new setting."
+  }
+}
+
+run "a_second_voice_deployment_alone_adds_no_setting" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      model = merge(var.app_environment.model, {
+        live_alternate = { deployment = "gpt-live-1.1", model = "gpt-live-1.1", version = "2026-11-19", sku = "GlobalStandard", capacity = 10 }
+      })
+    })
+  }
+  assert {
+    condition = (
+      module.model_access.live_deployment == "gpt-live-1" &&
+      !contains(keys(module.runtime_app.settings), "CALLER_LIVE_DEPLOYMENT") &&
+      !contains(keys(module.runtime_app.settings), "CALLER_LIVE_MODEL")
+    )
+    error_message = "A second deployment must not change the runtime."
+  }
+}
+
+run "the_chosen_voice_model_reaches_only_the_runtime" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      model = merge(var.app_environment.model, {
+        live_alternate = { deployment = "gpt-live-1.1", model = "gpt-live-1.1", version = "2026-11-19", sku = "GlobalStandard", capacity = 10 }
+        live_in_use    = "gpt-live-1.1"
+      })
+    })
+  }
+  assert {
+    condition = (
+      module.runtime_app.settings["CALLER_LIVE_DEPLOYMENT"] == "gpt-live-1.1" &&
+      module.runtime_app.settings["CALLER_LIVE_MODEL"] == "gpt-live-1.1" &&
+      !contains(keys(module.management_app.settings), "CALLER_LIVE_DEPLOYMENT") &&
+      !contains(keys(module.management_app.settings), "CALLER_LIVE_MODEL")
+    )
+    error_message = "The choice must add the two settings, and only to the runtime."
+  }
+}
+
+run "switching_back_removes_the_voice_settings" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      model = merge(var.app_environment.model, {
+        live_alternate = { deployment = "gpt-live-1.1", model = "gpt-live-1.1", version = "2026-11-19", sku = "GlobalStandard", capacity = 10 }
+        live_in_use    = "gpt-live-1"
+      })
+    })
+  }
+  assert {
+    condition = (
+      !contains(keys(module.runtime_app.settings), "CALLER_LIVE_DEPLOYMENT") &&
+      !contains(keys(module.runtime_app.settings), "CALLER_LIVE_MODEL")
+    )
+    error_message = "Naming the first deployment again must give the settings of today."
+  }
+}
+
+run "a_voice_deployment_with_another_name_is_a_setting" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      model = merge(var.app_environment.model, {
+        live = { deployment = "voice", model = "gpt-live-1", version = "2026-09-10", sku = "GlobalStandard", capacity = 10 }
+      })
+    })
+  }
+  assert {
+    condition = (
+      module.runtime_app.settings["CALLER_LIVE_DEPLOYMENT"] == "voice" &&
+      module.runtime_app.settings["CALLER_LIVE_MODEL"] == "gpt-live-1"
+    )
+    error_message = "The runtime must learn a name that is not its default."
+  }
+}
+
+run "the_first_voice_deployment_accepts_no_unknown_field" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      model = merge(var.app_environment.model, {
+        live = { deployment = "gpt-live-1", model = "gpt-live-1", version = "2026-09-10", sku = "GlobalStandard", capacity = 10, voice = "marin" }
+      })
+    })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "the_second_voice_deployment_needs_every_field" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      model = merge(var.app_environment.model, {
+        live_alternate = { deployment = "gpt-live-1.1", model = "gpt-live-1.1", sku = "GlobalStandard", capacity = 10 }
+      })
+    })
+  }
+  expect_failures = [var.app_environment]
+}
+
 run "the_release_gate_reaches_only_the_console" {
   command = plan
   variables {

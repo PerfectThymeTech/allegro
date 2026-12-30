@@ -1,3 +1,4 @@
+from management_app.models.configuration import ConversationSettings
 from management_app.services import default_prompts
 
 KIB = 1024
@@ -29,6 +30,15 @@ def test_voice_instructions_follow_the_published_live_structure():
     ]
     assert positions == sorted(positions)
     assert "Generate <|SpawnThinking|>" in text
+
+
+def test_a_published_shipped_voice_text_stays_identical():
+    # The runtime recognizes a shipped text by its hash, so no character may change on the way.
+    text = default_prompts.VOICE_INSTRUCTIONS
+    settings = ConversationSettings.model_validate({"voiceInstructions": text})
+    stored = settings.model_dump(by_alias=True)
+    assert default_prompts.resolve_settings(stored)["voiceInstructions"] == text
+    assert default_prompts.resolve_settings({})["voiceInstructions"] == text
 
 
 def test_the_voice_keeps_the_callers_language_and_reads_numbers_digit_by_digit():

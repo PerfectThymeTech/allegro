@@ -120,6 +120,8 @@ def script(monkeypatch, model):
     monkeypatch.setattr(module, "SPEECH_START_SECONDS", 0.2)
     monkeypatch.setattr(module, "QUIET_SECONDS", 0.1)
     monkeypatch.setenv("CALLER_LIVE_ENDPOINT", ENDPOINT)
+    monkeypatch.delenv("CALLER_LIVE_DEPLOYMENT", raising=False)
+    monkeypatch.delenv("CALLER_LIVE_MODEL", raising=False)
     monkeypatch.setenv("CALLER_APPROVED_HOSTS", f" text-fixture.services.ai.azure.com , {HOST} ")
     return module
 
@@ -235,6 +237,44 @@ def test_the_token_goes_only_to_an_azure_address(model, run, monkeypatch, endpoi
     with pytest.raises(SystemExit) as stopped:
         run()
     assert stopped.value.code not in (0, None)
+    assert model.sign_ins == 0 and model.connections == []
+
+
+def test_the_clip_uses_the_voice_deployment_of_the_settings(script, model, run, monkeypatch):
+    monkeypatch.setenv("CALLER_LIVE_DEPLOYMENT", "voice-next")
+    monkeypatch.setenv("CALLER_LIVE_MODEL", "gpt-live-1.1")
+
+    assert run("--voice", "marin") == 0
+
+    assert model.sent["marin"][0]["session"] == {
+        "model": "voice-next",
+        "instructions": script.INSTRUCTION,
+        "audio": {"output": {"voice": "marin"}},
+        "delegation": {"type": "client"},
+    }
+    assert "SpawnThinking" not in script.INSTRUCTION
+
+
+@pytest.mark.parametrize(
+    ("deployment", "name"),
+    [
+        ("voice-next", None),
+        (None, "gpt-live-1.1"),
+        ("", "gpt-live-1.1"),
+        ("bad name", "gpt-live-1.1"),
+        ("voice-next", "gpt-live-2"),
+    ],
+)
+def test_an_incomplete_voice_deployment_stops_before_sign_in(
+    model, run, monkeypatch, deployment, name
+):
+    for setting, value in (("CALLER_LIVE_DEPLOYMENT", deployment), ("CALLER_LIVE_MODEL", name)):
+        if value is not None:
+            monkeypatch.setenv(setting, value)
+
+    with pytest.raises(SystemExit, match="CALLER_LIVE_MODEL"):
+        run("--voice", "marin")
+
     assert model.sign_ins == 0 and model.connections == []
 
 
