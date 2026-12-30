@@ -1,13 +1,13 @@
 ---
 feature: 582-quiet-voice-waits
 issue: 582
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -54,3 +54,5 @@ as a person's answer or approval.
 - 2026-12-30 — tasks created or updated
 - 2026-12-30 — agent decision Q8 (D1, MEDIUM): the configuration guide and the arrow in the architecture diagram change with the first fix — both describe what an agent gets and what the voice speaks
 - 2026-12-30 — agent decision Q9 (T1, MEDIUM): the first fix also runs three management test files, and the new times also change and run one load test — they use what these tasks change
+- 2026-12-30 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-30 — approval question Q10 posted for the design in revision ac3fdbef
