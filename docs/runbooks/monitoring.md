@@ -59,7 +59,7 @@ feed the `test.alert` classification.
 | `test.admission.failure` | Runtime | `error_class`, `error_code` | A session start failed: for example `authority_unavailable` names a stalled authority read. A refused start (`manager_busy`, `capacity_unavailable`) also logs `test.admission` with reason `denied`; repeated `manager_busy` for one manager after its test ended points at a held slot (see [scaling](scaling.md)) |
 | `test.live.failure` | Runtime | `error_class`, `error_code` | A voice start failed before GPT-Live confirmed a session (`test.admission.failure` then says `live_unavailable`), or GPT-Live did not confirm the close when the session ended (`test.cleanup` `cleanup_pending`). For a start, `error_code` names the stage (`identity`, `connect`, `send_start`, `await_started`, `bind`), an HTTP status of the connect (`connect_http_429`), a rejected first event (`changed_live_configuration`) or the provider's error code (`provider_rate_limit_exceeded`). For a close it is the rejected event's code (`unsupported_live_event`, `live_provider_error`) or `close_send`, `close_await_closed` or `close_confirm`, with the socket's close code when the provider dropped it (`close_await_closed_ws_1006`). An unconfirmed close no longer holds the slot: after 5 s the runtime closes the socket itself and releases the slot as unconfirmed (`test.cleanup` reason `unconfirmed`, `test.slot` `failure` `live_unconfirmed`; see [slot release](scaling.md#slot-release-after-a-failure)). GPT-Live can also end a running voice test (`test.session.failure` `live_unavailable`): `error_code` is then the rejected event's code, `read` or `read_ws_<close code>` for a lost socket, or `closed_<reason>` when the provider closed the session (`closed_expired`) |
 | `test.model.failure` | Runtime | `error_class`, `error_code` | A model call failed (`test.work.failure` then usually says `model_unavailable`). `error_code` is the provider's HTTP status with its error code when it answered (`http_503`, `http_400_content_filter`), a fixed code of the runtime (`model_response_limit`), or else the stage that failed: `identity` (token), `admission` (recording or dispatching the attempt) or `request` (no answer, for example `APIConnectionError`). Without a provider answer the attempt settles 60 s after the request started, or is cancelled when the test's close spends its 10 s budget (see [scaling](scaling.md)) |
-| `test.work.failure` | Runtime | `error_class`, `error_code` | A text or speech work item failed: for example `model_unavailable` names a failed model call. `model_unavailable`, `work_deadline_exceeded` and `work_busy` end only that item; other codes end the session. In the first seconds of a voice session, `work_deadline_exceeded` can mean that the greeting's model request outlasted the caller's request; `work_busy` means that another model request still ran |
+| `test.work.failure` | Runtime | `error_class`, `error_code` | A text or speech work item failed: for example `model_unavailable` names a failed model call. `model_unavailable`, `work_deadline_exceeded`, `work_busy` and `progress_unavailable` (a voice agent called `report_progress`, which it doesn't have) end only that item; other codes end the session. In the first seconds of a voice session, `work_deadline_exceeded` can mean that the greeting's model request outlasted the caller's request; `work_busy` means that another model request still ran |
 | `test.speech.unobserved` | Runtime | `end_ms`, `since_first_frame_ms`, `since_last_frame_ms` | A call that the runtime seemed not to hear. The entry appears at most twice per call, once for each case. If `since_last_frame_ms` is missing or over 10000, the caller's words did not count, because no caller audio was forwarded in the last 10 s: no request, no renewed idle limit and no interruption. Otherwise the words counted, and the entry only says that GPT-Live's clock (`end_ms`) was more than 2 % plus 10 s ahead of `since_first_frame_ms`. That clock also moves forward with every text the runtime appends, so this is normal in longer calls |
 | `test.session.failure` | Runtime | `error_class`, `error_code`; for `playback_credit_exhausted` also `pending_bytes`, `since_played_ms`, `since_client_ms` | An error ended a running voice session, which the browser shows as "Unavailable": for example `live_unavailable` names a failed Live segment and `speech_transition_unavailable` a failed agent change. `playback_credit_exhausted` means the browser acknowledged no played audio for 8 s; a small `since_client_ms` with a large `since_played_ms` points at the browser's playback (for example a Bluetooth headset switching profile), both large at the network or relay |
 | `test.clock.refused` | Both | `error_code` | The system clock moved by more than the allowed skew against the clock that measures elapsed time, or that clock went back. `error_code` is `test_clock_unavailable` in the management app and `clock_unavailable` in the runtime. Open test sessions then end, and new ones can be refused until the clock has caught up; restart the app if they stay refused. A backward step within the allowed skew is tolerated and not logged. Small steps that together exceed it before the clock has caught up count as one larger step. One entry per refused step |
@@ -119,9 +119,9 @@ Every voice delegation records how its wait ended (feature 008, see
 There is no waiting sound: the instruction was removed after the listening check of feature 008
 (research R11), so the caller hears silence between remarks.
 
-**SC-004 (the caller hears that the work goes on).** The first remark comes within 5 seconds (or,
-when GPT-Live said something itself after the request, 10 seconds after those words) and a
-new one every 10 seconds:
+**SC-004 (the caller hears that the work goes on).** The first remark comes after 2.5 seconds (or,
+when GPT-Live said something itself after the request, 4 seconds after those words) and later
+ones after 5, 6, 7 and then 8 seconds without a word:
 
 ```kusto
 ContainerAppConsoleLogs_CL
@@ -132,7 +132,7 @@ ContainerAppConsoleLogs_CL
     remarks = avg(todouble(entry["remarks"])) by reason = tostring(entry["reason_code"])
 ```
 
-`p90_first_remark` at about 10 seconds is normal when GPT-Live often says something itself first.
+`p90_first_remark` at about 6 seconds is normal when GPT-Live often says something itself first.
 Clearly higher values mean remarks are held back by speech (long caller turns or long GPT-Live
 sentences) or the runtime is overloaded. Many `budget` ends point at slow agents or
 tools (compare `test.latency` `work_seconds`); many `failed` ends at the model or the
@@ -221,9 +221,9 @@ structured schema (`event`, `outcome`, `reason_code`, `kind` = `voice` or `text`
 | `test.speech_parts` | success | `ready` | `parts`, `dropped_parts` | A spoken reply needed more than one part, or parts were dropped |
 | `test.delivery` | success | `caller_spoke`, `no_words` | none | Voice only: nobody heard an answer, so it was sent once more (feature 542). `no_words` means no word of GPT-Live within 4 seconds. If words come later but before the second attempt, the answer counts as heard and there is no event |
 | `test.delivery` | failure | `caller_spoke`, `no_words`, `newer_request`, `closing`, `budget` | none | Voice only: an answer was not delivered. The reason says why it was lost, or why it wasn't sent again |
-| `test.progress` | success | `still_working`, `waiting_for_input`, `completed`, `failed`, `cancellation_confirmed` | none | A progress update was delivered |
-| `test.progress` | failure | `rate_limited`, `stale` | none | An update was suppressed |
-| `test.progress` | failure | `fallback_line` | none | The fixed failure line was spoken because no final state was reported |
+| `test.progress` | success | `still_working`, `waiting_for_input`, `completed`, `failed`, `cancellation_confirmed` | none | Text only: a progress update was delivered |
+| `test.progress` | failure | `rate_limited`, `stale` | none | Text only: an update was suppressed |
+| `test.progress` | failure | `fallback_line` | none | Voice only: the work failed and the fixed failure line was spoken |
 
 **SC-001 (voice greeting on time).** At least 90 % of voice sessions where the caller stays silent
 hear the greeting within 5 seconds. The events land in `ContainerAppConsoleLogs_CL` as one JSON

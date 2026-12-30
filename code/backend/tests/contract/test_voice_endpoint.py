@@ -187,7 +187,7 @@ def next_event(socket, kind):
         if event["type"] == kind:
             return event
         # One Live session per test: an agent change sends only `agent.changed` (FR-013).
-        assert event["type"] in {"audio.credit", "transcript.delta", "agent.changed"}
+        assert event["type"] in {"audio.credit", "transcript.delta", "agent.changed", "progress"}
 
 
 def authority_slots(endpoint):
@@ -1221,10 +1221,14 @@ def test_a_delegation_gets_a_quiet_handover(endpoint):
         stop(socket, ready)
 
 
-def test_progress_is_spoken_with_the_delegation_and_sent_to_the_browser(endpoint):
+def test_a_progress_report_never_reaches_the_voice_model(endpoint):
+    from caller_runtime.services.conversation import WORK_FAILED_LINE
+
+    report = "I'm passing your question to the deliveries team."
     endpoint.controls["wire_actions"] = [
-        ("report_progress", {"state": "still_working", "message": "Checking that for you."})
+        ("report_progress", {"state": "still_working", "message": report})
     ]
+    shown = []
     with endpoint.connect() as socket:
         socket.send_json(endpoint.message(1))
         ready = socket.receive_json()
@@ -1256,23 +1260,87 @@ def test_progress_is_spoken_with_the_delegation_and_sent_to_the_browser(endpoint
                 "offset_ms": 40,
             },
         )
-        progress = next_event_of(socket, "progress")
-        assert set(progress) == {"type", "sequence", "generation", "sessionId", "state", "text"}
-        assert (progress["state"], progress["text"]) == ("still_working", "Checking that for you.")
+        release_model(endpoint)
+        # The voice agent isn't offered the tool, so its request fails without a word of it.
+        while not shown or (shown[-1]["type"] != "error" and shown[-1].get("text") != report):
+            shown.append(socket.receive_json())
+        assert shown[-1]["cleanupStatus"] == "active"
 
-        def spoken():
+        def told(line, delegation_id):
             return [
-                e["content"]
-                for e in provider.sent
-                if e["type"] == "session.commentary.append"
-                and e["delegation_id"] == "delegation-progress"
+                event
+                for event in provider.sent
+                if event["type"] == "session.commentary.append"
+                and event["delegation_id"] == delegation_id
+                and event["content"].endswith(line)
             ]
 
-        wait_for(lambda: len(spoken()) == 2)
-        assert spoken()[0] == "Checking that for you."
-        assert all(len(part.encode("utf-8")) <= 500 for part in spoken())
-        release_model(endpoint)
+        def words(kind, text, end_ms):
+            provider_event(
+                endpoint,
+                {
+                    "type": f"session.{kind}_transcript.delta",
+                    "delta": text,
+                    "start_ms": end_ms - 20,
+                    "end_ms": end_ms,
+                    "event_id": f"event_{end_ms}",
+                },
+            )
+
+        wait_for(lambda: told(WORK_FAILED_LINE, "delegation-progress"))
+        words("output", WORK_FAILED_LINE, 80)
+        # The call goes on: the next request gets its answer.
+        words("input", "Synthetic next request", 120)
+        provider_event(
+            endpoint,
+            {
+                "type": "session.delegation.created",
+                "delegation": {"id": "delegation-next", "type": "delegation", "target": "client"},
+                "offset_ms": 140,
+            },
+        )
+        answer = "Synthetic shared streamed reply"
+        wait_for(lambda: told(answer, "delegation-next"))
+        words("output", answer, 180)
+        assert len(told(WORK_FAILED_LINE, "delegation-progress")) == 1
+        assert not told(WORK_FAILED_LINE, "delegation-next")
+        assert report not in json.dumps(provider.sent)
+        assert report not in json.dumps(shown)
         stop(socket, ready)
+
+
+def test_a_voice_test_shows_the_working_agent_in_the_progress_message(endpoint):
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1))
+        ready = socket.receive_json()
+        wait_for_failed_greeting(endpoint)
+        endpoint.controls["prepare"] = False
+        provider = endpoint.provider_sockets[0]
+        socket.send_bytes(struct.pack(">BII", 1, ready["generation"], 1) + b"\x05\0" * 480)
+        wait_for(lambda: [e for e in provider.sent if e["type"] == "session.input_audio.append"])
+        provider_event(
+            endpoint,
+            {
+                "type": "session.input_transcript.delta",
+                "delta": "Synthetic caller request",
+                "start_ms": 0,
+                "end_ms": 20,
+                "event_id": "event_input",
+            },
+        )
+        provider_event(
+            endpoint,
+            {
+                "type": "session.delegation.created",
+                "delegation": {"id": "delegation-line", "type": "delegation", "target": "client"},
+                "offset_ms": 40,
+            },
+        )
+        release_model(endpoint)
+        line = next_event(socket, "progress")
+        assert set(line) == {"type", "sequence", "generation", "sessionId", "state", "text"}
+        assert (line["state"], line["text"]) == ("still_working", "Routing is working on it")
+        assert "is working on it" not in json.dumps(provider.sent)
 
 
 @pytest.mark.parametrize("order", ["transcript_after", "transcript_past_offset"])
