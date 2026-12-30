@@ -1,0 +1,47 @@
+---
+feature: 619-listening-sounds
+issue: 619
+awaiting: agent
+clarify: pending
+clarify_rounds: 0
+plan: pending
+tasks: pending
+analyze: pending
+analyze_passes: 0
+accepted_risks: 0
+approval: pending
+approved_by:
+implement: pending
+converge: pending
+converge_passes: 0
+converge_gap_passes: 0
+updated: 2026-12-30
+---
+
+# Gate ledger: 619-listening-sounds
+
+This file records the human-gated loops for this feature. Agents update the
+front matter with `.specify/extensions/agentic/scripts/python/gates.py`, and
+the `SDD gates` CI check reads it before merge. Mark a gate as passed only
+after its requirements are met. *Who decided* in `REVIEW.md` says what counts
+as a person's answer or approval.
+
+| Key | Meaning |
+| --- | --- |
+| `awaiting` | Who must act next: `human` (open questions), `agent`, or `none` |
+| `clarify` | `passed` only when a fresh clarify scan finds **no** remaining questions |
+| `analyze` | `passed` only when a fresh analyze pass reports **no** unresolved findings |
+| `accepted_risks` | LOW/MEDIUM analyze findings that the human explicitly accepted (listed below) |
+| `approval` | The human approved the plan and tasks for implementation |
+| `converge` | `/speckit-converge` reported `Converged` |
+| `converge_gap_passes` | Nonconverging passes since the last explicit answer to the converge gate, across sessions |
+
+## Accepted risks
+
+<!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
+
+## History
+
+- 2026-12-30 — reproduction with the code of today: a 0.4 second mm-hmm of Allegro while the caller speaks fails the judge, and the same sound of the caller over an answer gives a wait of 7.4 seconds on Quality where the call shows 0.5
+- 2026-12-30 — design trial, discarded: one rule for both sides corrects both cases; it also showed that the first turn is missing in the response time today, and one open choice for a sound of Allegro that runs past the end of the caller
+- 2026-12-30 — agent decision (visual): no visible change, existing results and numbers reused, because only the measurement changes
