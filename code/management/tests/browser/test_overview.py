@@ -3,19 +3,21 @@
 import re
 
 import pytest
-from playwright.sync_api import Browser, BrowserContext, Locator, Page, expect
+from playwright.sync_api import Browser, BrowserContext, Locator, Page, WebSocket, expect
 
 from tests.browser.test_conversations import LISTEN
 from tests.browser.test_drafts import save
 from tests.browser.test_frame import DISPLAY, signed_in
 from tests.browser.test_overview_kpis import HIDDEN
 from tests.browser.test_status_page import fixture_call
-from tests.browser.test_theme import expect_ring, expect_theme, tab_to
+from tests.browser.test_theme import expect_ring, expect_theme, tab_to, wait_until
 
 pytestmark = pytest.mark.browser
 
 LIVE = re.compile(r"^Live on revision R\d+$")
 HEALTHY = ["Healthy", "Healthy", "Healthy"]
+# The messages with which a page asks the server for its content.
+LOAD = re.compile(r"_state\.(load|refresh)\"")
 UNREADABLE = "Live revision can't be read"
 
 
@@ -153,11 +155,28 @@ def test_neither_role_gets_no_access_and_starts_no_load(browser: Browser, host):
     finally:
         context.close()
     context, page = signed_in(browser, host, roles="none")
+    sent: list[str] = []
+    received: list[str] = []
+
+    def listen(socket: WebSocket) -> None:
+        socket.on("framesent", lambda message: sent.append(str(message)))
+        socket.on("framereceived", lambda message: received.append(str(message)))
+
+    page.on("websocket", listen)
     try:
+        page.reload(wait_until="networkidle")
         expect(page.get_by_role("heading", name="No access")).to_be_visible()
         expect(health(page)).to_have_count(0)
         expect(page.get_by_text(LIVE)).to_have_count(0)
-        page.wait_for_timeout(1000)
+        # Another page in the same tab: its message follows every load that this one has started.
+        page.evaluate(
+            """() => {
+                history.pushState(null, "", "/releases");
+                dispatchEvent(new PopStateEvent("popstate"));
+            }"""
+        )
+        wait_until(page, lambda: any('"path":"/releases"' in message for message in received))
+        assert not [message for message in sent if LOAD.search(message)]
         assert reads(context, host) == before
     finally:
         context.close()

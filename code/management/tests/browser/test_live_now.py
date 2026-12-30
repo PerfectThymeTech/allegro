@@ -1,5 +1,6 @@
 """The Live now card and badge in a real browser: what they show, when they ask, how they fail."""
 
+import json
 import re
 from datetime import UTC, datetime, timedelta
 
@@ -68,8 +69,12 @@ class Live:
         return sum(ASK in message for message in self.sent)
 
     def expect_asked(self, count: int) -> None:
+        """The latest request is from now, so an earlier one that wasn't due can't pass for it."""
         wait_until(self.page, lambda: self.asked() >= count, attempts=50)
         assert self.asked() == count
+        latest = [message for message in self.sent if ASK in message][-1]
+        asked = json.loads(latest[latest.index("[") :])[1]["payload"]["asked"]
+        assert asked == self.page.evaluate("Date.now()")
 
     def hide(self, hidden: bool) -> None:
         self.page.evaluate(
@@ -178,12 +183,13 @@ def test_a_hidden_tab_does_not_ask(live):
     live.hide(True)
     for _ in range(3):
         page.clock.fast_forward(10_000)
-    page.wait_for_timeout(300)
-    assert live.asked() == asked + 1
+    # A request from the hidden time is older than the one that follows it.
+    page.clock.fast_forward(1000)
     live.runtime(running=2)
     live.hide(False)
     live.expect_asked(asked + 2)
     expect(card(page)).to_contain_text(re.compile(r"2\s*conversations in progress"))
+    assert live.asked() == asked + 2
 
 
 def test_answers_that_never_arrive_expire_in_the_browser(live):
@@ -230,8 +236,6 @@ def test_the_sidebar_shows_the_live_count_on_other_pages(browser: Browser, live_
         asked = live.asked()
         live.runtime(running=1)
         page.clock.fast_forward(20_000)
-        page.wait_for_timeout(300)
-        assert live.asked() == asked
         page.clock.fast_forward(10_200)
         live.expect_asked(asked + 1)
         expect(link).to_have_accessible_name("Overview, 1 live")
@@ -317,10 +321,13 @@ def test_the_legacy_shell_has_no_card_and_does_not_ask(browser: Browser, editor_
             expect(live.page.get_by_role("main")).to_be_visible()
             wait_until(live.page, lambda: bool(live.received))
             live.page.clock.fast_forward(31_000)
-            live.page.wait_for_timeout(500)
-            assert live.asked() == 0
             expect(card(live.page)).to_have_count(0)
-            expect(live.page.get_by_role("navigation")).not_to_contain_text("live")
+            navigation = live.page.get_by_role("navigation", name="Main")
+            expect(navigation).not_to_contain_text("live")
+            # The page sends its messages in order, so a request would come before this one.
+            navigation.get_by_role("link", name="Status", exact=True).click()
+            wait_until(live.page, lambda: any('"/status"' in message for message in live.sent))
+            assert live.asked() == 0
             assert live.runtime() == 0
         finally:
             live.context.close()
