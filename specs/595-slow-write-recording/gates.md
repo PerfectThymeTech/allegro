@@ -63,3 +63,9 @@ as a person's answer or approval.
 - 2026-12-30 — converge comparison: all 48 keys of the spec, plan, tasks and constitution compared with the code, no gap; not declared converged because Project checks had not finished
 - 2026-12-30 — local results on the head before this entry: static checks 1701 passed and 12 skipped, end-to-end 24 passed, recording tests 66 passed; the backend suite was stopped for time after 827 passes and no failure, about 30 percent; the management tests were not run; in CI Harness checks passed and the runtime, browser, image and Terraform jobs were still queued
 - 2026-12-30 — paused after converge comparison: session time budget
+- 2026-12-30 — resumed: finish converge pass 1 with the CI result
+- 2026-12-30 — converge comparison repeated on 64a97f0: again no gap in the 48 keys; not declared converged because the browser tests of the management app have no finished run
+- 2026-12-30 — local results on 64a97f0: full backend suite 2578 passed, end-to-end 24 passed, recording tests 66 passed; the browser tests of the management app were stopped for time after 24 minutes without a result
+- 2026-12-30 — CI on 64a97f0: Harness checks, Native checks with the static, management core and docs checks, Terraform, end-to-end and CodeQL passed; the runtime, browser and image jobs had not finished: https://github.com/PerfectThymeTech/allegro/actions/runs/52675953696
+- 2026-12-30 — for the next session: use Project checks if it is green for the head, otherwise start the browser tests first, because they need more than 24 minutes
+- 2026-12-30 — paused in converge after pass 0: session time budget
