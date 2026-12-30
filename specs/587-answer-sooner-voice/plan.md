@@ -33,11 +33,13 @@ folder are below `code/backend/src/caller_runtime/`.
    offered then. `ConversationPolicy.handover` checks against this complete list and needs no
    change. What other agents may do stays as it is.
 2. **Fallback (FR-009).** The first agent's description gets the sentence from the research if
-   its community offers further agents. The rules for asking one short question stay.
+   further agents of its community are offered in this step. The rules for asking one short
+   question stay.
 3. **Fit (FR-011).** `services/conversation.py`, `_handoffs`: before each step, optional
-   destinations are left out from the end until there are at most 128 tools and handovers and
-   the request fits into `max_input_tokens`. One function computes the size, and
-   `adapters/foundry_text.py` uses it for its own check too, so both always agree.
+   destinations are left out from the end until the request fits into `max_input_tokens`.
+   Without any of them it is exactly today's request. One function computes the size, and
+   `adapters/foundry_text.py` uses it for its own check too, so both always agree. The 128 tools
+   of the model service need no check: this limit counts 1,024 for each and is always lower.
    `composition.py` passes the limit on. The event `test.routing.offer` says how many are left
    out.
 4. **Same rule everywhere.** `domain/visibility.py`, `resolve_handover`, still has the old rule
@@ -55,15 +57,18 @@ folder are below `code/backend/src/caller_runtime/`.
    delivery, with the wait for silence and the second attempt. A long sentence is split by size
    as today. Text conversations never enter this path (FR-013).
 8. **Settle it (FR-002, FR-005, FR-006).** One method ends this task and is called on every way
-   out:
-   - *The answer is complete*: if nothing was sent yet, the whole answer is spoken as today.
+   out. It withdraws a sentence only at the last check before the write to the voice
+   (`still` of `append_context`), which also ends the waits before it. A write that has begun is
+   never cancelled: the sentence counts as sent, and its result is awaited.
+   - *The answer is complete*: if it was withdrawn, the whole answer is spoken as today.
      Otherwise the rest follows as a later part does today: after the acknowledgement of the
      first sentence or 2 seconds, and without the wait for silence.
-   - *A tool was used, or a handover is about to be applied*: a sentence that was heard is
-     recorded, the next step gets the line that says so, and a new wait begins. A sentence
-     that was not sent stays unheard. A handover is applied only after this.
+   - *A tool is about to start, or a handover to be applied*: a sentence that was heard is
+     recorded, the next step gets the line that says so, and a new wait begins. A withdrawn
+     sentence stays unheard. The tool or the handover goes on only after this.
    - *Failure or time limit*: a heard sentence is recorded, then comes today's failure sentence.
-   - *Goodbye or end of the call*: the task is cancelled.
+   - *Goodbye*: as for a failure, but without a further sentence.
+   - *End of the call*: the task is cancelled with the work, as today.
 9. **Interruptions.** The conversation counts as speaking from the first sentence until the rest
    is given. An interruption in between is therefore seen, and the rest is dropped into the
    quiet note of today. If nobody heard the first sentence, the whole answer is dropped, as today.
@@ -72,9 +77,11 @@ folder are below `code/backend/src/caller_runtime/`.
     refuses remarks of other open requests while the conversation counts as speaking. This
     builds on the waits of #590.
 11. **Times (FR-012).** `services/turn_timing.py`: `test.turn` gets the fields of the contract.
-    For an early sentence the end of the turn is kept but not reported until the rest begins. A
-    tool or a handover takes it back. An interruption, a failure, the next turn or the end of
-    the call reports it. The live timing in the Studio comes at the same moment as the log line.
+    For an early sentence the end of the turn is only noted. A tool or a handover takes it back.
+    It counts once the agent has finished the answer, and is reported when the rest begins or
+    the turn ends in another way. Until the agent has finished, the turn has no answer: an
+    interruption, a failure or the end of the call ends it as today. The live `turn.timing` of
+    the Studio comes at the same moment and always before the next turn, as the Studio needs.
     `observability.py` allows the new names.
 
 ### Both parts
@@ -109,13 +116,17 @@ Recovery: Deploy the previous images of the runtime and the console. Nothing is 
   the caller hears silence. `pause_seconds` shows it. Nothing is prepared for it (Q3).
 - **Wrong sentence end**: an abbreviation such as "Dr." after five words can cause a pause at
   the wrong place. No word is lost.
-- **Handover after a spoken sentence**: it waits until the first word of the sentence is heard.
-  If the voice loses the sentence, this takes about 4 seconds and the second attempt. It
+- **Tool or handover after a spoken sentence**: it waits until the first word of the sentence is
+  heard. If the voice loses the sentence, this takes about 4 seconds and the second attempt. It
   happens only if the agent wrote more than one sentence first.
+- **Interruption while the agent still writes**: the log has no time to the answer for this
+  turn. It counts as interrupted, also if the caller heard the first sentence of an answer.
 - **Time limit**: if the time for a request is nearly over when the answer is complete, the rest
   is dropped, as later parts are today.
+- **Very many agents**: one that is left out and has no link stays out of reach, as today. The
+  event says how many are left out, and a link from the first agent makes them reachable.
 - **Very many communities**: the first agents and Goodbye are never left out. If they alone
-  don't fit, the request fails as it does today.
+  don't fit, for example with 50 very long descriptions, the request fails as it does today.
 
 ## Constitution Check
 

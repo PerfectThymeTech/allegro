@@ -1,8 +1,9 @@
 # Contract: times of a turn in the log
 
-The event `test.turn` is written once for each turn. #602 can read all values from it.
+The log event `test.turn` is written once for each turn. The runtime takes the values of the
+live event `turn.timing` from the same measurement, and #602 reads that event.
 
-Compatibility: The existing fields keep their names, units and meaning, and the new ones are only added. Queries that exist today work unchanged. In lines from before the change the new fields are missing, which means unknown and not zero.
+Compatibility: The existing fields keep their names, units and meaning, and the new ones are only added. Queries that exist today work unchanged. In lines from before the change the new fields are missing, which means unknown and not zero. `turn.timing` keeps its fields, their meaning and its limits: `totalMs` ends at the first spoken word of the answer, also of an early one, and `handovers` already lists the handovers. For an early answer it comes when the rest begins or the turn ends, together with the log line and before the next turn. #602 needs no new field for the time or for "with a handover". The new log fields can be added there later under the same names.
 
 ## Existing fields
 
@@ -31,8 +32,12 @@ Compatibility: The existing fields keep their names, units and meaning, and the 
 - Greetings, remarks during a wait, progress updates and lines that say something failed aren't
   answers.
 - A sentence that was spoken before a tool or a handover isn't the answer. The time runs on.
-- If the caller interrupts, or the request fails, after the answer has begun, the turn stays
-  `completed`, as today. A missing `written_seconds` or `pause_seconds` shows how far it got.
+- An early sentence counts as the answer once the agent has finished writing. If the caller
+  interrupts before, the turn is `interrupted` and has no time to the answer; if the request
+  fails or the call ends before, it is `failed`. This is what happens today to a turn without an
+  answer.
+- If the caller interrupts, or the request fails, after that, the turn is `completed`. A missing
+  `pause_seconds` shows that the rest wasn't spoken.
 
 ## Agents left out
 

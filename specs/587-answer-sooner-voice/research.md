@@ -5,13 +5,15 @@
 - **Decision**: The rules allow every enabled agent of each routable community. At each step,
   Routing is offered Goodbye, the first agent of every community and, in the order of their
   names, as many of the others as fit into this model request.
-- **Rationale**: Q4 named the limit of 128 tools. There is a second one, and it can be reached
-  first: a model request may have at most `max_input_tokens` (131,072 in `int`), counted as one
-  per byte plus 1,024 for every tool and handover. Fifty communities with four agents each
-  would need more than 200,000. Above this limit the request is refused with
+- **Rationale**: Q4 named the limit of 128 tools. There is a second one, and it is always
+  reached first: a model request may have at most `max_input_tokens` (131,072 in `int`, which is
+  also the highest value allowed), counted as one per byte plus 1,024 for every tool and
+  handover. So 128 of them never fit, and one limit is enough. Fifty communities with four
+  agents each would need more than 200,000. Above this limit the request is refused with
   `model_context_limit`, and that ends the session. How much room is left depends on the
-  instructions and on the length of the conversation, so only a check at each step keeps the
-  promise that no request fails because of the number of agents. A handover is checked against
+  instructions and on the length of the conversation, so only a check at each step makes
+  sure that no request fails that works today. An agent that is left out is reached over links as
+  today, or not at all if it has none. A handover is checked against
   the complete list, so an offer is never refused because the room changed.
 - **Alternatives considered**: A fixed number of agents is simpler, but it is too high for a
   long conversation and needlessly low for a short one. A fixed share of the limit has the
@@ -20,7 +22,7 @@
 
 ## How does Routing know who is the fallback?
 
-- **Decision**: If a community offers further agents, the description of its first agent gets
+- **Decision**: If a step offers further agents of a community, the description of its first agent gets
   one more sentence: it is the choice when no other agent of this community fits better.
   Further agents are described by their own description, or by their name.
 - **Rationale**: The runtime writes the description at each call. Published versions carry
@@ -31,8 +33,8 @@
 ## When is the first sentence complete?
 
 - **Decision**: At `.`, `!`, `?` or `…`, with closing quotes and brackets, followed by white
-  space and the first character of the next sentence. The text up to there needs at least
-  five words. It doesn't count as an end if the full stop follows only digits or a single
+  space and the first character of the next sentence. If the first sentence has fewer than five
+  words, it goes together with the second one, whatever their length ("Yes. It is."). It doesn't count as an end if the full stop follows only digits or a single
   letter ("3. Januar", "z. B."), or if the next character is a lower-case letter. A line break
   alone is no end.
 - **Rationale**: This follows Q1 and Q2 and needs no language setting. A wrong split only
@@ -44,10 +46,13 @@
 
 - **Decision**: The first sentence goes to the voice in a task of its own, and the stream of
   the agent is read on meanwhile. The rest, a tool, a handover, a failure and the end of a call
-  first settle this task: it is cancelled if nothing was sent, otherwise its result is awaited.
+  first settle this task: the sentence is withdrawn if the write to the voice hasn't begun,
+  otherwise the result is awaited.
 - **Rationale**: Giving a sentence to the voice waits for silence, for the first word and
   possibly for a second attempt, up to several seconds. The agent must not stand still for
-  that. One place that settles the task makes it possible to test every way out.
+  that. One place that settles the task makes it possible to test every way out. The last check
+  before the write decides, because a cancelled write may already be out, and the whole answer
+  would then repeat the sentence.
 - **Alternatives considered**: Sending it inside the loop that reads the stream. It is simpler,
   but it holds back the agent. A queue for all sentences would prepare "sentence by sentence",
   which the answer to Q3 excludes.
@@ -77,11 +82,16 @@
 
 - **Decision**: `test.turn` gets new fields, listed in
   [the contract](contracts/turn-log-fields.md). Its existing fields keep name and meaning. For
-  an answer that began early, the event is written when the rest begins or the turn ends.
+  an answer that began early, the event is written when the rest begins or the turn ends. A
+  sentence counts as the answer only when the agent has finished writing.
 - **Rationale**: `turn_seconds` already ends at the first spoken word of the answer and leaves
   out remarks, which is the meaning that #602 uses. One event for each turn needs no joining.
+  An interruption doesn't stop the agent, which may still use a tool. The sentence was then a
+  remark, so its time must not be reported before that is known.
 - **Alternatives considered**: A second event for the first sentence. #602 would have to join
   both without a common identifier. More measurements in `test.latency` have the same problem.
+  Reporting an interrupted turn later, when the agent has finished: the Studio gives a live
+  timing to the newest turn, so it would land at the wrong one.
 
 ## Where do the release notes go?
 

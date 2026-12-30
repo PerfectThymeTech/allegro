@@ -78,6 +78,16 @@ All answers are from @marvinbuss in [this comment](https://github.com/PerfectThy
 - Q: Which time counts when a sentence was spoken before a tool or a handover? (Q7, FR-012)
   → A: The time to the answer that follows. What came before counts like a remark. (agent
   decision Q7)
+- Q: What limits the agents that Routing is offered? (Q8, FR-011) → A: Only the size of the
+  model request, which is always reached first. If no other agent fits, the request is the
+  one of today. (agent decision Q8)
+- Q: What if an agent is left out and no link reaches it? (Q9, FR-011, FR-014) → A: It stays
+  out of reach, as today, and the notice for editors says so. (agent decision Q9)
+- Q: Until when can a first sentence be withdrawn? (Q10, FR-002) → A: Until the last check
+  before it is written to the voice. After that it counts as sent. (agent decision Q10)
+- Q: Which time counts if the caller interrupts while the agent still writes? (Q11, FR-012)
+  → A: None. The turn counts as interrupted, because the sentence could still turn out to be
+  a remark. (agent decision Q11)
 
 ## User Scenarios & Testing
 
@@ -135,10 +145,15 @@ count the handovers, in voice and in text.
 
 - The answer has only one sentence: it is spoken as today.
 - The whole answer is ready before the first sentence can be sent: it is spoken as today.
-- The first sentence is "Sure.": it is spoken together with the next one.
+- The first sentence is "Sure.": it is spoken together with the next one, also if both are
+  short.
+- The answer is complete at the moment the first sentence is sent: the caller hears each
+  sentence once.
+- The caller interrupts after the first sentence, and the agent then uses a tool: the log
+  shows an interrupted turn and no time to an answer.
 - A sentence was spoken and the agent then uses a slow tool: remarks can come again.
-- A configuration has more agents than fit: the ones left out are reached through the first
-  agent of their community.
+- A configuration has more agents than fit: the ones left out are reached through the links
+  from the first agent of their community, as today. Without a link they stay out of reach.
 - The answer has no sentence end, for example a list: it is spoken when it is complete.
 - A full stop that doesn't end a sentence ("3. Januar", "Dr. Weber", "No. 12"): the split
   loses, repeats and reorders no words.
@@ -182,19 +197,21 @@ count the handovers, in voice and in text.
 - **FR-010**: Every handover MUST be checked against the published configuration when it is
   applied. What other agents may hand over to MUST stay unchanged.
 - **FR-011**: Goodbye and the first agent of every community MUST always be offered to
-  Routing. The other agents MUST follow in a fixed order until the limit. No request may
-  fail because of the number of agents. The log MUST say when some are left out, and how
-  many.
+  Routing. The other agents MUST follow in a fixed order as long as the request fits. No
+  request that works today may fail because other agents are offered. The log MUST say when
+  some are left out, and how many.
 - **FR-012**: For each answered voice request, the log MUST hold the time from the caller's
   last words to the first spoken word of the answer, and the times at which the voice got
   the first sentence and the agent finished writing. It MUST show a silence between the
   first sentence and the rest, and whether the request was handed over. Greetings, remarks,
-  failure sentences and what was spoken before a tool or a handover aren't answers. The names and meanings MUST fit #602, and the log
-  MUST NOT hold words of the call.
+  failure sentences and what was spoken before a tool or a handover aren't answers. If the
+  caller interrupts while the agent still writes, the request counts as interrupted and not
+  as answered. The names and meanings MUST fit #602, and the log MUST NOT hold words of the
+  call.
 - **FR-013**: Text conversations MUST stay unchanged, except for FR-008 to FR-011.
 - **FR-014**: The Handovers tab of Routing MUST say that callers can be handed to every
   enabled agent of the listed communities, also without a link. The release notes MUST say
-  the same.
+  the same, and that in a very large configuration some agents need a link.
 
 ## Success Criteria
 

@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -53,3 +53,11 @@ as a person's answer or approval.
 - 2026-12-30 — clarify passed; fresh scan after decision Q7 found no remaining questions
 - 2026-12-30 — plan created or updated
 - 2026-12-30 — tasks created or updated
+- 2026-12-30 — analyze pass 1: an independent review agent read the design and reported five findings, four of them rated HIGH. Checked against the code, all five hold. Each is an edge case the design left open, with one defensible fix and no change of scope or of an answer, so they are recorded as MEDIUM and settled as agent decisions, which the approval question lists
+- 2026-12-30 — agent decision Q8 (F1, MEDIUM): only the size of the request limits what Routing is offered, and the added sentence for a first agent goes when none of its other agents is offered — the size limit is always reached before 128 handovers, and then the request is exactly the one of today
+- 2026-12-30 — agent decision Q9 (F2, MEDIUM): an agent that is left out and has no link from its community stays out of reach there, as today, and the notice for editors says so — only a link or fewer agents can change it, and a search step would cost the time this feature saves
+- 2026-12-30 — agent decision Q10 (F3, MEDIUM): a first sentence can be withdrawn only at the last check before it is written to the voice; after that it counts as sent and its result is awaited — a cancelled write could already be out and would then be said twice
+- 2026-12-30 — agent decision Q11 (F4, MEDIUM): a first sentence counts as the answer only once the agent has finished writing. If the caller interrupts before, the turn counts as interrupted without a time — until then it can still turn out to be a remark, and #602 would show a time that is too short
+- 2026-12-30 — agent decision Q12 (F6, F7, LOW): the contract names the live timing event that 602 reads, and one overlong line in the specification is wrapped — the event keeps its fields and their meaning
+- 2026-12-30 — analyze finding F5: a short first sentence goes out with the next one, whatever their length together, as the answer to clarify question 2 says. The research asked for five words in total
+- 2026-12-30 — clarify passed; fresh scan after decisions Q8 to Q11 found no remaining questions. Plan and tasks updated to match

@@ -9,7 +9,7 @@ the memory of a running conversation.
 | --- | --- | --- |
 | Routing, for each routable community | the first agent | the first agent and every other enabled agent |
 | Who may be left out | nobody | only the other agents, from the end of the order by name |
-| Description of a first agent | the community's routing description | the same, plus one sentence if the community offers further agents |
+| Description of a first agent | the community's routing description | the same, plus one sentence if this step offers further agents of the community |
 | Description of another agent | not offered | its description, or its name |
 | All other agents | unchanged | unchanged |
 
@@ -23,11 +23,11 @@ A step is one run of one agent. Each step has at most one early sentence.
 | State | Meaning | Next |
 | --- | --- | --- |
 | none | no complete first sentence yet | waiting, or the answer is spoken as today |
-| waiting | the voice is still busy; nothing was sent | sent, or cancelled |
-| sent | the voice has the sentence | heard, or not delivered |
+| waiting | the voice is still busy; the write hasn't begun | sent, or withdrawn |
+| sent | the write to the voice has begun; it can't be withdrawn anymore | heard, or not delivered |
 | heard | the voice spoke at least one word of it | the rest, a new wait, or the failure sentence |
 | not delivered | nobody heard it, also after the second attempt | the whole answer counts as not delivered, as today |
-| cancelled | the answer was complete, or a tool, a handover, a failure or the end came first | as today without an early sentence |
+| withdrawn | the answer was complete, or a tool, a handover, a failure or the end came first | as today without an early sentence |
 
 Rules:
 
@@ -35,6 +35,8 @@ Rules:
 - An interruption after the first sentence drops the rest, as it drops later parts today.
 - The turn time of a sentence that is followed by a tool or a handover is taken back. The turn
   goes on until the answer.
+- A sentence counts as the answer once the agent has finished writing. Until then an
+  interruption, a failure or the end of the call ends the turn as one without an answer.
 
 ## History
 
