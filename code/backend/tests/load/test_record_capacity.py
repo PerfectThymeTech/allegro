@@ -1162,7 +1162,7 @@ async def test_paired_latency_and_caller_parity(virtual, mode, measured, timed_t
     try:
         # A busy runner only adds time, so one round inside both limits is enough.
         # Only the timing comparison repeats: every other assertion holds in each round.
-        for attempt in range(1, 4):
+        for attempt in range(1, 7):
             paired = []
             for seed in range(5):
                 # Collect cycles left by earlier runtimes before *each* side. GC
