@@ -10,7 +10,7 @@
 
 **Input**: [The rollback guide leads to a Test Lab without voice tests](https://github.com/PerfectThymeTech/allegro/issues/617)
 
-**Observed today**: *Roll back* in `docs/runbooks/image-publishing.md` tells the maintainer to select the image "independently for each app". Since #591 the console asks for `requestStatus` in every voice test. A runtime from before that answers `settings_not_supported`. So if only the runtime goes back, Test Lab refuses every voice test. The short *Rollback* in `docs/runbooks/environment-bring-up.md` doesn't warn about it.
+**Observed today**: *Roll back* in `docs/runbooks/image-publishing.md` tells the maintainer to select the image "independently for each app". Since #591 the console asks for `requestStatus` in every voice test. The console therefore needs a runtime that knows `requestStatus` ([management guide](../../docs/management-frontend.md#voice-status)); an older one answers `settings_not_supported`. So if only the runtime goes back, Test Lab refuses every voice test. The short *Rollback* in `docs/runbooks/environment-bring-up.md` doesn't warn about it.
 
 **Expected**: the guide states one rule at the top: both apps go back to the same commit, in one deployment. The other runbook links to it.
 
@@ -18,12 +18,7 @@
 {
   "repair": false,
   "expected": "A maintainer who follows the rollback guide puts both apps back to the same commit in one deployment, so voice tests in Test Lab start",
-  "source": {
-    "kind": "manual",
-    "revision": "commit:c55097730a74ef184be53b5e8f7d8c9c5f47b077",
-    "reference": "docs/management-frontend.md#L2048-L2054",
-    "authority": "Maintained product documentation, reviewed and merged with #591: the console needs a runtime that knows requestStatus, and an older runtime refuses the test"
-  },
+  "source": null,
   "impact": {
     "internalOnly": {"value": "no", "fact": "The maintainers of the int deployment get other instructions for going back"},
     "intentChanged": {"value": "yes", "fact": "The guide allows a separate image for each app today, and one paragraph asks for two deployments in an order; the issue replaces this with one rule"},
