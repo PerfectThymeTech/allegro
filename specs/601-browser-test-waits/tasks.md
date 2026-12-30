@@ -31,7 +31,7 @@ once with a temporary change that isn't committed, and sees the test fail (SC-00
 
 **Independent test**: Let the unwanted thing happen once and see the test fail.
 
-- [ ] T003 [US2] Replace the five waits in `test_command_palette.py`, step 4 of the plan (FR-002, FR-004)
+- [X] T003 [US2] Replace the five waits in `test_command_palette.py`, step 4 of the plan (FR-002, FR-004)
   Check: `<pytest>test_command_palette.py` passes, and the test of T001 lists 12 places.
 - [ ] T004 [US2] Replace the waits in `test_live_now.py` and `test_overview.py`, step 4 of the plan (FR-002, FR-004)
   Compare the time of each request, not only their number, so that a request that comes too early is noticed.
