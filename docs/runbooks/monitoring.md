@@ -572,7 +572,8 @@ durable receipt, an action-group acknowledgment or a live monitoring acceptance 
 4. Application-level events (`cleanup_uncertain`, `dependency_failures`, `latency_high`) are classified inside the
    services as described at the top of this guide and reach the workspace through the console logs. Only
    `dependency_failures` raises an environment alert; look up the other two in the logs. Latency has no alert,
-   because no target is agreed for it.
+   because no target is agreed for it. The first plan for `int` with this change (#618) contains one alarm changed
+   (`dependency-failures`), one alarm deleted (`latency`) and nothing else from it.
 5. Expect up to three e-mails for one failure: the log-query alerts look at the last 15 minutes every 5 minutes.
    More of them mean that the failure goes on.
 

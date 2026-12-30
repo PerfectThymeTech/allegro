@@ -29,8 +29,9 @@ Run from the repository root in the prepared
 
 After the merge, a maintainer does the rest:
 
-4. Deploy `app_environment` in `int`. The job summary destroys only
-   `module.monitoring.azurerm_monitor_scheduled_query_rules_alert_v2.this["latency"]`.
+4. Deploy `app_environment` in `int`. Before you approve the apply, check in the job summary that
+   this change brings one alarm changed (`dependency-failures`), one alarm deleted (`latency`) and
+   nothing else, both under `module.monitoring.azurerm_monitor_scheduled_query_rules_alert_v2.this`.
 5. Send the test alarm (`check_environment.py --test-alert`) and record that it arrived.
 6. Set the [limit](contracts/environment-setting.md) in a separate change. Its job summary lists
    `module.monitoring.azurerm_consumption_budget_resource_group.models[0]` as added.

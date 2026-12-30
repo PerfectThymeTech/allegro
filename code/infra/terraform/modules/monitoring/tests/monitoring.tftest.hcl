@@ -67,9 +67,11 @@ run "log_query_alerts_cover_dependency_failures_handovers_and_slot_releases" {
     condition = (
       azurerm_monitor_scheduled_query_rules_alert_v2.this["dependency-failures"].criteria[0].threshold == 0 &&
       azurerm_monitor_scheduled_query_rules_alert_v2.this["dependency-failures"].criteria[0].operator == "GreaterThan" &&
+      azurerm_monitor_scheduled_query_rules_alert_v2.this["dependency-failures"].criteria[0].time_aggregation_method == "Total" &&
+      azurerm_monitor_scheduled_query_rules_alert_v2.this["dependency-failures"].criteria[0].metric_measure_column == "Count" &&
       azurerm_monitor_scheduled_query_rules_alert_v2.this["dependency-failures"].window_duration == "PT15M"
     )
-    error_message = "The first repeated dependency failure in 15 minutes must alert."
+    error_message = "The first repeated dependency failure in 15 minutes must alert. The rule adds up the column Count: the query returns one row even without a failure."
   }
 
   assert {
