@@ -2,10 +2,10 @@
 feature: 606-voice-per-language
 issue: 606
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -46,3 +46,7 @@ as a person's answer or approval.
 - 2026-12-30 — clarify round 1: 4 question(s) posted
 - 2026-12-30 — resumed with the answers of clarify round 1: issue 606, its linked plan and the default branch are unchanged since the spec, so the scope stays standard and nothing reopens
 - 2026-12-30 — clarify round 1: 4 answered, 0 deferred
+- 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-30 — agent decision (voice platform rules): the start sentence also changes in the three older shipped voice rules for agents, not only in the voice instructions, because all of them say to start in English
+- 2026-12-30 — plan created or updated
+- 2026-12-30 — tasks created or updated
