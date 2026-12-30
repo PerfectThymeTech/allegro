@@ -81,7 +81,7 @@ fixed before the next task is ticked.
 
 **Independent test**: Publish own words, start a conversation, then restore the default.
 
-- [ ] T006 [US3] Add the setting `conversationSettings.aiIntroduction` with schema `2.4.0` in both applications (FR-007, FR-008, FR-010, SC-003)
+- [X] T006 [US3] Add the setting `conversationSettings.aiIntroduction` with schema `2.4.0` in both applications (FR-007, FR-008, FR-010, SC-003)
   Implement the field as defined in `data-model.md`, `conversationSettings.aiIntroduction`, and the errors of the contract, in `code/management/management_app/models/configuration.py`, `code/management/management_app/services/configuration_validation.py`, `code/management/management_app/services/configuration_publication.py`, `code/management/management_app/api/configuration.py`, `code/backend/src/caller_runtime/domain/configuration.py` and `code/backend/src/caller_runtime/domain/visibility.py`. Pass the own words to the functions of T002 and to the line for the voice. In the same commit:
   - `code/management/tests/contract/test_configuration_api.py`, `code/management/tests/contract/test_runtime_configuration.py` and `code/management/tests/unit/test_configuration_validation.py`: `2.4.0` only with the field; versions without it keep schema and hash; each refusal of the contract with its path; users with only the tester role don't get it;
   - `code/management/tests/unit/test_issue_wording.py`: the message names words that count, also for other languages;
