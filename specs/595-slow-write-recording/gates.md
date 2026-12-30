@@ -54,3 +54,4 @@ as a person's answer or approval.
 - 2026-12-30 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-30 — approved for implementation by @marvinbuss at revision 29284048, including the known limits: https://github.com/PerfectThymeTech/allegro/pull/597#issuecomment-8208447892
 - 2026-12-30 — scope compared before T001: issue 595, the approved design and the branch are unchanged since the approval
+- 2026-12-30 — T001: the regression fails in all five cases because the recording ends with recording.failed; the 21 other tests of the file pass

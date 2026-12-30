@@ -7,11 +7,13 @@ import struct
 import threading
 import zlib
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
+from azure.core.exceptions import HttpResponseError, ResourceExistsError
 
-from caller_runtime.adapters.recording_store import StoreError, Writer
+from caller_runtime.adapters import recording_store
+from caller_runtime.adapters.recording_store import RecordingStore, StoreError, Writer
 from caller_runtime.domain.recording import RecordingStart
 from caller_runtime.services import recording, recording_media
 from caller_runtime.services.recording import RecordingPool
@@ -417,3 +419,95 @@ async def test_cancelled_shutdown_can_be_rejoined_and_closes_store_once(capture)
     assert_ended(pool, worker, telemetry, "drain")
     assert index(store.create.return_value.append.await_args.args[0])["state"] == "incomplete"
     assert pool.reserve(ITEM, metrics=None) is None
+
+
+def http_error(status, code=None):
+    error = HttpResponseError("synthetic")
+    error.status_code, error.error_code = status, code
+    return error
+
+
+class AppendBlob:
+    """Storage with a fault for some requests: lost, arrived without an answer, or 503."""
+
+    def __init__(self, faults):
+        self.faults, self.requests = faults, 0
+        self.created, self.blocks = False, []
+
+    async def _answer(self, store):
+        self.requests += 1
+        fault = self.faults.get(self.requests)
+        if fault == "503":
+            raise http_error(503)
+        if fault != "lost":
+            store()
+        if fault:
+            await asyncio.Event().wait()
+
+    async def create_append_blob(self, **_):
+        def store():
+            if self.created:
+                raise ResourceExistsError("synthetic")
+            self.created = True
+
+        await self._answer(store)
+
+    async def append_block(self, block, *, appendpos_condition):
+        def store():
+            if appendpos_condition != sum(map(len, self.blocks)):
+                raise http_error(412, "AppendPositionConditionNotMet")
+            self.blocks.append(block)
+
+        await self._answer(store)
+
+
+def store_with_faults(faults, monkeypatch, **seconds):
+    """The real store with short times, in front of a synthetic blob."""
+    for name, value in ({"ATTEMPT": 0.05, "PAUSE": 0.02, "FAULT": 0.4} | seconds).items():
+        monkeypatch.setattr(recording_store, f"{name}_SECONDS", value, raising=False)
+    blob = AppendBlob(faults)
+    with patch.object(recording_store, "ContainerClient") as client:
+        client.return_value.get_blob_client = Mock(return_value=blob)
+        client.return_value.close = AsyncMock()
+        return RecordingStore("https://synthetic.blob.core.windows.net", Mock()), blob
+
+
+def record_with_faults(faults, monkeypatch):
+    """Start a recording of three windows and offer all its sound."""
+    store, blob = store_with_faults(faults, monkeypatch)
+    telemetry, clock = Mock(), Mock(return_value=0)
+    pool = capture_pool(store, telemetry, clock)
+    worker = pool.reserve(ITEM, metrics=None)
+    worker.start()
+    sound = [struct.pack("<H", n) * 480 for n in (1, 2, 3)]
+    for n, pcm in enumerate(sound):
+        clock.return_value = n * 6 * 10**9
+        worker.offer("caller", pcm)
+    return pool, worker, blob, telemetry, sound
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "faults",
+    [
+        pytest.param({2: "lost"}, id="append-lost"),
+        pytest.param({2: "503"}, id="append-refused"),
+        pytest.param({2: "arrived"}, id="append-arrived"),
+        pytest.param({1: "arrived"}, id="create-arrived"),
+        pytest.param({2: "arrived", 5: "lost"}, id="two-faults"),
+    ],
+)
+async def test_a_short_storage_fault_leaves_the_recording_complete(faults, monkeypatch):
+    pool, worker, blob, telemetry, sound = record_with_faults(faults, monkeypatch)
+    worker.release()
+    async with asyncio.timeout(5):
+        await asyncio.wait({worker.task})
+    await pool.close()
+    assert telemetry.event.call_args.args == ("recording.finished", "success")
+    assert blob.requests > max(faults)
+    *data, seal = blob.blocks
+    assert index(seal)["state"] == "complete"
+    stored = b"".join(window(block)["caller"]["pcm"] for block in data)
+    # The three parts start at 0, 6 and 12 seconds of the call, with silence between them.
+    silence = bytes(6 * 48_000 - len(PCM))
+    assert stored == silence.join(sound)
