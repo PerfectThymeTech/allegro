@@ -1,7 +1,7 @@
 ---
 feature: 581-caller-talks-over
 issue: 581
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-30 — agent decision (visual): no new visual and no diagram — no page or flow between parts is added
+- 2026-12-30 — clarify round 1: 3 question(s) posted
