@@ -1,7 +1,7 @@
 ---
 feature: 605-fast-routing-model
 issue: 605
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 4
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -64,3 +64,6 @@ as a person's answer or approval.
 - 2026-12-30 — analyze pass 4: no findings; all requirements, edge cases, tasks, checks, the size and the constitution were read again
 - 2026-12-30 — analyze passed after 4 pass(es); waiting for approval
 - 2026-12-30 — approval requested as Q8 for the design with the answer to Q7; nothing is implemented before a reply
+- 2026-12-30 — scope reassessed on resume: the issue, the design at 7fc46f45 and main are unchanged, and only specs were pushed so far
+- 2026-12-30 — Q8 answered with option A by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/638#issuecomment-8230117410 for the design at 7fc46f45, with the agent decisions of Q8; the platform review is deferred to issue 273, with marvinbuss as owner, and is due before any environment gets a second text model
+- 2026-12-30 — approved for implementation by @marvinbuss
