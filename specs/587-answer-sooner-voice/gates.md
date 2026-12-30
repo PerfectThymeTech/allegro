@@ -11,8 +11,8 @@ analyze_passes: 4
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-30
@@ -90,3 +90,6 @@ as a person's answer or approval.
 - 2026-12-30 — T011 done: a listening sound of the caller no longer drops the rest of an answer, and both applications share one list; three cases failed first, the quick check and the named contract and integration tests pass
 - 2026-12-30 — T012 done: the voice's words show whether the rest of an answer is spoken, and a rest that a listening sound stopped is given once more. Seven new cases failed first; all 2820 unit, contract and integration tests and the quick check pass
 - 2026-12-30 — paused after T012: session time budget
+- 2026-12-30 — resumed: final check of the implement stage, then converge pass 1. Compared the issue, the approved design at 684e66bb, the eight decisions of the review and the full diff: the scope is unchanged, only files of this feature differ and nothing is left out. main is not merged, as the maintainer asked
+- 2026-12-30 — implementation complete
+- 2026-12-30 — converge pass 1 started: the comparison of all 92 obligations found no gap, and the quick check, 41 management tests and all backend tests pass. Run 52754151392 was cancelled before the runtime and browser tests ended, so it proves nothing; this push starts a new one for the same code
