@@ -73,7 +73,7 @@ are the ones that the page has.
 
 **Test Lab (FR-011).** A language choice for voice tests stands next to the voice, with "Published
 language" first. It only applies to the next test. The chip "Published voice" names the voice that
-the rule gives. An own pick wins. The rule is one shared function for Channels and Test Lab.
+the rule gives, but not for people who only test: they don't receive the settings. An own pick wins. The rule is one shared function for Channels and Test Lab.
 
 **Simulated callers (FR-012).** The caller gets an optional language, with "As in the workflow"
 first. Its spoken calls name it in both permits, so that the caller's own voice still differs from
@@ -81,7 +81,8 @@ the one that answers. Its text conversations never do. The free text "Language a
 says how the caller speaks.
 
 **Conversation (FR-013).** The entry "Started" also names the voice, such as "voice · R12 · Nuri".
-A voice that the catalog no longer has shows its id. Without a stored voice nothing is added.
+The name comes from the catalog in the runtime status, read when a conversation with a voice is
+opened. A voice that the catalog no longer has shows its id, also if the catalog can't be read. Without a stored voice nothing is added.
 
 ### Page
 
@@ -154,7 +155,8 @@ code/management/management_app/
   services/evaluation_talk.py, caller_calls.py, caller_tries.py, evaluation_runs.py
   services/caller_conversation.py, adapters/record_client.py
   api/configuration.py, api/test_sessions.py
-  state/settings.py, test_session.py, callers.py, conversation_timeline.py
+  state/settings.py, test_session.py, callers.py, conversation_timeline.py, conversations.py
+  composition.py, components/live_audio_js.py
   pages/channels.py, components/lab_voice.py, components/caller_editor.py
 docs/configuration-guide.md, conversation-endpoints.md, management-frontend.md, architecture.md
 docs/runbooks/configuration.md, conversation-records.md
