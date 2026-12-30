@@ -28,7 +28,3 @@
 - [x] User scenarios cover primary flows
 - [x] Feature meets measurable outcomes defined in Success Criteria
 - [x] No implementation details leak into specification
-
-## Notes
-
-Q1 to Q4 of clarify round 1 in [questions.md](../questions.md) are open. The requirements marked *proposed* depend on them.
