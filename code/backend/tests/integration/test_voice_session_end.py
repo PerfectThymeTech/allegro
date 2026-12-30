@@ -416,6 +416,54 @@ def test_the_second_idle_limit_counts_from_the_end_of_the_question(endpoint, adm
         wait_for(lambda: said(provider, GOODBYE))
 
 
+def test_a_caller_who_asked_for_a_moment_gets_60_seconds(endpoint, admission_case, monkeypatch):
+    """The call of issue 584, with the idle limit of 30 seconds that `int` has."""
+    from caller_runtime.domain.configuration import RevisionSnapshot
+    from caller_runtime.services.idle_question import QUESTION
+
+    settings = RevisionSnapshot.conversation_settings
+    monkeypatch.setattr(
+        RevisionSnapshot,
+        "conversation_settings",
+        lambda self: settings(self) | {"idleTimeoutSeconds": 30},
+    )
+    clock = admission_case[3]
+    endpoint.controls["goodbye"] = GOODBYE
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        assert authority_slots(endpoint)[0].idle_seconds == 30
+        browser.capture()
+        wait_for(lambda: forwarded(provider) == 1)
+        settle(endpoint)
+        caller_says(endpoint, "One moment, I have to look for it.")
+        speak(endpoint, "No problem. Take your time.")
+        while (frame := socket.receive()).get("bytes") is None:
+            pass
+        _protocol, generation, sequence = struct.unpack(">BII", frame["bytes"][:9])
+        browser.command(
+            {"type": "audio.played", "generation": generation, "audioSequence": sequence}
+        )
+        time.sleep(1)
+        quiet = clock.utc_now()
+        # The idle limit passes twice, and the call only stays open.
+        for _limit in range(2):
+            to_idle_limit(endpoint, clock)
+            wait_for(lambda: renewed_now(endpoint, clock))
+        assert clock.utc_now() - quiet > timedelta(seconds=50)
+        clock.advance((quiet - clock.utc_now()).total_seconds() + 59.5)
+        time.sleep(0.6)
+        assert not general_commentary(provider)
+        clock.advance(1)
+        wait_for(lambda: said(provider, QUESTION))
+        assert authority_slots(endpoint)[0].phase == "active"
+        to_idle_limit(endpoint, clock)
+        wait_for(lambda: said(provider, GOODBYE))
+        speak(endpoint, GOODBYE)
+        assert browser.until_ended()[-1]["code"] == "inactivity"
+    [event] = idle_questions(endpoint)
+    assert (event["outcome"], event["reason_code"], event["moment"]) == ("success", "asked", "true")
+
+
 def test_a_question_that_cannot_be_sent_still_ends_the_call(endpoint, admission_case, monkeypatch):
     from caller_runtime.adapters.gpt_live import GptLiveSession
     from caller_runtime.services.idle_question import QUESTION

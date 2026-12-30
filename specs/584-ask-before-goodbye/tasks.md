@@ -32,7 +32,7 @@ in `api/voice.py` and its use stay as they are.
 
 **Independent test**: Let Allegro agree to a moment, stay silent and measure the time.
 
-- [ ] T004 [US2] Recognize the listed phrases in Allegro's words and wait 60 seconds in `code/backend/src/caller_runtime/services/idle_question.py`, steps 1 to 3 and "The list of phrases" of the plan (FR-004, FR-005)
+- [X] T004 [US2] Recognize the listed phrases in Allegro's words and wait 60 seconds in `code/backend/src/caller_runtime/services/idle_question.py`, steps 1 to 3 and "The list of phrases" of the plan (FR-004, FR-005)
   Tests first, in `unit/test_idle_question.py`: a table with each phrase in a sentence, both forms of the apostrophe, a phrase in two pieces, and sentences that must not match ("No problem", "One moment please, I'm checking"). Then the times: 60 seconds with a limit of 30, the idle limit with 120, words of the caller that arrive late, words of the caller that end the moment, also after a new connection of the voice model, and a phrase in the question itself. In `integration/test_voice_session_end.py`: the call of the issue from "One moment" to the question, and `moment` in the event. Add the requested moment to `docs/conversation-endpoints.md` with its diagram, `docs/architecture.md`, `docs/runbooks/scaling.md`, `docs/configuration-guide.md`, `docs/capacity.md` and `docs/runbooks/monitoring.md`.
   Check: `<pytest> tests/integration tests/unit tests/contract/test_voice_endpoint.py` and `<check>` pass.
 

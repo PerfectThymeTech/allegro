@@ -577,10 +577,17 @@ caller is still there. The call stays open and goes on listening:
 - **The caller stays silent for another idle limit,** counted from the end of the question: the
   goodbye follows (see [server-side end](#server-side-end)).
 
-With a limit of 30 seconds, a silent call therefore ends after about a minute and keeps its place
-among the parallel calls until then. If the question can't be sent, the call ends at the same
-time without it. The limits for the whole call and the sign-in don't wait for an answer. The
-runtime reports each question as `test.idle.question`, without content (see
+A caller who asked for a moment gets at least 60 seconds of quiet before the question, or the idle
+limit if that is longer. The runtime recognizes this by Allegro's own answer: its words since the
+caller last spoke contain a phrase such as "take your time", "no rush" or "keine Eile". The short
+English and German list is `MOMENT_PHRASES` in `services/idle_question.py`. It needs no model
+request, and after an answer without a listed phrase the question comes at the normal idle limit.
+Until the question, the runtime renews the idle limit. Words of the caller end the moment.
+
+With a limit of 30 seconds, a silent call therefore ends after about a minute, or after about 90
+seconds if the caller asked for a moment, and keeps its place among the parallel calls until then.
+If the question can't be sent, the call ends at the same time without it. The limits for the whole
+call and the sign-in don't wait for an answer. The runtime reports each question as `test.idle.question`, without content (see
 [monitoring](runbooks/monitoring.md)). A text conversation gets no question.
 
 ### Server-side end
@@ -619,7 +626,12 @@ sequenceDiagram
     participant A as Test authority
     participant G as Goodbye agent (text model)
     participant L as GPT-Live
-    opt the caller is silent: 3 s before the idle limit while listening
+    opt the caller asked for a moment
+        loop 3 s before each idle limit, until 60 s of quiet have passed
+            R->>A: renew the idle limit
+        end
+    end
+    opt the caller is silent: 3 s before the idle limit while listening, or after the moment
         R->>A: renew the idle limit
         R->>L: commentary(ask whether the caller is still there)
         L-->>R: question audio

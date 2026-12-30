@@ -983,13 +983,16 @@ def create_router(
                     if segments is None:
                         continue
                     if reason in (None, "inactivity"):
-                        step = session.idle_question.look(reached=reason is not None)
-                        if step == "ask":
+                        step = session.idle_question.look(
+                            utc_now(), listening=listening.listening, reached=reason is not None
+                        )
+                        if step in ("ask", "wait"):
                             # The next idle limit starts now, also if nobody hears the question.
                             deadline = await renew()
                             if deadline is not None:
                                 listening.renewed(deadline)
-                                await session.ask_idle_question(segments.current)
+                                if step == "ask":
+                                    await session.ask_idle_question(segments.current)
                         if step != "goodbye":
                             continue
                         reason = "inactivity"

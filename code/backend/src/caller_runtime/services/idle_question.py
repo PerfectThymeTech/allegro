@@ -2,10 +2,14 @@
 
 When the idle limit is reached, the runtime first has GPT-Live ask whether the caller is still
 there and goes on listening. Only when the caller stays silent for another idle limit does the
-goodbye come (`session_end.py`). The question is an application constant that GPT-Live says in the
-conversation's language: no caller or model text reaches it.
+goodbye come (`session_end.py`). A caller who asked for a moment gets at least 60 seconds before
+the question: Allegro's own answer, such as "Take your time", says so. The question is an
+application constant that GPT-Live says in the conversation's language: no caller or model text
+reaches it.
 """
 
+import re
+from datetime import datetime, timedelta
 from typing import Final, Literal
 
 QUESTION: Final = (
@@ -13,7 +17,49 @@ QUESTION: Final = (
     "one short sentence, in the language of the conversation, and then wait for their answer."
 )
 QUESTION_SEND_SECONDS: Final = 1.0
-Step = Literal["ask", "goodbye"]
+MOMENT: Final = timedelta(seconds=60)
+# Allegro's words when the caller asked for a moment. A caller whose answer has none of them gets
+# the question at the idle limit.
+MOMENT_PHRASES: Final = (
+    "take your time",
+    "time you need",
+    "no rush",
+    "no hurry",
+    "when you're ready",
+    "whenever you're ready",
+    "when you have it",
+    "once you have it",
+    "when you've got it",
+    "once you've got it",
+    "I'll wait",
+    "sich Zeit",
+    "dir Zeit",
+    "ruhig Zeit",
+    "so viel Zeit",
+    "keine Eile",
+    "kein Stress",
+    "in Ruhe",
+    "ich warte",
+    "soweit sind",
+    "so weit sind",
+    "soweit bist",
+    "so weit bist",
+)
+Step = Literal["ask", "wait", "goodbye"]
+
+
+def _plain(text: str) -> str:
+    """Whole words only: no upper case, no punctuation, and "you're" as "youre"."""
+    words = re.sub(r"['\u2019\u2018\u02bc`]", "", text.casefold())
+    return f" {' '.join(re.findall(r'\w+', words))} "
+
+
+_PHRASES: Final = tuple(_plain(phrase) for phrase in MOMENT_PHRASES)
+
+
+def grants_a_moment(text: str) -> bool:
+    plain = _plain(text)
+    return any(phrase in plain for phrase in _PHRASES)
 
 
 class IdleQuestion:
@@ -21,19 +67,56 @@ class IdleQuestion:
 
     def __init__(self) -> None:
         self.asked = False
+        # The caller of the last question had asked for a moment.
+        self.moment = False
+        # Allegro's words since the caller last spoke, and when the first of them began, on the
+        # clock of the GPT-Live connection `_generation`.
+        self._words: list[str] = []
+        self._began_ms = 0.0
+        self._generation: int | None = None
+        self._quiet_since: datetime | None = None
+        self._waiting = False
 
-    def caller(self) -> None:
-        """Counted words of the caller: the next silence gets a question of its own."""
+    def allegro(self, words: str, *, generation: int, start_ms: float) -> None:
+        self._speech()
+        if not self._words or generation != self._generation:
+            self._words, self._began_ms, self._generation = [], start_ms, generation
+        self._words.append(words)
+
+    def caller(self, *, generation: int, end_ms: float) -> None:
+        """Counted words of the caller: the next silence gets a question of its own.
+
+        The transcript lags: "One moment" can arrive after Allegro's "Take your time", which then
+        still holds.
+        """
+        self._speech()
         self.asked = False
+        if generation != self._generation or end_ms > self._began_ms:
+            self._words = []
 
-    def look(self, *, reached: bool) -> Step | None:
+    def _speech(self) -> None:
+        self._quiet_since = None
+        self._waiting = False
+
+    def look(self, now: datetime, *, listening: bool, reached: bool) -> Step | None:
         """The next step, or None. `reached`: the idle limit passed while the caller could speak.
 
-        A question counts as asked from here on, so a call also ends when it can't be sent.
+        "wait": renew the idle limit, the moment isn't over. A question counts as asked from here
+        on, so a call also ends when it can't be sent.
         """
-        if not reached:
+        if not (listening or reached):
+            self._speech()
+            return None
+        self._quiet_since = self._quiet_since or now
+        over = now - self._quiet_since >= MOMENT
+        if not reached and not (self._waiting and over):
             return None
         if self.asked:
             return "goodbye"
+        self.moment = grants_a_moment("".join(self._words))
+        if self.moment and not over:
+            self._waiting = True
+            return "wait"
+        self._waiting = False
         self.asked = True
         return "ask"

@@ -887,7 +887,9 @@ what GPT-Live or a model request does not confirm in time is settled as `release
 replica writes an owner heartbeat every 10 seconds while it holds slots and sweeps the authority every
 5 seconds: it releases slots that were fenced 20 seconds ago and slots whose owner has not written a
 heartbeat for 20 seconds (a restarted or lost replica). A voice test the service ends (a second idle
-limit without a word after Allegro asked whether the caller is still there, 25 seconds before the time limit or the sign-in expiry, or the conversation size limit)
+limit without a word after Allegro asked whether the caller is still there, which it does no earlier
+than after 60 seconds if the caller asked for a moment, 25 seconds before the time limit or the
+sign-in expiry, or the conversation size limit)
 moves to `closing`: the open wait's remarks stop, caller audio is no longer forwarded, the Goodbye
 agent writes a short goodbye within 5 seconds (or a fixed guidance stands in), GPT-Live says it, and
 the session closes normally by `closeBy` with `ended` `inactivity`, `time_limit` or
@@ -897,7 +899,7 @@ and [scaling](runbooks/scaling.md#slot-release-after-a-failure).
 ```mermaid
 stateDiagram-v2
     [*] --> active: admission
-    active --> active: idle limit, the caller is asked
+    active --> active: idle limit, the caller is asked or has a requested moment
     active --> closing: next idle limit without a word, time limit, sign-in expiry or size limit
     closing --> released: goodbye delivered or closeBy, verified close
     active --> released: Stop, verified close

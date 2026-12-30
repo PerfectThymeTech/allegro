@@ -766,7 +766,7 @@ class ConversationExecutor:
             "test.idle.question",
             "success" if sent else "failure",
             reason="asked" if sent else "unavailable",
-            fields={"moment": False},
+            fields={"moment": self.idle_question.moment},
         )
 
     def end_waits(self, reason: EndReason, task_id: str | None = None) -> None:
@@ -828,7 +828,11 @@ class ConversationExecutor:
             raise PermissionError("transcript_limit")
         if speaker == "caller" and input_audio_accepted and event["delta"].strip():
             await self._renew_idle(generation)
-            self.idle_question.caller()
+            self.idle_question.caller(generation=generation, end_ms=event["end_ms"])
+        if speaker == "assistant" and event["delta"].strip():
+            self.idle_question.allegro(
+                event["delta"], generation=generation, start_ms=event["start_ms"]
+            )
         if event["delta"].strip():
             # Words of either side hold back a due remark; audio alone never does (R10).
             heard = time.monotonic()
