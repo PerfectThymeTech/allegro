@@ -55,12 +55,12 @@ run "platform_metric_alerts_per_app" {
   }
 }
 
-run "log_query_alerts_cover_dependency_failures_latency_and_handovers" {
+run "log_query_alerts_cover_dependency_failures_handovers_and_slot_releases" {
   command = plan
 
   assert {
-    condition     = toset(keys(azurerm_monitor_scheduled_query_rules_alert_v2.this)) == toset(["dependency-failures", "latency", "handover-failures", "slow-slot-release"]) && length(azurerm_monitor_scheduled_query_rules_alert_v2.records) == 0
-    error_message = "Retain all four existing alerts and no metadata alert by default."
+    condition     = toset(keys(azurerm_monitor_scheduled_query_rules_alert_v2.this)) == toset(["dependency-failures", "handover-failures", "slow-slot-release"]) && length(azurerm_monitor_scheduled_query_rules_alert_v2.records) == 0
+    error_message = "Expect exactly these three log alerts and no metadata alert by default."
   }
 
   assert {

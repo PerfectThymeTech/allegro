@@ -38,7 +38,7 @@ before it. Module paths are below `code/infra/terraform/`.
 
 **Independent test**: Check a plan that deletes the latency alarm, and one that deletes another alarm.
 
-- [ ] T004 [US3] Remove the latency alarm from `modules/monitoring/main.tf` and `variables.tf` and let `code/tools/scripts/terraform_delivery.py` delete it and a budget that is switched off, steps 2 and 4 of the plan (FR-002)
+- [X] T004 [US3] Remove the latency alarm from `modules/monitoring/main.tf` and `variables.tf` and let `code/tools/scripts/terraform_delivery.py` delete it and a budget that is switched off, steps 2 and 4 of the plan (FR-002)
   Tests first, in `code/tools/tests/test_terraform_delivery.py`: each of the two addresses alone, both together and next to other changes are accepted. Replacing one of them, deleting any other alarm, the action group or the workspace, and a similar address without its key stay blocked. In `modules/monitoring/tests/monitoring.tftest.hcl`, expect exactly the three remaining log alarms and rename the run. Keep the constant and the branch apart from those of #594. Remove the row `latency` in `docs/runbooks/monitoring.md`, add the exception as the last one in `docs/runbooks/terraform-delivery.md` and update the README of the module.
   Check: `uv run --project code/tools --locked python -m pytest -q code/tools/tests/test_terraform_delivery.py`, `<terraform>` and `<check>` pass.
 

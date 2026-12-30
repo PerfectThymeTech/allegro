@@ -462,7 +462,6 @@ flowchart LR
 | `replicas` per app | Platform metric `Replicas` | The minimum drops below 1 | The app is not running; the revision is unhealthy or the environment is failing; run the environment check and roll back if needed |
 | `cpu` and `memory` per app | Platform metrics `CpuPercentage`, `MemoryPercentage` | The average exceeds `alerts.cpu_percent` or `alerts.memory_percent` | Check for a stuck session; the apps have one replica, so a sustained value means the container size needs review |
 | `dependency failures` | Log query over `test.alert` with `reason_code=dependency_failures` ([application alerts](#feature-002-application-alerts)) | The first such event in 15 minutes | Find the event in the workspace; `service` names the app, and its `test.*` events with `reason_code=unavailable` just before name the failed step. Then check the dependency (data store, vault, Foundry account) and the private endpoint state |
-| `latency` | Log query over `latency_ms` in the structured events | More than five events slower than `alerts.latency_ms` | Compare with model latency; the deployment has no measured capacity target ([capacity](../capacity.md)) |
 | `handover-failures` | Log query over `test.handover` | More than 20 % of at least 10 handovers refused | Follow [Handover failures](#handover-failures) |
 | `record-drops` | Runtime `conversation_record.write` with `reason_code=dropped` | More than one affected five-minute bin in 15 minutes | Follow [Conversation record drops](#conversation-record-drops) |
 | `budget-models` (optional) | Azure budget on the actual cost of the account with the models | The cost of the month reaches 80 % and 100 % of `monthly_model_budget` | Look at the cost of the account in Azure and decide whether to switch [evaluation](evaluation.md) off; nothing stops by itself |
@@ -496,7 +495,8 @@ delay of hours to a day, so an e-mail can arrive after the limit is passed.
 A plan from the last day of a month may be refused when it is applied in the next one: plan again.
 
 **Change or switch off:** Change the amount, or take the setting out, and deploy. Without the setting, the
-deployment deletes the budget. Do this before you go back to a version that doesn't know the setting.
+deployment [deletes the budget](terraform-delivery.md). Do this before you go back to a version that
+doesn't know the setting.
 
 ## Metric Contract
 
@@ -571,7 +571,8 @@ durable receipt, an action-group acknowledgment or a live monitoring acceptance 
 3. After a deployment, run the environment check with `--test-alert` and record the receipt.
 4. Application-level events (`cleanup_uncertain`, `dependency_failures`, `latency_high`) are classified inside the
    services as described at the top of this guide and reach the workspace through the console logs. Only
-   `dependency_failures` raises an environment alert; look up the other two in the logs.
+   `dependency_failures` raises an environment alert; look up the other two in the logs. Latency has no alert,
+   because no target is agreed for it.
 5. Expect up to three e-mails for one failure: the log-query alerts look at the last 15 minutes every 5 minutes.
    More of them mean that the failure goes on.
 

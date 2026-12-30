@@ -51,7 +51,6 @@ variable "alerts" {
     restart_count  = number
     cpu_percent    = number
     memory_percent = number
-    latency_ms     = optional(number, 3000)
   })
 
   validation {
