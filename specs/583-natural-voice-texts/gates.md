@@ -1,13 +1,13 @@
 ---
 feature: 583-natural-voice-texts
 issue: 583
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -50,3 +50,5 @@ as a person's answer or approval.
 - 2026-12-30 — analyze pass 1: one LOW finding, F1, the place for the result of the repeated calls was missing
 - 2026-12-30 — agent decision Q5 (F1, LOW): link the result of the repeated calls in this pull request or the release record — constitution XVIII names these two places
 - 2026-12-30 — plan updated for F1; the tasks still fit and stay as they are
+- 2026-12-30 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-30 — approval question Q6 published for the clean design; the answers to Q1 to Q4 are in https://github.com/PerfectThymeTech/allegro/pull/592#issuecomment-8207073807
