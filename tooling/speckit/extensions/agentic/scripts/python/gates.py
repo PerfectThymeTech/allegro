@@ -401,6 +401,18 @@ def _anchored_statement(text: str, anchor: str, spec: bool) -> str:
     return "\n".join(lines[start:end])
 
 
+def _still_stated(cited: str, text: str, anchor: str, spec: bool) -> bool:
+    """Whether `text` still says what was `cited`: at the anchor or, for a line range, word for word at one other place."""
+    if _anchored_statement(text, anchor, spec) == cited:
+        return True
+    if not re.fullmatch(r"L\d+(?:-L\d+)?", anchor):
+        return False
+    lines, wanted = text.splitlines(), cited.splitlines()
+    size = len(wanted)
+    found = [i + 1 for i in range(len(lines) - size + 1) if lines[i:i + size] == wanted]
+    return len(found) == 1 and _anchored_statement(text, f"L{found[0]}-L{found[0] + size - 1}", spec) == cited
+
+
 def _source_verified(feature_dir: Path, source: object, at: str = "") -> bool:
     """Check the pinned citation as of `at` (a grant revision) or the working tree.
 
@@ -431,9 +443,9 @@ def _source_verified(feature_dir: Path, source: object, at: str = "") -> bool:
         if root is None or not feature_dir.resolve().is_relative_to(root):
             return False
         _local_git(root, "merge-base", "--is-ancestor", revision, at or _history())
-        # Only the cited part counts: other pull requests change the rest of the document (#427).
+        # Only the cited part counts: other pull requests change the rest of the document (#427), also above it (#524).
         cited = _anchored_statement((_historical_document if at else _pinned_document)(root, revision, name), anchor, is_spec)
-        if not cited or cited != _anchored_statement(current(name), anchor, is_spec):
+        if not cited or not _still_stated(cited, current(name), anchor, is_spec):
             return False
         if is_spec:
             return (_has_approval(_historical_document(root, revision, ledger))
@@ -461,6 +473,7 @@ def _impact_values(impact: object, problems: list[str]) -> dict[str, str]:
 
 
 NO_SCOPE = "Missing, malformed or duplicate sdd-scope"
+UNVERIFIED = "Unverified requirement source"
 
 
 def classify_scope(feature_dir: Path) -> dict:
@@ -496,7 +509,8 @@ def _classify(feature_dir: Path, scope: dict, *, prior: bool = False,
     source = scope.get("source")
     proven = source is not None and _source_verified(feature_dir, source, at)
     if source is not None and not proven:
-        problems.append("Unverified requirement source")
+        reference = str(source.get("reference")) if isinstance(source, dict) else ""
+        problems.append(f"{UNVERIFIED}: {reference}" if re.fullmatch(r"[\w./#-]+", reference) else UNVERIFIED)
     values = _impact_values(scope["impact"], problems) if scope else dict.fromkeys(IMPACTS, "unknown")
 
     # Uncertainty can add evidence, never remove it. Breaking interfaces and
@@ -1230,7 +1244,7 @@ def evidence(feature: Path, data: dict, body: str, through: str = "") -> dict:
         valid["current scope"] = valid["current scope"] and _final_proof(feature, data, body, approval)
     valid["expected outcome"] = _substantive(scope.get("expected"))
     source = scope.get("source")
-    valid["requirement link"] = bool(source) and "Unverified requirement source" not in decision["problems"]
+    valid["requirement link"] = bool(source) and not any(p.startswith(UNVERIFIED) for p in decision["problems"])
     # Unlike an empty label, a task may end in a colon that introduces its indented details.
     texts = [TASK_LABELS_RE.sub("", line[TASK_RE.match(line).end():]) for line in tasks]
     valid["tasks"] = bool(tasks) and all(_substantive(text.strip(" \t*-`:")) for text in texts)

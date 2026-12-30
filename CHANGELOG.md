@@ -199,6 +199,14 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   Answers to an agent's questions also count without the ID of the list, while
   the pull request has had only one list. Converge finishes with one push
   ([upgrade notes](docs/versioning.md#280-to-290)).
+- Upgraded from 2.9.0 to
+  [agentic-engineering 2.9.1](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.9.1)
+  ([#232](https://github.com/PerfectThymeTech/allegro/issues/232)).
+  A citation in a spec whose text only moved to other lines no longer stops a
+  pull request in the merge queue. Reviews don't report the state of required
+  checks. `sdd:ready` and `assess:ready` start Copilot again after its pull
+  request was closed
+  ([upgrade notes](docs/versioning.md#290-to-291)).
 
 ### Changed (Allegro differences from the template)
 

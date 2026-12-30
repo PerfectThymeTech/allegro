@@ -1445,6 +1445,68 @@ class AuthorGateTest(unittest.TestCase):
             self.assertIn("DRY RUN: gh api -X DELETE repos/octo/repo/issues/7/lock --silent", lines[lock + 1:])
             self.assertEqual(output_path.read_text(encoding="utf-8"), "allowed=false\n")
 
+    def restart(self, pulls, left=()):
+        """Run the gate for issue 7. Returns its output and its gh calls, each with the token it used."""
+        calls = []
+
+        def gh(args, env=None, **kwargs):
+            calls.append((" ".join(args[1:]), (env or os.environ)["GH_TOKEN"]))
+            answer = pulls if args[1:3] == ["pr", "list"] else {"assignees": [{"login": login} for login in left]}
+            return subprocess.CompletedProcess(args, 0, json.dumps(answer), "")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            event_path, output_path = Path(tmp, "event.json"), Path(tmp, "output")
+            event_path.write_text(json.dumps(self.event("OWNER")), encoding="utf-8")
+            env = {"GITHUB_EVENT_PATH": str(event_path), "GITHUB_OUTPUT": str(output_path), "GITHUB_REPOSITORY": "octo/repo",
+                   "LABEL": "sdd:ready", "DRY_RUN": "", "GH_TOKEN": "workflow", "ASSIGN_TOKEN": "owner"}
+            with patch.dict(os.environ, env), patch.object(author_gate, "fetch_comments", return_value=[]), \
+                    patch.object(author_gate.subprocess, "run", side_effect=gh), redirect_stdout(StringIO()):
+                self.assertEqual(author_gate.main(), 0)
+            return output_path.read_text(encoding="utf-8"), calls
+
+    def pull(self, branch="copilot/count", body="", closes=("octo/repo", 7), fork=False):
+        return {"url": "https://github.com/octo/repo/pull/9", "headRefName": branch, "body": body, "isCrossRepository": fork,
+                "closingIssuesReferences": [{"url": "https://github.com/{}/issues/{}".format(*closes)}] if closes else []}
+
+    def test_copilot_is_taken_off_the_issue_so_that_a_new_assignment_starts_a_session(self):
+        """#507: assigning Copilot again changed nothing, and the intake still announced a start."""
+        for pulls in ([], [self.pull(fork=True)], [self.pull(branch="someone/count")], [self.pull(closes=("octo/other", 7))],
+                      [self.pull(closes=("octo/repo", 17))], [self.pull(body="Refs #70", closes=None)]):
+            with self.subTest(pulls=pulls):
+                output, calls = self.restart(pulls, left=["someone"])
+                self.assertEqual(output, "allowed=true\n")
+                self.assertEqual(calls[-1], ("api -X DELETE repos/octo/repo/issues/7/assignees -f "
+                                             "assignees[]=copilot-swe-agent[bot]", "owner"))
+        with self.assertRaisesRegex(SystemExit, "still assigned"):
+            self.restart([], left=["someone", "Copilot"])
+
+    def test_an_open_pull_request_of_copilot_is_linked_instead_of_a_new_start(self):
+        for pull in (self.pull(), self.pull(body="Refs #7\r\n\r\nAn assessment.", closes=None)):
+            with self.subTest(pull=pull):
+                output, calls = self.restart([pull])
+                self.assertEqual(output, "allowed=false\n")
+                self.assertIn(("issue edit 7 --repo octo/repo --remove-label sdd:ready", "workflow"), calls)
+                self.assertIn(pull["url"], calls[-1][0])
+                self.assertFalse([call for call, _ in calls if "/assignees" in call])
+
+    @unittest.skipIf(os.name == "nt", "runs the workflow's Bash step")
+    def test_the_intakes_announce_a_start_only_after_a_real_assignment(self):
+        for intake, running in (("sdd-intake", "sdd:specify"), ("assess-intake", "assess:running")):
+            source = (ROOT / f".github/workflows/{intake}.md").read_text(encoding="utf-8")
+            step = source.split("      - name: Say what happens next\n        run: |\n", 1)[1].split("\nsafe-outputs:", 1)[0]
+            for assigned in ("issue:7:copilot", ""):
+                with self.subTest(intake=intake, assigned=assigned), tempfile.TemporaryDirectory() as tmp:
+                    gh = Path(tmp, "gh")
+                    gh.write_text(f'#!/bin/bash\n[ "$2" = view ] && echo {running} || cat > "{tmp}/comment"\n', encoding="utf-8")
+                    gh.chmod(0o755)
+                    subprocess.run(["bash", "-c", textwrap.dedent(step)], check=True, timeout=60, stdout=subprocess.DEVNULL, env={
+                        **os.environ, "PATH": f"{tmp}:{os.environ['PATH']}", "ISSUE": "7", "ASSIGNED": assigned,
+                        "GITHUB_REPOSITORY": "octo/repo", "REQUESTER": "someone", "SDD_INTAKE_ASSIGN": "auto"})
+                    comment = Path(tmp, "comment")
+                    self.assertEqual(comment.exists(), bool(assigned))
+                    if assigned:
+                        self.assertTrue(comment.read_text(encoding="utf-8").startswith("Copilot is starting"))
+
 
 class TriageSweepTest(unittest.TestCase):
     HEAD = "a" * 40

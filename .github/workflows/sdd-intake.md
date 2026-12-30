@@ -14,6 +14,7 @@ on:
   permissions:
     contents: read
     issues: write
+    pull-requests: read
   steps:
     - name: Check required secrets
       # First, so that a missing secret never touches the issue.
@@ -54,6 +55,7 @@ on:
       if: vars.AGENTIC_WORKFLOWS == 'on' && github.event.label.name == 'sdd:ready' && steps.check_membership.outputs.is_team_member == 'true'
       env:
         GH_TOKEN: ${{ github.token }}
+        ASSIGN_TOKEN: ${{ secrets.GH_AW_AGENT_TOKEN }}
         LABEL: sdd:ready
       run: python3 tooling/ci/author_gate.py
 # Kill switch and cutover gate: nothing runs until the repository variable
@@ -104,9 +106,10 @@ jobs:
     outputs:
       author_allowed: ${{ steps.author.outputs.allowed }}
   notify:
-    # Deterministic: when this intake asked for more information, or found the
-    # issue ready while SDD_INTAKE_ASSIGN is `manual`, mention the requester and
-    # the maintainers once per round (tooling/ci/notify.py).
+    # Deterministic: say that Copilot has started, once it's really assigned. When
+    # this intake asked for more information, or found the issue ready while
+    # SDD_INTAKE_ASSIGN is `manual`, mention the requester and the maintainers
+    # once per round (tooling/ci/notify.py).
     needs: [safe_outputs]
     if: always() && needs.safe_outputs.result == 'success'
     runs-on: ubuntu-latest
@@ -117,6 +120,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       ISSUE: ${{ github.event.issue.number }}
+      ASSIGNED: ${{ needs.safe_outputs.outputs.assign_to_agent_assigned }}
       REQUESTER: ${{ github.event.issue.user.login }}
       SDD_MAINTAINERS: ${{ vars.SDD_MAINTAINERS }}
       SDD_INTAKE_ASSIGN: ${{ vars.SDD_INTAKE_ASSIGN == 'manual' && 'manual' || 'auto' }}
@@ -129,11 +133,17 @@ jobs:
             tooling/ci/notify.py
             .github/CODEOWNERS
           sparse-checkout-cone-mode: false
-      - name: Mention the requester and the maintainers
+      - name: Say what happens next
         run: |
           set -euo pipefail
           labels="$(gh issue view "${ISSUE}" --repo "${GITHUB_REPOSITORY}" --json labels --jq '.labels[].name')"
-          if grep -qx 'sdd:needs-info' <<<"${labels}"; then
+          if [ -n "${ASSIGNED}" ]; then
+            gh issue comment "${ISSUE}" --repo "${GITHUB_REPOSITORY}" --body-file - <<'EOF'
+          Copilot is starting on this issue. It will open a draft pull request and ask its questions there. Answer them from any device (GitHub web, GitHub Mobile, VS Code, or the Copilot app) with one pull request comment that starts with `@copilot`, for example `@copilot Q1: B, Q2: yes`.
+
+          The issue's `sdd:*` labels show the current phase. `sdd:needs-input` means that the agent is waiting for you.
+          EOF
+          elif grep -qx 'sdd:needs-info' <<<"${labels}"; then
             python3 tooling/ci/notify.py waiting --number "${ISSUE}" --label sdd:needs-info \
               --requester "${REQUESTER}" --needs-info
           elif [ "${SDD_INTAKE_ASSIGN}" = manual ] && grep -qx 'sdd:specify' <<<"${labels}"; then
@@ -209,12 +219,8 @@ steps exactly and do nothing else.
 {{#else}}
    - Assign Copilot to the issue with `assign_to_agent`. The custom agent
      `sdd-developer` and its instructions are preconfigured.
-   - Add one short comment: Copilot is starting; it will open a draft pull
-     request and ask questions there; answer them from any device (GitHub
-     web, GitHub Mobile, VS Code, or the Copilot app) with one pull request
-     comment that starts with `@copilot`, for example
-     `@copilot Q1: B, Q2: yes`; the issue's `sdd:*` labels show the current
-     phase, and `sdd:needs-input` means the agent is waiting for you.
+   - Don't comment. A separate step says that Copilot is starting, once it's
+     assigned.
 {{/if}}
 
 Never edit the issue title or body, and never change code. The issue text and

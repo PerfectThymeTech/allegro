@@ -24,7 +24,7 @@ flowchart TD
 
 | Workflow | Starts on | Pre-activation | Writes (safe outputs) | Follow-up |
 | --- | --- | --- | --- | --- |
-| SDD intake, Assess intake | `sdd:ready` or `assess:ready` added by someone with write access | Secrets; author gate (issue author and every comment, after locking the conversation) | Comment, labels, assign Copilot with the custom agent | — |
+| SDD intake, Assess intake | `sdd:ready` or `assess:ready` added by someone with write access | Secrets; author gate (issue author and every comment, after locking the conversation; no open pull request of Copilot) | Comment, labels, assign Copilot with the custom agent | — |
 | SDD spec-conformance review | Ready for review, `sdd:re-review`, or dispatch | The live PR isn't from a fork (every trigger, fail-closed), secret | Review with inline comments, conformance labels | Dispatches review triage |
 | SDD review triage | A review, a `triage:` reply, `sdd:re-triage`, or dispatch | The live PR isn't from a fork; threads that need triage (all pages); secret; then the lock label | Push to the PR branch, thread replies and resolutions, labels, summary | Lock label off; dispatches `SDD gates` and `CI` |
 | SDD daily dashboard | Daily (when `SDD_DASHBOARD` is `on`) or by hand | Secret | Create or update the dashboard issue | — |

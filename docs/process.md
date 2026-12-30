@@ -59,6 +59,9 @@ only if you have a preference.
 | Web, to choose the model and effort | **Assign** → **Copilot**, with the `sdd-developer` agent, **Claude Opus 5.6**, and effort **High**. `sdd:ready` [can't set the effort](setup.md#intake-assignment) |
 | VS Code, the Copilot CLI, or the Copilot app | Run `/speckit-agentic-start 42` in a checkout |
 
+To start an issue over, close Copilot's pull request and add `sdd:ready` again.
+While that pull request is open, the intake only links it and removes the label.
+
 The same command resumes a feature: it reads the feature's
 [ledger](#the-gate-ledger) and continues at the first open stage.
 
@@ -378,6 +381,8 @@ size of the diff:
 - A diagram for visual output is required unless the spec records
   `Diagram decision: not required`. The approval confirms that choice.
 - No track skips a human decision, a check, or a review.
+- A cited requirement may move within its file, but its text must stay the same. For a
+  citation by line numbers, the text has to be at these lines or exactly once elsewhere.
 
 > **Allegro:** these tracks decide which files a feature needs. The tracks in
 > Constitution X (Compact, Standard, Enhanced) decide how deep the analysis
