@@ -49,10 +49,11 @@ For English, all of them are identical to today's.
 ## Conversation record
 
 The runtime sends `voice` only with `Prefer: call-voice`. It can stand next to the existing value:
-`Prefer: turn-latency, call-voice`. Totals and live conversations don't change.
+`Prefer: turn-latency, call-voice`. Totals and live conversations don't change. The whole contract is
+[version 1.3.0](conversation-records.openapi.json); only this field is new.
 
 ```json
-{"channel": "voice", "voice": "nuri"}
+{"channels": ["voice"], "voice": "nuri"}
 ```
 
 A missing field means that the voice isn't known, or that it is a text conversation.

@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -50,3 +50,7 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision (voice platform rules): the start sentence also changes in the three older shipped voice rules for agents, not only in the voice instructions, because all of them say to start in English
 - 2026-12-30 — plan created or updated
 - 2026-12-30 — tasks created or updated
+- 2026-12-30 — analyze pass 1: 9 finding(s), 6 MEDIUM and 3 LOW, no size limit exceeded; all settled as agent decisions
+- 2026-12-30 — agent decision Q5 (C1, C2, C3, I3; MEDIUM and LOW): the two published contracts change in the same tasks as their fields, and the record contract 1.3.0 is part of this design — the constitution asks for contracts in the same change
+- 2026-12-30 — agent decision Q6 (U1, U2, U3; MEDIUM): three edge cases of the spec get a test of their own, an unreadable catalog, a test on a draft or an earlier version, and a missing expected language — the spec promises them
+- 2026-12-30 — agent decision Q7 (I1, I2; MEDIUM and LOW): the tasks name the test file that has the answers for a picked voice, and the record example uses the real field — both were wrong

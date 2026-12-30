@@ -57,7 +57,7 @@ Texts of an author and text conversations stay byte for byte the same.
 
 **The record (FR-013).** The policy of the conversation keeps the chosen voice and gives it to the
 record when it is created. Only the side that answers has it, never the voice of a simulated
-caller itself.
+caller itself. The published contract of the record gets version 1.3.0 with this field.
 
 ### Management
 
@@ -144,8 +144,9 @@ code/backend/src/caller_runtime/
   domain/voices.py, conversation.py, configuration.py, visibility.py, records.py
   composition.py, api/records.py
   services/modality_defaults.py, greeting.py, conversation.py, conversation_agents.py
-  services/conversation_policy.py, record_writer.py
+  services/conversation_policy.py, record_writer.py, record_queries.py
 code/contracts/permit_vector.py                    # one permit for both applications
+code/contracts/configuration.schema.json, conversation-records.openapi.json, README.md
 code/management/management_app/
   models/configuration.py, test_session.py, evaluation.py
   services/configuration_validation.py, configuration_publication.py, revision_changes.py
@@ -155,7 +156,7 @@ code/management/management_app/
   api/configuration.py, api/test_sessions.py
   state/settings.py, test_session.py, callers.py, conversation_timeline.py
   pages/channels.py, components/lab_voice.py, components/caller_editor.py
-docs/configuration-guide.md, conversation-endpoints.md, management-frontend.md
+docs/configuration-guide.md, conversation-endpoints.md, management-frontend.md, architecture.md
 docs/runbooks/configuration.md, conversation-records.md
 ```
 
