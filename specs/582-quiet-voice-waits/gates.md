@@ -69,3 +69,4 @@ as a person's answer or approval.
 - 2026-12-30 — scope comparison before T004: the issue, the approved spec, plan and tasks and the diff match, nothing was added to the scope
 - 2026-12-30 — T004 implemented: 155 conversation unit tests and 10 selected voice contract tests pass; a longer run of three voice and handover files hit its time limit after 113 passes without a failure, so the rest of those files, the unchanged suites and the quick check are still open for T003 and T004
 - 2026-12-30 — paused after the T004 code: session time budget; next are the results of CI for the pushed head, the ticks of T002 to T004 and converge
+- 2026-12-30 — the test file of the reproduction changed with T004, because its event reader must accept progress messages; the T001 test ran again with the new file, it fails in all five cases on the unfixed T001 source and passes on the current code
