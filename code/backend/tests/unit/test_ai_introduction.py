@@ -1,0 +1,207 @@
+import pytest
+
+from caller_runtime.domain import ai_introduction as intro
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Hi, this is Allegro, your digital assistant. How can I help?",
+        "I'm your AI assistant.",
+        "I\u2019m an AI and can help with orders.",
+        "You are talking to an automated assistant.",
+        "I'm Allegro, the chatbot of Contoso.",
+        "your virtual concierge assistant",
+        "your AI-powered assistant",
+        "No problem, I'm a bot.",
+        "I'm an artificial intelligence.",
+        "Ich bin Ihr KI-Assistent.",
+        "Ich bin eine KI.",
+        "Ich bin ein KI-System.",
+        "Sie sprechen mit unserem digitalen Assistenten.",
+        "Hier ist Ihre virtuelle Assistentin.",
+        "Ich bin Ihr digitaler Telefonassistent.",
+        "Je suis votre assistant num\u00e9rique.",
+        "Bonjour, je suis une IA.",
+        "Soy su asistente virtual.",
+        "Sono il suo assistente digitale.",
+        "Ik ben uw digitale assistent.",
+        "Jestem Twoim wirtualnym asystentem.",
+        "Jestem asystentem AI.",
+        "v\u00e1\u0161 digit\u00e1ln\u00ed asistent",
+        "din AI-assistent",
+    ],
+)
+def test_clear_words_for_a_machine_say_it(text):
+    assert intro.says_ai(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Hello and welcome! How can I help you today?",
+        "I can explain AI products.",
+        "Welcome to Contoso AI Solutions.",
+        "I'm Allegro, your assistant.",
+        "Ich bin Ihr Assistent.",
+        "We repair digital assistants.",
+        "We repair your digital assistant.",
+        "Wir reparieren digitale Assistenten.",
+        "Your assistant automatically finds your order.",
+        "Your assistant for digital services.",
+        "I'm not a bot.",
+        "Ich bin kein Roboter.",
+        "Je ne suis pas un robot.",
+        "J'ai votre commande.",
+        "Je suis votre assistant.",
+        "Soy su asistente.",
+        "Sono ai suoi ordini.",
+        "Ik ben uw assistent.",
+        "Jestem Twoim asystentem.",
+        "your friendly helper",
+    ],
+)
+def test_names_products_and_other_assistants_do_not_say_it(text):
+    assert not intro.says_ai(text)
+
+
+EN, DE = "I'm your digital assistant", "ich bin Ihr digitaler Assistent"
+GREETINGS = [
+    # Marked by the model: only the marks go.
+    ("Hi, this is Allegro, \u27e6your digital assistant\u27e7. How can I help?", None, None),
+    ("Guten Tag, \u27e6ich bin Ihr digitaler Assistent\u27e7. Wie kann ich helfen?", None, None),
+    (
+        "Dobr\u00fd den, \u27e6jsem v\u00e1\u0161 "
+        "po\u010d\u00edta\u010d\u27e7. Co si p\u0159ejete?",
+        None,
+        None,
+    ),
+    # Not marked, but it says it.
+    ("Hello, I'm the chatbot of Contoso. How can I help?", None, None),
+    ("Hallo, hier ist Ihr KI-Assistent. Wie kann ich helfen?", None, None),
+    (
+        "Dobr\u00fd den, jsem v\u00e1\u0161 digit\u00e1ln\u00ed asistent. Co si p\u0159ejete?",
+        None,
+        None,
+    ),
+    # Missing.
+    (
+        "Hello and welcome! How can I help you today?",
+        None,
+        f"Hello and welcome, {EN}! How can I help you today?",
+    ),
+    (
+        "Guten Tag. Wie kann ich Ihnen helfen?",
+        None,
+        f"Guten Tag, {DE}. Wie kann ich Ihnen helfen?",
+    ),
+    ("Dobr\u00fd den! Co si p\u0159ejete?", None, f"Dobr\u00fd den, {EN}! Co si p\u0159ejete?"),
+    ("Hello, how can I help you?", None, f"Hello, {EN}. How can I help you?"),
+    ("How can I help you?", None, f"{EN}. How can I help you?"),
+    (
+        "Wie kann ich Ihnen helfen?",
+        None,
+        "Ich bin Ihr digitaler Assistent. Wie kann ich Ihnen helfen?",
+    ),
+    (
+        "Welcome to our big day. How can I help you?",
+        None,
+        f"Welcome to our big day, {EN}. How can I help you?",
+    ),
+    (
+        "Welcome to St. Mary's clinic! How can I help you?",
+        None,
+        f"Welcome to St. Mary's clinic, {EN}! How can I help you?",
+    ),
+    ("Bienvenue ! Que puis-je faire ?", None, f"Bienvenue, {EN} ! Que puis-je faire ?"),
+    ("Hello and welcome", None, f"Hello and welcome, {EN}"),
+    ("# Welcome\n\nHow can I help you?", None, f"# Welcome, {EN}\n\nHow can I help you?"),
+    # A marked text that doesn't say it in a known language.
+    (
+        "Hello, I'm \u27e6your friendly helper\u27e7. How can I help?",
+        None,
+        f"Hello, I'm your friendly helper, {EN}. How can I help?",
+    ),
+    # Own words.
+    ("Hello! How can I help you?", "your chatbot", "Hello, I'm your chatbot! How can I help you?"),
+    (
+        "Hallo! Wie kann ich helfen?",
+        "Ihr KI-Helfer",
+        "Hallo, ich bin Ihr KI-Helfer! Wie kann ich helfen?",
+    ),
+    (
+        "Dobr\u00fd den! Co si p\u0159ejete?",
+        "v\u00e1\u0161 digit\u00e1ln\u00ed asistent",
+        "Dobr\u00fd den, v\u00e1\u0161 digit\u00e1ln\u00ed asistent! Co si p\u0159ejete?",
+    ),
+    ("Hello! How can I help?", "I'm a bot", "Hello, I'm a bot! How can I help?"),
+    ("Hello! How can I help?", "your friendly helper", f"Hello, {EN}! How can I help?"),
+]
+
+
+@pytest.mark.parametrize(("text", "own", "expected"), GREETINGS)
+def test_a_greeting_says_it_once_without_marks(text, own, expected):
+    result = intro.complete_greeting(text, own)
+    assert result == (intro.without_marks(text) if expected is None else expected)
+    # A completed greeting stays as it is.
+    assert intro.complete_greeting(result, own) == result or intro.language(text) == "unclear"
+
+
+ANSWERS = [
+    (
+        "\u27e6I'm your digital assistant\u27e7, and your order ships tomorrow. Anything else?",
+        "I'm your digital assistant, and your order ships tomorrow. Anything else?",
+    ),
+    (
+        "Hello! I'm your AI assistant. Your order ships tomorrow.",
+        "Hello! I'm your AI assistant. Your order ships tomorrow.",
+    ),
+    (
+        "Your order ships tomorrow. Anything else?",
+        f"{EN} \u2013 Your order ships tomorrow. Anything else?",
+    ),
+    (
+        "Ihre Bestellung kommt heute bei Ihnen an.",
+        "Ich bin Ihr digitaler Assistent \u2013 Ihre Bestellung kommt heute bei Ihnen an.",
+    ),
+    (
+        "\u27e6Jsem v\u00e1\u0161 po\u010d\u00edta\u010d\u27e7, "
+        "objedn\u00e1vka doraz\u00ed z\u00edtra.",
+        "Jsem v\u00e1\u0161 po\u010d\u00edta\u010d, objedn\u00e1vka doraz\u00ed z\u00edtra.",
+    ),
+    ("- Order 1\n- Order 2", f"{EN}.\n\n- Order 1\n- Order 2"),
+    ("| Order | State |\n| --- | --- |\n", f"{EN}.\n\n| Order | State |\n| --- | --- |\n"),
+    (
+        "\u27e6Your order ships tomorrow. Anything else?",
+        f"{EN} \u2013 Your order ships tomorrow. Anything else?",
+    ),
+    ("word " * 100, f"{EN} \u2013 " + "word " * 100),
+    ("", ""),
+    ("  \n", ""),
+]
+
+
+@pytest.mark.parametrize("size", [1, 3, 7, 500])
+@pytest.mark.parametrize(("text", "expected"), ANSWERS)
+def test_a_first_answer_in_pieces_says_it_once(text, expected, size):
+    first = intro.FirstAnswer()
+    taken = sent = ""
+    for start in range(0, len(text), size):
+        taken += text[start : start + size]
+        sent += first.feed(text[start : start + size])
+        assert sent or len(taken) < intro.HOLD_LIMIT
+    sent += first.finish()
+    assert sent == expected == intro.complete_answer(text)
+    assert intro.OPEN_MARK not in sent and intro.CLOSE_MARK not in sent
+
+
+def test_the_requests_name_the_words_in_use():
+    for request in (intro.greeting_request, intro.answer_request, intro.voice_rule):
+        assert "your digital assistant" in request() and "Ihr digitaler Assistent" in request()
+        assert 'with these words: "your chatbot"' in request("your chatbot")
+        assert request("your friendly helper") == request()
+
+
+@pytest.mark.parametrize("words", ["", " ", "a" * 121, "an AI\nbot", "an \u27e6AI\u27e7", "AI\x07"])
+def test_words_are_one_short_line_without_marks(words):
+    assert not intro.valid_words(words)

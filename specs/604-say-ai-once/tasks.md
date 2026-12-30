@@ -29,7 +29,7 @@ fixed before the next task is ticked.
 
 ## Phase 2: Foundation
 
-- [ ] T002 Add the words, the word check and the two functions in `code/backend/src/caller_runtime/domain/ai_introduction.py` (FR-001 to FR-004, FR-007, FR-012)
+- [X] T002 Add the words, the word check and the two functions in `code/backend/src/caller_runtime/domain/ai_introduction.py` (FR-001 to FR-004, FR-007, FR-012)
   Test in the new `code/backend/tests/unit/test_ai_introduction.py`, in tables:
   - texts that say it and texts that don't, in the seven languages of the [research](research.md), with "I can explain AI products.", "Ich bin Ihr Assistent." and "We repair digital assistants." among those that don't, and own words in Czech and Swedish, such as "váš digitální asistent" and "din AI-assistent", among those that do (FR-002);
   - whole greetings in English, German and Czech: marked, unmarked and without the half sentence; with default words, own words, and own words that don't say it; a first sentence that is a question; "Welcome to St. Mary's clinic!"; a French text with a space before "!"; a text without an end mark. The result says it once and has no marks (FR-001, FR-003, FR-007, FR-008);
