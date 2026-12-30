@@ -50,7 +50,7 @@ once with a temporary change that isn't committed, and sees the test fail (SC-00
 
 **Independent test**: Three rounds in a row with all CPUs busy.
 
-- [ ] T008 [US1] Run the changed tests three times in a row with all CPUs busy, file by file, step 7 of the plan (FR-001, FR-002, FR-005, SC-002)
+- [X] T008 [US1] Run the changed tests three times in a row with all CPUs busy, file by file, step 7 of the plan (FR-001, FR-002, FR-005, SC-002)
   Log the result of each file in the ledger, so that a later session continues with the next file. If a test fails, repair its wait and repeat the three rounds of this file.
   Check: the commands under "With all CPUs busy" in [quickstart](quickstart.md) pass three times for each of the eight files, and `git diff --stat origin/main...HEAD` lists no file of `code/management/management_app`.
 

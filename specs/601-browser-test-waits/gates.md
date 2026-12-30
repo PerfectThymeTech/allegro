@@ -11,8 +11,8 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-30
@@ -71,3 +71,6 @@ as a person's answer or approval.
 - 2026-12-30 — T007 done: the inspector test waits for the report that the delayed answer was sent and then for two later answers. Without the guard of the application the late answer added a row and the test failed. Ten repeats passed, the whole file passes with 29 tests, the check of T001 passes, the testing guide has the rule, and the quick check with 1721 tests and the documentation check pass
 - 2026-12-30 — T008 started, finished files so far: test_test_lab.py, test_overview.py, test_studio.py, test_studio_inspector.py, test_channels_page.py and test_live_now.py each passed three rounds in a row with all four CPUs busy, 22 cases per round together and no failure. Still open: test_command_palette.py with 6 cases and test_theme.py with 32 cases; an unfinished first round of test_command_palette.py was stopped and does not count. The set per file is each test whose own code or helper changed
 - 2026-12-30 — paused after six of the eight files of T008: session time budget
+- 2026-12-30 — resumed: T008 with test_command_palette.py and test_theme.py. Scope compared: the issue, the approved design and the whole diff agree, only task ticks, the recorded approval and the ledger changed since the approval; main has two new commits without a conflict and with the same agent rules, so it is not merged
+- 2026-12-30 — T008 done: test_command_palette.py with 6 cases and test_theme.py with 32 cases each passed three rounds in a row with all four CPUs busy, 70 to 95 seconds per round. With the six earlier files that makes 60 cases per round in eight files and no failure in any counted round. No file of the application is in the diff
+- 2026-12-30 — implementation complete. Scope compared with the final diff: the issue, the approved design and the change agree; eight test files, the stand-in server, the static check, the testing guide and this directory changed, nothing else. Only task ticks differ in the approved tasks
