@@ -36,6 +36,7 @@ from caller_runtime.domain.conversation import (
     WorkBudget,
     utc,
 )
+from caller_runtime.domain.voice_commands import LIVE_MODEL, LiveModel
 from caller_runtime.observability import Telemetry
 from caller_runtime.services.admission import (
     AdmissionError,
@@ -78,7 +79,14 @@ def timeline(document: dict[str, Any]) -> None:
 
 
 class GptLiveProtocol:
-    def __init__(self, *, instructions: str, voice: str) -> None:
+    def __init__(
+        self,
+        *,
+        instructions: str,
+        voice: str,
+        deployment: str = LIVE_MODEL,
+        model: LiveModel = LIVE_MODEL,
+    ) -> None:
         if (
             not isinstance(instructions, str)
             or not instructions.strip()
@@ -88,6 +96,7 @@ class GptLiveProtocol:
         ):
             raise ValueError("invalid_live_configuration")
         self._instructions, self._voice = instructions, voice
+        self._deployment, self._model = deployment, model
         self.provider_session_id: str | None = None
         self.voice_seconds = 0.0
         self.closed = False
@@ -98,7 +107,7 @@ class GptLiveProtocol:
         return {
             "type": "session.start",
             "session": {
-                "model": "gpt-live-1",
+                "model": self._deployment,
                 "instructions": self._instructions,
                 "audio": {"output": {"voice": self._voice}},
                 "delegation": {"type": "client"},
@@ -212,7 +221,13 @@ class GptLiveProtocol:
                     raise ValueError("changed_live_configuration")
                 keys(audio, {"output"}, {"format"})
                 if (
-                    any(session[key] != expected[key] for key in expected if key != "audio")
+                    any(
+                        session[key] != expected[key]
+                        for key in expected
+                        if key not in {"model", "audio"}
+                    )
+                    # Foundry doesn't document which of the two names it returns.
+                    or session["model"] not in (self._deployment, self._model)
                     or audio["output"] != expected["audio"]["output"]
                     or audio.get("format", PCM_FORMAT) != PCM_FORMAT
                     or session.get("status", "active") != "active"
@@ -391,6 +406,8 @@ class GptLiveAdapter:
         settlement_observer: SettlementObserver | None = None,
         telemetry: Telemetry | None = None,
         call_observer: Callable[[bool], None] | None = None,
+        deployment: str = LIVE_MODEL,
+        model: LiveModel = LIVE_MODEL,
     ) -> None:
         try:
             parts = urlsplit(endpoint)
@@ -418,6 +435,7 @@ class GptLiveAdapter:
         self._url = "https://" + (parts.netloc or "") + "/openai/v1"
         self._credential, self.admission, self.utc_now = credential, admission, utc_now
         self._voice, self._factory = voice, socket_factory
+        self._deployment, self._model = deployment, model
         self._settlement_observer = settlement_observer
         self._call_observer = call_observer
         self._telemetry = telemetry
@@ -430,7 +448,7 @@ class GptLiveAdapter:
             json.dumps(
                 {
                     "endpoint": endpoint.rstrip("/"),
-                    "model": "gpt-live-1",
+                    "model": deployment,
                     "voice": voice,
                     "delegation": "client",
                 },
@@ -446,7 +464,12 @@ class GptLiveAdapter:
             raise PermissionError("mode_mismatch")
         if slot.session_id in self._sessions or len(self._sessions) >= 5:
             raise PermissionError("live_session_busy")
-        protocol = GptLiveProtocol(instructions=instructions, voice=self._voice)
+        protocol = GptLiveProtocol(
+            instructions=instructions,
+            voice=self._voice,
+            deployment=self._deployment,
+            model=self._model,
+        )
         boundary = min(
             slot.auth_expires_at,
             slot.expires_at,

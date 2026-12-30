@@ -23,7 +23,7 @@ no setup and nothing shared to build first.
 
 **Goal**: The operator adds a second voice model, switches with one value, and takes the unused one out. **Independent test**: plan with today's values, with a second model and with the choice, and start a session with the resulting settings.
 
-- [ ] T002 [US1] Take the voice deployment and its model from the settings `CALLER_LIVE_DEPLOYMENT` and `CALLER_LIVE_MODEL` of [data-model.md](data-model.md#settings-of-the-runtime), with the refusals of *Runtime* in [the contract](contracts/voice-model.md#runtime) (FR-003, FR-004, FR-019)
+- [X] T002 [US1] Take the voice deployment and its model from the settings `CALLER_LIVE_DEPLOYMENT` and `CALLER_LIVE_MODEL` of [data-model.md](data-model.md#settings-of-the-runtime), with the refusals of *Runtime* in [the contract](contracts/voice-model.md#runtime) (FR-003, FR-004, FR-019)
   - Runtime, below `code/backend/src/caller_runtime/`: the settings in `settings.py`, handed over in `live.py` and `composition.py`; the request and the check of the answer in `adapters/gpt_live.py`; the deployment in use in `api/status.py`. The pinned version stays for `gpt-live-1` only. The adapter's `binding_hash` names the deployment instead of the fixed name, so it stays identical for `gpt-live-1`. The description of `domain/voices.py` says that its source isn't limited to one model ([research.md](research.md#the-voices)).
   - Documents: `voice.model` in `docs/conversation-endpoints.md`; the fixed name in `docs/architecture.md`, `docs/configuration-guide.md` and the review table of `docs/development-setup.md`.
   - Tests first in `code/backend/tests/unit/test_live_settings.py`: both settings, neither, and one table of the refused ones.

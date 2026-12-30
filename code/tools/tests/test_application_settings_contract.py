@@ -33,6 +33,8 @@ DRAFT_APPROVAL = "CALLER_DRAFT_APPROVAL"
 QUALITY_GATE = "CALLER_QUALITY_GATE"
 # Terraform sets it only for an environment that names a speech model.
 AUDIO_DEPLOYMENT = "CALLER_AUDIO_DEPLOYMENT"
+# The runtime reads them; Terraform doesn't set them yet.
+VOICE_MODEL = {"CALLER_LIVE_DEPLOYMENT", "CALLER_LIVE_MODEL"}
 INTERNAL = {
     "instance_id",
     "trace_destination",
@@ -162,7 +164,8 @@ def test_runtime_names_match_in_the_contract_terraform_and_application() -> None
     check = (ROOT / "code/tools/scripts/check_environment.py").read_text(encoding="utf-8")
     assert all(name in check for name in records)
     assert terraform_names("runtime_app") == expected
-    assert application_names(ROOT / "code/backend/src/caller_runtime/settings.py") == expected
+    runtime = application_names(ROOT / "code/backend/src/caller_runtime/settings.py")
+    assert runtime == expected | VOICE_MODEL
 
 
 def test_management_names_match_in_the_contract_terraform_and_application() -> None:
@@ -174,7 +177,7 @@ def test_management_names_match_in_the_contract_terraform_and_application() -> N
     assert terraform_names("management_app") == expected | optional
     management = application_names(ROOT / "code/management/management_app/settings.py")
     assert management == expected | optional | {DRAFT_APPROVAL}
-    assert not {RECORDING_FLAG, AUDIO_DEPLOYMENT} & management
+    assert not ({RECORDING_FLAG, AUDIO_DEPLOYMENT} | VOICE_MODEL) & management
 
 
 def test_the_two_secret_settings_are_only_key_vault_references_in_terraform() -> None:

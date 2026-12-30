@@ -853,9 +853,10 @@ flowchart LR
 
 Text and speech share the configured Welcome, Routing, ordinary and Goodbye definitions,
 one active owner and directed policy. Text opens no Live connection. Speech uses the OpenAI SDK
-`live.connect()` client with `gpt-live-1` client delegation (bounded frames, no proxy, no
-cross-origin redirect; every event is validated locally) and the same application-owned
-reasoning backend, not Responses delegation. There is no public-provider, legacy realtime or
+`live.connect()` client with client delegation (bounded frames, no proxy, no cross-origin
+redirect; every event is validated locally) and the same application-owned reasoning backend,
+not Responses delegation. The [settings](configuration-guide.md#explicit-browser-test-runtime)
+name the voice deployment; without them it is `gpt-live-1`. There is no public-provider, legacy realtime or
 alternate speech fallback. Capability calls use management's reviewed gateway, original
 work deadline, zero retries and confirmed owner/generation-bound allocation intent.
 

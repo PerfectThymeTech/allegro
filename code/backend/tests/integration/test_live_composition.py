@@ -27,7 +27,17 @@ from caller_runtime.services.admission import AdmissionError
 from caller_runtime.services.delegation_update import static_delegation_block
 from caller_runtime.services.modality_defaults import VOICE_INSTRUCTIONS
 from caller_runtime.settings import Settings, StartupError
+from tests.contract.test_caller_voice_endpoint import asked as asked
+from tests.contract.test_caller_voice_endpoint import connect as connect_caller
+from tests.contract.test_caller_voice_endpoint import opened
+from tests.contract.test_voice_endpoint import endpoint as endpoint
+from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
+from tests.unit.test_admission import admission_case as admission_case
+from tests.unit.test_admission import authority_store as authority_store
+from tests.unit.test_admission import live_case as live_case
+from tests.unit.test_admission import signed_test_permit as signed_test_permit
 from tests.unit.test_agent_composition import layered
+from tests.unit.test_conversation import text_execution_case as text_execution_case
 
 PUBLIC_PEM = (
     rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -180,6 +190,34 @@ def test_the_speech_model_reaches_the_status(monkeypatch) -> None:
     monkeypatch.setattr("caller_runtime.composition.create_status_router", status_router)
     composition.runtime.router()
     assert seen == ["gpt-audio-1.5"]
+
+
+def test_calls_simulated_callers_and_the_status_use_one_deployment(
+    monkeypatch, endpoint, asked
+) -> None:
+    settings = {"CALLER_LIVE_DEPLOYMENT": "voice-next", "CALLER_LIVE_MODEL": "gpt-live-1.1"}
+    chosen = runtime_options(load(monkeypatch, environment() | settings).live())
+    names = {"live_deployment": chosen.live_deployment, "live_model": chosen.live_model}
+    monkeypatch.setattr(
+        endpoint.runtime, "options", endpoint.runtime.options.model_copy(update=names)
+    )
+    with endpoint.connect() as call:
+        call.send_json(endpoint.message(1))
+        assert call.receive_json()["type"] == "ready"
+        with connect_caller(endpoint) as caller:
+            opened(endpoint, caller, number=2)
+            sessions = [socket.start["session"] for socket in endpoint.provider_sockets]
+    assert [session["model"] for session in sessions] == ["voice-next", "voice-next"]
+    assert not any("<|SpawnThinking|>" in session["instructions"] for session in sessions)
+    seen: list[Any] = []
+
+    def status_router(**arguments: Any) -> APIRouter:
+        seen.append(arguments["bindings"].live_deployment)
+        return APIRouter()
+
+    monkeypatch.setattr("caller_runtime.composition.create_status_router", status_router)
+    endpoint.runtime.router()
+    assert seen == ["voice-next"]
 
 
 def test_the_review_flags_are_never_set_without_a_reference(monkeypatch) -> None:

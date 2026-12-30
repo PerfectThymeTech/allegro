@@ -158,12 +158,13 @@ class RuntimeOptions(Metadata):
         default=None, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
     )
     live_endpoint: str
+    live_deployment: str = Field(default=LIVE_MODEL, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
     live_model: LiveModel = LIVE_MODEL
     approved_hosts: frozenset[str]
     manager_issuer: str
     manager_audience: str
     live_region: Literal["canadacentral", "centralus", "eastus2", "swedencentral"]
-    live_model_version: Literal["2026-09-10"]
+    live_model_version: Literal["2026-09-10"] | None
     available_live_sessions: int = Field(ge=5, le=10000)
     text_features: frozenset[str]
     region_reviewed: Literal[True]
@@ -202,6 +203,8 @@ class RuntimeOptions(Metadata):
                 or self.text_features
                 != {"streaming", "function_tools", "storage_disabled", "structured_output"}
                 or self.text_deployment == "gpt-live-1"
+                or self.live_deployment in {self.text_deployment, self.audio_deployment}
+                or (self.live_model == LIVE_MODEL) is (self.live_model_version is None)
                 or not math.isfinite(self.max_clock_skew_seconds)
             ):
                 raise ValueError("unapproved_binding")
@@ -393,6 +396,7 @@ class ConversationRuntime:
                     audio_deployment=self.options.audio_deployment,
                     live_host=urlsplit(self.options.live_endpoint).hostname or "",
                     live_region=self.options.live_region,
+                    live_deployment=self.options.live_deployment,
                     test_recording_available=(
                         self.recording.refusal() is None
                         if self.recording.environment is not None
@@ -758,6 +762,8 @@ class ConversationRuntime:
                         admission=admission,
                         utc_now=self._utc_now,
                         voice=voice if caller is None else other_voice(voice),
+                        deployment=self.options.live_deployment,
+                        model=self.options.live_model,
                         socket_factory=self._live_socket_factory,
                         settlement_observer=observations,
                         telemetry=telemetry,
