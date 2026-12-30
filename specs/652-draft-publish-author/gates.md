@@ -1,7 +1,7 @@
 ---
 feature: 652-draft-publish-author
 issue: 652
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -41,3 +41,6 @@ as a person's answer or approval.
 <!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
 
 ## History
+
+- 2026-12-30 — scope: the issue asks to keep the name of the publisher, which reverses Q20 of feature 481; data, privacy and irreversible effects apply, so the evidence is high-risk
+- 2026-12-30 — clarify round 1: 1 question posted, with the revision of the spec in questions.md
