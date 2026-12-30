@@ -41,12 +41,19 @@ never given. Words that were are removed from the caller's conversation, and the
 least 3 seconds after it got them. This wait is seldom noticed, because the agent speaks
 and pauses in the meantime.
 
+A `drop` also empties what the runtime still holds for playback, and later sound of these
+words isn't passed on. The next `turn` waits, too, until the console has confirmed
+everything that was already sent as played. So nothing old can reach the console after it.
+Whether the turn still counts is checked right at the write to the voice.
+
 **3. Exact words (FR-004, FR-005), runtime.**
 
 - Each part goes to the voice with `session.instructions.append`: `Read the following
   exactly, without an introduction or explanation: <say> [text]</say>`. One append takes
   500 bytes, so longer words are split, and each part waits for the confirmation of
-  the one before.
+  the one before, for at most two seconds. The voice confirms a part only when it has
+  reached the end of its text, so a later confirmation is normal for a long part and no
+  failure. The parts go over one connection and stay in order.
 - Before that, `<say>`, `</say>` and marks such as `<|…|>` are removed from the words,
   and then every `<` and `>` that is left.
 - `VOICE_INSTRUCTIONS` in `domain/caller_voice.py` describes these marks, says
@@ -99,10 +106,13 @@ code/management/management_app/services/voice_conversation.py   # when to drop
 code/management/management_app/adapters/caller_voice_client.py  # send it, play nothing old
 code/management/management_app/services/turn_taking.py          # listening sounds
 code/backend/src/caller_runtime/api/caller_voice.py             # drop, exact reading
+code/backend/src/caller_runtime/api/voice.py                    # empty what waits for playback
+code/backend/src/caller_runtime/adapters/gpt_live.py            # check right at the write
 code/backend/src/caller_runtime/domain/caller_voice.py          # instructions, marks, forget
 code/management/tests/voice_double.py                           # the double takes drop
 code/management/tests/unit/test_voice_conversation.py           # regression
 code/management/tests/unit/test_turn_taking.py
 code/backend/tests/contract/test_caller_voice_endpoint.py
 code/backend/tests/unit/test_caller_voice.py
+code/e2e/tests/test_live_journey.py                             # a drop through both apps
 ```

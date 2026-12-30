@@ -31,3 +31,6 @@ synthetic data.
 5. After the deployment to `int`, a person starts 20 voice calls with the callers of run
    20 and listens to those that a judge failed (SC-004): no patient caller starts over an
    answer, and none says something about checking or waiting that isn't in its words.
+   The person also reads the transcripts of all 20 calls, including those that passed. They
+   compare what each caller says with what fits its description, and look for lines that
+   sound like the service, for example "Sure, I'm happy to help".
