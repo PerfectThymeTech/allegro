@@ -1,13 +1,13 @@
 ---
 feature: 580-voice-clock-ahead
 issue: 580
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 0
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: passed
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -45,3 +45,7 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision (visual): nothing visible changes, because only the handling of speech in the runtime and one log entry change
 - 2026-12-30 — clarify scan: scope, roles, failure cases, logging, limits, privacy and wording checked against issue 580 and specs 551, 007 and 008; the issue settles every choice, so no question is open. The kept limit for the log, the kept log entry and one entry per case are in the spec for confirmation at approval
 - 2026-12-30 — clarify passed after 0 rounds
+- 2026-12-30 — analyze pass 1: no findings; every requirement has a task, SC-003 is checked in int after the next deployment, and no size limit is exceeded
+- 2026-12-30 — analyze passed after 1 pass(es); waiting for approval
+- 2026-12-30 — trial of the final design in a discarded copy: the regression test failed without the repair for the stated reason and passed with it, and 468 voice, timing and logging tests passed; no test or repair is committed
+- 2026-12-30 — approval question Q1 posted for the design at 6983a2e9
