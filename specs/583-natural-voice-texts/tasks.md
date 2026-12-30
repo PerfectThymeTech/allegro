@@ -37,7 +37,7 @@ commit, so that they stay equal.
 
 **Independent test**: The test of T004.
 
-- [ ] T004 [US3] Replace the listening and interruption rules (FR-005, FR-006, FR-007) of `VOICE_INSTRUCTIONS` in `code/management/management_app/services/default_prompts.py` and `code/backend/src/caller_runtime/services/modality_defaults.py`
+- [X] T004 [US3] Replace the listening and interruption rules (FR-005, FR-006, FR-007) of `VOICE_INSTRUCTIONS` in `code/management/management_app/services/default_prompts.py` and `code/backend/src/caller_runtime/services/modality_defaults.py`
   First write `test_the_voice_listens_waits_and_stops_when_interrupted` in `code/management/tests/unit/test_default_prompts.py`, which looks for these rules, and see it fail. In the same commit, add the behavior to `docs/configuration-guide.md` (FR-014).
   Check: the new test fails before the texts change because the rules are missing. Afterwards the three commands of T002 pass. Step 3 of [quickstart.md](quickstart.md) shows at most 25 percent growth for both texts (FR-012) and `unchanged: True` (FR-010, FR-013).
 
