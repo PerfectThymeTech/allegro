@@ -118,3 +118,4 @@ as a person's answer or approval.
 - 2026-12-30 — review fixes for two threads on 1268718f: a draft is compared only with a run of the published version, and the form for the limits refuses more than one decimal place at the field. The new tests failed first and pass now
 - 2026-12-30 — checks after the repair: the quick check passed, the complete management-core part passed, and the 9 browser tests of the page passed
 - 2026-12-30 — scope compared with issue 602, the approved spec and plan and the whole diff: unchanged, so no gate reopens and convergence stays valid
+- 2026-12-30 — Project checks pending in run 4695, attempt 1, at c486d911 after the CI repair: https://github.com/PerfectThymeTech/allegro/actions/runs/52764426319. The push of this entry starts a newer run with the same code
