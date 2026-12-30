@@ -460,6 +460,10 @@ class QualityState(RunView, rx.State):
         self.can_edit, self.target = False, "draft"
         # The link in the dialog leaves the page, so coming back shows the list.
         self._reading, self.dialog, self.transcript, self.scores = None, {}, [], []
+        # A question that was left open would come back with the numbers of the last visit.
+        self.keep_waiting(False)
+        self.keep_run(False)
+        self.problems = []
         if self.status == "missing":
             return None
         try:
