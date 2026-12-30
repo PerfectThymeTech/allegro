@@ -419,6 +419,7 @@
         "languageVoices": {
           "anyOf": [
             {
+              "additionalProperties": false,
               "maxProperties": 20,
               "minProperties": 1,
               "patternProperties": {

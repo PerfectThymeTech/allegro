@@ -844,10 +844,18 @@ def test_without_the_runtime_catalog_only_unchanged_voices_of_languages_are_acce
     ],
 )
 def test_a_voice_or_language_with_another_form_is_refused(validator, configuration_graph, settings):
+    from jsonschema import Draft202012Validator
+
+    from management_app.models.configuration import ConversationSettings
+
     configuration_graph["conversationSettings"] = settings
     errors = with_limits(validator).validate(configuration_graph)
     assert_safe(errors)
     assert rules(errors) == {"schema"}
+    # Who checks only the published schema refuses the same.
+    schema = Draft202012Validator(ConversationSettings.model_json_schema(by_alias=True))
+    assert not schema.is_valid(settings)
+    assert schema.is_valid({"expectedLanguage": "German", "languageVoices": {"German": "nuri"}})
 
 
 def test_schema_two_zero_document_reads_with_routable_true(validator, configuration_graph):

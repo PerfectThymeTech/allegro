@@ -134,6 +134,11 @@ class GraphLayout(ConfigurationModel):
 
 VoiceId = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_-]{0,63}$")]
 Language = Annotated[str, StringConstraints(pattern=r"^[A-Z][a-z]{1,31}$")]
+# The generated schema leaves out that no other keys are allowed.
+LanguageVoices = Annotated[
+    dict[Language, VoiceId],
+    Field(min_length=1, max_length=20, json_schema_extra={"additionalProperties": False}),
+]
 
 
 class ConversationSettings(ConfigurationModel):
@@ -173,8 +178,8 @@ class ConversationSettings(ConfigurationModel):
     expected_language: Language | None = Field(
         default=None, alias="expectedLanguage", exclude_if=_absent
     )
-    language_voices: dict[Language, VoiceId] | None = Field(
-        default=None, alias="languageVoices", min_length=1, max_length=20, exclude_if=_absent
+    language_voices: LanguageVoices | None = Field(
+        default=None, alias="languageVoices", exclude_if=_absent
     )
 
 
