@@ -11,8 +11,8 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-30
@@ -68,3 +68,5 @@ as a person's answer or approval.
 - 2026-12-30 — T002, first quick check: the type check refused the two calls without their argument, so the argument is now given; the behavior is the same
 - 2026-12-30 — T002 by hand, in the browser: each of the three questions was closed in 6 of 6 visits, after a reload, a new address and back and forward; the run went on, and Record the calls was off each time
 - 2026-12-30 — found beside the repair, not changed: when a start is refused only after a new visit has begun, its problems still appear on the page, and a question asked for again meanwhile closes; the code before the repair does the same, and no requirement here covers it
+- 2026-12-30 — scope comparison after the last task: issue, approved design and final diff compared; spec and plan unchanged since e92eedc9, tasks changed only in their checkboxes, no new impact
+- 2026-12-30 — implementation complete
