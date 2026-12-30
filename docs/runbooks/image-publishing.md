@@ -26,8 +26,11 @@ the tag `v<semver>`. A tag is published once and never overwritten. Before build
 the tag is free with `verify_published_images.py --operation tag-free`; an existing tag stops the run.
 A release adds its version to the image that `main` published, so both tags have the same digest.
 Never move a release tag to another commit: publish a new version instead.
-Operators must prevent overlapping publishers for the same tag: the check and push are not atomic, and `main`
-and release runs can overlap.
+
+Runs for the same commit wait for each other, so two of them never write the same tag. A release that you push
+while `main` still publishes the commit waits for it. Only one run can wait: if a third run for the same commit
+starts, it replaces the waiting one, which GitHub shows as canceled. Run the canceled one again. A run that has
+started is never canceled, and runs for different commits don't affect each other.
 
 ## The workflow
 

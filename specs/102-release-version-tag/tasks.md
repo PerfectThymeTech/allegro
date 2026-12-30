@@ -33,7 +33,7 @@ workflow steps that run for a release and for other runs.
 
 **Independent test**: Read the concurrency group of the workflow.
 
-- [ ] T004 [US2] Group the runs by commit in `.github/workflows/images.yml`, step 4 of the plan (FR-005)
+- [X] T004 [US2] Group the runs by commit in `.github/workflows/images.yml`, step 4 of the plan (FR-005)
   Test first, in `code/tools/tests/test_verify_published_images.py`: the group uses `github.sha` and not `github.ref`, and `cancel-in-progress` is false. In "Tags and immutability" of `docs/runbooks/image-publishing.md`, replace the advice to prevent overlaps by hand with how runs wait, including a waiting run that a third one replaces (FR-008).
   Check: the new test fails before the change. Afterwards `<pytest>`, `<check>` and `<lint>` pass.
 
