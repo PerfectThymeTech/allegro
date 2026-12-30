@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -52,3 +52,6 @@ as a person's answer or approval.
 - 2026-12-30 — analyze pass 1: 1 MEDIUM and 3 LOW findings, no CRITICAL or HIGH
 - 2026-12-30 — agent decision Q4 (F1, MEDIUM; F4, LOW): name two missing tests in the second task, a draft with a choice in the Test Lab and the recorded hash of a fast request — both follow from the spec and the design
 - 2026-12-30 — agent decision Q5 (F2, LOW; F3, LOW): name two missing places in the guides, the new setting beside the voice settings and choosing Thorough before the model is taken out — the spec asks for both
+- 2026-12-30 — analyze pass 2: 1 MEDIUM and 1 LOW finding, no CRITICAL or HIGH
+- 2026-12-30 — agent decision Q6 (F6, MEDIUM; F5, LOW): a request that follows at once does not wait for the connection and may open a second one, and one link is corrected — waiting would add time to a handover, and FR-014 asks for reuse only where a connection is available
+- 2026-12-30 — tasks updated after the correction of the plan

@@ -118,6 +118,9 @@ request and closes it afterwards, so each request sets up a new encrypted connec
   trial showed it: with a pool, five requests still opened five connections, and with reading on, one. So the runtime
   reads the rest in the background, for at most one second. The answer isn't held back, and the end of a conversation
   doesn't wait for it: it cuts the rest.
+- **A request that follows at once doesn't wait either.** In a handover, the next request can start before the rest is
+  read. It then opens a second connection, and later requests use both. So a conversation with handovers can have more
+  than one connection, and its first handover may save less than later ones.
 - **Cutting a request closes its connection**, as today. A conversation still counts a cut request as ended only after
   that.
 - **Nothing is sent twice**: no retries, as today. Before a connection is used again, the library checks whether the
