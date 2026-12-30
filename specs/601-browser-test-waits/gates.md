@@ -1,13 +1,13 @@
 ---
 feature: 601-browser-test-waits
 issue: 601
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -54,3 +54,4 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q5 (F2, LOW): the load runs until the three rounds have ended — every round needs it
 - 2026-12-30 — agent decision Q6 (F3, LOW): the new waits have the limit of the browser assertions, 5 seconds and 15 seconds in CI — the other tests use it already
 - 2026-12-30 — plan and tasks updated with the agent decisions of analyze pass 1
+- 2026-12-30 — analyze passed after 2 pass(es); waiting for approval
