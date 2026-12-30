@@ -1,7 +1,7 @@
 ---
 feature: 652-draft-publish-author
 issue: 652
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -55,3 +55,5 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q4 (F3, LOW): two code comments name the published revision, and two places in the security document say account ID instead of author — they would be ambiguous now
 - 2026-12-30 — privacy review repeated on the corrected design, now commit 74bac21e: all 3 findings resolved, no new finding, safe to implement
 - 2026-12-30 — analyze passed after 2 passes, no finding left at commit 74bac21e; waiting for approval, asked as Q5
+- 2026-12-30 — approved for implementation by marvinbuss, who also confirmed Q2 to Q4, at commit 74bac21e, in https://github.com/PerfectThymeTech/allegro/pull/653#issuecomment-8238477506; the check Project checks is to be recorded as pending with its run number
+- 2026-12-30 — scope compared before T001: issue, linked specs and approved design are unchanged, and only the feature directory differs from the base; no impact is added
