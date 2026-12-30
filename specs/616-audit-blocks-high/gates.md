@@ -1,7 +1,7 @@
 ---
 feature: 616-audit-blocks-high
 issue: 616
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -41,3 +41,5 @@ as a person's answer or approval.
 <!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
 
 ## History
+
+- 2026-12-30 — clarify round 1: 2 question(s) posted. Q1: the rating of Python findings whose own record has none. Q2: the heading in the security page that a finished feature links to
