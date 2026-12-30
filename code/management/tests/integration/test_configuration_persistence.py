@@ -686,8 +686,9 @@ def test_earlier_revisions_project_the_defaults_and_move_to_2_2_0_only_with_a_ne
         ),
     ],
 )
+@pytest.mark.parametrize("fast", [False, True])
 def test_2_6_0_is_written_only_with_a_voice_or_language_of_calls(
-    validator, configuration_graph, settings, version
+    validator, configuration_graph, settings, version, fast
 ) -> None:
     from management_app.adapters.configuration_repository import (
         CosmosConfigurationRepository,
@@ -703,12 +704,16 @@ def test_2_6_0_is_written_only_with_a_voice_or_language_of_calls(
         store = CosmosConfigurationRepository(container=ContainerDouble(), validator=validator)
         first, etag = await store.initialize(configuration_graph, actor_id="bootstrap")
         graph = graph_document(first) | {"conversationSettings": settings}
+        if fast:
+            graph["agents"][0]["model"] = "fast"
         published = await store.publish(graph, if_match=etag, actor_id="manager")
         assert published is not None
         stored = verified_revision(published[0])
-        assert (stored["schemaVersion"], stored["conversationSettings"]) == (version, settings)
+        # The model of an agent (feature 605) needs 2.5.0, and both together the later one.
+        written = max(version, "2.5.0") if fast else version
+        assert (stored["schemaVersion"], stored["conversationSettings"]) == (written, settings)
         sent = runtime_projection(stored)
-        assert sent["schemaVersion"] == version
+        assert sent["schemaVersion"] == written
         assert sent["conversationSettings"].items() >= settings.items()
 
     asyncio.run(scenario())
