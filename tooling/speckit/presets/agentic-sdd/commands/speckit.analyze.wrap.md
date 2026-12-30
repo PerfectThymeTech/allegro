@@ -69,12 +69,9 @@ take precedence:
    Apply valid resolutions in step 4, then rescan; otherwise go to step 2.
 
 2. **Run a pass.** First check the time budget: `gates.py budget`. When it
-   exits non-zero, pause instead: commit and push everything, merge the
-   default branch (`git fetch origin <default>` and
-   `git merge --no-edit origin/<default>`), keep
-   `analyze=in-progress awaiting=agent`, run
-   `gates.py log "paused before analyze pass <n>: session time budget"`, push,
-   run `__SPECKIT_COMMAND_AGENTIC_PR__`, and end the session. Under **How to
+   exits non-zero, pause instead: keep `analyze=in-progress awaiting=agent`, run
+   `gates.py log "paused before analyze pass <n>: session time budget"`, commit
+   everything, push once, run `__SPECKIT_COMMAND_AGENTIC_PR__`, and end the session. Under **How to
    continue**, say: comment `@copilot continue` on the pull request.
    Otherwise run core steps 1-6. Include the following read-only check in
    **every** pass, during detection (core step 4) before severity and reporting:

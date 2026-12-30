@@ -285,12 +285,10 @@ expected outcome. Do not invent a command or waive other checks.
    async mode, end the session with **How to answer**. Never declare the
    remaining gaps acceptable on your own.
 6. **Pause cleanly** when the budget says stop: keep both pass counters
-   unchanged. Commit and push everything, merge the default branch
-   (`git fetch origin <default>` and `git merge --no-edit origin/<default>`;
-   rerun only the tests that a conflict you resolved affects), keep
-   `converge=in-progress awaiting=agent`, and run
+   unchanged. Keep `converge=in-progress awaiting=agent`, and run
    `gates.py log "paused in converge after pass <n>: session time budget"`
-   using the last completed ordinal, not a reserved next number. Push again, run
+   using the last completed ordinal, not a reserved next number. Commit
+   everything, push once, run
    `__SPECKIT_COMMAND_AGENTIC_PR__`, and end the session. Under **How to
    continue**, say: comment `@copilot continue` on the pull request, or run
    `__SPECKIT_COMMAND_AGENTIC_START__` in a live session.
