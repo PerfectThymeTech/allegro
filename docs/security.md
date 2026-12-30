@@ -433,7 +433,7 @@ approvals behind them.
 | Sign-in secret or permit private key exposed | Written to the vault through the management API, never printed or logged, read only by the management app through its identity, held in the protected remote state and never in files or logs. The sign-in secret is valid for at most 90 days |
 | State storage on a public endpoint | Identity-only access, shared keys off, anonymous access off, versioning, soft delete, a delete lock, and writer roles scoped to two containers |
 | Public images leak code or secrets | The Trivy scan for secrets and HIGH or CRITICAL vulnerabilities blocks publishing; tags are immutable. Publishing exposes the application code, which the owner accepts |
-| Deployment identity abused | OIDC federation limited to this repository's protected environment, required reviewers before plan and apply, and least-privilege roles |
+| Deployment identity abused | OIDC federation limited to this repository's protected environment, a review before plan and apply, and least-privilege roles. The rule asks for another person, and while one person maintains the repository, that person starts the run and approves it as administrator (reviews by other people: [#297](https://github.com/PerfectThymeTech/allegro/issues/297)) |
 | The deployment identity holds the tester role | A compromised pipeline identity could use the test console and model sessions. Controls: protected environments, an OIDC subject limited to this repository, the runtime's admission limit on live sessions, and no directory write permission (it holds only the read permission `Application.Read.All`) |
 | Model sessions abused | Allow-list, sign-in, the test-role check and the admission limit |
 | An application token with the tester role | The management app accepts an app-only token (`idtyp=app`, no scope, audience the management registration, tenant, issuer and `ver` checked, the tester role held) only on `GET /v2/configuration` and the console ticket and socket. It never reaches publishing, capability admission or revocation, which stay editor-only. The permit binds a digest of the bearer token, a socket needs the same token and a cookie next to a token is refused. Decision S-14 (the owner chose a narrow tester path); tests in `code/management/tests/integration/test_live_tester_access.py` |
@@ -566,9 +566,9 @@ a page failed, but not why: reproduce the error and read the browser's own conso
 
 The [private draft contract](../specs/129-per-user-drafts/contracts/drafts.md)
 applies to the disposable test host and to a live console with
-[`CALLER_DRAFT_STORAGE`](configuration-guide.md#draft-storage), which no
-environment sets before the reviews in
-[#298](https://github.com/PerfectThymeTech/allegro/issues/298). It binds
+[`CALLER_DRAFT_STORAGE`](configuration-guide.md#draft-storage), which is on in `int`. Its reviews
+by another person are still due
+([#297](https://github.com/PerfectThymeTech/allegro/issues/297)). The contract binds
 environment, tenant and actor on the server. Every request and socket event for a draft requires a
 current authorized editor session; writes also require same-origin and CSRF checks. In a live console,
 testers use their pages as without drafts and get nothing from one. Role loss
@@ -849,8 +849,9 @@ caller. It needs the same evaluation setting.
 ### Generated speech for test cases
 
 The [speech operation](conversation-endpoints.md#speak-a-test-case) sends the text of a test case to the speech
-model. It exists only where an environment has that model; none has it yet. The independent security and privacy
-review is due before it's switched on ([#273](https://github.com/PerfectThymeTech/allegro/issues/273)).
+model. It exists only where an environment has that model; `int` has it as `GlobalStandard`, so the
+sound can be processed outside the EU. A review agent has reviewed it for `int`; the security and privacy
+reviews by another person are still due ([#273](https://github.com/PerfectThymeTech/allegro/issues/273)).
 
 | Risk | Control |
 | --- | --- |

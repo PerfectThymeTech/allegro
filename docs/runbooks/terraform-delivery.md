@@ -13,7 +13,8 @@ it has not planned, and no run uses a stored credential.
 
 Each workflow is a manual `workflow_dispatch` caller of the reusable
 [terraform-deploy.yml](../../.github/workflows/terraform-deploy.yml). Inputs: `environment`, `apply_changes`,
-`expect_no_changes`, and for `bootstrap` and `app_environment` also `destroy`.
+`expect_no_changes`, and for `bootstrap` and `app_environment` also `destroy`. `apply_changes` is off by
+default: without it, nothing is deployed and the run is still green.
 
 ## What a run does
 
@@ -95,8 +96,10 @@ jobs of every root run in it, so the deployment identity (a user-assigned manage
 credential with the subject `repo:PerfectThymeTech@98260977/allegro@1430241032:environment:<env>`
 (see [Move to the PerfectThymeTech organization](#move-to-the-perfectthymetech-organization)). GitHub puts the
 owner ID (98260977) and the repository ID (1430241032) into the subject next to the names. `Set-DeploymentFederation.ps1` adds or
-removes it. The environment requires reviewers who are not the author of the
-run, so a reviewer approves both the plan job and, after reading the job summary and the plan, the apply job. The delivery script
+removes it. The rule asks for another person to approve the plan job and, after reading the job summary
+and the plan, the apply job, and while one person maintains the repository, that person starts the run and
+approves both as administrator (reviews by other people:
+[#297](https://github.com/PerfectThymeTech/allegro/issues/297)). The delivery script
 verifies that the environment exists and, for an apply, that review is
 required and self-review is prevented; it also requires the `main` branch to be protected. Workflows run only
 from `main`, only on manual dispatch, and use short-lived OIDC tokens (`id-token: write`, `contents: read`). No

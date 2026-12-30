@@ -744,7 +744,7 @@ their temporary files before continuing. Do not stop unrelated browser sessions.
 ## Mode and Tracing
 
 Runtime settings use the `CALLER_` prefix and are immutable after startup. Local is the
-default; live startup is unavailable until its separately qualified adapters exist. SDK tracing
+default; `int` runs in live mode. SDK tracing
 defaults off using `OPENAI_AGENTS_DISABLE_TRACING=1`, the SDK's disabled switch and an empty
 processor list. Explicit `CALLER_AGENTS_SDK_TRACING_ENABLED=true` permits only the in-memory
 metadata processor, which does not inspect or export SDK names, metadata or span payloads.
@@ -759,7 +759,8 @@ qualification of provider tracing; a future supported facility requires separate
 
 Management resolves its own frozen `CALLER_MODE`, `CALLER_TRACE_DESTINATION` and
 `CALLER_TRACE_INCLUDE_CONTENT` settings. It has no agent SDK dependency or credential
-discovery path. Both services reject live startup rather than falling back to local adapters.
+discovery path. In live mode, both services refuse to start when a
+required setting is missing or invalid, and never fall back to local adapters.
 
 ## CI and Evidence Boundary
 

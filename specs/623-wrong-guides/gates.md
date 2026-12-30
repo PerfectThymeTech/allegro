@@ -52,3 +52,5 @@ as a person's answer or approval.
 - 2026-12-30 — analyze passed after 1 pass; waiting for approval of the design at 838a5f5f
 - 2026-12-30 — approved for implementation by marvinbuss at 838a5f5f, with agent decision Q4, in https://github.com/PerfectThymeTech/allegro/pull/630#issuecomment-8219497963
 - 2026-12-30 — scope check before T001: issue 623, its answers and the approved design are unchanged, and nothing outside the feature directory has changed yet
+- 2026-12-30 — T001: the search of quickstart step 1 found 11 lines before the change and none after it
+- 2026-12-30 — T001: only Markdown files changed and no heading was added; the quick check passed with 1720 tests passed and 12 skipped; the Roles diagram was rendered locally with Mermaid 11 and shows the new arrows and the Recordings node
