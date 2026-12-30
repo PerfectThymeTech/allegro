@@ -1,13 +1,13 @@
 ---
 feature: 652-draft-publish-author
 issue: 652
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -53,3 +53,5 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q2 (F1, LOW): the security document also names operators with a database grant, the repeated name in later revisions and the notification — without them, only editors can read it is not exact
 - 2026-12-30 — agent decision Q3 (F2, LOW): the test for places without the name also covers a changed agent, debug logs and a lost answer of the store — the planned test could miss a leak
 - 2026-12-30 — agent decision Q4 (F3, LOW): two code comments name the published revision, and two places in the security document say account ID instead of author — they would be ambiguous now
+- 2026-12-30 — privacy review repeated on the corrected design, now commit 74bac21e: all 3 findings resolved, no new finding, safe to implement
+- 2026-12-30 — analyze passed after 2 passes, no finding left at commit 74bac21e; waiting for approval, asked as Q5

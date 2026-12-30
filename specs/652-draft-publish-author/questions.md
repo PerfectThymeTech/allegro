@@ -1,104 +1,51 @@
 ---
 feature: 652-draft-publish-author
-gate: clarify
-round: 1
-status: answered
-presentation_id: P652C1
+gate: analyze
+round: 2
+status: open
 ---
 
-# Questions: clarify round 1
+# Implementation approval
 
-**Answered:** Q1: A, by marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/653#issuecomment-8238151269).
+## Q5: Implementation approval
 
-Presentation ID: **P652C1**
+**Question:** Do you approve the spec, plan and tasks at `74bac21e` for implementation? Approving also confirms these agent decisions: the security document also says that testers see the name in the notification, that an operator with a grant on the database can read it, and that later revisions repeat it for unchanged agents (Q2); the test that looks for the name where it doesn't belong also covers a changed agent, debug logs and a lost answer of the store (Q3); two code comments and two places in the security document are made exact (Q4).
 
-Answer on the pull request with one comment that starts with `@copilot`. To
-accept the recommendation:
+**Recommended:** A, approve. Two arguments pass the name to the function that a publish without a draft already uses. No field, permission or setting is new.
 
-`@copilot P652C1 Q1: A`
+Read the [spec](https://github.com/PerfectThymeTech/allegro/blob/74bac21eb833df599182f0f8be538f01438e3f00/specs/652-draft-publish-author/spec.md),
+[plan](https://github.com/PerfectThymeTech/allegro/blob/74bac21eb833df599182f0f8be538f01438e3f00/specs/652-draft-publish-author/plan.md) and
+[tasks](https://github.com/PerfectThymeTech/allegro/blob/74bac21eb833df599182f0f8be538f01438e3f00/specs/652-draft-publish-author/tasks.md) at `74bac21e`.
 
-This answer doesn't approve the implementation; that is a separate question
-after the plan.
+Why it matters: implementation starts as soon as you approve. From the next deployment
+to `int` on, every revision published from a draft keeps its publisher's name for good.
 
-## Ready
+What is built:
 
-## Q1: Name of the publisher
+1. A failing test that shows the missing name.
+2. The fix in two files of the console, with tests for an approver who isn't the publisher, unchanged
+   agents, earlier revisions and a sign-in without a name.
+3. The three points you asked for in `docs/security.md`, and one sentence each in the configuration
+   guide and the platform runbook.
 
-**Question:** Should a revision published from a draft now keep the publisher's name for good, replacing your earlier answer?
+Good to know:
 
-Why it matters: "Author not recorded" was decided, not overlooked. For #481 you were asked the same and [answered A](https://github.com/PerfectThymeTech/allegro/pull/483#issuecomment-8146189863): the name isn't kept, because it is personal data and a revision has no end date. The [security document](https://github.com/PerfectThymeTech/allegro/blob/f04357b2adee97e08b9f31a82183f89fba977145/docs/security.md) says so, and a test checks it. #652 asks for the opposite and doesn't mention that answer.
+- **"Only editors can read the name" is true for a revision in the console, but testers see it elsewhere.**
+  The notification about a published revision shows "Published by" with the name to
+  editors and testers for 30 days. It does so today, with and without a draft. The document will say
+  this, and nothing about it changes. If testers shouldn't see the name, that needs its own issue.
+- **An independent review agent checked the privacy effect.** It found the design safe to
+  implement and three minor gaps, which are Q2 to Q4. It didn't check the real role assignments and backup
+  settings in `int`. The privacy review by another person stays due before anybody else gets access.
 
-**Recommended:** Option A: It is what #652 asks for, and revisions published without a draft already keep the name. Now that drafts are on in int, every new revision would otherwise have no author.
+Approval doesn't authorize a merge.
 
 | Option | Description |
 | --- | --- |
-| A | Yes, keep the name for good, as a publish without a draft does. The security document and its test change, and an independent agent reviews the privacy effect before I ask for approval. |
-| B | No, the earlier answer stays. Releases keeps saying "Author not recorded" for revisions from drafts, and #652 is closed without a change. |
-| Short | A different short answer (at most 5 words) |
+| A | Approve: comment `@copilot Q5: A` on the pull request. |
+| B | Request changes: comment `@copilot Q5: B` and describe them, or name the agent decision to overturn. |
 
-Good to know: a stored name can't be removed later, because published revisions
-are never changed. Only editors can read it, and audit records and logs stay
-free of it.
-
-Depends on: none. Covers: FR-001 to FR-006 in the [spec](spec.md#functional-requirements).
-
-## Blocked
-
-None.
-
-## Settled
-
-None.
-
-## Record for the agent
-
-The published list, kept unchanged until it is replaced.
-
-```json
-{
- "presentation": {
-  "gate": "clarify",
-  "revision": "commit:f04357b2adee97e08b9f31a82183f89fba977145",
-  "presentation_id": "P652C1",
-  "ready_ids": [
-   "Q1"
-  ],
-  "prior_ids": []
- },
- "choices": [
-  {
-   "feature": "652-draft-publish-author",
-   "id": "Q1",
-   "question": "Should a revision published from a draft now keep the publisher's name for good, replacing your earlier answer?",
-   "decision": "keep-publisher-name",
-   "scope": "Revisions published from a draft after this change, and the agents they change.",
-   "premises": [
-    "Q20 of specs/481-live-console-drafts was answered A: the name goes with the draft and is not kept with the revision.",
-    "docs/security.md says that the name is stored with the draft and deleted with it.",
-    "A publish without a draft stores the name with the revision for good.",
-    "Published revisions are never changed."
-   ],
-   "consequences": "Decides whether personal data stays in published revisions without an end date, and whether this fix is built.",
-   "prerequisites": [],
-   "options": {
-    "A": "Yes, keep the name for good, as a publish without a draft does. The security document and its test change, and an independent agent reviews the privacy effect before I ask for approval.",
-    "B": "No, the earlier answer stays. Releases keeps saying \"Author not recorded\" for revisions from drafts, and #652 is closed without a change.",
-    "Short": "A different short answer (at most 5 words)"
-   },
-   "recommendation": "A",
-   "rationale": "It is what #652 asks for, and revisions published without a draft already keep the name. Now that drafts are on in int, every new revision would otherwise have no author.",
-   "requirements": [
-    "spec.md#functional-requirements"
-   ],
-   "findings": [],
-   "evidence": [],
-   "presented": {
-    "gate": "clarify",
-    "revision": "commit:f04357b2adee97e08b9f31a82183f89fba977145",
-    "presentation_id": "P652C1",
-    "status": "ready"
-   }
-  }
- ]
-}
-```
+Earlier round: Q1 was answered in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/653#issuecomment-8238151269).
+The published question is in
+[this version](https://github.com/PerfectThymeTech/allegro/blob/74bac21eb833df599182f0f8be538f01438e3f00/specs/652-draft-publish-author/questions.md).
