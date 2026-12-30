@@ -16,7 +16,7 @@ The commands are in [quickstart.md](quickstart.md).
   every Windows step equals a step of `native` in the same order, and keep checking
   that the three Ubuntu jobs share their setup (`FR-004`).
   Check: exactly these two tests fail, because of the extra steps.
-- [ ] T002 [US1] Fix `FR-001` (`docs/testing.md#windows-validation`) in `.github/workflows/windows-validation.yml`; rerun `code/tools/tests/test_static_checks.py::test_windows_validation_is_independent_and_runs_only_what_can_differ`
+- [X] T002 [US1] Fix `FR-001` (`docs/testing.md#windows-validation`) in `.github/workflows/windows-validation.yml`; rerun `code/tools/tests/test_static_checks.py::test_windows_validation_is_independent_and_runs_only_what_can_differ`
   Remove the five steps, add the step of `native` for the console tests without a
   browser, and correct the comments about shared steps there and in
   `.github/workflows/ci.yml` (`FR-002`, `FR-003`).

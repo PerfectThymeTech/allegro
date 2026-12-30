@@ -346,8 +346,8 @@ jobs:
           fi
           printf 'code=%s\nkey=%s\n' "${code}" "${key}" >>"${GITHUB_OUTPUT}"
 
-  # native, browser and runtime share the full suite; windows-validation.yml runs all of
-  # their steps in one job outside the required checks.
+  # native, browser and runtime share the full suite; windows-validation.yml runs some of
+  # native's steps outside the required checks.
   native:
     name: Native checks (ubuntu-24.04)
     runs-on: ubuntu-24.04
