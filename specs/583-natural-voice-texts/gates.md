@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -63,3 +63,5 @@ as a person's answer or approval.
 - 2026-12-30 — scope check before T003: unchanged; the new test failed first because the answer rule was missing, then passed together with the equal copies test and the quick check
 - 2026-12-30 — regression {"requirement":"specs/006-modality-aware-agents/research.md#r2-what-the-speaking-model-is-told","test":"code/management/tests/unit/test_default_prompts.py::test_the_voice_keeps_the_callers_language_and_reads_numbers_digit_by_digit","revision":"snapshot:f8b0769a75ee0500f83dd1a9c2eb16b586da3c8e4e1b19c2c50e60bda6847b59","expected":"With the default texts, the voice stays in the caller's language, acknowledges briefly without a promise, makes short listening sounds, waits after a question, stops at once when interrupted, reads order, invoice and phone numbers digit by digit in small groups, and answers in one or two sentences.","actual":"With the default texts, the voice stays in the caller's language, acknowledges briefly without a promise, makes short listening sounds, waits after a question, stops at once when interrupted, reads order, invoice and phone numbers digit by digit in small groups, and answers in one or two sentences.","result":"pass"}
 - 2026-12-30 — scope check before T004: unchanged; the new test failed first because the listening rules were missing, then passed with the equal copies test and the quick check. The voice instructions grew by 24.9 percent and the voice platform rules by 17.7 percent, and the intro, delegation, progress and handover rules are unchanged
+- 2026-12-30 — final scope check: the issue, the approved design at 70dd8848 and the full diff match; only the three named texts, their tests and the guide changed
+- 2026-12-30 — implementation complete
