@@ -1,9 +1,9 @@
 ---
 feature: 621-signin-secret-expiry
 issue: 621
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -45,3 +45,5 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision (visual): nothing visible changes in the console and no diagram is needed
 - 2026-12-30 — scope: the cited contract line is not an approved spec, so the change gets standard evidence
 - 2026-12-30 — clarify round 1: 2 question(s) posted
+- 2026-12-30 — scope compared on resume: issue 621 is unchanged, only feature documents changed so far, and main has nothing that conflicts or changes the scope
+- 2026-12-30 — clarify round 1: 2 answered, 0 deferred

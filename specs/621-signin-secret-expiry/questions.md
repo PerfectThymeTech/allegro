@@ -2,7 +2,7 @@
 feature: 621-signin-secret-expiry
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P621C1
 ---
 
@@ -10,51 +10,11 @@ presentation_id: P621C1
 
 Presentation ID: **P621C1**
 
-Answer on the pull request with one comment that starts with `@copilot`. To
-accept both recommendations:
-
-`@copilot P621C1 Q1: yes, Q2: yes`
-
-To choose something else, name the letter or give a short answer, for example
-`Q1: B`. Questions that you leave out stay open. This doesn't approve the
-implementation; that question comes after the plan.
+Both questions are answered. The full text of the options is in the record below.
 
 ## Ready
 
-## Q1: Which secret counts
-
-**Question:** Which sign-in secret must have more than 14 days left when Entra holds several? (FR-003)
-
-Why it matters: A renewal adds a new secret and keeps the old one. If someone creates the new one but forgets to store it in GitHub or to deploy, the console still uses the old one and sign-in stops when that ends.
-
-**Recommended:** Option A: It is the smallest change and follows the same rule as the identity script. The price is the gap described above. Choose B if the check must catch that too.
-
-| Option | Description |
-| --- | --- |
-| A | The one that ends last. The check is green as soon as a new secret exists, even if the console still uses the old one. The runbook warns about that. |
-| B | Every one. A half-finished renewal stays red. After each renewal, someone must delete the old secret in Entra, and the deployment that brings the new one still fails until then. |
-| C | The one that was newest when the vault was last written. This would notice a forgotten deployment without deleting anything, but it is an estimate, and I haven't verified that Azure returns the time it needs. |
-| Short | A different short answer (at most 5 words) |
-
-Depends on: none. Covers: FR-003 in the [spec](spec.md#functional-requirements).
-Scope and consequences: end date that the check judges. Decides whether the check notices a half-finished renewal, and whether a renewal includes deleting the old secret.
-
-## Q2: Warning without a deployment
-
-**Question:** Is it enough that the check warns only when somebody deploys? (FR-006)
-
-Why it matters: The check runs only after a deployment of the app environment. There was none between 7 and 28 December. A gap like that in the last 14 days would mean no warning at all.
-
-**Recommended:** Option B: The issue is about nobody being warned, and a check that waits for a deployment can miss the date. You would open the issue, or ask me to draft its text.
-
-| Option | Description |
-| --- | --- |
-| A | Yes. The runbook says so, and the person who renews keeps a reminder. |
-| B | No. This pull request stays as it is, and a separate issue adds a daily run. |
-| Short | A different short answer (at most 5 words) |
-
-Depends on: none. Covers: FR-006 in the [spec](spec.md#functional-requirements).
-Scope and consequences: when the check runs. Decides whether a follow-up issue is needed; the work in this pull request is the same.
+None.
 
 ## Blocked
 
@@ -62,7 +22,13 @@ None.
 
 ## Settled
 
-None.
+- Q1, which secret counts: **A**, the one that ends last. The runbook says in one sentence that a
+  renewal is finished only after the deployment. Answered by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/635#issuecomment-8225391904) for revision
+  `a1acafc`. Covers: FR-003 and FR-006.
+- Q2, a warning without a deployment: **A**, enough for now, against the recommendation (B). `int`
+  has one maintainer and a reminder for 25 January 2027, and a daily run would need its own access
+  to Azure and Entra. The runbook names both. Answered by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/635#issuecomment-8225391904) for revision
+  `a1acafc`. Covers: FR-006.
 
 ## Superseded
 
