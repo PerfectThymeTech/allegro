@@ -4,7 +4,7 @@ issue: 603
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -52,3 +52,4 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q6: Allegro counts as stopped after 0.6 seconds without sound — the status Speaking of issue 585 uses the same time, and shorter pauses between sentences are common
 - 2026-12-30 — agent decision Q7: existing tests keep their expectations, only the stand-in for the browser sound learns a smooth change of the volume — it offers no such function today and would end the made-up call
 - 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-30 — plan created with the notes of the maintainer: quick ramp down without a click, slower one up, all numbers in one place, loudspeaker test after the deployment to int
