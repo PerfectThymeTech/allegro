@@ -159,18 +159,12 @@ class QualityRuns:
     async def _comparison(
         self, target: Target, live: Target, result: QualityResult, known: QualityOverview | None
     ) -> Comparison | None:
-        """The live side is kept while the draft's run and the live version are the same."""
+        """The live side is kept while the same version is live and no newer run of it finished."""
         listed = result.state not in {"none", "going_on", "damaged"}
         if target.kind == "live" or result.latest is None or not listed:
             return None
         kept = known.comparison.live if known and known.comparison else None
-        same = (
-            known
-            and known.latest
-            and known.latest.run.number == result.latest.run.number
-            and kept
-            and kept.latest.run.revision_id == live.id
-        )
+        same = kept and kept.latest.run.revision_id == live.id
         return await compared(self._runs, result.latest, live.id, kept if same else None)
 
     async def _trend(

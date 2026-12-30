@@ -433,9 +433,9 @@ class EvaluationRunStore:
         """The newest Quality run on this published version."""
         return next(iter(await self._stored_runs(REVISION_RUN, revision=revision)), None)
 
-    async def finished_revision_run(self, revision: str) -> Run | None:
-        """The newest Quality run on this published version that finished."""
-        found = await self._stored_runs(FINISHED_REVISION_RUN, revision=revision)
+    async def finished_revision_number(self, revision: str) -> int | None:
+        """The number of the newest Quality run on this published version that finished."""
+        found = await self._numbers(FINISHED_REVISION_RUN, revision=revision)
         return next(iter(found), None)
 
     async def earlier_revision_run(self, revision: str, number: int) -> Run | None:

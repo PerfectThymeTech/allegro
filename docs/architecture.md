@@ -609,8 +609,10 @@ flowchart LR
 - The same conversation is the same case in the same version of a dataset, or the same version of a
   caller. The judge is the one that the row names, in the same version. Texts are never compared.
 - `passes` in `services/run_summary.py` decides what passed, as it does for the gate.
-- The live run is read together with the draft's result and kept while both runs stay the same. Until
-  a finished run with all its scores is there, it is read again with each update of the page.
+- The live run is read together with the draft's result. Each update of the page checks the number of
+  the newest finished run of the live version and reads that run only if the page doesn't have it yet.
+  Until a finished run with all its scores is there, it is read again with each update. If the check
+  fails, the page keeps the run that it has.
 - Reading it takes at most 5 seconds. A slow, damaged or missing live run counts as no run to compare
   with, and the rest of the page works. The judges' reasons in it are dropped.
 - Single runs, and runs that were cancelled or stopped, are never compared.

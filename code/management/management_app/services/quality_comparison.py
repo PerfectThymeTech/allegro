@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import Iterable
+from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from typing import Final, Literal
 
@@ -108,15 +109,18 @@ async def compared(
 ) -> Comparison:
     """Compare a draft's result with the newest finished run of this live version.
 
-    A `known` run isn't read again. A slow or broken storage never holds up the page.
+    A `known` run isn't read again while it is the newest one, and stays if that can't be checked.
+    A slow or broken storage never holds up the page.
     """
     if draft.summary is None:
         return Comparison("missing")
-    try:
+    found = known
+    with suppress(Exception):
         async with asyncio.timeout(READ_SECONDS):
-            found = known or await _read(runs, live)
-    except Exception:
-        found = None
+            number = await runs.store.finished_revision_number(live)
+            if found is None or found.latest.run.number != number:
+                found = None
+                found = await _read(runs, number)
     if found is None or found.latest.summary is None:
         return Comparison("missing")
     if not found.latest.summary.scored:
@@ -125,10 +129,11 @@ async def compared(
     return Comparison("ready", found, labels)
 
 
-async def _read(runs: EvaluationRuns, live: str) -> LiveRun | None:
-    run = await runs.store.finished_revision_run(live)
-    if run is None:
+async def _read(runs: EvaluationRuns, number: int | None) -> LiveRun | None:
+    stored = None if number is None else await runs.store.run(number)
+    if stored is None:
         return None
+    run, _ = stored
     results = await runs.store.results(run.number)
     latest = await latest_of(runs, run, None, results)
     if latest.summary:
