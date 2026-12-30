@@ -20,6 +20,7 @@ from management_app.api.configuration import CONFIRMATION_HEADER
 from management_app.api.voice_samples import clips
 from management_app.services import default_prompts
 from management_app.services.configuration_validation import GRAPH_FIELDS
+from management_app.services.voice_choice import DEFAULT_LANGUAGE, own_voice
 from management_app.state.editor_draft import (
     DRAFT_UNAVAILABLE,
     EditorServices,
@@ -177,6 +178,57 @@ def with_announce(settings: Document, announce: bool) -> Document:
     return (rest | {"announceAgentChanges": True}) if announce else rest
 
 
+LANGUAGE_SETTINGS = ("expectedLanguage", "languageVoices")
+
+
+def language_settings(expected: str, voices: dict[str, str]) -> Document:
+    """Both language settings; one that chooses nothing is `None` and isn't stored."""
+    return {
+        "expectedLanguage": expected if expected != DEFAULT_LANGUAGE else None,
+        "languageVoices": dict(voices) or None,
+    }
+
+
+def stored_languages(stored: Document) -> tuple[str, dict[str, str]]:
+    """The expected language and the voices for single languages that the settings hold."""
+    return (
+        str(stored.get("expectedLanguage") or DEFAULT_LANGUAGE),
+        dict(stored.get("languageVoices") or {}),
+    )
+
+
+def language_rows(catalog: list[Document], choices: dict[str, str]) -> list[Document]:
+    """One row per language, in catalog order, then the chosen ones that the catalog doesn't have.
+
+    A chosen voice that isn't offered for its language stays in the list, so that it is named.
+    """
+    rows = []
+    for language in dict.fromkeys([*(str(voice["language"]) for voice in catalog), *choices]):
+        choice, own = choices.get(language, ""), own_voice(choices, language, catalog)
+        voices = [
+            {
+                "id": voice["id"],
+                "label": " \u00b7 ".join(filter(None, (voice["name"], voice["details"]))),
+            }
+            for voice in catalog
+            if voice["language"] == language
+        ]
+        name = str(own["name"]) if own else choice
+        if choice and choice not in {voice["id"] for voice in voices}:
+            voices.append({"id": choice, "label": name})
+        rows.append(
+            {
+                "language": language,
+                "choice": choice,
+                "voices": voices,
+                "name": name,
+                "offered": own is not None,
+                "sample": own is not None and own["sample"],
+            }
+        )
+    return rows
+
+
 def needs_confirmation(overrides: dict[str, str | None], stored: Document) -> bool:
     """Platform rules or voice instructions differ from the active revision (FR-030, FR-037)."""
     return any(
@@ -189,6 +241,8 @@ def needs_confirmation(overrides: dict[str, str | None], stored: Document) -> bo
 SECTION_FIELDS: dict[str, tuple[str, ...]] = {
     "voice": (
         "voice",
+        "expectedLanguage",
+        "languageVoices",
         "idleTimeoutSeconds",
         "quietHandover",
         "voiceInstructions",
@@ -208,6 +262,8 @@ SECTION_LABELS = {
 }
 SETTING_LABELS = {
     "voice": "Voice",
+    "expectedLanguage": "Expected language",
+    "languageVoices": "Voices for single languages",
     "idleTimeoutSeconds": "Idle timeout",
     "quietHandover": "Quiet update on delegation",
     "voiceInstructions": "Frontend model instructions",
@@ -233,6 +289,7 @@ def changed_fields(
     overrides: dict[str, str | None],
     quiet: bool | None,
     announce: bool,
+    languages: Document,
     stored: Document,
     defaults: Document,
 ) -> dict[str, bool]:
@@ -249,6 +306,8 @@ def changed_fields(
     marks |= {field: shown[field] != live_texts[field] for field in shown}
     marks["quietHandover"] = (quiet is not False) != (stored_quiet(stored) is not False)
     marks["announceAgentChanges"] = announce != (stored.get("announceAgentChanges") is True)
+    live_languages = language_settings(*stored_languages(stored))
+    marks |= {field: languages[field] != live_languages[field] for field in LANGUAGE_SETTINGS}
     return marks
 
 
@@ -284,6 +343,9 @@ class SettingsState(rx.State):
     quiet_default: bool = True
     # "Announce agent changes" (feature 007, FR-026): off, and absent, by default.
     announce_changes: bool = False
+    # The language a call starts in, and the voices chosen for single languages (feature 606).
+    expected_language: str = DEFAULT_LANGUAGE
+    language_voices: dict[str, str] = {}
     _quiet: bool | None = None
     _overrides: dict[str, str | None] = {}
     _revision: Document = {}
@@ -346,6 +408,25 @@ class SettingsState(rx.State):
         names = {voice["id"]: voice["name"] for voice in self.voices}
         return str(names.get(voice, voice)) or "unknown"
 
+    def _languages(self) -> tuple[str, dict[str, str]]:
+        if not self.read_only:
+            return self.expected_language, dict(self.language_voices)
+        return stored_languages(self._revision.get("conversationSettings") or {})
+
+    @rx.var
+    def shown_language(self) -> str:
+        return self._languages()[0]
+
+    @rx.var
+    def languages(self) -> list[str]:
+        """The languages of the catalog; the default and the chosen one can always be selected."""
+        catalog = (str(voice["language"]) for voice in self.voices)
+        return list(dict.fromkeys([*catalog, DEFAULT_LANGUAGE, self._languages()[0]]))
+
+    @rx.var
+    def language_rows(self) -> list[Document]:
+        return language_rows(self.voices, self._languages()[1])
+
     @rx.var
     def idle_seconds(self) -> int:
         """The idle timeout for the slider; 0 while it is unknown."""
@@ -369,6 +450,7 @@ class SettingsState(rx.State):
             self._overrides,
             self._quiet,
             self.announce_changes,
+            language_settings(*self._languages()),
             self._revision.get("conversationSettings") or {},
             self._defaults,
         )
@@ -471,6 +553,7 @@ class SettingsState(rx.State):
                 self._overrides = text_overrides(current)
                 self._quiet = stored_quiet(current)
                 self.announce_changes = current.get("announceAgentChanges") is True
+                self.expected_language, self.language_voices = stored_languages(current)
             self._show_texts()
             self.reset_id += 1
         except Exception:
@@ -491,6 +574,17 @@ class SettingsState(rx.State):
     @rx.event
     def set_voice(self, value: str) -> None:
         self.voice, self.message, self.dirty = value, "", True
+
+    @rx.event
+    def set_expected_language(self, value: str) -> None:
+        self.expected_language, self.message, self.dirty = value, "", True
+
+    @rx.event
+    def set_language_voice(self, language: str, value: str) -> None:
+        """The voice for one language; an empty value goes back to the voice used otherwise."""
+        others = {key: voice for key, voice in self.language_voices.items() if key != language}
+        self.language_voices = others | ({language: value} if value else {})
+        self.message, self.dirty = "", True
 
     @rx.event
     def set_max_tokens(self, value: str) -> None:
@@ -582,8 +676,10 @@ class SettingsState(rx.State):
         others = {
             key: value
             for key, value in stored.items()
-            if key not in {"voice", "maxOutputTokens", "idleTimeoutSeconds"}
+            if key not in {"voice", "maxOutputTokens", "idleTimeoutSeconds", *LANGUAGE_SETTINGS}
         }
+        languages = language_settings(self.expected_language, self.language_voices)
+        others |= {key: value for key, value in languages.items() if value is not None}
         settings = with_announce(
             with_quiet(
                 chosen(values, self._defaults) | publishable(self._overrides, others), self._quiet
@@ -629,6 +725,9 @@ class SettingsState(rx.State):
                 self.announce_changes = (self._revision.get("conversationSettings") or {}).get(
                     "announceAgentChanges"
                 ) is True
+                self.expected_language, self.language_voices = stored_languages(
+                    self._revision.get("conversationSettings") or {}
+                )
                 self._show_texts()
                 self.reset_id += 1
                 self.message = (
@@ -659,8 +758,10 @@ class SettingsState(rx.State):
             else:
                 refused = dict(self.field_errors)
                 for item in response.json().get("errors", []):
-                    field = str(item.get("path", "")).rpartition(".")[2]
-                    if field in values or field in self._overrides:
+                    path, _, field = str(item.get("path", "")).rpartition(".")
+                    if path.endswith(".languageVoices"):
+                        refused["languageVoices"] = f"The voice for {field} is not allowed."
+                    if field in {*values, *self._overrides, *LANGUAGE_SETTINGS}:
                         refused[field] = (
                             "This text is too long."
                             if item.get("code") == "configuration_text_too_large"
@@ -687,6 +788,8 @@ class SettingsState(rx.State):
             dict(self._overrides),
             self._quiet,
             self.announce_changes,
+            self.expected_language,
+            dict(self.language_voices),
         )
 
     @rx.event

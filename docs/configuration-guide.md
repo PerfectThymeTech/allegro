@@ -827,6 +827,8 @@ counter and **Restore default**; a text that is not stored shows the shipped def
 | `voiceGlobalPrompt` | Voice | 0 to 8 KiB | Every working agent in voice conversations |
 | `textPlatformRules` | Text | 0 to 8 KiB | Every working agent in text conversations |
 | `textGlobalPrompt` | Text | 0 to 8 KiB | Every working agent in text conversations |
+| `expectedLanguage` | Voice (list "Expected language") | a language of the voice catalog | The start of a voice conversation: its voice and, in shipped texts, the language of the greeting |
+| `languageVoices` | Voice ("Voices for single languages") | one voice per language | The start of a voice conversation in that language |
 | `quietHandover` | Voice (switch "Quiet update on delegation") | on or off | The quiet update the speaking model gets on each delegation |
 | Agent `voiceAddition`, `textAddition` | Agent settings panel | 0 to 4 KiB each | That agent, in that modality only |
 
@@ -880,7 +882,8 @@ the routing descriptions (see [Handovers](#handovers-schema-230)).
   only a text that a release shipped changes, and only while it is unchanged. In an own voice
   text, write the start language yourself: if it still says "Start in English.", the speaking
   model gets two different instructions.
-- **Expected language and voices for single languages (schema 2.4.0, feature 606).**
+- **Expected language and voices for single languages (schema 2.4.0, feature 606).** Choose both
+  on Channels, Voice, in the card "Languages".
   `conversationSettings.expectedLanguage` is the English name of the language that calls start in;
   without it, that is English. `conversationSettings.languageVoices` has one voice for each language
   that needs its own, such as `{"German": "nuri"}`. `voice` stays the voice that is used otherwise.

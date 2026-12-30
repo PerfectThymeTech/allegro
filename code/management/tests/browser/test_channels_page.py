@@ -564,6 +564,91 @@ def test_a_failed_check_is_retried_without_losing_edits(channels: Page, service)
     expect(limit).to_have_value("512")
 
 
+def language_voice(page: Page, language: str):
+    return page.get_by_role("combobox", name=f"Voice for {language}", exact=True)
+
+
+def test_a_voice_for_a_language_is_chosen_played_and_published_by_keyboard(
+    channels: Page, service
+) -> None:
+    page = channels
+    samples(page, service)
+    page.reload()
+    voices = group(page, "Voices for single languages")
+    expected = page.get_by_role("combobox", name="Expected language", exact=True)
+    expect(expected).to_have_value("English")
+    expect(group(page, "Expected language")).to_have_accessible_description(
+        re.compile("change the start language")
+    )
+    expect(expected.locator("option")).to_have_text(["English", "German", "French"])
+    offered = {
+        "English": ["Marin", "Quartz · Australian, Feminine", "Vesper · British, Masculine"],
+        "German": ["Nuri · Feminine"],
+        "French": ["Brise · Feminine"],
+    }
+    expect(voices.get_by_role("combobox")).to_have_count(len(offered))
+    for language, names in offered.items():
+        options = language_voice(page, language).locator("option")
+        expect(options).to_have_text(["Same as otherwise", *names])
+    expect(voices.get_by_role("button")).to_have_count(0)
+
+    french = language_voice(page, "French")
+    tab_to(page, expected)
+    tab_to(page, french)
+    page.keyboard.press("ArrowDown")
+    expect(french).to_have_value("brise")
+    expect(changes(voices)).to_be_visible()
+    play = voices.get_by_role("button", name="Play sample of Brise", exact=True)
+    page.keyboard.press("Tab")
+    expect(play).to_be_focused()
+    page.keyboard.press("Enter")
+    page.wait_for_function("players.length === 1 && players[0].voice === 'brise'")
+
+    german = language_voice(page, "German")
+    tab_to(page, german, "Shift+Tab")
+    page.keyboard.press("ArrowDown")
+    expect(german).to_have_value("nuri")
+    expect(voices.get_by_text("Sample unavailable", exact=True)).to_have_count(1)
+    expect(voices.get_by_role("button", name="Play sample of Nuri", exact=True)).to_be_disabled()
+    tab_to(page, expected, "Shift+Tab")
+    page.keyboard.press("ArrowDown")
+    expect(expected).to_have_value("German")
+    expect(changes(group(page, "Expected language"))).to_be_visible()
+    expect(page.get_by_test_id("channels-voice-name")).to_have_text("Selected: Marin")
+    page.set_viewport_size({"width": 320, "height": 900})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    publish(page)
+    published(page)
+    choices = {
+        "expectedLanguage": "German",
+        "languageVoices": {"French": "brise", "German": "nuri"},
+    }
+    assert settings(service) == choices
+    expect(changes(page)).to_have_count(0)
+
+    # While the catalog can't be read, the page names the choices by their ids.
+    status(service, "down")
+    page.reload()
+    expect(page.get_by_test_id("settings-read-only")).to_be_visible()
+    for control, name in ((german, "nuri"), (french, "brise"), (expected, "German")):
+        expect(control).to_be_disabled()
+        expect(control.locator("option:checked")).to_have_text(name)
+    status(service, "up")
+    page.reload()
+    page.get_by_role("slider", name="Idle timeout").press("Home")
+    publish(page)
+    published(page)
+    assert settings(service) == choices | {"idleTimeoutSeconds": 30}
+
+    page.get_by_role("slider", name="Idle timeout").press("End")
+    for control, value in ((german, ""), (french, ""), (expected, "English")):
+        control.select_option(value)
+    publish(page)
+    published(page)
+    expect(changes(page)).to_have_count(0)
+    assert settings(service) == {}
+
+
 def test_one_publication_covers_the_changes_of_every_section(channels: Page, service) -> None:
     """SC-002: all ten settings can be changed here and are published together."""
     page = channels

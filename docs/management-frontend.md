@@ -1837,6 +1837,13 @@ press, and the button can be pressed again. `SettingsState` reads which voices h
 time Channels loads, also after **Retry** and a reload. The legacy Settings page shares this state
 but never looks for clips.
 
+Below the voices, the card "Languages" has the list "Expected language" and one row for each
+language of the catalog. A row offers only the voices made for its language and "Same as
+otherwise", which stores nothing. A chosen voice gets the same play button as on its card. While the
+catalog can't be read, nothing can be published: the lists are disabled and name the stored choices
+by their ids. `services/voice_choice.py` holds the rule for the voice of a language, the same as the
+runtime's.
+
 ## Test Page Endings
 
 In the shipped console, **Stop test** clears the conversation. A voice call the service ended after a goodbye

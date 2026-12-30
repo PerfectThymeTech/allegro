@@ -71,3 +71,4 @@ as a person's answer or approval.
 - 2026-12-30 — T003 done: 4 backend cases and 1 management case failed first because the start permit refused the unknown field. Now 107 backend and 55 management tests of the task and the quick check pass.
 - 2026-12-30 — scope check before T004: compared issue 606, the approved spec, plan and tasks at ea7f9fea and the diff so far; scope unchanged, the settings and their publishing rules follow the approved design
 - 2026-12-30 — T004 done: 16 cases failed first because the settings were unknown; now all 384 tests of the task and the 59 of the draft review pass, and the quick check passes. Schema version 2.4.0, because 613 is not on main.
+- 2026-12-30 — scope check before T005: issue, approved design and diff compared, no change in scope; main still has neither 608 nor 613, so it is not merged

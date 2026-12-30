@@ -39,6 +39,13 @@ RESTORE_TEXT = cast(EventHandler, SettingsState.restore_text)
 STACKED = "@media (max-width: 1180px)"
 EXPLAINED = '&:is([data-section="voice"], [data-section="text"])'
 MUTED = {"margin": "0", "font_size": var("fs-12"), "color": var("fg-muted")}
+# The play button of a voice and the text below it, in the row that holds them.
+SAMPLE = {
+    # Above the clickable area of the voice choice.
+    "& > button": {"z_index": "1", "flex": "none", "border_radius": var("r-pill")},
+    "& > button:enabled": {"background": var("voice-soft"), "color": var("voice-ink")},
+    "& .allegro-voice-note": {"font_size": var("fs-12"), "color": var("fg-muted")},
+}
 ROW = {
     "display": "flex",
     "flex_wrap": "wrap",
@@ -225,17 +232,8 @@ def _voice(voice: Any) -> rx.Component:
                         "outline": f"2px solid {var('focus')}",
                         "outline_offset": "3px",
                     },
-                    # Above the clickable area of the voice choice.
-                    "& > button": {"z_index": "1", "flex": "none", "border_radius": var("r-pill")},
-                    "& > button:enabled": {
-                        "background": var("voice-soft"),
-                        "color": var("voice-ink"),
-                    },
+                    **SAMPLE,
                     "& > .allegro-voice-choice": {"flex": "1", "min_width": "0"},
-                    "& .allegro-voice-note": {
-                        "font_size": var("fs-12"),
-                        "color": var("fg-muted"),
-                    },
                 },
             ),
         ),
@@ -281,6 +279,102 @@ def _voices() -> rx.Component:
         ),
         title="Voice",
         subtext=rx.cond(STATE.read_only, "", STATE.voice_summary),
+    )
+
+
+def _select(label: Any, value: Any, on_change: Any, *options: Any) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.select(
+            *options,
+            value=value,
+            on_change=on_change,
+            disabled=STATE.read_only,
+            aria_label=label,
+            class_name="allegro-control allegro-select",
+            width="min(100%, 280px)",
+        ),
+    )
+
+
+def _language_voice(row: Any) -> rx.Component:
+    """One language: its name, its voice and the play button of that voice."""
+    language, choice = row["language"].to(str), row["choice"].to(str)
+    return cast(
+        rx.Component,
+        rx.el.li(
+            rx.el.span(language, flex="0 0 110px", overflow_wrap="anywhere"),
+            _select(
+                f"Voice for {language}",
+                choice,
+                lambda value: STATE.set_language_voice(language, value),
+                rx.el.option("Same as otherwise", value=""),
+                rx.foreach(
+                    row["voices"].to(list[dict[str, str]]),
+                    lambda voice: rx.el.option(voice["label"], value=voice["id"]),
+                ),
+            ),
+            rx.cond(
+                row["offered"].to(bool),
+                # The key makes a new button for each voice, so that the last one stops.
+                rx.el.div(
+                    voice_sample(
+                        rx.fragment(),
+                        voice=choice,
+                        name=row["name"].to(str),
+                        available=row["sample"].to(bool),
+                    ),
+                    key=choice,
+                    style=ROW | SAMPLE,
+                ),
+            ),
+            style=ROW,
+        ),
+    )
+
+
+def _languages() -> rx.Component:
+    return card(
+        rx.el.div(
+            _setting(
+                "expectedLanguage",
+                "The language a call starts in, unless whoever starts it names another one. The "
+                "shipped texts greet in this language. If the workflow has its own voice texts, "
+                "change the start language there too.",
+                rx.el.div(
+                    rx.el.strong(SETTING_LABELS["expectedLanguage"]),
+                    _select(
+                        SETTING_LABELS["expectedLanguage"],
+                        STATE.shown_language,
+                        STATE.set_expected_language,
+                        rx.foreach(STATE.languages, lambda name: rx.el.option(name, value=name)),
+                    ),
+                    _marks("expectedLanguage"),
+                    style=ROW,
+                ),
+            ),
+            _setting(
+                "languageVoices",
+                "A call that starts in one of these languages uses its voice and keeps it until "
+                "the end. The other languages use the voice chosen above.",
+                rx.el.div(
+                    rx.el.strong(SETTING_LABELS["languageVoices"]),
+                    _marks("languageVoices"),
+                    style=ROW,
+                ),
+                rx.el.ul(
+                    rx.foreach(STATE.language_rows, _language_voice),
+                    display="grid",
+                    gap=f"{var('v-10')} {var('sp-10')}",
+                    margin="0",
+                    padding="0",
+                    list_style="none",
+                ),
+            ),
+            display="grid",
+            gap=f"{var('v-24')} {var('sp-24')}",
+        ),
+        title="Languages",
     )
 
 
@@ -431,6 +525,7 @@ def _voice_section() -> rx.Component:
         rx.Component,
         rx.fragment(
             _voices(),
+            _languages(),
             _timing(),
             _text(
                 "voiceInstructions",
