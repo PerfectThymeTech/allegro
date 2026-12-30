@@ -98,10 +98,23 @@ Set `live_in_use` to the earlier name, or remove it if that one is in `live`. Me
 only the two settings, and nothing stored needs a repair. This works as long as the earlier deployment exists, so
 keep it until the new model has proven itself.
 
-**Going back to a release before #586**: first remove `live_alternate` and `live_in_use` from the file, with the
-voice deployment in `live`. That release has no count for it. Terraform 1.17.2 moves the deployment back in the
-state by itself, and this block in the module `model-access` makes it explicit. The plan must show the move and
-nothing to delete or replace:
+### Taking a voice model out
+
+1. Switch to the other deployment and check it, as above. This needs a deployment of its own, because the
+   [delivery](terraform-delivery.md) only accepts deleting a voice deployment that is in use neither before nor after
+   the plan.
+2. Remove the unused place from the file. If it is `live`, keep `live_in_use`, which is then required. Merge and
+   deploy. The plan deletes only this deployment, which holds no data.
+3. The free place can take the next model. Going back to a model that was taken out means adding it again.
+
+**Changing the name, model or type of a voice deployment** can replace it, and a replacement stays blocked. Add the
+new one in the free place instead, then switch.
+
+### Going back to a release before #586
+
+First remove `live_alternate` and `live_in_use` from the file, with the voice deployment in `live`. That release has
+no count for it. Terraform 1.17.2 moves the deployment back in the state by itself, and this block in the module
+`model-access` makes it explicit. The plan must show the move and nothing to delete or replace:
 
 ```hcl
 moved {

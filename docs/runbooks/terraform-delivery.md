@@ -39,13 +39,19 @@ flowchart TD
   without any value.
 - **Apply.** The apply job downloads the stored plan, checks the hash, the manifest and the inputs, and applies
   that exact plan. Nothing is re-planned. A deletion in a plan is blocked unless the plan was created with
-  `destroy`. There are four exceptions:
+  `destroy`. There are five exceptions:
   - the replacement of the text model deployment
     (`module.model_access.azurerm_cognitive_deployment.text`): a model change renames it, and Azure can only
     replace a deployment to rename it;
   - the deletion of the [speech model](platform.md#speech-model)
     (`module.model_access.azurerm_cognitive_deployment.audio[0]`), when `app_environment.model.audio` is taken out,
     also next to creates and updates. Replacing it stays blocked;
+  - the deletion of a [voice deployment](platform.md#voice-model) that isn't in use
+    (`module.model_access.azurerm_cognitive_deployment.live[0]` or `.live_alternate[0]`), also next to creates and
+    updates. The check reads `CALLER_LIVE_DEPLOYMENT` of the runtime from the plan, before and after; without it,
+    `gpt-live-1` is in use. A deployment that is in use before or after stays blocked, and so does every deletion if
+    the plan doesn't show the setting. Replacing one stays blocked too. A new address in the state, such as the
+    move to `live[0]`, is no change;
   - the [evaluation services teardown](../environments.md#private-evaluation-services): a plan that deletes
     exactly the six evaluation addresses (`terraform_data.synthetic_evidence[0]`, both
     `azurerm_cognitive_account.synthetic` accounts, `azurerm_cognitive_deployment.synthetic[0]` and both

@@ -70,3 +70,5 @@ as a person's answer or approval.
 - 2026-12-30 — scope comparison before and after T003: issue, approved design and the full diff compared; scope unchanged, main had nothing new
 - 2026-12-30 — T003 done: 228 Terraform tests with the configuration scan, 380 tests of the environment checks and the quick check pass; the environment files are unchanged
 - 2026-12-30 — T003 notes: Terraform reports both places missing at the choice instead of at the first place, because the two places would otherwise check each other in a circle; the Python check names the first place as the contract says. A trial with Terraform 1.17.2 showed that it also moves the deployment back without the reverse moved block, so the runbook shows the block as explicit, not as needed
+- 2026-12-30 — scope comparison before T004: issue, approved design and pushed diff compared; scope unchanged, main had nothing new
+- 2026-12-30 — T004 done: 156 tests of the delivery and the quick check pass. The accepted cases failed before the change, the blocked ones held before and after. The reading of the setting also works on two real plans of the Terraform tests
