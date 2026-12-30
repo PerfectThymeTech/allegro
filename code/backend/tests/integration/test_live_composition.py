@@ -1,6 +1,7 @@
 """Live composition: settings become the reviewed runtime, failures give fixed reason codes."""
 
 import asyncio
+import hashlib
 import json
 import time
 from types import SimpleNamespace
@@ -12,12 +13,21 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import APIRouter
 from fastapi.testclient import TestClient
 
-from caller_runtime.composition import ConversationRuntime, RuntimeOptions
+from caller_runtime.composition import (
+    LIVE_DELEGATION_SUFFIX,
+    ConversationRuntime,
+    RuntimeOptions,
+    live_instructions,
+)
+from caller_runtime.domain.configuration import RevisionSnapshot
 from caller_runtime.live import build_live_runtime, runtime_options
 from caller_runtime.main import create_app
 from caller_runtime.observability import Telemetry
 from caller_runtime.services.admission import AdmissionError
+from caller_runtime.services.delegation_update import static_delegation_block
+from caller_runtime.services.modality_defaults import VOICE_INSTRUCTIONS
 from caller_runtime.settings import Settings, StartupError
+from tests.unit.test_agent_composition import layered
 
 PUBLIC_PEM = (
     rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -213,3 +223,44 @@ def test_readiness_reports_not_ready_when_the_identity_is_unavailable(monkeypatc
     assert response.status_code == 503
     assert response.json()["reason_codes"] == ["dependency_unavailable"]
     assert "synthetic-private-detail" not in response.text
+
+
+EARLIER = "Synthetic earlier text. Generate <|SpawnThinking|> for facts."
+
+
+@pytest.mark.parametrize(
+    ("stored", "adapted"),
+    [
+        (None, True),
+        (VOICE_INSTRUCTIONS, True),
+        (EARLIER, True),
+        ("Synthetic own text. Generate <|SpawnThinking|> for facts.", False),
+        (VOICE_INSTRUCTIONS + " ", False),
+        (EARLIER.replace("Synthetic", "synthetic"), False),
+    ],
+)
+def test_only_a_shipped_voice_text_gets_the_words_for_the_model(
+    monkeypatch, runtime_revision_v2, stored, adapted
+) -> None:
+    monkeypatch.setattr(
+        "caller_runtime.services.modality_defaults.SHIPPED_VOICE_HASHES",
+        tuple(hashlib.sha256(text.encode()).hexdigest() for text in (VOICE_INSTRUCTIONS, EARLIER)),
+    )
+    document = runtime_revision_v2()
+    if stored is not None:
+        document = layered(document, voiceInstructions=stored)
+    snapshot = RevisionSnapshot.validate(document, etag='"shipped"')
+    text = stored or VOICE_INSTRUCTIONS
+    # The model of today gets exactly what it gets today.
+    today = text + LIVE_DELEGATION_SUFFIX + "\n\n" + static_delegation_block(snapshot)
+    assert live_instructions(snapshot) == today
+    assert live_instructions(snapshot, live_model="gpt-live-1") == today
+    for model in ("gpt-live-1.1", "gpt-live-1.2"):
+        sent = live_instructions(snapshot, live_model=model)
+        block = static_delegation_block(snapshot, live_model=model)
+        assert "<|SpawnThinking|>" not in block and sent.endswith("\n\n" + block)
+        if adapted:
+            assert "<|SpawnThinking|>" not in sent
+            assert text.replace("Generate <|SpawnThinking|>", "Delegate to the backend") in sent
+        else:
+            assert sent.startswith(text + LIVE_DELEGATION_SUFFIX)

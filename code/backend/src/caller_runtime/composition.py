@@ -9,6 +9,7 @@ serves only health.
 """
 
 import asyncio
+import hashlib
 import math
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager, suppress
@@ -61,6 +62,7 @@ from caller_runtime.domain.conversation import (
     utc,
 )
 from caller_runtime.domain.ports import ContainerPort, CredentialPort, RecordContainerPort
+from caller_runtime.domain.voice_commands import LIVE_MODEL, LiveModel, for_model
 from caller_runtime.observability import Telemetry, slot_failure
 from caller_runtime.recovery import Released
 from caller_runtime.services import modality_defaults
@@ -98,22 +100,35 @@ LIVE_DELEGATION_SUFFIX: Final = (
 )
 
 
-def live_instructions(snapshot: RevisionSnapshot, *, delegation_updates: bool = False) -> str:
+def live_instructions(
+    snapshot: RevisionSnapshot,
+    *,
+    delegation_updates: bool = False,
+    live_model: LiveModel = LIVE_MODEL,
+) -> str:
     """GPT-Live instructions: the voice conversation instructions and the delegation suffix,
     plus the static delegation block when delegation updates are off (feature 007, R5).
 
     The speaking model never gets an agent prompt, layer or addition. A slice 1 projection has no
     `voiceInstructions`, so the shipped text stands in (FR-014, FR-037). The total stays within
-    the 16 KiB the start event allows.
+    the 16 KiB the start event allows. A text that a release shipped gets the words for the voice
+    model; a text of an author is sent as it is.
     """
-    voice = snapshot.conversation_settings().get(
-        "voiceInstructions", modality_defaults.VOICE_INSTRUCTIONS
+    voice = str(
+        snapshot.conversation_settings().get(
+            "voiceInstructions", modality_defaults.VOICE_INSTRUCTIONS
+        )
     )
-    instructions = str(voice) + LIVE_DELEGATION_SUFFIX
+    digest = hashlib.sha256(voice.encode("utf-8")).hexdigest()
+    if digest in modality_defaults.SHIPPED_VOICE_HASHES:
+        voice = for_model(voice, live_model)
+    instructions = voice + LIVE_DELEGATION_SUFFIX
     if delegation_updates:
         return instructions
     room = 16 * 1024 - len(instructions.encode("utf-8")) - 2
-    return instructions + "\n\n" + static_delegation_block(snapshot, limit=room)
+    return (
+        instructions + "\n\n" + static_delegation_block(snapshot, limit=room, live_model=live_model)
+    )
 
 
 def start_failure(error: BaseException) -> str:
@@ -143,6 +158,7 @@ class RuntimeOptions(Metadata):
         default=None, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
     )
     live_endpoint: str
+    live_model: LiveModel = LIVE_MODEL
     approved_hosts: frozenset[str]
     manager_issuer: str
     manager_audience: str
@@ -728,6 +744,7 @@ class ConversationRuntime:
                     reasoning_effort=self.options.reasoning_effort,
                     transcription_wait_seconds=self.options.transcription_wait_seconds,
                     delegation_updates=self.options.voice_delegation_updates,
+                    live_model=self.options.live_model,
                 )
                 self._sessions[slot.session_id] = controller
                 if slot.mode == "speech" and caller is None:
@@ -750,10 +767,12 @@ class ConversationRuntime:
                     segment = await live.start(
                         slot,
                         instructions=live_instructions(
-                            snapshot, delegation_updates=self.options.voice_delegation_updates
+                            snapshot,
+                            delegation_updates=self.options.voice_delegation_updates,
+                            live_model=self.options.live_model,
                         )
                         if caller is None
-                        else voice_instructions(caller),
+                        else voice_instructions(caller, self.options.live_model),
                     )
                     controller.speech_segments = SpeechSegments(current=segment)
                 policy.slot = await admission.mark_ready(slot.session_id, slot.owner_epoch)

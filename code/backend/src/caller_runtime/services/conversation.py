@@ -45,6 +45,7 @@ from caller_runtime.domain.shared_history import (
     SharedHistory,
     bounded,
 )
+from caller_runtime.domain.voice_commands import LIVE_MODEL, LiveModel
 from caller_runtime.observability import Telemetry
 from caller_runtime.services import condensing, wait_feedback
 from caller_runtime.services.admission import AdmissionError
@@ -219,13 +220,14 @@ class ConversationExecutor:
         reasoning_effort: ReasoningEffort = REASONING_EFFORT,
         transcription_wait_seconds: float = TRANSCRIPTION_WAIT_SECONDS,
         delegation_updates: bool = VOICE_DELEGATION_UPDATES,
+        live_model: LiveModel = LIVE_MODEL,
     ) -> None:
         self.policy, self.text_adapter, self.utc_now = policy, text_adapter, utc_now
         self.capability_client = capability_client
         self.speech_segments = speech_segments
         self.reasoning_effort = reasoning_effort
         self.transcription_wait_seconds = transcription_wait_seconds
-        self.delegation_updates = delegation_updates
+        self.delegation_updates, self.live_model = delegation_updates, live_model
         # The reachable set the last delegation update described (R5).
         self._update_destinations: tuple[str, ...] | None = None
         self._update_watches: set[asyncio.Task[None]] = set()
@@ -478,7 +480,9 @@ class ConversationExecutor:
         segment = self.speech_segments.current
         sent = [
             await segment.append_instructions(part)
-            for part in delegation_update(self.policy.snapshot, self.policy.slot, communities)
+            for part in delegation_update(
+                self.policy.snapshot, self.policy.slot, communities, live_model=self.live_model
+            )
         ]
         self._update_destinations = communities
 

@@ -1,3 +1,5 @@
+import ast
+import hashlib
 import runpy
 from itertools import product
 from pathlib import Path
@@ -5,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from caller_runtime.domain.configuration import compose_instructions
+from caller_runtime.domain.voice_commands import for_model
 from caller_runtime.services import modality_defaults
 
 MANAGEMENT_DEFAULTS = (
@@ -29,6 +32,29 @@ def test_runtime_copies_are_byte_equal_to_the_management_defaults():
         assert getattr(modality_defaults, name).encode("utf-8") == management[name].encode(
             "utf-8"
         ), name
+
+
+def test_the_current_voice_text_counts_as_shipped():
+    # Add the hash of a new text and keep the old ones: a published version keeps its text.
+    current = hashlib.sha256(modality_defaults.VOICE_INSTRUCTIONS.encode("utf-8")).hexdigest()
+    assert current in modality_defaults.SHIPPED_VOICE_HASHES
+    assert len(modality_defaults.SHIPPED_VOICE_HASHES) >= 3
+
+
+def test_no_text_of_the_runtime_keeps_the_command_with_a_later_model():
+    source = Path(modality_defaults.__file__).resolve().parents[1]
+    texts = [
+        node.value
+        for path in source.rglob("*.py")
+        if path.name != "voice_commands.py"
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        if "SpawnThinking" in node.value
+    ]
+    assert len(texts) >= 3
+    for text in texts:
+        for model in ("gpt-live-1.1", "gpt-live-1.2"):
+            assert "SpawnThinking" not in for_model(text, model), text
 
 
 def test_the_shipped_voice_prompt_asks_for_no_waiting_sound():

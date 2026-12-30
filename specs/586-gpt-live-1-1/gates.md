@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -63,3 +63,5 @@ as a person's answer or approval.
 - 2026-12-30 — scope compared on resume with issue 586, the approval comment and the design at 1de31ff: nothing changed, main has nothing new
 - 2026-12-30 — approved for implementation by marvinbuss at 1de31ff, option A with Q4 to Q9 and the move in the state (https://github.com/PerfectThymeTech/allegro/pull/594#issuecomment-8207807986)
 - 2026-12-30 — deferred to #273: the platform review of a second voice deployment, its cost, quota and allowed deletion; owner marvinbuss; due before a second voice deployment is added to any environment; planned proof: the tests that nothing changes without the new values
+- 2026-12-30 — started T001: scope compared with issue 586 and the design approved at 1de31ff, nothing changed; main has nothing new
+- 2026-12-30 — T001 done: the 92 backend tests and 10 management tests of its files and the quick check pass; the new test files first failed because the module was missing. The secret scan took the three fingerprints of the shipped texts for secrets, so each line carries the usual allowlist remark of this repository.

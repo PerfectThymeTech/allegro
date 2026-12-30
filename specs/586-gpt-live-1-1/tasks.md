@@ -10,7 +10,7 @@ no setup and nothing shared to build first.
 
 **Goal**: The runtime's own texts fit the model, and an author's text stays as it is. **Independent test**: start sessions for each model with the shipped and an own text, and compare what is sent.
 
-- [ ] T001 [US2] Fit the runtime's voice texts to the model in one place, `code/backend/src/caller_runtime/domain/voice_commands.py`, following *Voice texts* in [data-model.md](data-model.md#voice-texts) (FR-009 to FR-012)
+- [X] T001 [US2] Fit the runtime's voice texts to the model in one place, `code/backend/src/caller_runtime/domain/voice_commands.py`, following *Voice texts* in [data-model.md](data-model.md#voice-texts) (FR-009 to FR-012)
   - Runtime: the table of words and `for_model` in the new module; the option `live_model` with the default `gpt-live-1` in `code/backend/src/caller_runtime/composition.py`, handed to the three uses: `live_instructions` there, the fixed sentences in `services/delegation_update.py` (at the start, and in updates through `services/conversation.py`), and the fixed part of `voice_instructions` in `domain/caller_voice.py`.
   - Shipped texts: the three hashes of [research.md](research.md#which-texts-are-shipped) beside the text in `services/modality_defaults.py`.
   - Documents: in `docs/configuration-guide.md`, which words an own voice text needs for each model, and that only an unchanged shipped text is adapted; in `docs/architecture.md`, where the words are chosen.

@@ -839,6 +839,17 @@ the routing descriptions (see [Handovers](#handovers-schema-230)).
   `configuration_text_too_large` and the field's path.
 - **Empty platform rules** are allowed; the Test page then shows "Platform rules for voice are
   empty" (or text).
+- **Words for the voice model.** An own text for the voice conversation needs the words of the
+  model that speaks in this environment:
+
+  | Voice model | Hand work to the agents | Don't hand it over |
+  |-------------|-------------------------|--------------------|
+  | `gpt-live-1` | `Generate <\|SpawnThinking\|>` | `Do not generate <\|SpawnThinking\|>` |
+  | `gpt-live-1.1`, `gpt-live-1.2` | `Delegate to the backend` | `Do not delegate` |
+
+  The runtime puts in the right words only for a text that a release shipped, also an earlier
+  one, and only while it is unchanged. After one changed character it is an own text, which is
+  sent as it is: adapt it yourself when the environment changes its voice model.
 - **Quiet update on delegation** (stored key `quietHandover`) is on by default. Switched off, the
   speaking model gets no quiet note when it hands a request to the agents.
 - **No waiting sound.** The shipped voice instructions do not ask GPT-Live for a background sound

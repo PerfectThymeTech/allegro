@@ -498,3 +498,23 @@ async def test_each_voice_delegation_reports_its_roles_handover_and_transcriptio
         telemetry.close()
         await segment.close()
         await adapter.close()
+
+
+@pytest.mark.parametrize("model", ["gpt-live-1", "gpt-live-1.1"])
+async def test_an_update_has_the_words_for_the_model(live_case, text_execution_case, model):
+    from caller_runtime.services.delegation_update import FITS, UPDATE_HEADER
+
+    adapter = text_execution_case[-1]
+    controller, segment, socket = await voice(
+        live_case, text_execution_case, delegation_updates=True, live_model=model
+    )
+    await controller.send_delegation_update()
+    update = "".join(
+        event["content"] for event in socket.sent if event["type"] == "session.instructions.append"
+    )
+    assert update.startswith(UPDATE_HEADER)
+    assert (FITS in update) is (model == "gpt-live-1")
+    assert ("Delegate to the backend when" in update) is (model == "gpt-live-1.1")
+    assert ("<|SpawnThinking|>" in update) is (model == "gpt-live-1")
+    await segment.close()
+    await adapter.close()
