@@ -106,5 +106,7 @@ the pull request and remove the other.
 - Prefer fewer, high-signal findings. Follow *How serious a finding is* in
   `REVIEW.md` for what counts as a finding, how serious it is, and what a later
   review may raise.
+- The state of a required check is never a finding and never changes the
+  verdict or the label (*SDD pull requests* in `REVIEW.md`).
 - Never weaken the spec to match the code. When they disagree, the fix is in
   the code, or in a spec change that a human approves.
