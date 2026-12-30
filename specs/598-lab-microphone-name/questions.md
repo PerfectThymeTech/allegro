@@ -60,7 +60,7 @@ The published list, kept unchanged until it is replaced.
 {
  "presentation": {
   "gate": "clarify",
-  "revision": "commit:9a08888e24904718ca625ee8423cbfa431086a18",
+  "revision": "commit:20afe2e0880fb344e83fce71c94e727601abcde7",
   "presentation_id": "P598C1",
   "ready_ids": [
    "Q1"
@@ -95,7 +95,7 @@ The published list, kept unchanged until it is replaced.
    "evidence": [],
    "presented": {
     "gate": "clarify",
-    "revision": "commit:9a08888e24904718ca625ee8423cbfa431086a18",
+    "revision": "commit:20afe2e0880fb344e83fce71c94e727601abcde7",
     "presentation_id": "P598C1",
     "status": "ready"
    }
