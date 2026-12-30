@@ -1,13 +1,13 @@
 ---
 feature: 623-wrong-guides
 issue: 623
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: passed
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -48,3 +48,5 @@ as a person's answer or approval.
 - 2026-12-30 — clarify passed after 1 round; a fresh scan found nothing left to ask
 - 2026-12-30 — plan created or updated
 - 2026-12-30 — tasks created or updated
+- 2026-12-30 — analyze pass 1: no findings; every requirement is covered by T001
+- 2026-12-30 — analyze passed after 1 pass; waiting for approval of the design at 838a5f5f
