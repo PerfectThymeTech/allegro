@@ -77,3 +77,7 @@ to T004 to T006, because it shares no file with them. One agent does the tasks i
 User story 1 is useful alone: it shows the wait and changes no result. User story 2 adds the limits,
 first as advice. User story 3 can be left out without harm to the others. If the session budget ends,
 the work stops after a pushed task.
+
+## Phase 7: Convergence
+
+- [X] T014 Show the newest limits on Quality in whatever order the answers of a read and a save come, in `code/management/management_app/state/answer_limits.py` per FR-013 (partial). Check: `code/management/tests/unit/test_answer_limits_state.py` has a test for each order that fails first and then passes, and `<ci> check` passes. Record the results with `gates.py log`.

@@ -12,9 +12,9 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: pending
-converge_passes: 0
-converge_gap_passes: 0
+converge: in-progress
+converge_passes: 1
+converge_gap_passes: 1
 updated: 2026-12-30
 ---
 
@@ -105,3 +105,7 @@ as a person's answer or approval.
 - 2026-12-30 — Review L1: Releases now says that limits for the time to the answer were not checked; tests failed first, then passed. It changes no verdict and follows the approved answer to Q3 and FR-017. L2: the too short time before a first handover is named in the page description and the runbook. L3: a time that comes during an interruption stays with the turn before; the test failed first, then passed
 - 2026-12-30 — T013 screenshots of the block and the form at 1440 and 320 px in light and dark are attached to the pull request comment. Scope compared again with the issue, the approved design and the whole diff: unchanged, no gate reopened
 - 2026-12-30 — implementation complete: all 13 tasks are done
+- 2026-12-30 — converge pass 1 started as a full comparison. Scope compared with issue 602, the comments, the approved design and the whole diff against main, including the review fixes: unchanged
+- 2026-12-30 — converge pass 1, full, compared all 78 keys at ead5db85 with main at c5509773: one gap, next is repair. FR-013, medium: after a new visit to Quality, a late answer of a save can replace newer limits that were read meanwhile, and a late read of newer limits is dropped after an older save. The server still refuses a save that is based on them. Scope and design are unchanged. Appended T014
+- 2026-12-30 — T014: the new test failed for both orders of the answers, because the page showed the older limits, and passes with the fix, 14 passed in its file
+- 2026-12-30 — T014 checks on the final code: quick check passed with all static checks and 1720 tooling tests, end-to-end suite 27, runtime times 77, values, verdict, calls, limits and gate 280, page in the browser 9, further management tests of this feature 339. The quick check runs no management tests, so these ran separately

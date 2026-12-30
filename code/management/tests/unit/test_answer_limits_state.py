@@ -220,6 +220,43 @@ def test_a_slow_read_of_a_new_visit_does_not_hide_limits_saved_meanwhile(opened,
     asyncio.run(scenario())
 
 
+@pytest.mark.parametrize("save_ends_last", [False, True])
+def test_newer_limits_of_somebody_else_stay_after_an_own_save_that_ends_late(
+    opened, save_ends_last
+):
+    state, service = opened()
+
+    async def scenario():
+        fill(state)
+        save_limits = service.save_limits
+        answered = {"save": asyncio.Event(), "read": asyncio.Event()}
+
+        async def slow_save(*arguments):
+            change = await save_limits(*arguments)
+            await answered["save"].wait()
+            return change
+
+        async def slow_read(actor):
+            await answered["read"].wait()
+            return service.current
+
+        service.save_limits, service.limits = slow_save, slow_read
+        saving = asyncio.create_task(save(state))
+        await asyncio.sleep(0)
+        service.current = STORED.model_copy(update={"handover_most_ms": 9900, "version": 2})
+        state.load()
+        reading = asyncio.create_task(AnswerLimitsState.read.fn(state))
+        await asyncio.sleep(0)
+        first, last = ("read", "save") if save_ends_last else ("save", "read")
+        for name in (first, last):
+            answered[name].set()
+            await (reading if name == "read" else saving)
+        assert state.status == "ready" and "9.9 s" in state.rule
+        assert not state.saved
+
+    asyncio.run(scenario())
+
+
 def test_a_tester_reads_the_limits_and_can_change_nothing(opened):
     state, service = opened(TESTER)
 

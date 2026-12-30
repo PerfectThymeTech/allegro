@@ -81,16 +81,24 @@ class AnswerLimitsState(rx.State):
         async with self:
             if opened == self._opened:
                 self.can_edit = editor
-                # A save that ended since then knows better.
-                if known == self._version():
+                # After a save that ended since then, a failed read hides nothing.
+                if limits or known == self._version():
                     self._show(limits)
 
     def _version(self) -> int | None:
         return self._limits.version if self._limits else None
 
-    def _show(self, limits: AnswerLimits | None) -> None:
+    def _show(self, limits: AnswerLimits | None) -> bool:
+        """Show these limits, unless newer ones are here. The answers can come in any order."""
+        shown = self._version()
+        if limits and shown is not None:
+            if limits.version < shown:
+                return False
+            if limits.version > shown:
+                self.saved = ""
         self._limits, self.status = limits, "ready" if limits else "failed"
         self.rule = limits_rule(limits) if limits else ""
+        return True
 
     def _close(self) -> None:
         self._opened += 1
@@ -161,9 +169,8 @@ class AnswerLimitsState(rx.State):
             if current and current.version > expected and _same(current, content):
                 failed = None
         async with self:
-            if current:
-                self._show(current)
-            if failed is None:
+            newest = self._show(current) if current else False
+            if failed is None and newest:
                 self.saved = "Saved. The limits apply from the next run."
                 if pending:
                     self.saved += " The record of this change is still pending."
