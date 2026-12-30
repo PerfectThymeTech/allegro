@@ -357,7 +357,7 @@ def test_the_longest_messages_are_accepted_and_longer_ones_refused(endpoint, ask
     released(endpoint)
 
 
-@pytest.mark.parametrize("cause", ["answer", "silent", "lost", "sound", "two_turns"])
+@pytest.mark.parametrize("cause", ["answer", "silent", "lost", "sound", "two_turns", "voice"])
 def test_every_failure_frees_the_place(endpoint, asked, cause, monkeypatch):
     if cause == "silent":
         monkeypatch.setattr(caller_voice, "CLIENT_SILENCE_SECONDS", 0.2)
@@ -378,7 +378,11 @@ def test_every_failure_frees_the_place(endpoint, asked, cause, monkeypatch):
             assert until(socket, "error")["code"] == "invalid_request"
         elif cause == "silent":
             assert until(socket, "error")["code"] == "internal_error"
+        elif cause == "voice":
+            provider_event(endpoint, {"type": "error", "error": {"type": "server_error"}})
+            until(socket, "error")
     released(endpoint)
+    assert logged(endpoint) == ("failure", "disconnected" if cause == "lost" else "failed")
 
 
 @pytest.mark.parametrize("result", ["stopped", "time_limit"])
@@ -397,6 +401,39 @@ def test_a_regular_ending_stays_when_the_console_is_gone_before_ended(endpoint, 
         end(endpoint, socket, ready, result)
         released(endpoint)
     assert logged(endpoint) == ("success", result)
+
+
+@pytest.mark.parametrize("result", ["stopped", "time_limit"])
+def test_a_slow_goodbye_still_closes_normally(endpoint, result):
+    async def sending(message):
+        if '"ended"' in (message.get("text") or ""):
+            await asyncio.Event().wait()
+
+    goodbye(endpoint, sending)
+    with connect(endpoint) as socket:
+        end(endpoint, socket, opened(endpoint, socket), result)
+        with pytest.raises(WebSocketDisconnect) as closed:
+            until(socket, "ended")
+    assert (closed.value.code, closed.value.reason) == (1000, result)
+    released(endpoint)
+    assert logged(endpoint) == ("success", result)
+
+
+def test_a_regular_ending_stays_when_the_runtime_stops_during_the_goodbye(endpoint):
+    leaving = threading.Event()
+
+    async def sending(message):
+        if leaving.is_set() or '"ended"' in (message.get("text") or ""):
+            leaving.set()
+            await asyncio.Event().wait()
+
+    goodbye(endpoint, sending)
+    # Leaving the block cancels the handler.
+    with connect(endpoint) as socket:
+        end(endpoint, socket, opened(endpoint, socket), "stopped")
+        assert leaving.wait(10)
+    released(endpoint)
+    assert logged(endpoint) == ("success", "stopped")
 
 
 def test_a_silent_caller_stays_connected_and_the_call_ends_at_ten_minutes(endpoint, monkeypatch):
