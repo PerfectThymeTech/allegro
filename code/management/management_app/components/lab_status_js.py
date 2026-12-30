@@ -29,7 +29,11 @@ class LabStatus {
             this.reset();
             this.engine.write("voice-status", "");
             this.engine.write("voice-announcement", "");
-            delete this.engine.element("voice-bars")?.dataset.bars;
+            const bars = this.engine.element("voice-bars");
+            if (bars) {
+                delete bars.dataset.bars;
+                bars.style.removeProperty("--level");
+            }
             return;
         }
         this.microphone = value === "Active";

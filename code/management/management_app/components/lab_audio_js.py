@@ -42,6 +42,11 @@ const createLabBudget = status => new class extends CallerAudioBudget {
         this.audible = new Set();
     }
 
+    clear() {
+        super.clear();
+        this.audible.clear();
+    }
+
     capture(pcm, generation, captureEpoch) {
         const frame = super.capture(pcm, generation, captureEpoch);
         if (frame) status.level(this.measure("user", pcm));

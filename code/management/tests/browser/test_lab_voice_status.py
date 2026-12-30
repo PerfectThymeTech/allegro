@@ -16,7 +16,8 @@ ANSWER_MS = 1500
 MARKUP = (
     '<div id="test-messages"></div><div id="test-error-hint"></div>'
     '<div id="test-status"><span>Idle</span></div><span id="test-elapsed"></span>'
-    '<span id="test-capture"><span id="test-voice-status"></span></span>'
+    '<span id="test-capture"><span id="test-voice-bars"></span>'
+    '<span id="test-voice-status"></span></span>'
     '<span id="test-voice-announcement" aria-live="polite"></span>'
 )
 SETUP = r"""() => {
@@ -101,6 +102,11 @@ SETUP = r"""() => {
     };
     window.finished = number => tell({type: 'played', sequence: number});
 }"""
+# What the page still knows of the sound: the level of the bars and the packets not yet played.
+SOUND = """() => [
+    document.getElementById('test-voice-bars').style.getPropertyValue('--level'),
+    lab.budget.audible.size,
+]"""
 
 
 class Call:
@@ -372,9 +378,14 @@ def test_the_voice_status_stays_calm(call, goes_on):
     call.request("started")
     call.wait(4000)
     call.shows("Checking 4 s")
+    # At the end the microphone is loud, and a packet with sound hasn't been played yet.
+    call.page.evaluate("() => { hear(6000); arrive(4000); }")
+    level, waiting = call.page.evaluate(SOUND)
+    assert float(level) > 0.2 and waiting == 1
     call.page.evaluate(goes_on)
     assert call.page.evaluate("() => lab.terminal") is True
     call.shows("")
+    assert call.page.evaluate(SOUND) == ["", 0]
     call.page.evaluate("() => { timers = 0; announced.length = 0; }")
     call.wait(5000)
     call.shows("")
