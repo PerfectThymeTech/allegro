@@ -4,8 +4,8 @@ issue: 655
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -15,7 +15,7 @@ implement: pending
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # Gate ledger: 655-native-checks-skip
@@ -47,3 +47,5 @@ as a person's answer or approval.
 - 2026-12-30 — clarify round 1: 2 answered, 0 deferred
 - 2026-12-30 — agent decision Q3: the short run may take at most 7 minutes on the runner — the accepted answer to Q1 expects about 5.6 of 11.9 minutes, and runners differ
 - 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-31 — plan created or updated
+- 2026-12-31 — tasks created or updated
