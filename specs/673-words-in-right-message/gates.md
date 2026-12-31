@@ -1,13 +1,13 @@
 ---
 feature: 673-words-in-right-message
 issue: 673
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -55,3 +55,4 @@ as a person's answer or approval.
 - 2026-12-31 — agent decision Q7 (F1, MEDIUM): a caller that interrupts is told the words of the phrase being said, as today, but no phrase that still waits — the issue is about the written messages, and the task promised more than the plan builds
 - 2026-12-31 — agent decision Q8 (F2, MEDIUM): the second task also runs the tests of background sounds, evaluation runs and quality runs — they use the changed stand-in
 - 2026-12-31 — agent decision Q9 (F3 and F4, LOW): the last task replaces both outdated sentences of the architecture document, and the plan names all new limits — both texts were incomplete
+- 2026-12-31 — analyze passed after 2 pass(es); waiting for approval

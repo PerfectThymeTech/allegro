@@ -1,90 +1,42 @@
 ---
 feature: 673-words-in-right-message
-gate: clarify
-round: 1
-status: answered
-presentation_id: P673-1
+gate: analyze
+round: 2
+status: open
 ---
 
-# Open questions: clarify round 1
+# Approval: analyze round 2
 
-The [spec](spec.md) is written. @marvinbuss answered all four questions with option A in
-[one comment](https://github.com/PerfectThymeTech/allegro/pull/677#issuecomment-8255393658). The answers are in the spec.
+The second analysis pass found nothing. The design to approve is
+[`e424b9c`](https://github.com/PerfectThymeTech/allegro/tree/e424b9cfe4eac71dc3d0fc070d2856d400bbe274/specs/673-words-in-right-message):
+4 tasks, and no code yet.
 
-**Presentation ID: P673-1.** Answer in one comment on the pull request, for example
-`@copilot P673-1 Q1: A, Q2: A, Q3: A, Q4: A`. `Q2: yes` accepts a recommendation, and a short answer of
-up to five words also works. Questions you leave out stay open.
+### Analysis scan
 
 ```json
-{"gate": "clarify", "revision": "commit:683161696e47b7af300851f4cc4b728c387d122a", "presentation_id": "P673-1", "ready_ids": ["Q1", "Q2", "Q3", "Q4"], "prior_ids": []}
+{"revision": "commit:e424b9cfe4eac71dc3d0fc070d2856d400bbe274", "pass": 2, "finding_ids": []}
 ```
 
-## Ready
+## Q10: Implementation approval
 
-## Q1: Unheard words
+**Question:** Do you approve the spec, plan, and tasks for implementation? Approving also confirms these agent decisions: Q5: without a pause in the sound, the new agent's message starts at the first words that arrive after the change was announced, follow a complete sentence, and come after at least 0.4 seconds without new words; otherwise the words stay with the first agent until the next pause (the runtime itself waits 0.5 seconds without words before the next agent speaks); Q6: once the change is announced, the first pause of 0.3 seconds starts the new agent, as today, so a second sentence of the first agent after such a pause stands under the new agent (nothing in the call tells them apart); Q7: a simulated caller that interrupts is told the words of the phrase being said, as today, so a few may not be heard yet (the issue is about the written messages); Q8: the second task also runs the tests of background sounds, evaluation runs and quality runs (they use the changed stand-in); Q9: the last task replaces both outdated sentences about interrupted parts in the architecture document, and the plan names all new limits (both texts were incomplete).
 
-**Question:** What happens to words whose sound was never heard, because the agent was interrupted or the call ended? (FR-004)
+Why it matters: implementation starts automatically once you approve.
 
-Why it matters: Editors and judges read these messages as what the caller heard. Issue 673 names such words, but doesn't say whether they disappear.
-
-**Recommended:** Option A: The text then says what was heard, as FR-009 of feature 363 wants. The unheard words of an answer are no longer readable anywhere.
+**Recommended:** Option A: the first fix repairs the calls of the issue. Changes of the agent without a pause and unheard words follow in two more tasks. The limits of 0.1 to 0.5 seconds were tried only with made-up sound, so your recorded run in `int` is the first real proof.
 
 | Option | Description |
 | --- | --- |
-| A | Leave them out. The piece of text during which the sound stopped stays whole, so a message can end a word or so too late |
-| B | Keep them at the end of the message that was interrupted, so the text shows what the agent wanted to say |
-| Short | Another short answer (up to 5 words) |
+| A | Approve: start implementation |
+| B | Request changes (describe them, or name an agent decision to overturn) |
 
-Depends on: none. Covers: [FR-004](spec.md#requirements).
-Scope, premises and consequences: Applies to both sides of new calls. The words arrive before their sound. Decides which words of an interrupted or cut message are stored.
+To approve, comment `@copilot approve` on the pull request.
 
-## Q2: Agent change without a pause
+## Settled
 
-**Question:** When another agent goes on with a pause of less than 0.3 seconds, does its text start a new message? (FR-002)
+- Q1: unheard words are left out; the piece of text during which the sound stopped stays whole ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/677#issuecomment-8255393658)).
+- Q2: a new agent's words start a new message, also without a pause ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/677#issuecomment-8255393658)).
+- Q3: the rule of one second stays, and a real pause in a sentence doesn't count against the third criterion ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/677#issuecomment-8255393658)).
+- Q4: @marvinbuss starts the recorded run in `int` after the merge and the next deployment; the automated tests are enough to merge ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/677#issuecomment-8255393658)).
 
-Why it matters: Today both agents then share one message under the first agent's name. Feature 363 decided to wait for a pause of 0.3 seconds, but issue 673 wants every word under the agent that said it.
-
-**Recommended:** Option A: Only this puts every word under the right agent. It replaces the earlier decision, and the time of the change is then only as exact as the times of the words.
-
-| Option | Description |
-| --- | --- |
-| A | Yes. A new message starts where the new agent's words start, also without a pause |
-| B | No. As today, a new message starts only after a pause of 0.3 seconds, and until then the words stay under the first agent |
-| Short | Another short answer (up to 5 words) |
-
-Depends on: none. Covers: [FR-002](spec.md#requirements).
-Scope, premises and consequences: Applies to changes of the agent in new calls. Feature 363 agent decision Q20 waits for a pause of 0.3 seconds. Replaces or keeps an earlier decision about messages at a handover.
-
-## Q3: Long pause in a sentence
-
-**Question:** May a message still end in the middle of a sentence when the voice itself is silent there for a second or longer? (FR-001, SC-002)
-
-Why it matters: The third criterion of the issue allows this only after an interruption. But a message ends after one second of silence, and the turn-taking judge uses the times of the messages.
-
-**Recommended:** Option A: The text then shows a real pause of the voice, which is a fault worth seeing. Joining sentences would change the times that the judge uses.
-
-| Option | Description |
-| --- | --- |
-| A | Yes. The rule of one second stays, and such a real pause doesn't count against the criterion |
-| B | No. The message goes on until the sentence ends, however long the pause is |
-| Short | Another short answer (up to 5 words) |
-
-Depends on: none. Covers: [FR-001](spec.md#requirements), [SC-002](spec.md#success-criteria).
-Scope, premises and consequences: Applies to the end of messages in new calls. A message ends after one second of silence. Decides how the third acceptance criterion is read.
-
-## Q4: Proof in a recorded run
-
-**Question:** When is the new recorded run checked, and who starts it? (SC-002)
-
-Why it matters: The run needs `int` with the corrected app. I can't start or listen to one from here, so the third criterion can't be proven by automated tests alone.
-
-**Recommended:** Option A: `int` normally runs what is merged, and the change touches only the text of new calls, so it's easy to correct or revert. The issue is closed by the merge and has to be opened again if the run shows a fault.
-
-| Option | Description |
-| --- | --- |
-| A | After the merge: you start a recorded run in `int` and note the result in issue 673. The automated tests are enough to merge |
-| B | Before the merge: you put this branch on `int` and start the run, and the pull request waits for the result |
-| Short | Another short answer (up to 5 words) |
-
-Depends on: none. Covers: [SC-002](spec.md#success-criteria).
-Scope, premises and consequences: Applies to the third acceptance criterion of issue 673. A recorded run needs the corrected app in int. Decides what the merge waits for.
+The agent decisions are in the [ledger](gates.md#history).
