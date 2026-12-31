@@ -80,6 +80,8 @@ Diagram decision: not required
   (@marvinbuss, [answer](https://github.com/PerfectThymeTech/allegro/pull/661#issuecomment-8241477969))
 - Q: When is the wider access reviewed? (Q4) → A: Option A. The review is deferred until before the change is
   activated in `int`, as for #587. (@marvinbuss, [answer](https://github.com/PerfectThymeTech/allegro/pull/661#issuecomment-8241477969))
+- Q: Does "always offered" in FR-001 also hold in the last step of a request? → A: No. FR-001 and FR-009 now name
+  this exception, which follows from the answer to Q1. (agent decision Q11)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -154,8 +156,9 @@ An editor sees that an agent can always return to the entry agent of its communi
 ### Functional Requirements
 
 - **FR-001**: An ordinary agent MUST always be offered the entry agent of its own community, without an
-  arrow, in text and in voice, unless it is that entry agent. It MAY be left out only where the request to
-  the model would otherwise be too large, and this MUST be logged.
+  arrow, in text and in voice, unless it is that entry agent or FR-002 excludes it. It MAY be left out only in
+  two cases: where the request to the model would otherwise be too large, which MUST be logged, and in the last
+  step of a request, where no agent could answer after a handover (FR-010).
 - **FR-002**: The entry agent MUST be offered only once, also when an arrow leads to it. It MUST NOT be
   offered when it or the community is disabled, or when it isn't a valid entry agent of the community.
 - **FR-003**: This MUST also hold in communities that aren't routable and in revisions that were
@@ -175,7 +178,7 @@ An editor sees that an agent can always return to the entry agent of its communi
   way back, as the visual decision describes.
 - **FR-008**: The documentation for editors and operators MUST say that an agent can always return to the
   entry agent of its community, and that a missing arrow doesn't prevent this.
-- **FR-009**: All other handovers MUST stay unchanged.
+- **FR-009**: All other handovers MUST stay unchanged, except that none is offered in the last step (FR-010).
 
 ## Success Criteria *(mandatory)*
 

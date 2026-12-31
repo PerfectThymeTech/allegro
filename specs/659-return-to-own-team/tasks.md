@@ -40,6 +40,7 @@ Both stories are in one task, because the shared examples compare the runtime wi
   - A failing model in the last step still gives today's message. Goodbye isn't told anything.
   - `code/backend/tests/integration/test_handover_boundaries.py`, `test_a_handover_past_the_step_limit_is_refused_and_recorded`: change it as the plan explains, to an answer without an error. Add a unit test in `code/backend/tests/unit/test_conversation.py` that a handover past the limit is still refused as `refused_step_limit`.
   - `test_text_executor_applies_an_sdk_handoff_and_the_destination_sees_everything` and `test_a3_after_a_transfer_through_routing_billing_sees_the_earlier_billing_exchange` in `code/backend/tests/unit/test_conversation.py` get the new instructions. Their checks of history, access and isolation stay.
+  - `test_a_voice_test_shows_the_agent_and_the_tool_only_in_the_console` in the same file: its model double answers in step 7 without looking for a tool first. Its checks stay.
   - Check: `<pytest> tests/unit tests/integration/test_handover_return.py tests/integration/test_handover_boundaries.py tests/integration/test_handover_paths.py tests/load/test_handover_capacity.py` and `<ci> check` pass.
 
 ## Phase 3: Documentation

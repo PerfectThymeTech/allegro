@@ -94,6 +94,10 @@ Three tests compare exact texts and get the new ones (Q8). Their checks of histo
 - `test_text_executor_applies_an_sdk_handoff_and_the_destination_sees_everything` in `test_conversation.py`
 - `test_a3_after_a_transfer_through_routing_billing_sees_the_earlier_billing_exchange` in `test_conversation.py`
 
+`test_a_voice_test_shows_the_agent_and_the_tool_only_in_the_console` in `test_conversation.py` answers in step 7.
+Its model double looks for a tool before it answers, and no tool is offered there any more. So the double answers
+without looking. What the test checks stays.
+
 ## The Handovers tab
 
 Flow: An editor opens an agent and its Handovers tab. The way back is there without any action. Adding an arrow to the entry agent replaces the locked row with one that can be removed; removing the arrow brings the locked row back.
