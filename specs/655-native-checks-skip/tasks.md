@@ -9,7 +9,7 @@ The commands are in [quickstart.md](quickstart.md).
 
 **Independent test**: the real conditions and the real check of the results, for each event.
 
-- [ ] T001 [US1] Reproduce `FR-001` with `code/tools/tests/test_ci_policy.py::test_native_checks_are_skipped_only_on_main_after_the_queue`; expected failure: the job `native` has no condition, so it also runs for a push with `code=false`; fix task T002
+- [X] T001 [US1] Reproduce `FR-001` with `code/tools/tests/test_ci_policy.py::test_native_checks_are_skipped_only_on_main_after_the_queue`; expected failure: the job `native` has no condition, so it also runs for a push with `code=false`; fix task T002
   The test evaluates the real condition of the job for each event with `true`, `false` and no
   value (`FR-002`, `FR-004`, `FR-005`), and requires `needs: changes`.
   In `test_project_checks_accepts_only_allowed_skips`, a push with `code=false` and a skipped

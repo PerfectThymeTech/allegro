@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -63,3 +63,4 @@ as a person's answer or approval.
 - 2026-12-31 — resumed with the approval; issue, its comment, linked rule, approved design and diff compared: nothing changed since the approval question
 - 2026-12-31 — Q8: approved for implementation by marvinbuss, also as owner of the pipeline and its security: https://github.com/PerfectThymeTech/allegro/pull/658#issuecomment-8238868674
 - 2026-12-31 — marvinbuss asked to record Project checks as pending with the number of its run, not to wait for it, and to keep the pull request a draft until converge is done
+- 2026-12-31 — T001: the two new expectations fail as planned before the fix, 165 other tests pass: native is never skipped today, and Project checks rejects a skipped native on main after the queue

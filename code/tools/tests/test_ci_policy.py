@@ -93,6 +93,39 @@ def test_checks_that_read_specs_run_in_a_job_that_is_never_skipped():
         assert users == ["native"]
 
 
+def holds(condition, event, code):
+    """Evaluate a real condition as GitHub does. Without a value, an output is empty."""
+    text = condition.removeprefix("${{").removesuffix("}}")
+    for name, value in (
+        ("github.event_name", repr(event)),
+        ("needs.changes.outputs.code", repr(code)),
+        ("!cancelled()", "True"),
+        ("&&", "and"),
+        ("||", "or"),
+    ):
+        text = text.replace(name, value)
+    assert re.fullmatch(r"(?:True|and|or|[=!]=|[()\s]|'[a-z_]*')+", text), condition
+    return eval(text.strip())
+
+
+CASES = [
+    (event, code)
+    for event in ("pull_request", "merge_group", "push", "workflow_dispatch")
+    for code in ("true", "false", "")
+]
+
+
+def test_native_checks_are_skipped_only_on_main_after_the_queue():
+    native = yaml.load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader)[
+        "jobs"
+    ]["native"]
+    condition = native.get("if", "True")
+    assert [case for case in CASES if not holds(condition, *case)] == [("push", "false")]
+    assert native["needs"] == "changes"
+    # Without it, GitHub skips the job if `changes` failed or was skipped.
+    assert condition.startswith("${{ !cancelled() && (") and condition.endswith(") }}")
+
+
 def test_proof_for_the_merge_queue_comes_last_and_only_after_a_full_run():
     """A weaker condition would let the merge queue count untested code as tested."""
     jobs = yaml.load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader)[
@@ -119,26 +152,39 @@ OTHER_EVENTS = ("workflow_dispatch",)
         *((event, "false", SKIPPED, True) for event in DECIDED_EVENTS),
         *((event, "false", {}, True) for event in DECIDED_EVENTS),
         *((event, None, {"changes": "skipped"}, True) for event in OTHER_EVENTS),
+        ("push", "false", {**SKIPPED, "native": "skipped"}, True),
         # Skipped for any other reason
         *((event, "true", SKIPPED, False) for event in DECIDED_EVENTS),
         *((event, None, SKIPPED, False) for event in DECIDED_EVENTS),
         *(("pull_request", "true", {name: "skipped"}, False) for name in SKIPPABLE),
         *((event, None, {"changes": "skipped", **SKIPPED}, False) for event in OTHER_EVENTS),
         *((event, "false", SKIPPED, False) for event in OTHER_EVENTS),
+        *(
+            (event, code, {"native": "skipped"}, False)
+            for event in DECIDED_EVENTS
+            for code in ("true", None)
+        ),
+        *(
+            (event, code, {"changes": "skipped", "native": "skipped"}, False)
+            for event in OTHER_EVENTS
+            for code in ("false", None)
+        ),
         # The decision itself is missing
         *(
-            (event, code, {**SKIPPED, "changes": result}, False)
+            (event, code, {**SKIPPED, **native, "changes": result}, False)
             for event in DECIDED_EVENTS
+            for native in ({}, {"native": "skipped"})
             for code in ("false", None)
             for result in ("failure", "cancelled", "skipped", None)
         ),
         ("pull_request", None, {"changes": "failure"}, False),
-        # Never skipped, failed, cancelled or missing, also when only specs/ changed
+        # Never failed, cancelled or missing, also when only specs/ changed. Skipped only above
         *(
             (event, "false", {**SKIPPED, name: result}, False)
             for event in DECIDED_EVENTS
             for name in ("native", "candidate-history")
             for result in ("skipped", "failure", "cancelled", None)
+            if (event, name, result) != ("push", "native", "skipped")
         ),
         *(
             ("pull_request", "false", {**SKIPPED, name: result}, False)
