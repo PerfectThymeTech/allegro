@@ -11,7 +11,7 @@ analyze_passes: 4
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -91,3 +91,7 @@ as a person's answer or approval.
 - 2026-12-31 — analyze passed after 4 pass(es)
 - 2026-12-31 — approved for implementation by @marvinbuss: the design at commit 611c4d90 with the agent decisions Q4 to Q7, in https://github.com/PerfectThymeTech/allegro/pull/678#issuecomment-8257232302; the comment approves the changed sentence in advance if its check finds nothing new, and pass 4 found nothing
 - 2026-12-31 — by the same comment: Project checks is recorded as pending with the number of its run and not waited for
+- 2026-12-31 — reproduction {"requirement":"specs/587-answer-sooner-voice/spec.md#FR-005","test":"code/backend/tests/integration/test_early_answer.py::test_the_rest_does_not_wait_for_the_confirmation","revision":"commit:5d68fecaa6562fad9c6efd8002a1b25b3e461f59","expected":"In an automated call with a finished answer and a late or missing confirmation of the first sentence, the voice gets the rest within one second of its first word, once and in order.","actual":"In both cases, a late and a missing confirmation, the voice did not have the finished rest one second after its first word.","result":"fail"}
+- 2026-12-31 — regression {"requirement":"specs/587-answer-sooner-voice/spec.md#FR-005","test":"code/backend/tests/integration/test_early_answer.py::test_the_rest_does_not_wait_for_the_confirmation","revision":"commit:37c65e247f4c2ff3219a41470f35330ee7117293","expected":"In an automated call with a finished answer and a late or missing confirmation of the first sentence, the voice gets the rest within one second of its first word, once and in order.","actual":"In an automated call with a finished answer and a late or missing confirmation of the first sentence, the voice gets the rest within one second of its first word, once and in order.","result":"pass"}
+- 2026-12-31 — scope compared before the end of implement: code, tests and docs are the same as at ce39864, the present full diff is the approved work of T001 to T003, and issue and design are those of the new approval
+- 2026-12-31 — implementation complete
