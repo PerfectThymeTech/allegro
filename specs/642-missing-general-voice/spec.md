@@ -10,7 +10,7 @@
 
 **Input**: [Settings can't be opened once a chosen voice is no longer offered](https://github.com/PerfectThymeTech/allegro/issues/642), found while #606 was built (#634).
 
-**Restores**: [FR-025 of specs/005-management-frontend-redesign](../005-management-frontend-redesign/spec.md): the settings are shown with their current values, and editors can change the voice. For the saved draft, [FR-004 of specs/606-voice-per-language](../606-voice-per-language/spec.md): the voices for single languages are saved and published together with the other settings.
+**Restores**: [FR-007 of specs/606-voice-per-language](../606-voice-per-language/spec.md): a call starts with the voice of its expected language. Today a missing general voice stops that call too. Also FR-004 of the same feature for the saved draft: the voices for single languages are saved and published together with the other settings. And [FR-025 of specs/005-management-frontend-redesign](../005-management-frontend-redesign/spec.md): the settings are shown with their current values, and editors can change the voice.
 
 **Observed**: Once an update removes the published voice from the voice list, the published settings can't be read. Studio, Channels and Test Lab show nothing, so no other voice can be published. Calls fail too: the runtime refuses the whole published version instead of using the default voice. Separately, after a restart of the console, a saved draft with a new voice for a language can't be opened until another page has read the status of the runtime.
 
@@ -23,8 +23,8 @@
   "source": {
     "kind": "spec",
     "revision": "commit:d9687990f3b1a0e641c03fb837661c08a6f18bf1",
-    "reference": "specs/606-voice-per-language/spec.md#FR-004",
-    "authority": "Approved for feature 606 and broken by the draft that does not open after a restart. The fault of the general voice breaks FR-025 of feature 005, which predates the gate ledger and has no recorded approval to cite"
+    "reference": "specs/606-voice-per-language/spec.md#FR-007",
+    "authority": "Approved for feature 606 and broken when the general voice is missing: the runtime refuses the whole version, so no call gets the voice of its language. The draft that does not open breaks FR-004 of the same feature. The settings that do not open break FR-025 of feature 005, which has no recorded approval to cite"
   },
   "impact": {
     "internalOnly": {"value": "no", "fact": "Editors see the settings and a notice again, and callers hear the default voice"},
@@ -59,7 +59,8 @@ Answers of @marvinbuss to `P642C1`, both in [this comment](https://github.com/Pe
 
 Decisions of the agent that follow from these answers:
 
-- A draft with a missing voice can still be saved with other changes and tested. A test uses the default voice, like a call. Only a voice that is new in the draft and not offered is refused on saving, as today. (FR-010)
+- Q: Can a draft with a missing voice be saved with other changes and tested? → A: yes. A test uses the default voice, like a call. Only a voice that is new in the change and not offered is refused on saving, as today. (FR-010) (agent decision Q3)
+- Q: Does the answer to Q2 also cover an expected language that has left the list? → A: yes, because such a draft would otherwise stay as impossible to open as one with a missing voice. (FR-010, FR-012) (agent decision Q4)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -143,8 +144,8 @@ An editor saved a new voice for a language. The console restarts, and the editor
 
 **Saved drafts**
 
-- **FR-010**: A saved draft MUST open, whichever page is opened first after a restart of the console, and also when its voices aren't in the list or the list can't be read. A missing voice in the draft MUST NOT block saving other changes or testing (Q2).
-- **FR-012**: Channels MUST name a missing voice of a saved draft like a published one (Q2).
+- **FR-010**: A saved draft MUST open, whichever page is opened first after a restart of the console, and also when its voices or its expected language aren't in the list or the list can't be read. What is missing in the draft MUST NOT block saving other changes or testing (Q2).
+- **FR-012**: Channels MUST name a missing voice or expected language of a saved draft like a published one (Q2).
 
 **Documents**
 

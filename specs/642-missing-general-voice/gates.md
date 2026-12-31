@@ -2,9 +2,9 @@
 feature: 642-missing-general-voice
 issue: 642
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -15,7 +15,7 @@ implement: pending
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # Gate ledger: 642-missing-general-voice
@@ -47,3 +47,8 @@ as a person's answer or approval.
 - 2026-12-30 — clarify round 1: 2 question(s) posted
 - 2026-12-30 — scope compared on resume: the issue, the cited requirement, the design in the pull request and the diff are unchanged, and no code has changed. The answers stay within the recorded impacts
 - 2026-12-30 — clarify round 1: 2 answered, 0 deferred
+- 2026-12-30 — agent decision Q3: a draft with a missing voice can be saved with other changes and tested with the default voice — only publishing is refused, as answered in Q2
+- 2026-12-30 — agent decision Q4: the answer to Q2 also covers an expected language that has left the list — such a draft would otherwise stay impossible to open
+- 2026-12-30 — clarify passed after 1 round; fresh scan found no remaining questions
+- 2026-12-31 — scope source corrected before planning: it now cites FR-007 of feature 606, which the missing general voice breaks for calls with a voice of their language. FR-004 stays named for the saved draft. Intent and impacts are unchanged, and a fresh scan found no question
+- 2026-12-31 — plan created or updated
