@@ -87,7 +87,7 @@ def tested_graph(revision: Document, live: Document, validator: ConfigurationVal
     """
     own, current = (item.get("conversationSettings") or {} for item in (revision, live))
     settings = {key: value for key, value in current.items() if key not in VOICE_SETTINGS}
-    settings |= {key: own[key] for key in VOICE_SETTINGS if key in own}
+    settings |= {key: own[key] for key in ("voice", *VOICE_SETTINGS) if key in own}
     return checked_graph(revision, live | {"conversationSettings": settings}, validator)
 
 
@@ -250,7 +250,7 @@ class RevisionChoices:
             if view is None:
                 return NOT_FOUND
             issues = self._store.validator.validate(
-                view.graph, previous_revision=view.live[0], publishing=True
+                view.graph, previous_revision=view.live[0], saved=view.graph, publishing=True
             )
             if issues:
                 return replace(REJECTED, problems=tuple(sentences(issues, view.graph)))

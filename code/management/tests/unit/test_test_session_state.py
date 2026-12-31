@@ -10,7 +10,7 @@ from fastapi import HTTPException
 from reflex.istate.data import RouterData, SessionData
 
 from management_app.page_registry import V2
-from management_app.state.test_session import PUBLISHED, LabView
+from management_app.state.test_session import PUBLISHED, LabView, published_voice
 from management_app.state.test_session import TestSessionState as LabState
 from tests.integration.test_live_composition import reflex_environment  # noqa: F401
 from tests.unit.test_overview_state import EDITOR, TESTER, composed, connect
@@ -75,9 +75,19 @@ def test_only_an_editor_receives_the_published_voice(lab):
     marked = [v["id"] for group in editor.voices for v in group["voices"] if v["default"]]
     assert marked == ["nuri"]
     assert not any(v["default"] for group in tester.voices for v in group["voices"])
-    # A revision that names no voice uses the runtime's default, and a retired one has no name.
+    # Without a voice, or with one that the catalog no longer has, calls use the default one.
     assert lab(EDITOR, TESTER, read_active=published(lab)).own_voice == "marin"
-    assert lab(EDITOR, TESTER, read_active=published(lab, voice="retired")).own_voice == ""
+    assert lab(EDITOR, TESTER, read_active=published(lab, voice="retired")).own_voice == "marin"
+
+
+def test_every_chosen_voice_counts_while_the_catalog_cannot_be_read():
+    document = {"conversationSettings": {"voice": "retired", "languageVoices": {"German": "old"}}}
+    status = {"supportedVoices": [{"id": "marin"}], "defaults": {"voice": "marin"}}
+    assert published_voice(document, None) == "retired"
+    assert published_voice(document, None, "German") == "old"
+    assert published_voice({}, None) == ""
+    assert published_voice(document, status) == "marin"
+    assert published_voice(document, status, "German") == "marin"
 
 
 @pytest.mark.parametrize("roles", [(), (EDITOR,), (TESTER,)])

@@ -58,6 +58,9 @@ class StandardSystemState(Editor):
         if not self.authorized or self._draft is None:
             return []
         voice = self._settings.get("voice") or self._default_voice
+        if self._voice_names and voice not in self._voice_names:
+            # Calls use the default voice when the catalog no longer has the chosen one.
+            voice = self._default_voice
         named = f"voice {self._voice_names.get(voice, voice)}" if voice else "default voice"
         shared = layers(self._settings, {}, "text")
         return [
