@@ -1667,6 +1667,52 @@ def test_a_voice_test_shows_the_working_agent_in_the_progress_message(endpoint):
         assert "is working on it" not in json.dumps(provider.sent)
 
 
+def test_a_mark_for_a_sound_alone_is_no_words(endpoint, monkeypatch):
+    """It shows no line, interrupts nothing and leaves the words before it in the request."""
+    from caller_runtime.services.conversation import ConversationExecutor
+
+    interrupted, shown = [], []
+    interrupt = ConversationExecutor.interrupt_speech
+    monkeypatch.setattr(
+        ConversationExecutor,
+        "interrupt_speech",
+        lambda self: (interrupted.append(True), interrupt(self)),
+    )
+
+    def heard(at_ms, text):
+        words = {"delta": text, "start_ms": at_ms, "end_ms": at_ms + 20}
+        event = {"type": "session.input_transcript.delta", "event_id": f"event_{at_ms}"}
+        provider_event(endpoint, event | words)
+
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1))
+        ready = socket.receive_json()
+        wait_for_failed_greeting(endpoint)
+        endpoint.controls["prepare"] = False
+        provider = endpoint.provider_sockets[0]
+        socket.send_bytes(struct.pack(">BII", 1, ready["generation"], 1) + b"\x05\0" * 480)
+        wait_for(lambda: [e for e in provider.sent if e["type"] == "session.input_audio.append"])
+        heard(20, "Synthetic caller request")
+        heard(40, "[cough]")
+        delegation = {"id": "delegation-1", "type": "delegation", "target": "client"}
+        provider_event(
+            endpoint,
+            {"type": "session.delegation.created", "delegation": delegation, "offset_ms": 60},
+        )
+        # Without a request, the agent wouldn't be asked at all.
+        wait_for(lambda: any(body.get("stream") for body in endpoint.requests))
+        assert "Synthetic caller request" in json.dumps(endpoint.requests[-1]["input"])
+        assert "cough" not in json.dumps(endpoint.requests[-1]["input"])
+        # The words and the request itself, but not the mark.
+        assert len(interrupted) == 2
+        heard(80, " again")
+        while shown[-1:] != [" again"]:
+            event = socket.receive_json()
+            shown += [event["fragment"]] if event["type"] == "transcript.delta" else []
+        assert shown == ["Synthetic caller request", " again"]
+        socket.send_json({"type": "stop"})
+
+
 @pytest.mark.parametrize("order", ["transcript_after", "transcript_past_offset"])
 def test_a_delegation_takes_the_callers_words_after_the_transcription_wait(endpoint, order):
     # On int the transcript reached the runtime after the delegation or ran past its offset.

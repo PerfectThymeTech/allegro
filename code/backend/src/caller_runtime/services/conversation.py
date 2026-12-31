@@ -68,6 +68,7 @@ from caller_runtime.domain.shared_history import (
     SharedHistory,
     bounded,
 )
+from caller_runtime.domain.sound_marks import HELD_LIMIT
 from caller_runtime.domain.voice_commands import LIVE_MODEL, LiveModel
 from caller_runtime.domain.voices import DEFAULT_LANGUAGE
 from caller_runtime.observability import Telemetry
@@ -969,7 +970,8 @@ class ConversationExecutor:
                 or event["type"]
                 not in {"session.input_transcript.delta", "session.output_transcript.delta"}
                 or not isinstance(event["delta"], str)
-                or len(event["delta"].encode("utf-8")) > 8192
+                # The start of a mark that was held back can come on top.
+                or len(event["delta"].encode("utf-8")) > 8192 + HELD_LIMIT
                 or type(generation) is not int
                 or generation != self.policy.slot.generation
                 or any(

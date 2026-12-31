@@ -10,6 +10,7 @@ import pytest
 
 from caller_runtime.domain.ai_introduction import AGENT_RULE, answer_request
 from caller_runtime.domain.configuration import ALREADY_SAID, PASSED_ON
+from caller_runtime.domain.sound_marks import HELD_LIMIT
 from caller_runtime.services import modality_defaults
 from caller_runtime.services.conversation import HandoverRefused, StepActions
 from caller_runtime.services.delegation import MAX_WORK_STEPS
@@ -2068,6 +2069,12 @@ def test_speech_transcript_budget_is_volatile_and_only_verified_user_speech_refr
             await repository.read(deadline=asyncio.get_running_loop().time() + 1)
         ).authority.slots[0]
         assert updated.idle_expires_at == clock.utc_now() + timedelta(seconds=120)
+        # The start of a mark for a sound can come on top of the longest piece.
+        longest = base | {"delta": "x" * (8192 + HELD_LIMIT)}
+        await controller.accept_transcript(longest, generation=1, input_audio_accepted=False)
+        with pytest.raises(PermissionError, match="invalid_transcript"):
+            longest["delta"] += "x"
+            await controller.accept_transcript(longest, generation=1, input_audio_accepted=False)
         # Transcripts are history now: they count against the 256 KiB conversation limit.
         for index in range(9):
             await controller.accept_transcript(

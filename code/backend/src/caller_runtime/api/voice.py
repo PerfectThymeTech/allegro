@@ -1262,13 +1262,15 @@ def create_router(
                         )
                         if input_speech:
                             speech_end[generation] = event["end_ms"]
-                            session.speech_fragments.append(
-                                event["delta"],
-                                start_ms=event["start_ms"],
-                                end_ms=event["end_ms"],
-                                generation=generation,
-                                accepted=True,
-                            )
+                            if event["delta"]:
+                                # An empty piece (only a mark) would drop the words before it.
+                                session.speech_fragments.append(
+                                    event["delta"],
+                                    start_ms=event["start_ms"],
+                                    end_ms=event["end_ms"],
+                                    generation=generation,
+                                    accepted=True,
+                                )
                             if session.retained_bytes > CONTEXT_END_BYTES and not end_requested:
                                 # The service ends the call with a goodbye (R9, `other`).
                                 end_requested.append("other")
