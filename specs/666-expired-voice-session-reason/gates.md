@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -75,3 +75,4 @@ as a person's answer or approval.
 - 2026-12-31 — T003 wording: failed work closes today with two error messages, runtime_unavailable and then model_unavailable, both with 4502. The task names only the second one. The first cause test expects both, so it proves that nothing changed there
 - 2026-12-31 — Scope before T004: the issue, the approved design and the diff agree; the task only runs the unchanged test of the issue
 - 2026-12-31 — T004 done: the unchanged test of the issue passed 50 of 50 times in a row while all four processor cores were busy; the full diff makes no waiting time longer, in the runtime or in a test
+- 2026-12-31 — implementation complete; scope compared again with the final diff: unchanged
