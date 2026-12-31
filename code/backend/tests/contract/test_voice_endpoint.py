@@ -654,6 +654,82 @@ def test_the_first_cause_stays_when_the_session_expires_before_the_connection_cl
     assert (code, [error["reason"] for error in errors]) == expected
 
 
+def ask_for_work(endpoint, socket):
+    """Start the voice call and let GPT-Live hand over one request."""
+    socket.send_json(endpoint.message(1))
+    assert socket.receive_json()["type"] == "ready"
+    wait_for_failed_greeting(endpoint)
+    endpoint.controls["prepare"] = False
+    provider_event(
+        endpoint,
+        {
+            "type": "session.delegation.created",
+            "delegation": {"id": "delegation-1", "type": "delegation", "target": "client"},
+            "offset_ms": 40,
+        },
+    )
+
+
+@pytest.mark.parametrize("noticed_by", [1, 2, 3, "timeout"])
+def test_an_expiry_that_the_work_on_a_request_notices_first_closes_as_expired(
+    endpoint, monkeypatch, noticed_by
+):
+    """The work runs into the expiry in its first, second or third check, or in a timeout."""
+    from caller_runtime.adapters.capability_client import CapabilityTimeout
+    from caller_runtime.services.admission import TestAdmissionService
+    from caller_runtime.services.conversation import ConversationExecutor
+
+    execute, business = ConversationExecutor._execute, TestAdmissionService._business
+    working, checks = set(), []
+
+    async def executing(self, item, emit):
+        if noticed_by == "timeout":
+            endpoint.clock.advance(121)
+            raise CapabilityTimeout("capability_unavailable")
+        working.add(asyncio.current_task())
+        await execute(self, item, emit)
+
+    def checking(self, slot, now, work, *, media=False):
+        if asyncio.current_task() in working:
+            checks.append(work)
+            if len(checks) == noticed_by:
+                # Nothing else runs between the moved clock and this check.
+                endpoint.clock.advance(121)
+                now = self._now()
+        business(self, slot, now, work, media=media)
+
+    monkeypatch.setattr(ConversationExecutor, "_execute", executing)
+    monkeypatch.setattr(TestAdmissionService, "_business", checking)
+    with endpoint.connect() as socket:
+        ask_for_work(endpoint, socket)
+        errors, code = refusal(socket)
+    assert endpoint.clock.seconds >= 121
+    assert (code, [error["reason"] for error in errors]) == (4401, ["session_expired"])
+
+
+def test_the_first_cause_stays_when_failed_work_ends_the_call_before_the_session_expires(
+    endpoint, monkeypatch
+):
+    from caller_runtime.services.conversation import ConversationExecutor
+
+    work_error = ConversationExecutor._work_error
+
+    async def executing(self, item, emit):
+        raise RuntimeError("capability_unavailable")
+
+    async def reporting(self, *arguments, **options):
+        endpoint.clock.advance(121)
+        await work_error(self, *arguments, **options)
+
+    monkeypatch.setattr(ConversationExecutor, "_execute", executing)
+    monkeypatch.setattr(ConversationExecutor, "_work_error", reporting)
+    with endpoint.connect() as socket:
+        ask_for_work(endpoint, socket)
+        errors, code = refusal(socket)
+    assert endpoint.clock.seconds >= 121
+    assert (code, [error["reason"] for error in errors]) == (4502, ["model_unavailable"])
+
+
 @pytest.mark.parametrize("stop_first", [False, True])
 def test_a_voice_stop_waits_for_the_settlement_of_an_unsent_greeting(
     endpoint, monkeypatch, stop_first
