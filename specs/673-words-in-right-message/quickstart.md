@@ -12,7 +12,7 @@ Run steps 1 to 3 from the repository root in the prepared
 2. The other cases and the existing voice calls:
 
    ```bash
-   uv run --directory code/management --no-sync python -m pytest -q tests/unit/test_voice_conversation_words.py tests/unit/test_voice_conversation_phrases.py tests/unit/test_voice_conversation.py tests/unit/test_voice_conversation_pauses.py tests/unit/test_agent_sound.py tests/integration/test_voice_calls.py tests/integration/test_speech_judge.py tests/integration/test_caller_tries.py tests/contract/test_caller_audio.py
+   uv run --directory code/management --no-sync python -m pytest -q tests/unit/test_voice_conversation_words.py tests/unit/test_voice_conversation_phrases.py tests/unit/test_voice_conversation.py tests/unit/test_voice_conversation_pauses.py tests/unit/test_agent_sound.py tests/integration/test_voice_calls.py tests/integration/test_speech_judge.py tests/integration/test_caller_tries.py tests/contract/test_caller_audio.py tests/unit/test_caller_background.py tests/integration/test_evaluation_runs.py tests/integration/test_quality_runs.py
    ```
 
 3. The repository check:

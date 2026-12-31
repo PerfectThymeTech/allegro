@@ -64,6 +64,8 @@ at least by 0.1 seconds.
   from the end of the message. That happens when the caller interrupts, and when the call ends less
   than 0.3 seconds after the last sound. After an interruption, phrases that arrived before the
   sound stopped are forgotten.
+- When the simulated caller decides to interrupt, it is told the words of the phrase that is being
+  said, as today, so a few of them may not be heard yet. It isn't told phrases that still wait (Q7).
 - A message that ends by itself is never shortened: losing words that were heard is worse than a
   word too many.
 - Waiting words that find no sound within one second are dropped, as today. The second counts from
@@ -76,7 +78,7 @@ Stored messages aren't touched (FR-006): only `Speaker` changes, which runs duri
 
 ## Risks and limits
 
-- The limits are 0.3, 0.4 and 0.5 seconds. They come from the runtime's own waits and from made-up
+- The limits are 0.1, 0.3, 0.4 and 0.5 seconds. They come from the runtime's own waits and from made-up
   sound, not from a recording. The recorded run in `int` shows whether they fit (SC-002).
 - A second sentence of the first agent after the change was announced stands under the new agent if
   there is a pause before it (Q6).
@@ -98,7 +100,8 @@ Checked before and after the design; no violations.
 - **IX**: the regression is committed and seen to fail before the fix.
 - **X, XI, XIII, XIV**: a person approves before any code. Separate agents review the change, and a
   person merges it.
-- **XVI**: no new module, setting or dependency; two constants for times.
+- **XVI**: no new module, setting or dependency. The new limits are 0.4 seconds without words, and
+  0.5 and 0.1 seconds of sound beyond the words; 0.3 seconds and one second exist already.
 - The other principles aren't affected: no page, agent, prompt or infrastructure changes.
 
 ## Project Structure

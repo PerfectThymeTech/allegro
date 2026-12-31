@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -51,3 +51,7 @@ as a person's answer or approval.
 - 2026-12-31 — fresh clarify scan found nothing left to ask
 - 2026-12-31 — plan and tasks written: a prototype outside the repository passed the existing voice and run tests, and the planned regression failed on the code of today and passed with the design
 - 2026-12-31 — analyze started; no earlier approval exists
+- 2026-12-31 — analyze pass 1 at 754eb6a: four findings, two MEDIUM and two LOW, all settled by the agent
+- 2026-12-31 — agent decision Q7 (F1, MEDIUM): a caller that interrupts is told the words of the phrase being said, as today, but no phrase that still waits — the issue is about the written messages, and the task promised more than the plan builds
+- 2026-12-31 — agent decision Q8 (F2, MEDIUM): the second task also runs the tests of background sounds, evaluation runs and quality runs — they use the changed stand-in
+- 2026-12-31 — agent decision Q9 (F3 and F4, LOW): the last task replaces both outdated sentences of the architecture document, and the plan names all new limits — both texts were incomplete
