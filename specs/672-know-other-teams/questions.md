@@ -2,7 +2,7 @@
 feature: 672-know-other-teams
 gate: analyze
 round: 4
-status: open
+status: answered
 ---
 
 # Approval: analyze round 4

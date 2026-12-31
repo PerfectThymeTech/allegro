@@ -1,7 +1,7 @@
 ---
 feature: 672-know-other-teams
 issue: 672
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 5
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -91,3 +91,6 @@ as a person's answer or approval.
 - 2026-12-31 — analyze pass 5 at the design commit 040de78a, limited to the changed places as directed and done by the implementing agent: F6 is resolved, nothing new. A run of the present code confirms that all 4 agents get the handover to Routing without the connection, and only the agents of Technical Support with it
 - 2026-12-31 — analyze passed after 5 pass(es); waiting for approval
 - 2026-12-31 — Project checks: run 4996 for cab19d82 was cancelled, like the other 11 newest runs of Foundation CI, also of other pull requests. The run for the last push is named in the pull request comment and is not waited for
+- 2026-12-31 — approved for implementation by @marvinbuss: Q17 approve, design at 040de78a with the agent decisions Q4, Q5, Q7 and Q10 and the visual decision, https://github.com/PerfectThymeTech/allegro/pull/676#issuecomment-8256561225
+- 2026-12-31 — directions given with the approval: Foundation CI of a draft is stopped on purpose until all tasks are ticked, so the cancelled runs are no fault. After T004 a run goes to its end. Project checks is recorded as pending with the number of its run, without waiting for it. The pull request stays a draft until converge is done. marvinbuss checks E2E 09 and the unsure agent in the next recorded round in int
+- 2026-12-31 — scope compared: the issue, the approved design at 040de78a and the full diff with main. Only files of this feature differ, and all impacts are unchanged. main has one new commit without a conflict and without a reason to merge it
