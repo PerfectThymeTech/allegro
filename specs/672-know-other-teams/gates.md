@@ -4,8 +4,8 @@ issue: 672
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -53,3 +53,5 @@ as a person's answer or approval.
 - 2026-12-31 — agent decision Q6: the description of a connected team keeps its length, and the text about its agents is added as far as it fits — shortening it would tell an agent less than today
 - 2026-12-31 — agent decision Q7: the shipped platform rule about naming a community stays — published revisions have their own copy, so the handover has to explain not sure in any case
 - 2026-12-31 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-31 — plan done: standard track with research, data model and quickstart; no contract, because no interface of the service changes
+- 2026-12-31 — tasks done: 4 tasks, the first one reproduces the fault
