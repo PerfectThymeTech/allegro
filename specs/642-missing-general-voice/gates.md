@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -58,3 +58,5 @@ as a person's answer or approval.
 - 2026-12-31 — agent decision Q5 (C1, MEDIUM): T002, T003 and T005 also correct the sentences of the configuration guide that become wrong — the constitution asks for documents in the same change
 - 2026-12-31 — agent decision Q6 (C2, I1, C3; MEDIUM): one more test through both applications and one of a draft on Channels, and T007 names the test application — the spec promises these cases, and each test runs where it can pass
 - 2026-12-31 — agent decision Q7 (I2, LOW): the tasks name the fields as the data model does — one name for each field
+- 2026-12-31 — analyze pass 2 at 4bca8d25: 1 finding, LOW, no size limit exceeded; settled as an agent decision
+- 2026-12-31 — agent decision Q8 (O1, LOW): the dependencies also say that T002 comes before T005 — its test through both applications needs the fixed runtime

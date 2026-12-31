@@ -66,6 +66,7 @@ publish.
 ## Dependencies
 
 - T001, then T002. They need nothing else.
+- T002 before T005, whose test through both applications needs the fixed runtime.
 - T003 before T004, T005 and T006. T006 changes files of T003 and T005, so the order is T003 to T006.
 - T007 needs only the existing code, and comes last because T006 makes the draft independent of it.
 - No task is marked parallel: the tasks share files, and the management tests need the machine alone.
