@@ -4,8 +4,8 @@ issue: 670
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -49,3 +49,4 @@ as a person's answer or approval.
 - 2026-12-31 — agent decision Q2 (LOW): the new test runs in the same rounds as the keyboard test, so 10 rounds can be enough for it too. It takes about two seconds
 - 2026-12-31 — scope compared on resume: the issue is unchanged, the only change is the voice test that Q1 adds, still tests only. No impact changes
 - 2026-12-31 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-31 — trial of the planned design in a scratch copy, nothing committed: with the confirmation held back and two endless loops per CPU, the three variants of the keyboard test, the new test and the voice test passed once in 4 minutes
