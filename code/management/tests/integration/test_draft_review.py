@@ -6,6 +6,7 @@ from dataclasses import replace
 import pytest
 
 from management_app.adapters.configuration_repository import COMMAND_PREFIX, graph_document
+from management_app.services.configuration_publication import runtime_projection
 from management_app.services.configuration_validation import ConversationLimits
 from tests.contract.test_drafts import command, headers, publish
 from tests.contract.test_drafts import draft_access as draft_access
@@ -77,15 +78,17 @@ def test_draft_keeps_its_identifier_until_it_ends_and_names_its_last_author(draf
 @pytest.mark.parametrize("finish", ["discard", "publish"])
 def test_ending_a_draft_is_recorded_without_the_authors_name(draft_api, caplog, finish):
     client, access, sink = draft_api
+    caplog.set_level("DEBUG")
     rename(access, NAME)
     auth = headers(access)
     view = client.get(PATH, headers=auth).json()
-    save = command(view, conversationSettings={"idleTimeoutSeconds": 45})
-    saved = client.put(PATH, headers=auth, json=save).json()
+    graph = copy.deepcopy(view["graph"])
+    graph["agents"][0]["prompt"] = PROMPT
+    saved = client.put(PATH, headers=auth, json=command(view, graph=graph)).json()
     draft = stored(access)["draftId"]
     if finish == "publish":
         final = client.get(PATH + "/review", headers=auth).json()
-        assert publish(client, auth, final).status_code == 200
+        assert publish(client, auth, final, draftId=draft).status_code == 200
     else:
         final = saved
         discard = command(final, action="discard", target="all", confirm="all")
@@ -93,7 +96,13 @@ def test_ending_a_draft_is_recorded_without_the_authors_name(draft_api, caplog, 
     ended = recorded(access, final["operation"])
     assert (ended["draftId"], ended["ended"], ended["acknowledged"]) == (draft, True, True)
     assert stored(access) is None and len(sink.documents) == 2
-    assert NAME not in repr(access.authority.container.items) + repr(sink.documents) + caplog.text
+    items = copy.deepcopy(access.authority.container.items)
+    if finish == "publish":
+        # Only the record of the new revision keeps the name, and the call service never gets it.
+        revision = items[items["active"]["revisionId"]]
+        assert NAME not in repr(runtime_projection(revision))
+        assert NAME in repr(revision.pop("publication"))
+    assert NAME not in repr(items) + repr(sink.documents) + caplog.text
 
 
 def test_authors_name_neither_decides_nor_prints_access(draft_access):
@@ -137,7 +146,14 @@ def release_agents(client, access, auth, *numbers, prompt=PROMPT):
         graph["agents"][number]["prompt"] = prompt
     saved = client.put(PATH, headers=auth, json=command(view(client, auth), graph=graph))
     assert saved.status_code == 200
-    assert publish(client, auth, client.get(PATH + "/review", headers=auth).json()).is_success
+    return publish_mine(client, access, auth)
+
+
+def publish_mine(client, access, auth):
+    """Publish the only open draft and return the new live revision."""
+    review = client.get(PATH + "/review", headers=auth).json()
+    # The ID comes from the store, because the list of drafts gives up on a slow machine.
+    assert publish(client, auth, review, draftId=stored(access)["draftId"]).is_success
     return live(access)
 
 
@@ -153,6 +169,45 @@ def test_a_published_draft_names_its_publisher(draft_api):
     record, changed = published["publication"], published["agents"][0]["agentId"]
     names = (record["publishedByName"], record["agentStamps"][changed]["changedByName"])
     assert names == (NAME, NAME)
+
+
+def names(revision):
+    """The publisher's name and the name at each agent, in the order of the agents."""
+    record = revision["publication"]
+    stamps = [record["agentStamps"][agent["agentId"]] for agent in revision["agents"]]
+    return record["publishedByName"], [stamp["changedByName"] for stamp in stamps]
+
+
+def test_later_publishes_keep_the_names_of_earlier_revisions(draft_api):
+    client, access, _ = draft_api
+    owners = access.authority.owners
+    access.authority.owners = (
+        replace(owners[0], display_name=NAME),
+        replace(owners[1], display_name="Ben Synthetic"),
+    )
+    ada, ben = headers(access), headers(access, 1)
+    first = copy.deepcopy(live(access))
+    unnamed = names(first)[1][2:]
+    second = copy.deepcopy(release_agents(client, access, ada, 0))
+    third = copy.deepcopy(release_agents(client, access, ben, 1))
+    assert names(second) == (NAME, [NAME, "", *unnamed])
+    assert names(third) == ("Ben Synthetic", [NAME, "Ben Synthetic", *unnamed])
+
+    # Going back to the second revision changes one agent, so only this one gets a new name.
+    assert load(client, ada, second).status_code == 200
+    fourth = publish_mine(client, access, ada)
+    assert graph_document(fourth) == graph_document(second)
+    assert names(fourth) == (NAME, [NAME, NAME, *unnamed])
+    items = access.authority.container.items
+    assert [items[revision["id"]] for revision in (first, second, third)] == [first, second, third]
+
+
+def test_without_a_name_in_the_sign_in_the_revision_has_none(draft_api):
+    client, access, _ = draft_api
+    rename(access, "")
+    published = release_agents(client, access, headers(access), 0)
+    publisher, agents = names(published)
+    assert (publisher, agents[0]) == ("", "")
 
 
 def test_loading_starts_or_replaces_my_draft_and_only_publishing_changes_live(draft_api, caplog):

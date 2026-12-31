@@ -136,6 +136,13 @@ def desk(draft_access, configuration_graph, validator):
     harness.verify()
 
 
+def test_an_approved_draft_names_its_publisher_not_the_approver(desk):
+    desk.approved()
+    assert publish(desk.client, desk.auth[ADA], desk.view("/review")).status_code == 200
+    revision = desk.store.items[desk.store.items["active"]["revisionId"]]
+    assert revision["publication"]["publishedByName"] == "Ada"
+
+
 def test_request_and_approval_change_nothing_but_the_approval(desk):
     desk.save()
     desk.access.authority.advance(60)
