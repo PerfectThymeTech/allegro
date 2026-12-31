@@ -57,7 +57,6 @@ def test_the_longest_instructions_and_answers_fit_and_longer_ones_do_not():
     "answer",
     [
         {"message": "Hello", "next": "go_on"},
-        {"message": " ", "next": "go_on", "interruptNext": False},
         {"message": "x" * 1001, "next": "go_on", "interruptNext": False},
         {"message": "Hello", "next": "stop", "interruptNext": False},
     ],
@@ -66,6 +65,14 @@ def test_an_answer_outside_the_structure_does_not_count(answer):
     with pytest.raises(JudgeRefused):
         caller_voice.check_words(json.dumps(answer))
     assert caller_voice.check_words('{"message": "", "next": "wait", "interruptNext": false}')
+
+
+@pytest.mark.parametrize("message", ["", "  ", "<say> </say><|SpawnThinking|><>"])
+def test_a_caller_that_goes_on_without_words_waits(message):
+    for chosen, taken in (("go_on", "wait"), ("goal_reached",) * 2, ("gave_up",) * 2):
+        answer = {"message": message, "next": chosen, "interruptNext": True}
+        words = caller_voice.check_words(json.dumps(answer))
+        assert (words.next, words.interrupt_next) == (taken, True)
 
 
 @pytest.mark.parametrize(

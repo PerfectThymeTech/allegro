@@ -1568,6 +1568,8 @@ sequenceDiagram
   `goal_reached`, `gave_up` or `wait`) and `interruptNext`. Sound, `transcript.delta`, `pong`, `error`
   and `ended` are as in a voice session, but silence isn't sent, apart from the first two seconds after
   sound that can be heard.
+- **A caller without words waits.** When the text model answers `go_on` without words that can be
+  spoken, `turn` has `wait`, and the voice gets nothing.
 - **Only the given words.** The voice is asked to say the words with `session.commentary.append`:
   each event tells it to read exactly the text between `<say>` and `</say>`, in parts of at most 500
   bytes that follow each other. `session.instructions.append` would only guide the voice, which then
