@@ -3,6 +3,7 @@
 import asyncio
 import json
 import re
+from dataclasses import replace
 from datetime import timedelta
 from functools import partial
 
@@ -851,6 +852,16 @@ def further_agents(count, start=50, agent_id="b-peer"):
     ]
 
 
+def without_new_text(offered):
+    """These handovers with the text for a request that is too large (feature 672)."""
+    return [
+        item
+        if item.brief is None
+        else replace(item, description=item.brief, brief=None, not_sure=False)
+        for item in offered
+    ]
+
+
 def test_handovers_that_do_not_fit_into_the_model_request_are_left_out_from_the_end(
     text_execution_case,
 ):
@@ -872,7 +883,7 @@ def test_handovers_that_do_not_fit_into_the_model_request_are_left_out_from_the_
     async def scenario():
         controller = await setup()
         policy = controller.policy
-        today = [item for item in policy.offered() if not item.optional]
+        today = [item for item in without_new_text(policy.offered()) if not item.optional]
         asked = 0
 
         async def ask(extra, limit, words="Synthetic question"):
@@ -955,9 +966,18 @@ def test_the_way_back_is_left_out_only_when_the_model_request_would_be_too_large
             offers = [event for event in telemetry.events if event["event"] == "test.routing.offer"]
             return [event["value"] for event in offers]
 
+        def choices():
+            """The argument of the handover to Routing in the last request."""
+            (tool,) = [
+                tool
+                for tool in requests[-1]["tools"]
+                if tool["description"].startswith("Routing can reach")
+            ]
+            return tool["parameters"]["properties"]["community_id"]
+
         # The first agent leaves out one further agent.
-        today = policy.offered()
-        policy.offered = lambda: [*today, *further_agents(1)]
+        first = without_new_text(policy.offered())
+        policy.offered = lambda: [*first, *further_agents(1)]
         await ask(131072)
         assert "Further agent 0" not in await ask(seen[-1] - 1)
         assert left_out() == ["1"]
@@ -972,8 +992,22 @@ def test_the_way_back_is_left_out_only_when_the_model_request_would_be_too_large
         assert await ask(131072) == everything
         exact = seen[-1]
         assert await ask(exact) == everything and left_out() == ["1"]
-        assert await ask(exact - 1) == everything[:-1]
-        assert left_out() == ["1", "1"]
+        assert choices()["enum"] == ["alpha", "not sure"] and "description" in choices()
+        # The text about other communities goes first, and costs no handover (feature 672).
+        today = [
+            "Routing can reach: Alpha" if text.startswith("Routing can reach") else text
+            for text in everything
+        ]
+        assert today != everything
+        assert await ask(exact - 1) == today and left_out() == ["1", "0"]
+        assert choices() == {"type": "string", "enum": ["alpha"]}
+        exact = seen[-1]
+        assert await ask(exact) == today and left_out() == ["1", "0"]
+        assert await ask(exact - 1) == today[:-1] and left_out() == ["1", "0", "1"]
+        assert await ask(exact) == today and left_out() == ["1", "0", "1", "0"]
+        # All of it fits again, so the next time it doesn't is a change.
+        assert await ask(131072) == everything and left_out() == ["1", "0", "1", "0"]
+        assert await ask(exact) == today and left_out() == ["1", "0", "1", "0", "0"]
         assert "b-entry" not in json.dumps(telemetry.events[-1])
         await adapter.close()
 
@@ -1043,7 +1077,10 @@ def test_text_executor_applies_an_sdk_handoff_and_the_destination_sees_everythin
         assert not any(item.get("type") == "reasoning" for item in target)
         assert "Synthetic prompt for b-entry" not in json.dumps(target)
         # b-peer has its own handoffs, not b-entry's.
-        assert handoff_to(requests[1], "Routing can reach: Alpha")
+        told = (
+            "Routing can reach:\nAlpha: Synthetic alpha routing. Agents: a-entry; a-peer; a-source"
+        )
+        assert handoff_to(requests[1], told)
         assert not any(tool.get("description") == "b-peer" for tool in requests[1]["tools"])
         changed = [message for message in messages if message["type"] == "agent.changed"]
         assert changed == [

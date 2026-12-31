@@ -67,15 +67,20 @@ Since feature 007 agents hand over with SDK handoffs instead of `route_community
 application handover tools. Each agent is offered one handoff per destination the pinned graph
 allows: its colleagues along its links, the entry agent of its own community (since feature 659 also
 without a link), the entry agent of every community its community
-connects to (a direct handover), Routing for another routable community, which it must name,
-and Goodbye. Routing is offered the entry agent of every enabled, routable community with an
-enabled entry and, since feature 587, every other enabled agent of these communities, also without
+connects to (a direct handover), Routing for another routable community, which it must name
+unless it isn't sure which one can help, and Goodbye. Routing is offered the entry agent of every
+enabled, routable community with an enabled entry and, since feature 587, every other enabled agent of these communities, also without
 a link. During a cross-community transfer it is offered only the agents of the pending
-destination. To keep an agent away from callers, disable it. In a very large configuration, the
+destination, or of all communities that the agent could have named if it wasn't sure. To keep an
+agent away from callers, disable it. In a very large configuration, the
 agents that don't fit into the model request are left out; at Routing the entry agents always stay, and
 an ordinary agent loses only the way back to its entry agent, if no link leads there. The
 handoff descriptions are the agent's description (or name) and, for entry agents, the communities'
-routing descriptions, at Routing with the name of the community in front; no directory is added to the instructions. The offer is
+routing descriptions, at Routing with the name of the community in front. Since feature 672, an
+ordinary agent is also told what each community that it can reach does: the beginning of its routing
+description and of the descriptions of its enabled agents. If an agent keeps a request that another
+community handles, check that the topic is at the beginning of these descriptions. No directory is
+added to the instructions. The offer is
 not authority: trusted code rechecks role, enabled state, community membership, entry identity
 and the pinned source-to-target path, the agent epoch, the work budget and the step limit when a
 handoff is applied, and records a refusal with its reason. Ordinary agents cannot directly

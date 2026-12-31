@@ -19,7 +19,7 @@ import time
 from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping
 from contextlib import asynccontextmanager, suppress
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from functools import partial
 from typing import Any, Literal, cast
@@ -291,7 +291,8 @@ class ConversationExecutor:
         # The language a voice conversation starts in (feature 606); text always starts in English.
         self.language = language
         self.max_input_tokens = max_input_tokens
-        # How many agents the last offer to each agent left out, for its event (features 587, 659).
+        # How many agents the last offer to each agent left out, for its event (features 587, 659);
+        # 0 if only what other communities do was left out (feature 672).
         self._agents_left_out: dict[str, int] = {}
         # The reachable set the last delegation update described (R5).
         self._update_destinations: tuple[str, ...] | None = None
@@ -1403,19 +1404,26 @@ class ConversationExecutor:
     ) -> list[Handoff[Any, Any]]:
         """The active agent's SDK handoffs, one per permitted destination (FR-008, FR-028).
 
-        Optional ones are left out from the end until the model request fits (feature 587), with
-        what this step adds to the instructions (`asked`). The last steps are for the answer."""
+        If the model request is too large, with what this step adds to the instructions (`asked`),
+        what other communities do is left out first (feature 672), and then optional ones from the
+        end until it fits (feature 587). The last steps are for the answer."""
         if configured["agentId"] != source.active_agent_id or item.answer_now:
             return []
         # During a transfer the others would only count against the limit of 128 names.
         allowed = [
             destination for destination in self.policy.offered() if self.policy.enabled(destination)
         ]
+        brief = [
+            destination
+            if destination.brief is None
+            else replace(destination, description=destination.brief, brief=None, not_sure=False)
+            for destination in allowed
+        ]
         optional = sum(destination.optional for destination in allowed)
         agent = agents[source.active_agent_id]
         instructions = cast(str, agent.instructions) + asked
 
-        def offer(left_out: int) -> list[Handoff[Any, Any]]:
+        def offer(offered: list[Destination]) -> list[Handoff[Any, Any]]:
             return [
                 destination_handoff(
                     destination,
@@ -1423,19 +1431,27 @@ class ConversationExecutor:
                     enabled=self.policy.enabled(destination),
                     invoke=partial(self._apply_handoff, destination, item, source, actions),
                 )
-                for destination in with_fallback(allowed[: len(allowed) - left_out])
+                for destination in with_fallback(offered)
             ]
 
-        def fits(left_out: int) -> bool:
-            sent = [handoff for handoff in offer(left_out) if handoff.is_enabled]
+        def fits(offered: list[Destination]) -> bool:
+            sent = [handoff for handoff in offer(offered) if handoff.is_enabled]
             size = request_size(instructions, inputs, agent.tools, sent)
             return size <= self.max_input_tokens
 
-        # Without any optional one the request is the smallest possible, whether it fits or not.
-        left_out = bisect.bisect_left(range(optional), True, key=fits)
-        if optional and left_out != self._agents_left_out.get(source.active_agent_id, 0):
-            self._agents_left_out[source.active_agent_id] = left_out
-            if left_out:
+        left_out: int | None = None
+        if allowed == brief or not fits(allowed):
+            # Without any optional one the request is the smallest possible, whether it fits or not.
+            count = bisect.bisect_left(
+                range(optional), True, key=lambda count: fits(brief[: len(brief) - count])
+            )
+            left_out = count if count or allowed != brief else None
+            allowed = brief[: len(brief) - count]
+        if left_out != self._agents_left_out.get(source.active_agent_id):
+            if left_out is None:
+                del self._agents_left_out[source.active_agent_id]
+            else:
+                self._agents_left_out[source.active_agent_id] = left_out
                 self._event(
                     "test.routing.offer",
                     "success",
@@ -1443,7 +1459,7 @@ class ConversationExecutor:
                     measurement="agents_left_out",
                     value=left_out,
                 )
-        return offer(left_out)
+        return offer(allowed)
 
     async def _apply_handoff(
         self,

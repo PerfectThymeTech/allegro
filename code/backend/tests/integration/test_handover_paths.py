@@ -49,6 +49,7 @@ PEERS = (
     ("tech-2", "tech-1"),
     ("int-1", "int-2"),
 )
+CONNECTIONS = (("billing", "tech"),)
 # The agents that have the tool of the base revision. A test can name some.
 TOOL_USERS: tuple[str, ...] = ()
 
@@ -111,11 +112,12 @@ def runtime_revision_v2(runtime_revision_v2):
         ]
         document["communityConnections"] = [
             {
-                "connectionId": "billing-to-tech",
-                "sourceCommunityId": "billing",
-                "targetCommunityId": "tech",
+                "connectionId": f"{source}-to-{target}",
+                "sourceCommunityId": source,
+                "targetCommunityId": target,
                 "allowedContextFields": [],
             }
+            for source, target in CONNECTIONS
         ]
         document["tools"] = document["tools"] if TOOL_USERS else []
         policy = {key: document[key] for key in GRAPH_FIELDS} | {

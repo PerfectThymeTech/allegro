@@ -12,6 +12,9 @@ import pytest
 EXAMPLES = runpy.run_path(str(Path(__file__).parents[3] / "contracts/handover_vectors.py"))[
     "EXAMPLES"
 ]
+# What an agent of alpha is told about the other communities of `graph`.
+BETA = "Beta: Synthetic beta routing. Agents: b-entry; b-peer"
+GAMMA = "Routing can reach:\nGamma: Synthetic gamma routing. Agents: g-entry"
 
 
 def snapshot_of(document: dict):
@@ -185,7 +188,8 @@ def test_ordinary_agents_get_colleagues_connected_entries_routing_and_goodbye(gr
         ("handover_4", "routing", "routing", None, ("gamma",)),
     ]
     routing = destinations(snapshot, "a-source")[4]
-    assert routing.description == "Routing can reach: Gamma"
+    assert routing.description == GAMMA
+    assert routing.brief == "Routing can reach: Gamma"
     # beta has no connection back to alpha, so Routing can reach both other routable ones.
     assert rows(destinations(snapshot, "b-entry")) == [
         ("handover_0", "peer", "b-peer", "beta", ()),
@@ -221,7 +225,9 @@ def test_descriptions_are_the_agent_description_or_name_cut_to_1000_characters(g
     offered = {item.agent_id: item for item in destinations(snapshot_of(graph), "a-source")}
     assert offered["a-entry"].description == "Handles synthetic alpha requests" + WAY_BACK
     assert offered["a-peer"].description == "a-peer"
-    assert offered["b-entry"].description == "b" * 1000
+    # Other communities are told less; the whole text is kept for a request that is too large.
+    told = "Beta: " + "b" * 200 + ". Agents: b-entry; b-peer"
+    assert (offered["b-entry"].description, offered["b-entry"].brief) == (told, "b" * 1000)
 
 
 def test_the_way_back_is_the_last_and_optional_entry_and_changes_no_other_one(graph):
@@ -242,9 +248,9 @@ def test_the_way_back_is_the_last_and_optional_entry_and_changes_no_other_one(gr
     assert [item.optional for item in offered] == [False, False, False, False, True]
     assert [item.description for item in offered] == [
         "a-source",
-        "Synthetic beta routing",
+        BETA,
         "Published-policy goodbye",
-        "Routing can reach: Gamma",
+        GAMMA,
         "a-entry" + WAY_BACK,
     ]
     assert with_fallback(offered) == offered
@@ -266,6 +272,144 @@ def test_the_sentence_of_the_way_back_stays_when_a_long_description_is_cut(graph
     ]
     assert back.description == "a" * (1000 - len(WAY_BACK)) + WAY_BACK
     assert (back.path, back.optional) == ("peer", not arrow)
+
+
+def of_r16(graph, agents=2, description="d" * 1000, routing="r" * 1000, others=("Billing",)):
+    """alpha, connected to beta, and `others` with this many agents each, all with long texts."""
+    keep = {"alpha", "beta", None}
+    graph["agents"] = [agent for agent in graph["agents"] if agent.get("communityId") in keep]
+    graph["communities"] = graph["communities"][:2]
+    pattern = {
+        "enabled": True,
+        "role": "ordinary",
+        "capabilityAssignments": [],
+        "prompt": "Synthetic prompt",
+        "description": description,
+    }
+    for index, name in enumerate(others):
+        graph["communities"].append(
+            {
+                "communityId": f"other-{index}",
+                "name": name,
+                "routingDescription": routing,
+                "enabled": True,
+                "entryAgentId": f"other-{index}-0",
+                "routable": True,
+            }
+        )
+        graph["agents"] += [
+            {
+                **pattern,
+                "agentId": f"other-{index}-{number}",
+                "name": f"Agent {number}",
+                "communityId": f"other-{index}",
+            }
+            for number in range(agents)
+        ]
+    return graph
+
+
+def told_about(graph, agent="a-source"):
+    from caller_runtime.services.handover_rules import destinations
+
+    # Without the snapshot's checks, which limit a configuration to 50 communities.
+    offered = destinations(SimpleNamespace(for_runtime=lambda: graph), agent)
+    (routing,) = [item for item in offered if item.path == "routing"]
+    return routing
+
+
+@pytest.mark.parametrize(
+    ("communities", "agents", "routing", "description"),
+    [
+        (1, 2, 200, 100),
+        (1, 6, 200, 100),
+        (1, 7, 200, 50),
+        (2, 4, 200, 50),
+        (2, 5, 200, None),
+        (4, 1, 200, None),
+        (5, 1, 100, None),
+        (8, 1, 100, None),
+        (9, 1, 50, None),
+        (15, 1, 50, None),
+        (17, 1, None, None),
+    ],
+)
+def test_the_first_lengths_that_keep_the_limit_count_for_every_other_community(
+    graph, communities, agents, routing, description
+):
+    names = [f"Team {index:02}" for index in range(communities)]
+    told = told_about(of_r16(graph, agents, others=names))
+    if routing is None:
+        expected = "Routing can reach: " + ", ".join(names)
+    else:
+        end = ""
+        if description is not None:
+            end = ". Agents: " + "; ".join(
+                f"Agent {number}: " + "d" * description for number in range(agents)
+            )
+        lines = [f"{name}: " + "r" * routing + end for name in names]
+        expected = "\n".join(["Routing can reach:", *lines])
+    assert told.description == expected and len(expected) <= 1000
+    assert told.brief == "Routing can reach: " + ", ".join(names)
+    assert len(told.community_choices) == communities
+
+
+def test_the_text_of_r16_has_at_most_500_characters_with_long_descriptions(graph):
+    graph = of_r16(graph, others=("Technical Support",))
+    for name, agent in zip(("Tech Desk", "Device Repair"), graph["agents"][-2:], strict=True):
+        agent["name"] = name
+    told = told_about(graph).description
+    assert "Tech Desk: " + "d" * 100 in told and "Device Repair: " + "d" * 100 in told
+    assert len(told) <= 500
+
+
+def test_names_that_are_longer_than_the_limit_end_there_and_can_still_be_chosen(graph):
+    names = [f"{index:02}" + "n" * 100 for index in range(12)]
+    told = told_about(of_r16(graph, others=names))
+    assert told.description == told.brief == ("Routing can reach: " + ", ".join(names))[:1000]
+    assert told.community_choices == tuple(f"other-{index}" for index in range(12))
+
+
+@pytest.mark.parametrize("routable", [True, False])
+def test_a_connected_community_is_described_like_one_that_routing_reaches(graph, routable):
+    from caller_runtime.services.handover_rules import destinations
+
+    graph = of_r16(graph, others=("Billing",))
+    through_routing = told_about(graph).description
+    graph["communityConnections"] = [
+        {
+            "connectionId": "alpha-to-billing",
+            "sourceCommunityId": "alpha",
+            "targetCommunityId": "other-0",
+            "allowedContextFields": [],
+        }
+    ]
+    graph["communities"][-1]["routable"] = routable
+    (direct,) = [
+        item for item in destinations(snapshot_of(graph), "a-source") if item.path == "direct"
+    ]
+    assert "Routing can reach:\n" + direct.description == through_routing
+    assert direct.brief == "r" * 1000 and direct.community_choices == ()
+
+
+def test_only_agents_and_communities_that_can_be_reached_are_described(graph):
+    graph = of_r16(graph, agents=3, description="Synthetic", routing="First\n  second.")
+    disabled, nameless = graph["agents"][-2:]
+    disabled["enabled"] = False
+    del nameless["description"]
+    graph["communities"].append(
+        {**graph["communities"][-1], "communityId": "other-1", "name": "Off", "enabled": False}
+    )
+    graph["communities"].append(
+        {**graph["communities"][-2], "communityId": "other-2", "name": "No entry agent"}
+    )
+    graph["communities"].append(
+        {**graph["communities"][-3], "communityId": "other-3", "name": "Hid", "routable": False}
+    )
+    # One line for each community; an agent without a description has only its name.
+    assert told_about(graph).description == (
+        "Routing can reach:\nBilling: First second. Agents: Agent 0: Synthetic; Agent 2"
+    )
 
 
 def test_disabled_agents_and_communities_are_never_offered(graph):
@@ -341,3 +485,64 @@ def test_the_announce_rule_follows_the_platform_rules_only_when_enabled(graph, m
             composed.startswith(f"{rules}\n{AGENT_RULE}\n\n")
             and "who is now helping" not in composed
         )
+
+
+def test_not_sure_is_the_last_choice_of_a_handover_to_routing_and_of_no_other(graph):
+    from caller_runtime.services.conversation_agents import handoff_schema
+    from caller_runtime.services.handover_rules import destinations
+
+    for agent in ("a-source", "a-entry", "b-peer", "routing"):
+        for item in destinations(snapshot_of(graph), agent):
+            schema = handoff_schema(item)
+            assert item.not_sure == (item.agent_id == "routing")
+            if not item.not_sure:
+                assert schema["properties"] == {} and schema["required"] == []
+                continue
+            assert schema["required"] == ["community_id"]
+            assert schema["properties"]["community_id"] == {
+                "type": "string",
+                "enum": [*item.community_choices, "not sure"],
+                "description": (
+                    "One of the communities, in the order in which they are described. "
+                    "Choose \"not sure\" for a request that you can't handle if you aren't sure "
+                    "which of them can."
+                ),
+            }
+            assert "not sure" not in item.community_choices
+
+
+def test_no_community_can_have_not_sure_as_its_id(graph):
+    from caller_runtime.services.handover_rules import destinations
+
+    # An ID that only looks like it is a community like any other.
+    graph["communities"][-2]["communityId"] = "not_sure"
+    for agent in graph["agents"]:
+        if agent["communityId"] == "gamma":
+            agent["communityId"] = "not_sure"
+    (told,) = [item for item in destinations(snapshot_of(graph), "a-source") if item.not_sure]
+    assert told.community_choices == ("not_sure",)
+    graph["communities"][-2]["communityId"] = "not sure"
+    with pytest.raises(ValueError):
+        snapshot_of(graph)
+
+
+def test_after_not_sure_routing_enables_only_what_the_agent_could_have_named(graph):
+    from caller_runtime.services.handover_rules import (
+        choices_through_routing,
+        destinations,
+        enabled,
+    )
+
+    def reached(own):
+        snapshot = snapshot_of(graph)
+        choices = choices_through_routing(snapshot, own)
+        offered = destinations(snapshot, "routing")
+        return [item.agent_id for item in offered if enabled(item, own, choices)]
+
+    # Beta is connected to alpha, and delta isn't routable.
+    assert reached("alpha") == ["g-entry"]
+    graph["communityConnections"] = []
+    assert reached("alpha") == ["b-entry", "g-entry", "b-peer"]
+    for community in graph["communities"]:
+        community["routable"] = community["communityId"] == "alpha"
+    assert reached("alpha") == []

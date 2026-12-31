@@ -293,8 +293,8 @@ the entry agent come after the others):
 | Path | From | To | Handoff description |
 |------|------|----|---------------------|
 | `peer` | An ordinary agent | A colleague it links to in its community, and always the entry agent of its community, also without a link | The colleague's description, or its name; for the entry agent also that it is the choice for a request that fits no other handover |
-| `direct` | An ordinary agent | The entry agent of a community its community connects to | That community's routing description |
-| `routing` | An ordinary agent | Routing, naming a routable community that is neither its own nor connected (`community_id`) | `Routing can reach: <names>` |
+| `direct` | An ordinary agent | The entry agent of a community its community connects to | What that community does (see below) |
+| `routing` | An ordinary agent | Routing, naming a routable community that is neither its own nor connected, or `not sure` (`community_id`) | `Routing can reach:`, and what each of these communities does (see below) |
 | `routing` | Routing | The entry agent of an enabled, routable community | That community's routing description; if other agents of it are offered, also that the entry agent is the choice when none of them fits better |
 | `routing` | Routing | Any other enabled agent of such a community, also without a link | The agent's description, or its name |
 | `lifecycle` | Every ordinary agent and Routing | Goodbye | `Published-policy goodbye` |
@@ -303,7 +303,27 @@ When Routing is offered a further agent, the name of the community comes in fron
 description of each agent (`Billing: Refunds and payment plans`), so that it can tell two agents
 with the same name apart. The whole description has at most 1,000 characters.
 
-Routing's further agents are left out from the end of the list while the model request would be
+An ordinary agent is told what other communities do in one line for each community (feature 672):
+
+```text
+Routing can reach:
+Billing: Bills, refunds, orders and deliveries. Agents: Billing Desk: Invoices and payments; Order Status: Where an order is
+```
+
+The line has the first 200 characters of the routing description, and the name and the first 100
+characters of the description of each enabled agent. If the text would have more than 1,000 characters,
+it has 50 characters for each agent, then no agents, and then only 100 or 50 characters of the routing
+descriptions. If that is still too long, the text is the one from before the feature:
+`Routing can reach: <names>`, or the routing description of the connected community. It ends at 1,000
+characters. A community that isn't named there can still be chosen.
+
+The agent chooses `not sure` for a request that it can't handle if it isn't sure which of these
+communities can. Routing then chooses among the same communities. The handover is recorded without a
+target community.
+
+If the model request would be larger than `CALLER_MAX_INPUT_TOKENS` allows, what other communities do
+and the choice `not sure` are left out first: the agent gets the handovers and texts from before feature
+672. Routing's further agents are left out from the end of the list while the model request would be
 larger than `CALLER_MAX_INPUT_TOKENS` allows; the entry agents and Goodbye always stay. The event
 `test.routing.offer` counts the agents left out (see
 [monitoring](runbooks/monitoring.md)). Such an agent can be reached only through a link from an
@@ -333,8 +353,10 @@ is no rule about the time: if a model or a tool is so slow that the work budget 
 caller still gets the error message for failed work.
 
 During a transfer through Routing,
-Routing is offered only the enabled agents of the named community; in text this pending
-destination is stored between requests. Handovers are quiet unless "Announce agent changes" is
+Routing is offered only the enabled agents of the named community. After `not sure` it is offered the
+agents of all communities that the agent could have named, but not the agent's own community, a connected
+one or Goodbye. In text this pending destination is stored between requests; the conversation's own
+community stands for `not sure`. Handovers are quiet unless "Announce agent changes" is
 on; the client gets `agent.changed` only.
 
 A handover within a community:

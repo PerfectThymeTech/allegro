@@ -589,11 +589,11 @@ def _handover_description(row: ObjectVar[Description]) -> rx.Component:
             rx.el.p(row["limit"], id=DESCRIPTION + "-limit", class_name="prompt-layer-note"),
             _problems(row["over"], row["invalid"]),
             rx.el.p(
-                "Read by colleagues in the same community to decide on a handover.",
+                "Read by colleagues and by agents of other communities to decide on a handover. "
+                "Other communities read only the beginning.",
                 rx.cond(
                     row["entry"],
-                    " Routing and other communities read the community's routing description "
-                    "instead.",
+                    " Routing and other communities also read the community's routing description.",
                     "",
                 ),
                 id=DESCRIPTION + "-readers",

@@ -6,9 +6,10 @@ enabled, routable community and Goodbye, and then, as optional ones, the other e
 these communities, also without a link (feature 587); an ordinary agent reaches its colleagues along
 relationships, the entry agents of connected communities, Routing for a routable community that is
 neither its own nor connected, and Goodbye, and then, as an optional one, the entry agent of its own
-community, also without a relationship (feature 659); Welcome and Goodbye reach no one. The list
-grants nothing on its own: `ConversationPolicy.handover` rechecks every choice against the same
-rules.
+community, also without a relationship (feature 659); Welcome and Goodbye reach no one. The texts
+for Routing and for connected communities say what these communities and their agents do (feature
+672). The list grants nothing on its own: `ConversationPolicy.handover` rechecks every choice
+against the same rules.
 """
 
 from dataclasses import dataclass, replace
@@ -19,11 +20,23 @@ from caller_runtime.domain.configuration import RevisionSnapshot
 HandoverPath = Literal["peer", "direct", "routing", "lifecycle"]
 DESCRIPTION_CHARS = 1000
 GOODBYE_DESCRIPTION = "Published-policy goodbye"
+# What an ordinary agent chooses instead of a community if it can't tell which one can help (feature
+# 672). With its space it can't be the ID of a community.
+NOT_SURE = "not sure"
 # Added to an entry agent's description when Routing is offered other agents of its community.
 FALLBACK = " Choose this agent when no other agent of this community fits better."
 # Ends an entry agent's description at the other agents of its community (feature 659).
 WAY_BACK = (
     " Also choose this agent for a request that you can't handle and that fits no other handover."
+)
+# How much an agent is told about other communities: the characters of the routing description and
+# of each agent's description, or None for no agents. The first pair that keeps the limit counts.
+TOLD_CHARS: tuple[tuple[int, int | None], ...] = (
+    (200, 100),
+    (200, 50),
+    (200, None),
+    (100, None),
+    (50, None),
 )
 
 
@@ -39,10 +52,14 @@ class Destination:
     community_id: str | None
     description: str
     community_choices: tuple[str, ...] = ()
+    # Next to its choices it also offers `NOT_SURE`.
+    not_sure: bool = False
     # Left out when the model request has no room for it (feature 587).
     optional: bool = False
     # Set for the agents that Routing chooses from.
     community_name: str = ""
+    # The description without what other communities do, for a request that is too large (672).
+    brief: str | None = None
 
 
 def _key(name: str, identifier: str) -> tuple[str, str]:
@@ -56,6 +73,32 @@ def _own_text(agent: dict[str, Any]) -> str:
 
 def _way_back(entry_agent: dict[str, Any]) -> str:
     return _own_text(entry_agent)[: DESCRIPTION_CHARS - len(WAY_BACK)] + WAY_BACK
+
+
+def _what_they_do(
+    graph: dict[str, Any], communities: list[dict[str, Any]], brief: str, start: str = ""
+) -> str:
+    """One line for each of these communities: what it and its enabled agents do (feature 672).
+    `brief` if not even the shortest lines keep the limit."""
+    agents = sorted(graph["agents"], key=lambda agent: _key(agent["name"], agent["agentId"]))
+
+    def line(community: dict[str, Any], routing_chars: int, agent_chars: int | None) -> str:
+        routing = " ".join(community["routingDescription"].split())[:routing_chars].rstrip()
+        text = f"{community['name']}: {routing}"
+        if agent_chars is None:
+            return text
+        told = []
+        for agent in agents:
+            if agent["communityId"] == community["communityId"] and agent["enabled"] is True:
+                does = " ".join((agent.get("description") or "").split())[:agent_chars].rstrip()
+                told.append(f"{agent['name']}: {does}" if does else agent["name"])
+        return f"{text.rstrip('.')}. Agents: {'; '.join(told)}"
+
+    for chars in TOLD_CHARS:
+        text = start + "\n".join(line(community, *chars) for community in communities)
+        if len(text) <= DESCRIPTION_CHARS:
+            return text
+    return brief
 
 
 def _entry(graph: dict[str, Any], community: dict[str, Any]) -> dict[str, Any] | None:
@@ -74,6 +117,40 @@ def _entry(graph: dict[str, Any], community: dict[str, Any]) -> dict[str, Any] |
     return None
 
 
+def _routable(graph: dict[str, Any]) -> dict[str, tuple[dict[str, Any], dict[str, Any]]]:
+    """The communities that Routing reaches, each with its entry agent."""
+    return {
+        community["communityId"]: (community, entry)
+        for community in graph["communities"]
+        if community.get("routable", True) is True
+        and (entry := _entry(graph, community)) is not None
+    }
+
+
+def _through_routing(graph: dict[str, Any], own: str) -> list[dict[str, Any]]:
+    """The communities that the agents of this one reach only through Routing, by name."""
+    connected = {
+        edge["targetCommunityId"]
+        for edge in graph["communityConnections"]
+        if edge["sourceCommunityId"] == own
+    }
+    return sorted(
+        (
+            community
+            for identifier, (community, _) in _routable(graph).items()
+            if identifier != own and identifier not in connected
+        ),
+        key=lambda community: _key(community["name"], community["communityId"]),
+    )
+
+
+def choices_through_routing(snapshot: RevisionSnapshot, own: str) -> tuple[str, ...]:
+    """The communities that an agent of this community can name to Routing. After `NOT_SURE`,
+    Routing chooses among them (feature 672)."""
+    others = _through_routing(snapshot.for_runtime(), own)
+    return tuple(community["communityId"] for community in others)
+
+
 def destinations(snapshot: RevisionSnapshot, agent_id: str) -> list[Destination]:
     graph = snapshot.for_runtime()
     agents = {agent["agentId"]: agent for agent in graph["agents"]}
@@ -82,19 +159,16 @@ def destinations(snapshot: RevisionSnapshot, agent_id: str) -> list[Destination]
         return []
     by_role = {agent["role"]: agent for agent in graph["agents"] if agent["role"] != "ordinary"}
     communities = {community["communityId"]: community for community in graph["communities"]}
-    routable = {
-        identifier: (community, entry)
-        for identifier, community in communities.items()
-        if community.get("routable", True) is True
-        and (entry := _entry(graph, community)) is not None
-    }
+    routable = _routable(graph)
     found: list[tuple[HandoverPath, dict[str, Any], str | None, str, tuple[str, ...]]] = []
+    # The shorter text of the handovers that say what other communities do, by agent.
+    briefs: dict[str, str] = {}
     goodbye = by_role["goodbye"]
     # The entry agent that an ordinary agent can return to; an entry agent has none.
     back: dict[str, Any] | None = None
     if source["role"] == "routing":
-        for identifier, (community, entry) in routable.items():
-            found.append(("routing", entry, identifier, community["routingDescription"], ()))
+        for identifier, (reached, its_entry) in routable.items():
+            found.append(("routing", its_entry, identifier, reached["routingDescription"], ()))
         found.append(("lifecycle", goodbye, None, GOODBYE_DESCRIPTION, ()))
     elif source["role"] == "ordinary":
         own = source["communityId"]
@@ -115,30 +189,23 @@ def destinations(snapshot: RevisionSnapshot, agent_id: str) -> list[Destination]
             ):
                 text = _way_back(target) if back and target is back else _own_text(target)
                 found.append(("peer", target, own, text, ()))
-        connected = set()
         for edge in graph["communityConnections"]:
             community = communities.get(edge["targetCommunityId"])
             if edge["sourceCommunityId"] != own or community is None:
                 continue
-            connected.add(community["communityId"])
             entry = _entry(graph, community)
             if entry is not None and community["communityId"] != own:
-                found.append(
-                    ("direct", entry, community["communityId"], community["routingDescription"], ())
-                )
-        others = sorted(
-            (
-                community
-                for identifier, (community, _) in routable.items()
-                if identifier != own and identifier not in connected
-            ),
-            key=lambda community: _key(community["name"], community["communityId"]),
-        )
+                brief = briefs[entry["agentId"]] = community["routingDescription"]
+                text = _what_they_do(graph, [community], brief)
+                found.append(("direct", entry, community["communityId"], text, ()))
+        others = _through_routing(graph, own)
         if others:
             names = ", ".join(community["name"] for community in others)
             choices = tuple(community["communityId"] for community in others)
-            reach = "Routing can reach: " + names
-            found.append(("routing", by_role["routing"], None, reach, choices))
+            routing = by_role["routing"]
+            brief = briefs[routing["agentId"]] = "Routing can reach: " + names
+            text = _what_they_do(graph, others, brief, "Routing can reach:\n")
+            found.append(("routing", routing, None, text, choices))
         found.append(("lifecycle", goodbye, None, GOODBYE_DESCRIPTION, ()))
     found.sort(key=lambda row: _key(row[1]["name"], row[1]["agentId"]))
     first = len(found)
@@ -166,11 +233,15 @@ def destinations(snapshot: RevisionSnapshot, agent_id: str) -> list[Destination]
             community_id=community_id,
             description=description[:DESCRIPTION_CHARS],
             community_choices=choices,
+            not_sure=bool(choices),
             optional=index >= first,
             community_name=(
                 communities[community_id]["name"]
                 if source["role"] == "routing" and community_id is not None
                 else ""
+            ),
+            brief=(
+                briefs[agent["agentId"]][:DESCRIPTION_CHARS] if agent["agentId"] in briefs else None
             ),
         )
         for index, (path, agent, community_id, description, choices) in enumerate(found)
@@ -193,8 +264,12 @@ def with_fallback(offered: list[Destination]) -> list[Destination]:
     return [described(destination) for destination in offered]
 
 
-def enabled(destination: Destination, pending: str | None) -> bool:
-    """Routing during a transfer may only hand over to an agent of the pending destination."""
+def enabled(
+    destination: Destination, pending: str | None, choices: tuple[str, ...] | None = None
+) -> bool:
+    """Routing during a transfer may only hand over to an agent of the pending destination, or of
+    these communities if the agent before it wasn't sure."""
     return pending is None or (
-        destination.path == "routing" and destination.community_id == pending
+        destination.path == "routing"
+        and destination.community_id in ((pending,) if choices is None else choices)
     )

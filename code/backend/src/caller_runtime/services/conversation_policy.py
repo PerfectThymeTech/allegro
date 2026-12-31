@@ -31,8 +31,10 @@ from caller_runtime.services.admission import (
     TestAdmissionService,
 )
 from caller_runtime.services.handover_rules import (
+    NOT_SURE,
     Destination,
     HandoverPath,
+    choices_through_routing,
     destinations,
     enabled,
 )
@@ -72,6 +74,8 @@ class ConversationPolicy:
         }
         self._lock = asyncio.Lock()
         self._pending_destination: str | None = None
+        # What Routing chooses from after `NOT_SURE`, worked out once: it is asked for each agent.
+        self._unsure_choices: dict[str, tuple[str, ...]] = {}
         self.observer: Observer | None = None
         self.correlation_id = uuid4().hex
 
@@ -117,17 +121,27 @@ class ConversationPolicy:
 
     @property
     def pending_destination(self) -> str | None:
-        """The community a transfer through Routing is heading to, if one is in progress."""
+        """The community a transfer through Routing is heading to, if one is in progress. The
+        conversation's own community, which no agent can name, means that the agent wasn't sure."""
         return self._pending_destination
 
     def restore_pending(self, community_id: str | None) -> None:
-        """Resume a stored Routing transfer; ignored unless Routing is active and may reach it."""
+        """Resume a stored Routing transfer; ignored unless Routing is active and may reach it, or
+        one of the communities to choose from after `NOT_SURE`."""
         self._pending_destination = None
-        if community_id is not None and any(
-            destination.path == "routing" and destination.community_id == community_id
-            for destination in self.offered()
-        ):
+        if community_id is None or self._agents[self.active_agent_id]["role"] != "routing":
+            return
+        choices = self._choices(community_id)
+        if any(enabled(destination, community_id, choices) for destination in self.offered()):
             self._pending_destination = community_id
+
+    def _choices(self, pending: str | None) -> tuple[str, ...] | None:
+        """What Routing chooses from after `NOT_SURE`; None in any other transfer."""
+        if pending is None or pending != self.active_community_id:
+            return None
+        if pending not in self._unsure_choices:
+            self._unsure_choices[pending] = choices_through_routing(self.snapshot, pending)
+        return self._unsure_choices[pending]
 
     def offered(self) -> list[Destination]:
         """The handovers the active agent may request now, in their published order."""
@@ -136,7 +150,8 @@ class ConversationPolicy:
     def enabled(self, destination: Destination) -> bool:
         if self._agents[self.active_agent_id]["role"] != "routing":
             return True
-        return enabled(destination, self._pending_destination)
+        pending = self._pending_destination
+        return enabled(destination, pending, self._choices(pending))
 
     async def settled(self) -> TestSlot:
         """Return the slot once any transition this policy is applying has finished."""
@@ -174,7 +189,10 @@ class ConversationPolicy:
         community_id: str | None = None,
         reason: HandoverReason = "applied",
     ) -> Handover:
-        """The Handover record of a request by the active agent, applied or refused."""
+        """The Handover record of a request by the active agent, applied or refused. `NOT_SURE`
+        names no community, so it isn't recorded as one."""
+        if community_id == NOT_SURE:
+            community_id = None
         source = self._agents[self.active_agent_id]
         destination = self._agents.get(destination_id, source)
         target = community_id if path == "routing" and community_id is not None else None
@@ -228,9 +246,11 @@ class ConversationPolicy:
                     raise PermissionError("handover_not_allowed")
                 if offered.community_choices:
                     # Ordinary to Routing names its target; the position keeps its community.
-                    if community_id not in offered.community_choices:
-                        raise PermissionError("handover_not_allowed")
-                    community, pending = self.active_community_id, community_id
+                    community = pending = self.active_community_id
+                    if not offered.not_sure or community_id != NOT_SURE:
+                        if community_id not in offered.community_choices:
+                            raise PermissionError("handover_not_allowed")
+                        pending = community_id
                 elif community_id is not None:
                     raise PermissionError("handover_not_allowed")
                 elif offered.role == "goodbye":

@@ -6,7 +6,8 @@ first, then handed from Routing to beta's entry agent, which tries a handover it
 handed on to a colleague. Nothing is refused at admission, every answer after a handover starts
 within the work budget, each session keeps its one Live attempt, and every slot is released.
 
-A second test offers Routing the largest configuration, 200 agents in 50 communities (feature 587).
+A second test offers Routing, and an agent, the largest configuration, 200 agents in 50
+communities (features 587 and 672).
 """
 
 import copy
@@ -213,3 +214,26 @@ def test_routing_reaches_the_agents_of_the_largest_configuration_that_fit(runtim
     assert required == offered[:51] and size(required) <= 131072 < size(offered)
     fitting = max(count for count in range(51, 199) if size(offered[:count]) <= 131072)
     assert 51 < fitting < 128
+
+    # An agent is still offered everything, and what it is told keeps its limit (feature 672).
+    started = time.perf_counter()
+    offered = destinations(snapshot, "agent-60")
+    assert time.perf_counter() - started < 1
+    assert [item.path for item in offered] == ["lifecycle", "routing", "peer"]
+    assert len(offered[1].community_choices) == 49
+    assert len(offered[1].description) <= 1000
+    document["communityConnections"] = [
+        {
+            "connectionId": f"connection-{index}",
+            "sourceCommunityId": "community-10",
+            "targetCommunityId": f"community-{index}",
+            "allowedContextFields": [],
+        }
+        for index in range(50)
+        if index != 10
+    ]
+    offered = destinations(snapshot_of(document), "agent-60")
+    direct = [item for item in offered if item.path == "direct"]
+    assert len(direct) == 49 and len(offered) == 51
+    assert all("Agents: Agent 0" in item.description for item in direct)
+    assert max(len(item.description) for item in direct) <= 1000
