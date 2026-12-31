@@ -1,13 +1,13 @@
 ---
 feature: 659-return-to-own-team
 issue: 659
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -66,3 +66,5 @@ as a person's answer or approval.
 - 2026-12-31 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-31 — plan created or updated
 - 2026-12-31 — tasks created or updated
+- 2026-12-31 — analyze pass 3 on commit 997ff28f: no findings. The independent review agent read all documents again and found nothing. The observed run now covers all contract tests too and found no further test that has to change
+- 2026-12-31 — analyze passed after 3 pass(es); waiting for approval
