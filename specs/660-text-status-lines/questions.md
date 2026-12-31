@@ -2,7 +2,7 @@
 feature: 660-text-status-lines
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Approval: analyze round 2
@@ -30,6 +30,8 @@ Why it matters: implementation starts automatically once you approve. Later, the
 | B | Request changes (describe them, or name an agent decision to overturn) |
 
 To approve, comment `@copilot approve` on the pull request.
+
+**Answer:** approved by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/662#issuecomment-8241498063) on 2026-12-31, with Q4 to Q8 and the points above. The manual check in `int` comes after the next deployment, not before the merge.
 
 ## Settled
 

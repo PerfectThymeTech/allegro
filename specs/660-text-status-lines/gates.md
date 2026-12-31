@@ -1,7 +1,7 @@
 ---
 feature: 660-text-status-lines
 issue: 660
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -60,3 +60,6 @@ as a person's answer or approval.
 - 2026-12-31 — plan and tasks updated and checked again after the fixes of analyze pass 1
 - 2026-12-31 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-31 — implementation approval requested as Q9
+- 2026-12-31 — approved for implementation by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/662, spec, plan and tasks at 02c45fa5 with the agent decisions Q4 to Q8 and the points in Q9
+- 2026-12-31 — directions with the approval: note Project checks as pending with the number of its run and don't wait for it; the pull request stays a draft until converge is done; the manual check in int comes after the next deployment, not before the merge
+- 2026-12-31 — scope reassessed on resume: issue, linked authority and approved design are unchanged, the diff has only feature documents, and T001 stays within the recorded impacts
