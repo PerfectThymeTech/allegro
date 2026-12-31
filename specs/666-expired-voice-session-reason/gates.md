@@ -1,13 +1,13 @@
 ---
 feature: 666-expired-voice-session-reason
 issue: 666
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -54,3 +54,5 @@ as a person's answer or approval.
 - 2026-12-31 — analyze pass 2 on commit c26bfd0d: F1 and F2 resolved, 1 finding posted as question Q5 (F3, HIGH) in P666-2; waiting for a person
 - 2026-12-31 — answer to P666-2: Q5 A by marvinbuss, https://github.com/PerfectThymeTech/allegro/pull/667#issuecomment-8244648361; the same comment confirms the agent decisions Q3 and Q4, and does not approve the implementation
 - 2026-12-31 — plan changed for Q5, so tasks, analyze and approval were reset; issue, contract 003 and scope are unchanged; T003 rewritten to match step 2 of the plan
+- 2026-12-31 — analyze pass 3 on commit 4900a5fb: 0 findings, F3 resolved by Q5 A; all callers of the changed relay methods were checked
+- 2026-12-31 — analyze passed after 3 pass(es); waiting for approval, asked as Q6
