@@ -879,7 +879,8 @@ flowchart LR
   default in the runtime projection before computing `policyHash`. A session keeps the snapshot it
   started with.
 - Working agents don't report progress, because each report would take a request to the model of its
-  own (features 582 and 660). In voice, the runtime fills a wait with remarks of its own. See
+  own (features 582 and 660). The shipped text rules ask an agent to say in its answer what it needs
+  and what failed. In voice, the runtime fills a wait with remarks of its own. See
   [conversation endpoints](conversation-endpoints.md).
 
 ## Feature 002 Shared Test Runtime

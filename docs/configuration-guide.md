@@ -1007,6 +1007,9 @@ speaks to the user only to resolve something unclear.
 - **It is not the quiet update.** "Quiet update on delegation" concerns the voice assistant: the
   silent note it gets when it hands a request to the agents. "Announce agent changes" concerns
   the agents: whether one says that it took over from another.
+- **Needs and failures in text.** The shipped text platform rules ask an agent to say in its answer
+  what it needs, to end with that question, and to say what failed. They don't ask for status lines:
+  the application itself shows that an agent is working.
 - **Handover rules in the platform rules.** The shipped voice and text platform rules end with a
   "Handover rules:" block that tells agents when to hand over. Custom platform rules published
   before feature 007 do not have it; the Test page then shows "Custom platform rules have no

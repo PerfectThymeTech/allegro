@@ -252,7 +252,7 @@ def configuration_markers(document) -> list[str]:
         "Delegation scope",
         "Backend tools:",
         "Handover rules:",
-        "Progress updates:",
+        "ask for it in your answer",
         "Routing can reach",
         "Published-policy goodbye",
         "synthetic-text-token",
