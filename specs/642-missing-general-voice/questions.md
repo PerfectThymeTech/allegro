@@ -2,7 +2,7 @@
 feature: 642-missing-general-voice
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
 # Implementation approval
@@ -37,3 +37,10 @@ Approval doesn't authorize a merge.
 The answers to Q1 and Q2 are in
 [@marvinbuss's comment](https://github.com/PerfectThymeTech/allegro/pull/657#issuecomment-8238477970)
 and in the clarifications of the [spec](spec.md).
+
+## Answer
+
+Q9: A, approved at `51ef12ac` with the agent decisions above, in
+[@marvinbuss's comment](https://github.com/PerfectThymeTech/allegro/pull/657#issuecomment-8238841785).
+The converge pass records Project checks as pending with the number of its run and doesn't wait for
+it. The pull request stays a draft until converge is done.

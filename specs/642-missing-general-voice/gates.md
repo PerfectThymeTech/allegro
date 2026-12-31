@@ -1,7 +1,7 @@
 ---
 feature: 642-missing-general-voice
 issue: 642
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -63,3 +63,6 @@ as a person's answer or approval.
 - 2026-12-31 — analyze pass 3 at 51ef12ac: no findings, no size limit exceeded
 - 2026-12-31 — clarify answers Q1 and Q2 came from https://github.com/PerfectThymeTech/allegro/pull/657#issuecomment-8238477970
 - 2026-12-31 — analyze passed after 3 pass(es); waiting for approval
+- 2026-12-31 — approved for implementation by @marvinbuss at 51ef12ac with the agent decisions of Q9: https://github.com/PerfectThymeTech/allegro/pull/657#issuecomment-8238841785
+- 2026-12-31 — approval direction: Project checks is recorded as pending with the number of its run, without waiting. The pull request stays a draft until converge is done
+- 2026-12-31 — scope compared on resume: the issue, the cited requirements, the approved design and the diff are unchanged, and no code has changed
