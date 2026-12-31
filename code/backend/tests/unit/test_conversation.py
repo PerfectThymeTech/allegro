@@ -9,7 +9,7 @@ from functools import partial
 import pytest
 
 from caller_runtime.domain.ai_introduction import AGENT_RULE, answer_request
-from caller_runtime.domain.configuration import PASSED_ON
+from caller_runtime.domain.configuration import ALREADY_SAID, PASSED_ON
 from caller_runtime.services import modality_defaults
 from caller_runtime.services.conversation import HandoverRefused, StepActions
 from caller_runtime.services.delegation import MAX_WORK_STEPS
@@ -1032,6 +1032,8 @@ def test_text_executor_applies_an_sdk_handoff_and_the_destination_sees_everythin
         )
         expected += "\n\n" + answer_request() + "\n\n" + PASSED_ON
         assert requests[1]["instructions"] == expected
+        # Only a call has a voice that may have said something already.
+        assert not any(ALREADY_SAID in request["instructions"] for request in requests)
         # No reset and no context filter: the destination continues with the full input (FR-007).
         target = requests[1]["input"]
         assert "Synthetic original source-only detail" in json.dumps(target)
@@ -1504,6 +1506,8 @@ def test_speech_delegation_uses_shared_executor_and_exact_id_without_guessing(
                 + AGENT_RULE
                 + "\n\nSynthetic routing prompt\n\n"
                 + answer_request()
+                + "\n\n"
+                + ALREADY_SAID
             )
         else:
             assert "clarify" in appended[0]["content"].lower()
@@ -2610,7 +2614,8 @@ def test_correlated_fragments_go_to_the_active_agent_within_the_speech_budget(
         assert [request["stream"] for request in requests] == [True]
         # Welcome never runs a request: the move to Routing comes first (FR-030).
         expected = VOICE_PLATFORM_RULES + "\n" + AGENT_RULE + "\n\nSynthetic routing prompt"
-        assert requests[0]["instructions"] == expected + "\n\n" + answer_request()
+        expected += "\n\n" + answer_request() + "\n\n" + ALREADY_SAID
+        assert requests[0]["instructions"] == expected
         assert requests[0]["input"][-1] == {
             "role": "user",
             "content": "[Caller, spoken] Synthetic correlated fragment text",

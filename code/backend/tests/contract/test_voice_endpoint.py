@@ -20,6 +20,7 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from caller_runtime.domain.configuration import ALREADY_SAID, PASSED_ON
 from caller_runtime.services.speech_parts import ANSWER_NOTE
 from tests.contract.test_permit_vector import PERMITS
 from tests.contract.test_text_endpoint import INTRODUCTIONS, OWN_WORDS, own_words
@@ -1514,6 +1515,34 @@ def test_a_delegation_gets_a_quiet_handover(endpoint):
         assert [event["content"] for event in quiet()] == [QUIET_HANDOVER]
         finish_greeting(endpoint, ready)
         stop(socket, ready)
+
+
+@pytest.mark.parametrize(
+    ("handovers", "notes"),
+    [
+        ([], [ALREADY_SAID]),
+        # Routing hands over to b-entry, which hands over to b-peer or to Goodbye.
+        (["handover_1", "handover_0"], [ALREADY_SAID] * 2 + [ALREADY_SAID + "\n\n" + PASSED_ON]),
+        (["handover_1", "handover_1"], [ALREADY_SAID] * 2 + [""]),
+    ],
+    ids=["one agent", "passed on", "goodbye"],
+)
+def test_agents_in_a_call_know_that_the_voices_words_count_as_said(endpoint, handovers, notes):
+    endpoint.controls["wire_actions"] = [(name, {}) for name in handovers]
+
+    def agent_steps():
+        # The readiness check isn't streamed.
+        return [body["instructions"] for body in endpoint.requests if body.get("stream")]
+
+    with endpoint.connect() as socket:
+        ask_for_work(endpoint, socket)
+        wait_for(lambda: len(agent_steps()) >= len(notes))
+        steps = agent_steps()
+        socket.send_json({"type": "stop"})
+    assert len(steps) == len(notes)
+    for step, note in zip(steps, notes, strict=True):
+        assert step.count(ALREADY_SAID) == bool(note)
+        assert step.endswith(note)
 
 
 def test_a_progress_report_never_reaches_the_voice_model(endpoint):

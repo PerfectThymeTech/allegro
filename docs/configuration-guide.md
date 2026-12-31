@@ -975,7 +975,10 @@ the language of the greeting.
   leaves that out does the application add your own words, or otherwise the English default words.
 - **Honest answers.** When somebody asks whether they talk to a person or a machine, Allegro says
   in one sentence that it is an AI and goes on with the request. A fixed line in the instructions
-  of the voice and of every agent asks for it, whatever your own texts say.
+  of the voice and of every agent asks for it, whatever your own texts say. In a call, the voice
+  often answers this before the agent is ready. Every agent in a call is told that what the voice
+  has said in reply to the current request counts as said, and the voice leaves it out when it
+  passes on the answer, so the caller hears it once.
 - **It can't be switched off.** In the EU, people have to be told that they talk to an AI (AI Act,
   Article 50, since August 2026), and the better a voice sounds, the less they notice it.
 - **Not legal advice.** This rule covers only the introduction. Check with your own advisers which

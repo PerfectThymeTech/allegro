@@ -48,7 +48,12 @@ from caller_runtime.domain.ai_introduction import (
     unmarked,
     without_introduction,
 )
-from caller_runtime.domain.configuration import ANSWER_NOW, ANSWER_NOW_PASSED_ON, PASSED_ON
+from caller_runtime.domain.configuration import (
+    ALREADY_SAID,
+    ANSWER_NOW,
+    ANSWER_NOW_PASSED_ON,
+    PASSED_ON,
+)
 from caller_runtime.domain.conversation import (
     SPEECH_WORK_SECONDS,
     TEXT_WORK_SECONDS,
@@ -1514,9 +1519,11 @@ class ConversationExecutor:
         """What the active agent is told about the running request, after its instructions."""
         if role == "goodbye":
             return ""
+        # In a call, the voice may have spoken before the agent has an answer.
+        said = "\n\n" + ALREADY_SAID if self.policy.slot.mode == "speech" else ""
         if item.answer_now:
-            return "\n\n" + (ANSWER_NOW_PASSED_ON if self._handed_on else ANSWER_NOW)
-        return "\n\n" + PASSED_ON if item.passed_on else ""
+            return said + "\n\n" + (ANSWER_NOW_PASSED_ON if self._handed_on else ANSWER_NOW)
+        return said + ("\n\n" + PASSED_ON if item.passed_on else "")
 
     async def _status_line(
         self, item: WorkItem, text: str, emit: Callable[[dict[str, Any]], Awaitable[None]]
