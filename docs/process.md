@@ -190,7 +190,8 @@ notifies you again, so look at the checks
 Marking the pull request ready starts two reviews and the final check:
 
 - **Spec-conformance review** compares the pull request with its spec and
-  posts a table of requirements, code, and tests.
+  posts a table of requirements, code, and tests. Read its notes before you
+  merge: they block nothing and get no thread.
 - **Copilot code review** looks for bugs and security problems. It must cover
   the final content of a feature pull request, until
   [two reviews](setup.md#copilot-review-only-at-checkpoints) have completed.
@@ -216,8 +217,7 @@ When every finding is closed, `SDD gates` removes
 [reported cases still happen](../REVIEW.md#how-serious-a-finding-is), what the
 pull request changed since the last spec-conformance review, and what those
 changes break. Merging the default branch
-doesn't count as a change. Anything else it notices is a note in the review's
-text: read the notes before you merge, because they block nothing. For a complete
+doesn't count as a change. Anything else it notices is a note. For a complete
 review, add `sdd:re-review`.
 
 A new review waits until Copilot's session has ended. A session on your own
@@ -294,7 +294,8 @@ open and reply `triage: fixed <commit>` or `triage: apply`. If you've verified
 the fix yourself, you can resolve the thread and reply `triage: fixed <commit>`
 without starting a round. To start another round yourself, add `sdd:re-triage`.
 
-You can also fix findings yourself, or ask with `@copilot`.
+You can also fix findings yourself, or ask with `@copilot`. Add "Work directly on
+this branch, don't open another pull request", because Copilot sometimes does.
 
 ### An overview and many answers at once
 
@@ -482,10 +483,11 @@ stays blocked until the other has merged and you merge `main` into yours.
 When two pull requests change the same code, merge one first. The other then
 conflicts, and GitHub runs no checks on it until that's resolved. A 🔔 tells
 you what to do: comment
-`@copilot merge main into this branch and resolve the conflicts`, or resolve
-them yourself. No 🔔 comes while a Copilot session runs, because the session
-merges `main` itself. If the conflict is still there when it ends, automatic
-continuation starts the next session, or the 🔔 comes then. If neither happens,
+`@copilot merge main and resolve the conflicts. Work directly on this branch,
+don't open another pull request.`, or resolve them yourself. No 🔔 comes while
+a Copilot session runs, because the session merges `main` itself. If the
+conflict is still there when it ends, automatic continuation starts the next
+session, or the 🔔 comes then. If neither happens,
 [run the scan by hand](setup.md#conflict-scans-and-recovery).
 
 After an upgrade or another change to the review automation on `main`, merge
@@ -568,10 +570,11 @@ The first two run the individual stages (`/speckit-specify`,
 
 | Symptom | Fix |
 | --- | --- |
+| Copilot *couldn't run its full agentic review* | No runner was free in time, so the review is less thorough. If the change is risky, select 🔄 next to Copilot under **Reviewers** |
 | Triage didn't start, or a `triage:` reply got no answer | Add `sdd:re-triage`. If the branch is behind `main`, update it first |
 | Triage escalates fixes that it couldn't verify, or was denied a command | [Allow your project's commands](setup.md#let-review-triage-run-your-checks-and-read-sources), then answer the threads |
 | Triage couldn't finish a round, or a rerun says that it found an earlier attempt's snapshot | Read the reason in triage's comment, or open the failed step. Fix what it names, then add `sdd:re-triage` instead of rerunning failed jobs |
-| `sdd:review-triage` stays on the pull request, but no triage runs | Remove the label and add `sdd:re-triage` |
+| `sdd:review-triage` stays on the pull request, but no triage runs | The next triage sweep removes it. To go on at once, remove it yourself. For a new round, add `sdd:re-triage` |
 | Triage opened a `[review]` pull request into your branch | Its safety check stopped the push. Merge that pull request if the changes are right. Otherwise close it and answer the threads again |
 | Triage says *automatic push unavailable* on a test pull request | Name test branches and titles like real work. The push tool refuses those that look like experiments |
 
@@ -581,6 +584,6 @@ The first two run the individual stages (`/speckit-specify`,
 | --- | --- |
 | `SDD gates` counts a thread that is already resolved | Rerun the check first: a reply starts it, but resolving a thread doesn't. If it still counts the thread, [a change is open there](#how-a-decision-reaches-its-finding): expand the thread and answer it |
 | *Copilot code review required* | Select 🔄 next to Copilot under **Reviewers**. If the review took longer than 10 minutes, or you dismissed one, rerun `SDD gates` afterwards |
-| A failed or cancelled `SDD gates` run blocks the merge box | Rerun the newest `pull_request` run, then the newest `pull_request_review` run. Older ones don't count |
+| A failed or cancelled `SDD gates` run blocks the merge box | Rerun the newest `pull_request` run or, if that one is green, the newest `pull_request_review` run. When it passes, it reruns the other one if needed. Older ones don't count |
 | *Changes requested* stays although every finding is resolved | Wait for the reviewer's approval, or dismiss the review as a maintainer |
 | The merge queue rejects a branch that conflicts or whose approval it can't verify | Merge `main` into the branch and queue it again |

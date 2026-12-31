@@ -386,7 +386,7 @@ add it in two places, with the same version as in `infra/base/versions.tf`:
   network:
     allowed: [defaults, terraform, github] # github: one provider comes from there
   tools:
-    bash: ["git:*", "python3:*", "python:*", "mktemp:*", "node:*", "jq:*", "terraform:*"]
+    bash: ["git:*", "python3:*", "python:*", "mktemp:*", "node:*", "jq:*", "shellcheck:*", "terraform:*"]
   pre-agent-steps:
     - name: Set up Terraform
       uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1

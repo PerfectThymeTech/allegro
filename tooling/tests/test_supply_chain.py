@@ -13,6 +13,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 CI = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
 RULESET = ROOT / "tooling/repo/rulesets/main.json"
+# As in a project: without the line for the template's own repository.
+HARNESS_FILES = re.sub(r"\$\{\{.*\}\}", "", "".join(re.findall(r"^  HARNESS_FILES: \|\n((?:    .*\n)+)", CI, re.M)))
 
 
 def job_block(name):
@@ -209,10 +211,10 @@ class SpecOnlyChangesTests(unittest.TestCase):
         self.git("commit", "-q", "-m", message)
         return self.git("rev-parse", "HEAD")
 
-    def decide(self, commits=(), api_fails=False, merge=True):
+    def decide(self, commits=(), api_fails=False, merge=True, base="main", output="code", **env):
         """Run the step on a shallow checkout; `commits` are (sha, run result, `Project checks` result)."""
         if merge:
-            self.git("checkout", "-q", "--detach", "main")
+            self.git("checkout", "-q", "--detach", base)
             self.git("merge", "-q", "--no-ff", "-m", "test merge", "feature")
         self.git("update-ref", "refs/pull/1/merge", "HEAD")
         self.git("checkout", "-q", "feature")
@@ -237,16 +239,17 @@ class SpecOnlyChangesTests(unittest.TestCase):
             script = Path(tmp, "step.sh")
             script.write_text(run_script(step_block(self.job, "Compare with the base and the last green commit")),
                               encoding="utf-8", newline="\n")
-            output = Path(tmp, "output")
-            output.touch()
+            written = Path(tmp, "output")
+            written.touch()
             result = subprocess.run(
                 [shutil.which("bash"), "-e", script.as_posix()], cwd=work, capture_output=True, text=True, timeout=60,
                 env={**os.environ, "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}", "PR": "1",
-                     "GITHUB_EVENT_NAME": "pull_request",
-                     "GITHUB_REPOSITORY": "octo/repo", "GITHUB_OUTPUT": output.as_posix(),
-                     "RESPONSE": Path(tmp, "response.json").as_posix()})
+                     "GITHUB_EVENT_NAME": "pull_request", "GITHUB_REF": "", "DEFAULT_BRANCH": "main",
+                     "HARNESS_FILES": HARNESS_FILES,
+                     "GITHUB_REPOSITORY": "octo/repo", "GITHUB_OUTPUT": written.as_posix(),
+                     "RESPONSE": Path(tmp, "response.json").as_posix(), **env})
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            return output.read_text(encoding="utf-8").split()[0]
+            return next(line for line in written.read_text(encoding="utf-8").split() if line.startswith(f"{output}="))
 
     def test_pull_request_that_changes_only_specs_skips(self):
         self.commit("spec", {"specs/002-b/spec.md": "1\n"})
@@ -374,7 +377,7 @@ class SpecOnlyChangesTests(unittest.TestCase):
                 }.items():
                     if answer is not None:
                         Path(tmp, name).write_text(json.dumps(answer), encoding="utf-8")
-                got, _, log = self.answered(tmp, "repos/octo/repo/", GITHUB_EVENT_NAME="merge_group", GITHUB_REF=case["ref"])
+                got, *_, log = self.answered(tmp, "repos/octo/repo/", GITHUB_EVENT_NAME="merge_group", GITHUB_REF=case["ref"])
                 self.assertEqual(got, f"code={code}")
                 self.assertEqual("https://github.com/octo/repo/actions/runs/5" in log, code == "false")
 
@@ -419,7 +422,43 @@ class SpecOnlyChangesTests(unittest.TestCase):
     def test_harness_checks_use_the_changed_files_gate(self):
         harness = job_block("Harness checks")
         self.assertIn("\n    needs: changes\n", harness)
-        self.assertIn("\n    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}\n", harness)
+        self.assertIn("\n    if: ${{ !cancelled() && needs.changes.outputs.harness != 'false' }}\n", harness)
+        # Without the files that aren't listed, a test that needs one of them fails.
+        self.assertIn("sparse-checkout: ${{ env.HARNESS_FILES }}\n          sparse-checkout-cone-mode: false\n",
+                      step_block(harness, "Check out"))
+
+    def test_harness_checks_run_if_one_of_their_files_differs_from_the_default_branch(self):
+        self.commit("harness", {"tooling/a.py": "1\n", "docs/setup.md": "1\n", ".github/a.yml": "1\n"})
+        self.git("branch", "-f", "main", "feature")
+        self.git("branch", "parent", "main")
+        for why, harness, files, options in (
+            ("product", "false", {"src/app.py": "2\n", "docs/a.md": "1\n", "src/tooling/a.py": "1\n"}, {}),
+            ("tests", "true", {"tooling/a.py": "2\n"}, {}),
+            ("workflow", "true", {"src/app.py": "2\n", ".github/a.yml": "2\n"}, {}),
+            ("one document", "true", {"docs/setup.md": "2\n"}, {}),
+            ("moved away", "true", {"tooling/a.py": None, "src/a.py": "1\n"}, {}),
+            ("a listed file is new", "true", {"AGENTS.md": "1\n"}, {}),
+            ("only specs", "false", {"specs/001-a/spec.md": "2\n"}, {}),
+            ("every file counts in the template", "true", {"src/app.py": "2\n"}, {"HARNESS_FILES": "/tooling/\n/*\n"}),
+            ("default branch unavailable", "true", {"src/app.py": "2\n"}, {"DEFAULT_BRANCH": "gone"}),
+            ("direct push", "true", {"src/app.py": "2\n"}, {"GITHUB_EVENT_NAME": "push"}),
+        ):
+            with self.subTest(why):
+                self.git("checkout", "-q", "-B", "feature", "main")
+                self.commit(why, files)
+                self.assertEqual(self.decide(output="harness", **options), f"harness={harness}")
+
+        def behind(ahead, **options):
+            self.git("checkout", "-q", "-B", "parent", "main")
+            self.commit("ahead", ahead)
+            self.git("checkout", "-q", "-B", "feature", "parent")
+            self.commit("product", {"src/app.py": "2\n"})
+            return self.decide(output="harness", **options)
+
+        for ahead, harness in (({"src/b.py": "1\n"}, "false"), ({"tooling/a.py": "2\n"}, "true")):
+            with self.subTest("in the queue, or on another pull request's branch", ahead=ahead):
+                self.assertEqual(behind(ahead, merge=False, GITHUB_EVENT_NAME="merge_group"), f"harness={harness}")
+                self.assertEqual(behind(ahead, base="parent"), f"harness={harness}")
 
     def test_dependent_jobs_run_when_the_decision_is_missing(self):
         self.assertIn("\n    if: github.event_name != 'workflow_dispatch'\n", self.job)
@@ -434,7 +473,7 @@ class SpecOnlyChangesTests(unittest.TestCase):
                 if condition.group(1) in ("always()", "${{ always() }}"):
                     continue
                 self.assertRegex(condition.group(1), r"!cancelled\(\)|always\(\)")
-                self.assertIn("needs.changes.outputs.code != 'false'", condition.group(1))
+                self.assertRegex(condition.group(1), r"needs\.changes\.outputs\.(code|harness) != 'false'")
 
 
 class PowerShellLintTests(unittest.TestCase):

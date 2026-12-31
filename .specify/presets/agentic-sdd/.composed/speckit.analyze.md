@@ -91,7 +91,10 @@ take precedence:
      `gates.py check --through tasks`. Compare `evidence.required` against
      actual scope, source authority and design substance, including the
      cumulative impacts. Flag missing due items and unsupported omissions;
-     justified `evidence.omitted` items are not findings. For repairs verify
+     justified `evidence.omitted` items are not findings. For each principle
+     that sets its own level, review or proof, check that its Constitution Check
+     line states the result and what is due before approval and before merge,
+     and that evidence due before approval exists. For repairs verify
      the first failing test, linked fix and planned matching ledger results.
      The observed results are not yet due before implementation. Never
      require a research file to store them. Resolve gaps through this loop

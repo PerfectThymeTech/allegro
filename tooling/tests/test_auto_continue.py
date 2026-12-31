@@ -421,6 +421,7 @@ class SweepWiringTest(unittest.TestCase):
                 patch.object(triage_sweep, "permission_checker", return_value=lambda login: True), \
                 patch.object(triage_sweep, "verified_review_history", return_value=([], [{"id": "T1", "comments": [{}]}])), \
                 patch.object(triage_sweep, "waiting_since", return_value="2026-12-20T10:00:00Z" if stale else ""), \
+                patch.object(triage_sweep, "stale_lock", return_value=False), \
                 patch.object(triage_sweep, "refresh_gates") as refresh, \
                 patch.object(triage_sweep, "plan", return_value=(triage_action, "why", "owner")), \
                 patch.object(triage_sweep, "gh_text", return_value="main\n"), \

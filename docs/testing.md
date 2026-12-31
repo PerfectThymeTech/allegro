@@ -315,7 +315,8 @@ failing test is noticed.
 The merge queue skips the same five jobs if a green CI run of the same PR has tested exactly the same
 files outside `specs/`; if `main` moved since that run, everything runs. `native` always runs
 completely there. A push to `main` skips the five jobs and `native` if the merge queue has just passed
-for exactly this commit; a direct push runs everything. `Harness checks` is skipped in the same cases.
+for exactly this commit; a direct push runs everything. `Harness checks` is skipped in the same cases,
+and in a PR that changes none of the files in `HARNESS_FILES` in `ci.yml`.
 Candidate history always runs, and dispatches always run everything.
 
 A new check that reads `specs/` belongs in `native`, as a step without a condition or in
