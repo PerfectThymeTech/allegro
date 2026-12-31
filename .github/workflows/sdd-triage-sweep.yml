@@ -2,7 +2,8 @@
 # runs that Copilot's review events trigger for approval (they end as
 # action_required with no jobs), so a Copilot review never starts the triage by
 # itself. This sweep has no AI: tooling/ci/triage_sweep.py checks one pull
-# request, reruns SDD gates when Copilot's review made their result stale, and
+# request, reruns SDD gates when Copilot's review or the end of a triage round
+# made their result stale, removes the lock label of a cancelled round, and
 # dispatches the triage when a Copilot review thread is still untriaged, on
 # behalf of the person who requested the review (or the author or an assignee
 # with write access). Add `sdd:re-triage` to a pull request to start triage by
@@ -21,7 +22,8 @@
 # - SDD gates find something for it to do on one of Copilot's branches: a
 #   finished session with work left, a continuation that must stop, or a
 #   Copilot thread without a triage reply. On every branch they also start it
-#   when the next review is due. While a Copilot session still runs, they
+#   when they failed on a triage round that is over by now, and when the next
+#   review is due. While a Copilot session still runs, they
 #   start sdd-continuation-wait.yml, which starts this sweep when the
 #   session ends. The end of the session can't start it directly: GitHub can
 #   hold the runs that Copilot's own session triggers for approval.

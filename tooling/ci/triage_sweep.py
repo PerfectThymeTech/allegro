@@ -7,8 +7,10 @@ as `action_required` with no jobs, and the approval API refuses them. So a
 Copilot review never starts the review triage by itself. The sweep checks one
 pull request (PR), without AI, and dispatches the triage when an unresolved
 Copilot review thread has no triage reply yet. It also reruns SDD gates when
-Copilot's review made their result stale (gates_refresh_point, refresh_gates)
-and continues paused SDD work (auto_continue.py).
+Copilot's review or the end of a round made their result stale
+(gates_refresh_point, refresh_gates), removes the lock label of a round that
+ended without doing so (stale_lock), and continues paused SDD work
+(auto_continue.py).
 
 A person's inline `triage:` reply starts the triage through its own review
 event, not here. If that run is lost, `sdd:re-triage` starts one.
@@ -174,8 +176,9 @@ def latest_completed_copilot_review(timeline: list[dict]) -> str:
 
 
 def gates_refresh_point(timeline: list[dict]) -> tuple[str, bool]:
-    """When Copilot's reviews last changed what SDD gates decides (empty: never), and whether its change request is
-    outstanding: only a later approval or a dismissal ends one (the rule of code_review.change_request)."""
+    """When Copilot's reviews or the end of a triage round last changed what SDD gates decides (empty: never), and
+    whether Copilot's change request is outstanding: only a later approval or a dismissal ends one (the rule of
+    code_review.change_request)."""
     reviews = [event for event in timeline
                if event.get("event") == "reviewed" and _login(event.get("user")) in COPILOT_REVIEWERS]
     ids = {event["id"] for event in reviews if event.get("id")}
@@ -187,7 +190,9 @@ def gates_refresh_point(timeline: list[dict]) -> tuple[str, bool]:
     dismissed = [event.get("created_at") or "" for event in timeline if event.get("event") == "review_dismissed"
                  and (event.get("dismissed_review") or {}).get("review_id") in ids
                  and str(event["dismissed_review"].get("state") or "").lower() == undone]
-    return max([decided if outstanding else latest_completed_copilot_review(timeline), *dismissed]), outstanding
+    released = [event.get("created_at") or "" for event in timeline if event.get("event") == "unlabeled"
+                and (event.get("label") or {}).get("name") == LOCK_LABEL]
+    return max([decided if outstanding else latest_completed_copilot_review(timeline), *dismissed, *released]), outstanding
 
 
 def review_pending(timeline: list[dict]) -> str:
@@ -519,6 +524,32 @@ def root_revision(comment: dict) -> str:
 
 def _runs_for(runs: list[dict], number: int) -> list[dict]:
     return [run for run in runs if (m := RUN_TITLE.search(run.get("display_title") or "")) and int(m.group(1)) == number]
+
+
+def stale_lock(repo: str, pr: dict) -> bool:
+    """Whether the lock label is left over from a round that ended without removing it (its `finish` job was cancelled
+    or failed). `pr` must be read before this call: a round sets the label only after its run exists, so the run that
+    set it is in the list. A rerun keeps its old creation time, so all runs since the pull request was opened count."""
+    if LOCK_LABEL not in {label["name"] for label in pr.get("labels") or []}:
+        return False
+    pages = gh_pages(f"repos/{repo}/actions/workflows/{TRIAGE_WORKFLOW}/runs?created=%3E%3D{pr['created_at']}&per_page=100")
+    runs = _runs_for([run for page in pages for run in page["workflow_runs"]], pr["number"])
+    return all(run["status"] == "completed" for run in runs)
+
+
+def release_stale_lock(repo: str, pr: dict, dry_run: bool) -> str:
+    """Remove a left-over lock label, also from `pr`; returns when, or empty if nothing was removed."""
+    try:
+        if pr.get("state") != "open" or not stale_lock(repo, pr):
+            return ""
+        run_gh(["api", "-X", "DELETE", f"repos/{repo}/issues/{pr['number']}/labels/{LOCK_LABEL}", "--silent"], dry_run)
+    except (subprocess.CalledProcessError, json.JSONDecodeError) as err:
+        print(f"::warning::PR #{pr['number']}: couldn't check or remove a left-over `{LOCK_LABEL}`: "
+              f"{(getattr(err, 'stderr', None) or '').strip() or err}")
+        return ""
+    print(f"PR #{pr['number']}: removed `{LOCK_LABEL}`: no triage run is active.")
+    pr["labels"] = [label for label in pr["labels"] if label["name"] != LOCK_LABEL]
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def spec_runs(repo: str, pr: dict, since: str) -> list[dict]:
@@ -870,8 +901,7 @@ def refresh_gates(repo: str, pr: dict, dry_run: bool, since: str = "", outstandi
     """Refresh stale gates once, using the run-selection policy of triage's finish job: the merge box counts only
     the newest run of each event, also after a rerun of an older one. With `since` (from gates_refresh_point), only
     rerun a run whose latest attempt started before it: a rerun moves `run_started_at`, so each run is repeated at
-    most once per change. When a rerun review run passes, SDD gates reruns a red `pull_request` run itself, so the
-    review run goes first.
+    most once per change. When the rerun passes, it reruns the other event's red run itself.
     While a change request is `outstanding`, a pass is stale too, but only the newest run decides the check.
     The list can lag behind an overlapping sweep's rerun, so the chosen run is read again on its own."""
     number, head_sha = pr["number"], pr["head"]["sha"]
@@ -1198,6 +1228,7 @@ def sweep_pr(repo: str, pr: dict, has_write: Callable[[str], bool], dry_run: boo
     relay_token = os.environ.get("RELAY_TOKEN", "")
     rows = []
     number = int(pr["number"])
+    released = release_stale_lock(repo, pr, dry_run)
     action, reason, actor = "skip", precheck(pr), ""
     awaited = False
     if not reason:
@@ -1213,8 +1244,9 @@ def sweep_pr(repo: str, pr: dict, has_write: Callable[[str], bool], dry_run: boo
             rows.append(f"| #{number} | blocked | {reason} |")
             return rows, True
         try:
-            # SDD gates depends on Copilot's reviews, but their own events can't start it.
+            # SDD gates depends on Copilot's reviews and on the lock label, but their own events can't start it.
             since, outstanding = gates_refresh_point(timeline)
+            since = max(since, released)
             if since:
                 refresh_gates(repo, pr, dry_run, since, outstanding)
         except (subprocess.CalledProcessError, json.JSONDecodeError) as err:

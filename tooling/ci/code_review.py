@@ -402,7 +402,11 @@ def due(api: GitHub, number: int) -> tuple[list[str], str, dict, list[dict]]:
     steps, person, ready = [], [], ready_at(timeline)
     all_closed = not still_open(threads)
     runs = sweep.spec_runs(api.repo, pr, ready or pr["created_at"])
-    if all(run["status"] == "completed" for run in runs):
+    # After posting its review, a run goes on for minutes, and nothing checks again when it ends. The review's
+    # footer names its run.
+    posted = [review["body"] for review in spec_reviews(reviews, "")]
+    if all(run["status"] == "completed" or any(f"id: {run['id']}, workflow_id:" in body for body in posted)
+           for run in runs):
         done = spec_reviews(reviews, ready)
         # The review skips a commit that it already reviewed, for example before a return to draft.
         first = ready and not done and all(r["commit_id"] != head["sha"] for r in spec_reviews(reviews, ""))

@@ -21,8 +21,10 @@ Copilot code review, and the spec-conformance reviewer agent.
   in the status row **Builds on**: `SDD gates` makes sure that one merges first.
 - **Tests.** Each functional requirement touched by the pull request has a test
   that would fail without the change. Flag tests that only restate the
-  implementation. Ask for every acceptance scenario and success criterion:
-  which test fails if it breaks, also on its failure path?
+  implementation. Don't ask for tests of how instructions for agents are worded,
+  only of a limit, a command or a file name in them. Ask for every acceptance
+  scenario and success criterion: which test fails if it breaks, also on its
+  failure path?
 - **Changes during a wait.** Ask for every place that waits (request, storage,
   timer): what if the role, the selection, the page or the stored data changes
   meanwhile, or a newer request starts? Is the old result still written or shown?
@@ -44,12 +46,12 @@ Copilot code review, and the spec-conformance reviewer agent.
 ## How serious a finding is
 
 - **BLOCKING:** the change does something wrong, opens a security or privacy
-  hole, loses data, breaks a main flow, or lacks a requirement or a decision that
-  the constitution reserves for a person. For any other violation of the
-  constitution, the finding quotes the violated sentence.
-- **MAJOR:** a real gap without such an effect today. A missing test for behavior
-  that is right is MAJOR, also when a principle asks for the test.
-- **MINOR:** everything else.
+  hole, loses data, breaks a main flow or an acceptance scenario, or lacks a
+  requirement or a decision, approval or proof that the constitution demands.
+- **MAJOR:** a real gap without such an effect today.
+- **MINOR:** everything else, such as a violated principle without effect or a
+  missing test for behavior that is right, even if a principle asks for it. A note
+  in the review's text: no thread, no effect on the verdict.
 
 **Normal use.** A BLOCKING or MAJOR finding about behavior says how it happens in
 normal use: who does what, and what goes wrong. If it takes several rare events at
@@ -58,8 +60,8 @@ step, the finding says how long that gap usually is, taken from the code. A mome
 is no finding, unless one event in it usually causes the next. Exception: security
 or privacy holes and lost data.
 
-**Reachable code.** Before you report, read the callers of that code and the lines
-above it. If the code can't get there, it's no finding.
+**Reachable code.** Before you report, read the callers of that code, the lines
+above it and the checks before it. If the case can't get there, it's no finding.
 
 **Later reviews.** An earlier finding is settled when the reported case no longer
 happens, or what was missing is there. A narrower variant counts only if it happens
@@ -189,8 +191,8 @@ The **SDD review triage** Automation processes every unresolved review thread
   - `triage: reject <reason>`: the finding is wrong or not wanted. Resolve the
     thread first. That's final.
 
-To be handled well, put each finding in an inline comment on the affected
-line, describe the concrete failure, and suggest a fix.
+Put each BLOCKING or MAJOR finding in an inline comment on the affected line,
+with the concrete failure and a fix.
 
 ## How this project reads its rules
 

@@ -214,6 +214,14 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   Every converge pass compares the whole feature, and converge also asks which
   test covers each approved answer and each behavior in the plan
   ([upgrade notes](docs/versioning.md#291-to-2100)).
+- Upgraded from 2.10.0 to
+  [agentic-engineering 2.11.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.11.0)
+  ([#232](https://github.com/PerfectThymeTech/allegro/issues/232)).
+  `Harness checks` are skipped in a pull request that changes none of the files
+  that they read. The spec-conformance review blocks only for findings with a
+  real effect and lists the others as notes. A triage round that was cancelled
+  no longer leaves its pull request blocked
+  ([upgrade notes](docs/versioning.md#2100-to-2110)).
 
 ### Changed (Allegro differences from the template)
 
@@ -270,5 +278,6 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   template took this fix in 1.2.0, so Allegro now uses the template's copy.
 - When the merge queue is rebuilt, `queue-cleanup.yml` stops the older test runs
   of the same pull request, which held the shared runners. The queue also waits
-  up to 180 minutes for the required checks instead of 60 (template: 60)
-  ([#632](https://github.com/PerfectThymeTech/allegro/issues/632)).
+  up to 180 minutes for the required checks instead of 60
+  ([#632](https://github.com/PerfectThymeTech/allegro/issues/632)). The template
+  took the 180 minutes in 2.11.0.

@@ -638,9 +638,9 @@ class ScopedReplayTest(unittest.TestCase):
             self.assertEqual(repo.reads, {"pulls": 4, "detail": 4, "comments": 6, "sessions": 2, "issue": 1})
             self.assertEqual(repo.notices, [(200, "a" * 40), (201, "a" * 40)])
             self.assertIn("@alice @bob:", repo.bodies[0])
-            self.assertIn("@copilot merge main into this branch and resolve the conflicts", repo.bodies[0])
+            self.assertIn("@copilot merge main and resolve the conflicts", repo.bodies[0])
             self.assertIn("@carol @bob:", repo.bodies[1])
-            self.assertIn("@copilot merge release into this branch and resolve the conflicts", repo.bodies[1])
+            self.assertIn("@copilot merge release and resolve the conflicts", repo.bodies[1])
 
     def test_rename_supersession_clearance_and_reopening(self):
         repo = Repository([pull(n, ref="old") for n in (11, 12, 13)])
@@ -673,7 +673,7 @@ class ScopedReplayTest(unittest.TestCase):
                         repo.run(job, recovery)
                 self.assertEqual(repo.notices, [FIRST], "an outdated branch alone needs no notice")
                 self.assertIn("@carol @bob:", repo.bodies[0])
-                self.assertIn("merge stable into this branch", repo.bodies[0])
+                self.assertIn("@copilot merge stable and", repo.bodies[0])
                 self.assertEqual(repo.reads["comments"], 12)
 
     def test_partial_pages_refused_and_ambiguous_posts_require_recovery(self):

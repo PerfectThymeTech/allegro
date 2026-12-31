@@ -377,18 +377,21 @@ def waiting_body(people: list[str], reasons: list[str], label: str, round_key: s
     return "\n".join(lines)
 
 
+SAME_BRANCH = "Work directly on this branch, don't open another pull request."
+
+
 def done_body(people: list[str]) -> str:
     return "\n".join([f"🔔 {mention_line(people)}: Copilot finished, and every gate in the ledger passed.",
                       "Select **Ready for review** (one tap in GitHub Mobile) to start Copilot code review "
                       "and the spec-conformance review. If CI still fails for this commit, comment "
-                      "`@copilot repair CI` with a link to the failed job.", "", marker("done")])
+                      f"`@copilot repair CI. {SAME_BRANCH}` and add a link to the failed job.", "", marker("done")])
 
 
 def conflict_body(people: list[str], base: str, head_sha: str) -> str:
     return "\n".join([
         f"🔔 {mention_line(people)}: this pull request conflicts with `{base}`, so GitHub doesn't "
         "run its checks (CI and SDD gates) until the conflict is resolved.",
-        f"Ask Copilot with one comment: `@copilot merge {base} into this branch and resolve the conflicts`. "
+        f"Ask Copilot with one comment: `@copilot merge {base} and resolve the conflicts. {SAME_BRANCH}` "
         "If Copilot is waiting on your answers, add that request to the same comment. Or resolve them yourself.",
         "", marker("conflict", head=head_sha)])
 
@@ -405,15 +408,15 @@ def queue_body(people: list[str], base: str, removed: dict) -> str:
         name, run = one_line(name).replace("`", "'"), suite["workflowRun"]
         problem = {"TIMED_OUT": "timed out", "STARTUP_FAILURE": "failed to start"}.get(conclusion, "failed")
         cause = f"[`{name}`]({url}) {problem}" + (f" ([run]({run['url']}))" if run else "")
-        fix = f'the check "{name}", which {problem} in the merge queue: {url}'
+        fix = f'the check "{name}", which {problem} in the merge queue ({url})'
     else:
         problem, url = "didn't finish in time" if timed_out else "failed", f"{commit['url']}/checks"
         cause = f"a required check {problem} ([checks]({url}))"
-        fix = f"the required check that {problem} in the merge queue: {url}"
+        fix = f"the required check that {problem} in the merge queue ({url})"
     return "\n".join([
         f"🔔 {mention_line(people)}: the merge queue removed this pull request, because {cause}.",
         "If that has nothing to do with this change, select **Merge when ready** again. Otherwise ask Copilot with "
-        f"one comment: `@copilot merge {base} into this branch and fix {fix}`.",
+        f"one comment: `@copilot merge {base} and fix {fix}. {SAME_BRANCH}`",
         "", marker("queue", removed=removed["createdAt"])])
 
 

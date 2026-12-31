@@ -73,6 +73,7 @@ jobs:
     outputs:
       sweep: ${{ steps.next.outputs.sweep }}
       handoff: ${{ steps.next.outputs.handoff }}
+      red: ${{ steps.other.outputs.red }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -270,6 +271,7 @@ jobs:
           COPILOT_REVIEWS="${RUNNER_TEMP}/reviews.jsonl"
           PR_EVENTS="${RUNNER_TEMP}/events.jsonl"
           export BASE_SHA BASE_REF IS_DRAFT EXEMPT TRIAGE_RUNNING PR_BODY QUEUE_BASE_REF COPILOT_REVIEWS PR_EVENTS
+          echo "triage_running=${TRIAGE_RUNNING}" >> "${GITHUB_OUTPUT}"
           python3 "${HARNESS}/sdd_gates.py"
 
       - name: Sync phase and needs-input labels
@@ -329,8 +331,9 @@ jobs:
       - name: Check whether the triage sweep has something to do
         # On Copilot's branches: a finished session with work left, or a Copilot
         # thread without a triage reply (tooling/ci/continuation_wait.py). On
-        # every branch: a review that is due (tooling/ci/code_review.py). Not in
-        # a cancelled run: the newer one checks again.
+        # every branch: a triage round that ended while this run judged it, and
+        # a review that is due (tooling/ci/code_review.py). Not in a cancelled
+        # run: the newer one checks again.
         id: next
         if: ${{ !cancelled() && vars.AGENTIC_WORKFLOWS == 'on' && steps.pr.outputs.same_repo == 'true' && github.event_name != 'merge_group' }}
         continue-on-error: true
@@ -338,6 +341,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ steps.pr.outputs.number }}
           UNTRIAGED: ${{ steps.threads.outputs.untriaged }}
+          TRIAGE_RUNNING: ${{ steps.eval.outputs.triage_running }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           SDD_AUTO_CONTINUE: ${{ vars.SDD_AUTO_CONTINUE }}
           BLOCKED_USERS: ${{ vars.GH_AW_GITHUB_BLOCKED_USERS }}
@@ -392,17 +396,40 @@ jobs:
           HARNESS: ${{ steps.harness.outputs.dir }}
         run: python3 "${HARNESS}/notify.py" queue --number "${PR}"
 
+      - name: Look for a red run that this one doesn't replace
+        # The merge box counts the newest run of each event. So a run that this
+        # one cancelled, or that failed on a thread that is resolved now, still
+        # blocks the merge if the other event started it. The last step of the
+        # `start` job reruns it. That can cancel this run after its check
+        # passed, so the check's own result decides here: otherwise the two runs
+        # would rerun each other forever. Runs of Copilot's reviews have no job.
+        id: other
+        if: steps.pr.outputs.same_repo == 'true' && (github.event_name == 'pull_request' || github.event_name == 'pull_request_review')
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name == 'pull_request' && 'pull_request_review' || 'pull_request' }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          red="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/sdd-gates.yml/runs?event=${EVENT}&head_sha=${HEAD_SHA}&per_page=100" \
+            --jq '[.workflow_runs[] | select(any(.pull_requests[]; .number == (env.PR | tonumber))) | select(.event == "pull_request" or (.actor.login | IN("Copilot", "copilot-pull-request-reviewer", "copilot-pull-request-reviewer[bot]") | not))]
+              | max_by(.id) | select(.conclusion == "failure" or .conclusion == "cancelled") | .id')"
+          if [ -z "${red}" ]; then exit 0; fi
+          passed="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${red}/jobs" \
+            --jq 'any(.jobs[]; .name == "SDD gates" and .conclusion == "success")')"
+          if [ "${passed}" = "false" ]; then echo "red=${red}" >> "${GITHUB_OUTPUT}"; fi
+
   start:
     name: Start the triage sweep
     # Also after failed gates. It runs none of the pull request's scripts, so
     # they never get its write token. The sweep and the wait run from the
-    # default branch and check the live state again. A passed review run may
-    # also have to rerun the pull request's own run (last step).
+    # default branch and check the live state again.
     needs: gates
     if: >-
       ${{ !cancelled() && (needs.gates.outputs.sweep != '' || needs.gates.outputs.handoff != '' ||
-      (github.event_name == 'pull_request_review' && needs.gates.result == 'success' &&
-      github.event.pull_request.head.repo.full_name == github.repository)) }}
+      needs.gates.outputs.red != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -428,21 +455,18 @@ jobs:
           if [ -n "${HANDOFF}" ]; then start sdd-continuation-wait.yml -f handoff="${HANDOFF}"; fi
           if [ -n "${SWEEP}" ]; then start sdd-triage-sweep.yml; fi
 
-      - name: Rerun the pull request's own check if it's still red
-        # The merge box counts the newest run of each event, so this green run
-        # doesn't replace a `pull_request` run that failed on a thread that is
-        # resolved now. Keep this step last: the rerun is in the same
-        # concurrency group and cancels this run, whose check already passed.
-        if: github.event_name == 'pull_request_review' && needs.gates.result == 'success'
+      - name: Rerun the other event's red run
+        # Keep this step last: the rerun is in the same concurrency group and
+        # cancels this run, whose check already passed.
+        if: needs.gates.outputs.red != ''
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RED: ${{ needs.gates.outputs.red }}
         run: |
           set -euo pipefail
-          red="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/sdd-gates.yml/runs?event=pull_request&head_sha=${HEAD_SHA}&per_page=100" \
-            --jq '.workflow_runs | max_by(.id) | select(.conclusion == "failure" or .conclusion == "cancelled") | .id')"
-          if [ -z "${red}" ]; then exit 0; fi
+          if [[ ! "${RED}" =~ ^[1-9][0-9]*$ ]]; then echo "::error::Expected a run ID."; exit 1; fi
           # On an older head, the rerun would cancel the new head's run.
           head="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}" --jq .head.sha)"
-          if [ "${head}" = "${HEAD_SHA}" ]; then gh run rerun "${red}" --repo "${GITHUB_REPOSITORY}"; fi
+          if [ "${head}" = "${HEAD_SHA}" ]; then gh run rerun "${RED}" --repo "${GITHUB_REPOSITORY}"; fi

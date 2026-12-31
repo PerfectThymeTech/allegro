@@ -176,7 +176,7 @@ tools:
   # command or URL triage was denied.
   # Allegro: `uv` runs every project check.
   bash: ["git:*", "python3:*", "python:*", "uv:*", "mktemp:*", "node:*",
-         "jq:*"]
+         "jq:*", "shellcheck:*"]
   # web-fetch:
 pre-agent-steps:
   # Allegro: the Reflex frontend build and Mermaid rendering use the same
@@ -1020,7 +1020,7 @@ jobs:
     detection-gate: status-only
     if: always() && needs.lock.result != 'skipped'
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 6
     permissions:
       actions: write
       checks: read
@@ -1171,61 +1171,42 @@ jobs:
           # Skip it when its pull request run was just approved: both share a
           # cancel-in-progress group, so a dispatch would cancel the merge box's run.
           # The merge box counts only the newest run of each of the pull
-          # request's own events, not older or dispatched ones. So rerun those
-          # that failed or were cancelled (for example, before this round
-          # resolved the last thread), one at a time, and dispatch only when
-          # none needed it. Runs of Copilot's own reviews have no job.
+          # request's own events, not older or dispatched ones. So rerun the one
+          # that failed or was cancelled (for example, before this round
+          # resolved the last thread), and dispatch only when no run is left to
+          # count. One is enough: when it passes, it reruns the other event's red
+          # run. Runs of Copilot's own reviews have no job.
           if [ -z "${approved_gates}" ]; then
-            # One bounded loop that re-reads the head's runs each pass: wait
-            # while a run from the pull request's events is queued or running
-            # (a rerun would cancel it), otherwise rerun one not tried yet. Each
-            # run is rerun at most once, so a run that fails for a real reason
-            # (an open escalation) stays failed.
-            gates='.workflow_runs[] | select(.name == "SDD gates" and (.event == "pull_request" or (.event == "pull_request_review" and (.actor.login | IN("Copilot", "copilot-pull-request-reviewer", "copilot-pull-request-reviewer[bot]") | not))))'
-            reran=""
-            idle=""
-            tried=" "
-            deadline=$((SECONDS + 360))
-            while (( SECONDS < deadline )); do
+            # Wait up to a minute for a run in progress, because a rerun would
+            # cancel it. A queued run needs no wait: it reads the state after
+            # this round, and then does the same. A run that judged this round
+            # and ends later starts the triage sweep, which reruns it
+            # (tooling/ci/continuation_wait.py).
+            next=""
+            for pause in 10 10 10 10 10 10 0; do
               if ! runs="$(gh api "repos/${repo}/actions/runs?head_sha=${head_sha}&per_page=100")"; then
                 echo "::warning::Couldn't list the SDD gates runs. Rerun failed ones from the pull request."
+                next=""
                 break
               fi
-              if [ "$(jq "[${gates} | select(.status != \"completed\")] | length" <<<"${runs}")" != "0" ]; then
-                sleep 10
-                continue
-              fi
-              id="$(jq -r --arg tried "${tried}" "[${gates}] | group_by(.event) | map(max_by(.id)
-                | select(.conclusion == \"failure\" or .conclusion == \"cancelled\") | .id | tostring
-                | select((\" \" + . + \" \") as \$i | \$tried | contains(\$i) | not)) | .[0] // empty" <<<"${runs}")"
-              if [ -z "${id}" ]; then
-                idle=1
-                break
-              fi
-              if ! head_unchanged; then
-                echo "Couldn't confirm the head is still ${head_sha:0:7}; stopped rerunning SDD gates."
-                break
-              fi
-              tried="${tried}${id} "
-              if gh run rerun "${id}" --repo "${repo}" >/dev/null 2>&1; then
-                echo "Reran SDD gates run ${id} for the merge box."
-                reran=1
-                sleep 10
-              else
-                echo "::warning::Couldn't rerun SDD gates run ${id}. Rerun it from the pull request."
-              fi
+              next="$(jq -r --argjson pr "${PR}" '[.workflow_runs[] | select((.pull_requests // []) | length == 0 or any(.number == $pr)) | select(.name == "SDD gates" and (.event == "pull_request" or (.event == "pull_request_review" and (.actor.login | IN("Copilot", "copilot-pull-request-reviewer", "copilot-pull-request-reviewer[bot]") | not))))]
+                | group_by(.event) | map(max_by(.id))
+                | if any(.[]; .status == "in_progress") then "in progress"
+                  elif any(.[]; .status != "completed") then "queued"
+                  else (map(select(.conclusion == "failure" or .conclusion == "cancelled"))[0].id // "dispatch") end' <<<"${runs}")"
+              [ "${next}" = "in progress" ] || break
+              sleep "${pause}"
             done
-            if (( SECONDS >= deadline )); then
-              echo "::warning::SDD gates runs were still active after 6 minutes. Rerun failed ones from the pull request if the merge box stays blocked."
-            fi
-            # Dispatch only when a listing just showed no active run and nothing
-            # to rerun: a dispatch shares the cancel-in-progress group, so after
-            # a timeout or a failed listing it could cancel a run still going.
-            if [ -z "${reran}" ] && [ -n "${idle}" ] && ! head_unchanged; then
-              echo "Couldn't confirm the head is still ${head_sha:0:7}; didn't dispatch SDD gates."
-            elif [ -z "${reran}" ] && [ -n "${idle}" ]; then
+            if [ "${next}" = "in progress" ] || [ "${next}" = "queued" ]; then
+              echo "An SDD gates run is still ${next}; it reports the result."
+            elif [ -n "${next}" ] && ! head_unchanged; then
+              echo "Couldn't confirm the head is still ${head_sha:0:7}; didn't start SDD gates."
+            elif [ "${next}" = "dispatch" ]; then
               gh workflow run sdd-gates.yml --repo "${repo}" --ref "${head_ref}" -f pr="${PR}" \
                 || echo "::warning::Couldn't dispatch SDD gates on ${head_ref}. Rerun it from the pull request."
+            elif [ -n "${next}" ]; then
+              gh run rerun "${next}" --repo "${repo}" >/dev/null 2>&1 && echo "Reran SDD gates run ${next} for the merge box." \
+                || echo "::warning::Couldn't rerun SDD gates run ${next}. Rerun it from the pull request."
             fi
           fi
           # gh-aw checks out a pull request for a dispatched run only on behalf
@@ -1450,8 +1431,8 @@ How this workflow carries out your decisions:
   the lock triggered SDD gates: the newest runs for exactly that head. A
   `success` is a passing check of the pull request, also when it tested the
   merge with the base branch. So is a `skipped` `Harness checks` or
-  `Project checks` of a green run: only `specs/` changed since the last green
-  commit. Neither covers a later patch. A pending, unavailable or stale result isn't a passing check. Follow the
+  `Project checks` of a green run: its files were already tested. Neither covers
+  a later patch. A pending, unavailable or stale result isn't a passing check. Follow the
   profile's verification rules. The finish job adds the named links and
   outcomes to the round summary; report your local checks
   separately and cite relevant evidence in the thread.

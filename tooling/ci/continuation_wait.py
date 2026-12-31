@@ -1,11 +1,12 @@
 """Decide when the triage sweep has something to do, and wait for a running Copilot session.
 
 `--from-gates` (a read-only step of SDD gates) writes the output `sweep=true` when Copilot's session finished
-with work left, when continuation must stop, when a Copilot review thread waits for triage, or when the next
-review is due (code_review.py). While a paused session still runs, or one is running when a review is due, it
-writes `handoff=<key>`. The `start` job of SDD gates then starts the sweep, or this script's own workflow, which
-waits off the sweep lock and then starts the sweep. Only the sweep may relay or start a review. `person=<text>`
-says what only a person can do about the reviews; SDD gates puts it into the notice.
+with work left, when continuation must stop, when a Copilot review thread waits for triage, when the gates failed
+on a triage round that is over, or when the next review is due (code_review.py). While a paused session still
+runs, or one is running when a review is due, it writes `handoff=<key>`. The `start` job of SDD gates then starts
+the sweep, or this script's own workflow, which waits off the sweep lock and then starts the sweep. Only the sweep
+may relay or start a review. `person=<text>` says what only a person can do about the reviews; SDD gates puts it
+into the notice.
 
 GitHub starts no SDD gates during a merge conflict. There the conflict scan (notify.py conflict) asks
 `during_conflict` instead, and a wait that ends during a conflict starts that scan again.
@@ -87,6 +88,11 @@ def from_gates(repo: str, number: int) -> str:
     if (copilot and os.environ.get("UNTRIAGED", "") not in ("", "0") and not pr["draft"]
             and not continuation.triage_on_request() and not continuation.triage_busy_reason(pr)):
         sweep = "a Copilot review thread waits for triage"
+    # A round that ends reruns only the gates that have ended by then. The others start the sweep, which does it.
+    judged = os.environ.get("TRIAGE_RUNNING") == "true"
+    locked = continuation.TRIAGE_LOCK_LABEL in {label["name"] for label in pr.get("labels") or []}
+    if (judged and not locked) or code_review.sweep.stale_lock(repo, pr):
+        sweep = "the triage round that the gates saw is over"
     if copilot and continuation.enabled(os.environ.get("SDD_AUTO_CONTINUE")):
         decision, _, sessions = assess(repo, pr)
         reason = decision["reason"]
