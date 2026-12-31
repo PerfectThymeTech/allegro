@@ -59,3 +59,4 @@ as a person's answer or approval.
 - 2026-12-31 — agent decision Q6 (F2, LOW): the plan and the log contract name this limit, and the run compares the log with at least three recorded calls — the target is measured by this value
 - 2026-12-31 — plan changed for F1 and F2, tasks reopened and adapted; the spec already asks for this behavior in FR-005, FR-006 and FR-009 and is unchanged
 - 2026-12-31 — tasks created or updated: 3 tasks
+- 2026-12-31 — T002 also names the docs section about a rest that nobody heard, because the rule for a gap changes it; pass 2 runs on the version with this change
