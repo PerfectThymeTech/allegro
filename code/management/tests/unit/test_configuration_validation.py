@@ -839,6 +839,35 @@ def test_a_new_voice_or_language_must_be_in_the_catalog(
     ]
 
 
+@pytest.mark.parametrize("listed", [True, False], ids=["known list", "unknown list"])
+@pytest.mark.parametrize(
+    ("chosen", "other", "path"),
+    [
+        ({"voice": "gone"}, {"voice": "lost"}, "conversationSettings.voice"),
+        (
+            {"languageVoices": {"Welsh": "gone"}},
+            {"languageVoices": {"Welsh": "lost"}},
+            f"{LANGUAGE_VOICES}.Welsh",
+        ),
+        ({"expectedLanguage": "Welsh"}, {"expectedLanguage": "Irish"}, EXPECTED_LANGUAGE),
+    ],
+)
+def test_what_the_saved_draft_already_has_is_accepted(
+    validator, configuration_graph, chosen, other, path, listed
+):
+    if listed:
+        with_limits(validator)
+    saved = configuration_graph | {"conversationSettings": chosen}
+
+    def refused(settings, **options):
+        graph = configuration_graph | {"conversationSettings": settings}
+        errors = validator.validate(graph, previous_revision=configuration_graph, **options)
+        return [(error["path"], error["rule_id"]) for error in errors]
+
+    assert refused(chosen, saved=saved) == []
+    assert refused(chosen) == refused(other, saved=saved) == [(path, "conversation_voice")]
+
+
 def test_without_the_runtime_catalog_only_unchanged_voices_of_languages_are_accepted(
     validator, configuration_graph
 ):

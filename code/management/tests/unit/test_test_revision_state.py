@@ -1,5 +1,6 @@
 """Which revisions Test Lab offers each role, what a choice does, and what it says beforehand."""
 
+import asyncio
 import copy
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -7,9 +8,15 @@ from types import SimpleNamespace
 import pytest
 
 from management_app.adapters.configuration_repository import listed_revisions
+from management_app.models.test_session import RevisionChoice
 from management_app.reflex_security import ReflexEventGuard
 from management_app.services.configuration_publication import ConfigurationRejected, publication
-from management_app.services.test_revisions import checked_graph, limited_tools
+from management_app.services.configuration_validation import ConversationLimits
+from management_app.services.test_revisions import (
+    RevisionChoices,
+    checked_graph,
+    limited_tools,
+)
 from management_app.state.test_revision import DRAFT
 from management_app.state.test_session import PUBLISHED
 from tests.conftest import capability_graph_document, configuration_graph_document
@@ -331,6 +338,34 @@ def test_only_an_editor_with_a_draft_sees_it_and_losing_the_role_removes_it(draf
     state = drafting(TESTER)
     assert rows(state) == ["R1"] and state.tested == ""
     assert "can't test drafts any more" in state.draft_gone
+
+
+@pytest.mark.parametrize(
+    "chosen",
+    [{"voice": "gone"}, {"languageVoices": {"Welsh": "gone"}}, {"expectedLanguage": "Welsh"}],
+    ids=["voice", "own", "expected"],
+)
+@pytest.mark.parametrize("listed", [True, False], ids=["known list", "unknown list"])
+def test_a_draft_with_a_choice_that_is_no_longer_offered_can_be_tested(
+    drafting, store, monkeypatch, chosen, listed
+):
+    store.publish()
+    if listed:
+        limits = ConversationLimits({"marin": "English"}, 1024)
+        store.validator.conversation_limits = lambda: limits
+    drafting.draft().graph["conversationSettings"] = chosen
+    drafting().pick_revision(DRAFT)
+    state = drafting()
+    assert (state.revision_problem, state.revision_issues) == ("", [])
+    # The ticket checks the draft again.
+    copy = {"id": COPY_ID, "revision": store.documents[-1]}
+    monkeypatch.setattr(drafting.copies, "frozen", lambda view, seconds: copy, raising=False)
+    checked = asyncio.run(
+        RevisionChoices(store, None, drafting.copies).check(
+            RevisionChoice(kind="draft"), application=False, editor=True, session="own"
+        )
+    )
+    assert checked.problems == () and checked.reason == "test_allowed"
 
 
 def test_the_page_says_beforehand_what_a_draft_test_does_not_show(drafting, store):

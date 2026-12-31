@@ -982,3 +982,52 @@ def test_every_section_is_readable_and_fits_in_both_themes(channels: Page, theme
                 name,
                 width,
             )
+
+
+@pytest.fixture(scope="module")
+def drafts_host(editor_host_factory):
+    from tests.conftest import configuration_graph_document
+
+    with editor_host_factory(
+        graph=configuration_graph_document(),
+        identities=USERS[:1],
+        mode="local",
+        shell_v2=DISPLAY,
+        synthetic_drafts=True,
+    ) as host:
+        yield host
+
+
+def test_a_draft_whose_new_voice_is_gone_opens_and_works_after_another_choice(
+    browser: Browser, drafts_host
+) -> None:
+    context, page = open_page(browser, drafts_host, USERS[0], "/channels")
+    try:
+
+        def save(page, voice):
+            page.locator("label", has=page.get_by_role("radio", name=voice)).click()
+            page.get_by_role("button", name="Save draft").click()
+            expect(page.get_by_test_id("settings-status")).to_have_text("Draft saved")
+
+        def publishing():
+            overview = context.new_page()
+            overview.goto(drafts_host["ui"] + "/")
+            overview.get_by_role("button", name="Review and publish").click()
+            card = overview.get_by_role("region", name="Ready to publish?", exact=True)
+            return card.get_by_role("button", name=re.compile("^Publish R"))
+
+        save(page, "Nuri")
+        status(drafts_host, "voices-gone")
+        # A new tab has no settings yet, so it reads the draft.
+        page = context.new_page()
+        page.goto(drafts_host["ui"] + "/channels")
+        note = page.get_by_role("note", name="Warning", exact=True)
+        expect(note).to_contain_text("The voice nuri is no longer offered.")
+        expect(page.get_by_role("radio")).to_have_count(3)
+        expect(publishing()).to_be_disabled()
+
+        save(page, "Quartz")
+        expect(note).to_have_count(0)
+        expect(publishing()).to_be_enabled()
+    finally:
+        context.close()

@@ -175,10 +175,13 @@ class ConfigurationValidator:
         *,
         authority_bytes: int = 0,
         previous_revision: dict[str, object] | None = None,
+        saved: Mapping[str, Any] | None = None,
         publishing: bool = False,
     ) -> list[Issue]:
         """Issues of a graph. `publishing` adds the rules for a new revision only, so a stored
-        revision published before them still loads and can be fixed."""
+        revision published before them still loads and can be fixed. `saved` is the stored draft:
+        its voices and expected language stay valid when the catalog no longer has them. Checks
+        that decide about publishing leave it out."""
         errors: list[Issue] = []
 
         def reject(path: str, code: str = "invalid_configuration", rule: str = "graph") -> None:
@@ -208,25 +211,32 @@ class ConfigurationValidator:
         settings = graph.conversation_settings
         if settings is not None:
             limits = self.conversation_limits()
-            before = (previous_revision or {}).get("conversationSettings")
-            if not isinstance(before, dict):
-                before = {}
-            # What is already published stays valid when the catalog no longer has it (features 606
-            # and 642).
+            # What is already published or saved stays valid when the catalog no longer has it
+            # (features 606 and 642).
+            stored = [
+                (document or {}).get("conversationSettings")
+                for document in (previous_revision, saved)
+            ]
+            kept = [before for before in stored if isinstance(before, dict)]
             languages = limits.voices if limits is not None else {}
             if (
-                settings.voice not in (None, before.get("voice"))
+                settings.voice is not None
                 and settings.voice not in languages
+                and all(settings.voice != before.get("voice") for before in kept)
             ):
                 reject("conversationSettings.voice", rule="conversation_voice")
-            published = before.get("languageVoices") or {}
             for language, voice in (settings.language_voices or {}).items():
-                if published.get(language) != voice and languages.get(voice) != language:
+                if languages.get(voice) != language and all(
+                    (before.get("languageVoices") or {}).get(language) != voice for before in kept
+                ):
                     path = f"conversationSettings.languageVoices.{language}"
                     reject(path, rule="conversation_voice")
             if (
-                settings.expected_language not in (None, before.get("expectedLanguage"))
+                settings.expected_language is not None
                 and settings.expected_language not in languages.values()
+                and all(
+                    settings.expected_language != before.get("expectedLanguage") for before in kept
+                )
             ):
                 reject("conversationSettings.expectedLanguage", rule="conversation_voice")
             if (

@@ -19,8 +19,10 @@ from management_app.adapters.configuration_repository import (
 )
 from management_app.adapters.draft_repository import DraftConflict, DraftRepository
 from management_app.security import DraftScope
+from management_app.services.configuration_validation import ConversationLimits
+from management_app.services.release_approval import ApprovalPolicy
 from tests.conftest import compose_drafts, live_partition
-from tests.contract.test_drafts import command, headers, publish
+from tests.contract.test_drafts import command, draft_host, headers, publish
 from tests.contract.test_drafts import draft_access as draft_access
 from tests.contract.test_drafts import draft_api as draft_api
 from tests.integration.test_configuration_persistence import stored_by_earlier_release
@@ -1178,3 +1180,70 @@ def test_atomic_rollback_at_each_write_and_size_limits(draft_store, configuratio
             assert container.items == before
 
     asyncio.run(scenario())
+
+
+OFFERED = {"marin": "English", "quartz": "English", "vesper": "Welsh"}
+VOICE_CHOICES = [
+    ({"voice": "vesper"}, {"voice": "gone"}, "voice"),
+    (
+        {"languageVoices": {"Welsh": "vesper"}},
+        {"languageVoices": {"Welsh": "gone"}},
+        "languageVoices.Welsh",
+    ),
+    ({"expectedLanguage": "Welsh"}, {"expectedLanguage": "German"}, "expectedLanguage"),
+]
+
+
+def offer(validator, voices):
+    limits = voices and ConversationLimits(voices, 1024)
+    validator.conversation_limits = lambda: limits
+
+
+@pytest.mark.parametrize(
+    "voices", [None, {"marin": "English"}], ids=["unknown list", "list that lost it"]
+)
+@pytest.mark.parametrize(
+    ("chosen", "new", "field"), VOICE_CHOICES, ids=["voice", "own", "expected"]
+)
+def test_a_draft_keeps_a_choice_that_is_no_longer_offered_until_it_is_published(
+    draft_access, configuration_graph, validator, chosen, new, field, voices
+):
+    approval = ApprovalPolicy(required=True, role="Configuration.Approver")
+    app, _sink, harness = draft_host(
+        draft_access, configuration_graph, validator, expect_pending=False, approval=approval
+    )
+    path, auth = "/draft/v1", headers(draft_access)
+    refused = [(f"conversationSettings.{field}", "conversation_voice")]
+
+    def named(issues):
+        return [(issue["path"], issue["rule_id"]) for issue in issues]
+
+    with TestClient(app, base_url=ORIGIN) as client:
+
+        def save(settings):
+            view = client.get(path, headers=auth).json()
+            body = command(view, conversationSettings=settings)
+            return client.put(path, headers=auth, json=body)
+
+        def request():
+            review = client.get(path + "/review", headers=auth).json()
+            asked = client.put(path, headers=auth, json=command(review, action="request-review"))
+            return named(review["blockers"]), asked
+
+        offer(validator, OFFERED)
+        assert save(chosen).status_code == 200
+        offer(validator, voices)
+        opened = client.get(path, headers=auth)
+        assert opened.status_code == 200
+        assert opened.json()["graph"]["conversationSettings"].items() >= chosen.items()
+
+        assert save(chosen | {"idleTimeoutSeconds": 45}).status_code == 200
+        other = save(new)
+        assert other.status_code == 422 and "conversation_voice" in other.text
+
+        blockers, asked = request()
+        assert blockers == refused and asked.status_code == 422
+        offer(validator, OFFERED)
+        blockers, asked = request()
+        assert blockers == [] and asked.status_code == 200
+    harness.verify()

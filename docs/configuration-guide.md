@@ -904,7 +904,9 @@ line per community it may delegate for, taken from the routing descriptions (see
   the catalog. Text conversations don't change, and calls that would use it start with the default
   voice of the environment. Channels names the missing voice and the voice used instead, until you
   choose another one. You can publish other changes with the missing voice unchanged; every other
-  voice that the catalog doesn't have is refused.
+  voice that the catalog doesn't have is refused. A draft with a missing voice, voice of a language
+  or expected language that was never published still opens, and you can save other changes in it and
+  test it, but not publish it.
 - **Numbers.** The shipped voice texts ask for order, invoice and phone numbers digit by digit in
   small groups ("eight, one, five" for 815), and for amounts and dates as people say them. The
   agents write these numbers in digits, exactly as given.

@@ -250,7 +250,7 @@ class RevisionChoices:
             if view is None:
                 return NOT_FOUND
             issues = self._store.validator.validate(
-                view.graph, previous_revision=view.live[0], publishing=True
+                view.graph, previous_revision=view.live[0], saved=view.graph, publishing=True
             )
             if issues:
                 return replace(REJECTED, problems=tuple(sentences(issues, view.graph)))

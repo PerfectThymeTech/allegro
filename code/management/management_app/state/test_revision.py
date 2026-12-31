@@ -79,7 +79,9 @@ def tested_draft(draft: DraftView, validator: ConfigurationValidator) -> Tested:
         )
     if unconfirmed_platform_changes(draft.graph, live):
         notes.append("My draft changes the platform rules or voice instructions of every agent.")
-    issues = validator.validate(draft.graph, previous_revision=live, publishing=True)
+    issues = validator.validate(
+        draft.graph, previous_revision=live, saved=draft.graph, publishing=True
+    )
     if issues:
         return Tested(rejected=True, issues=sentences(issues, draft.graph), notes=notes)
     return Tested(limited=limited_tools(draft.graph, live), notes=notes)
