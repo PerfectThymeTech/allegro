@@ -1616,3 +1616,5 @@ sequenceDiagram
   number of `turns`, never any words. `second_attempts` counts the turns that needed the second attempt,
   and `silent_turns` those that stayed without sound. `longest_start_seconds` is the longest time from
   the words to their first sound, counted from the first attempt. It is missing if there was no sound.
+  `refusal` is there only if the text model ended the call (`caller_failed`). It is the fixed code of
+  the last refusal: `too_long`, `capacity_unavailable`, `upstream_unavailable` or `unusable_answer`.

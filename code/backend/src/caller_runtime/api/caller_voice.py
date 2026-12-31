@@ -167,6 +167,7 @@ def create_router(
         began, turns, result = time.monotonic(), 0, "failed"
         second_attempts = silent_turns = 0
         longest_start: float | None = None
+        refusal: str | None = None
         failure: str | None = None
         saying_goodbye = False
 
@@ -284,8 +285,8 @@ def create_router(
                         words = await asked_twice(
                             partial(ask, *question), check_words, when_busy=True
                         )
-                    except JudgeRefused:
-                        raise PermissionError("caller_failed") from None
+                    except JudgeRefused as refused:
+                        raise PermissionError("caller_failed", refused.code) from None
                     # More sound of the dropped words can arrive while it waits.
                     while waiting:
                         quiet_at = max(
@@ -495,6 +496,8 @@ def create_router(
             code = error.args[0] if error.args and isinstance(error.args[0], str) else "other"
             failure = slot_failure(error.code if isinstance(error, AdmissionError) else code)
             result = "refused" if session is None else "failed"
+            if code == "caller_failed":
+                refusal = error.args[1]
             await refuse(error)
         finally:
             opened()
@@ -531,7 +534,8 @@ def create_router(
                                 {}
                                 if longest_start is None
                                 else {"longest_start_seconds": round(longest_start, 1)}
-                            ),
+                            )
+                            | ({} if refusal is None else {"refusal": refusal}),
                         )
                 if closing is not None:
                     await asyncio.shield(closing)

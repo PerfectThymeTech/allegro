@@ -671,6 +671,40 @@ def test_a_second_request_over_the_limit_is_not_sent(endpoint, replies, monkeypa
     assert len(requests) == 1
 
 
+@pytest.mark.parametrize(
+    "served,sent,result,code",
+    [
+        ([UNUSABLE, 429], 2, "failed", "capacity_unavailable"),
+        ([], 0, "failed", "too_long"),
+        ([429], 1, "stopped", None),  # stopped before a busy model is asked again
+    ],
+)
+def test_the_event_names_why_the_model_ended_the_call(
+    endpoint, replies, caplog, monkeypatch, served, sent, result, code
+):
+    caplog.set_level(logging.DEBUG)
+    planned, requests = replies
+    planned += served
+    monkeypatch.setattr(judging, "BUSY_SECONDS", 60)
+    if code == "too_long":
+        endpoint.runtime.caller_model._max_input_tokens = 1
+    with connect(endpoint) as socket:
+        ready = opened(endpoint, socket)
+        turn(socket, ready, heard=["Private question"])
+        if result == "stopped":
+            wait_for(lambda: requests)
+            send(socket, ready, 2, "stop")
+            assert until(socket, "ended")["code"] == "stopped"
+        else:
+            assert until(socket, "error")["reason"] == "caller_failed"
+    released(endpoint)
+    events = endpoint.client.app.state.telemetry.events
+    (line,) = [e for e in events if e["event"] == "evaluation.caller_voice"]
+    assert (line["reason_code"], line.get("refusal")) == (result, code)
+    assert len(requests) == sent
+    assert "Private" not in str(events) + caplog.text
+
+
 @pytest.mark.parametrize("method", ["next_event", "send_audio", "append_context"])
 def test_an_expiry_that_the_voice_relay_notices_first_closes_as_expired(
     endpoint, asked, method, monkeypatch

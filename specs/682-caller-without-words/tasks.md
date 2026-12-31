@@ -37,7 +37,7 @@ after a change of the documents also
 
 **Independent test**: The test of T004.
 
-- [ ] T004 [US3] Add `evaluation.caller_voice.refusal` of `data-model.md` in `code/backend/src/caller_runtime/api/caller_voice.py` and `code/backend/src/caller_runtime/observability.py` (FR-005)
+- [X] T004 [US3] Add `evaluation.caller_voice.refusal` of `data-model.md` in `code/backend/src/caller_runtime/api/caller_voice.py` and `code/backend/src/caller_runtime/observability.py` (FR-005)
   First add one test to `code/backend/tests/contract/test_caller_voice_endpoint.py`: after an unusable answer and then a busy model, the event has `failed` and `capacity_unavailable`; for a conversation that is too long it has `too_long` after no request; a call that was stopped while it waited to ask a busy model again has no `refusal`, and no second request was sent. No event has text of the conversation (SC-003, SC-005). Then build it as the plan describes, and describe the field in `docs/conversation-endpoints.md` (FR-007).
   Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/contract/test_caller_voice_endpoint.py tests/unit/test_observability.py` passes; the new test fails without the change.
 
