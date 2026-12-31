@@ -42,6 +42,10 @@ endpoint. If the work stopped because the session expired, and the session is a 
 now raises `AdmissionError("session_expired")` instead. The endpoint then closes and cleans up as
 for every other task that fails. Text mode shares this method and keeps its behavior.
 
+It raises after the `test.work.failure` diagnostic and before the message about the failed work.
+So that diagnostic is still recorded, and the client gets only the reason for the end. The
+`test.latency` event of this one request is no longer recorded, because the session is over.
+
 **3. A call to a customer system within that work (FR-001).** The agents SDK wraps the error of a
 tool in its own `UserError`, with the original as the cause. A small function `_expired(error)`
 looks at that cause, and step 2 uses it. `adapters/capability_client.py` also replaces the expiry,

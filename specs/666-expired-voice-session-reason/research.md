@@ -14,6 +14,13 @@ synthetic, as in the existing tests.
 | Any of the first 30 checks after a request | not tried | 4401 in 30 of 30 |
 | Call to a customer system | The reason is lost in the work | The work passes the reason on |
 
+**Found in analyze.** A call to a customer system can still be running when the session expires. Its
+deadline is then the end of the session, so the real `capability_client.py` reports a timeout, not
+an expiry (tried with the real client). When such a timeout reached the work, the Test page closed
+with 4502 in 4 of 4 runs, both today and with the design. Checking right there whether the session
+has expired gave 4401 in 4 of 4 runs, and left a call that failed before the expiry and a lost
+authority as they are today (4 of 4 runs each).
+
 **Limits.** The call to a customer system was tried on the work itself, not through the endpoint,
 and with a stand-in for `capability_client.py`. That this file also replaces the reason was only
 read in the code. T003 tests both.

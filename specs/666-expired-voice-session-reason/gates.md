@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -48,3 +48,6 @@ as a person's answer or approval.
 - 2026-12-31 — clarify round 1: 2 answered, 0 deferred (Q1 A, Q2 A by marvinbuss, https://github.com/PerfectThymeTech/allegro/pull/667#issuecomment-8243939668)
 - 2026-12-31 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-31 — planned: three places pass the reason on, tried on a copy; 4 tasks, the first one reproduces the fault
+- 2026-12-31 — analyze pass 1 on commit bcc3ae19: 3 findings, F1 MEDIUM, F2 LOW and F3 HIGH; F3 is a call to a customer system that is still running when the session expires, which the plan does not cover
+- 2026-12-31 — agent decision Q3 (F1, MEDIUM): the test for words also checks the reason that the relay method passes on — the close code alone is sometimes right by chance before the fix
+- 2026-12-31 — agent decision Q4 (F2, LOW): the work raises the expiry after its failure diagnostic and before its failure message — the diagnostic stays, and only the latency event of that request is lost
