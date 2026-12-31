@@ -417,6 +417,7 @@ def test_keyboard_compares_with_another_version_and_goes_on_writing(
     while held:
         sockets[1].send(json.dumps(held.pop(0)))
     expect(status).to_have_text("Replay finished.")
+    end.release(page)
     expect(status).to_have_role("status")
     assert page.evaluate("[media.requests, media.tickets.length]") == [0, 2]
     first, second = (page.get_by_role("group", name=f"Turn {turn}") for turn in (1, 2))
@@ -433,7 +434,6 @@ def test_keyboard_compares_with_another_version_and_goes_on_writing(
     tab_to(page, back)
     page.keyboard.press("Enter")
     expect(compare).to_be_focused()
-    end.release(page)
     expect(header).to_be_enabled()
     say(page, "Third")
     expect(page.locator("#test-messages")).to_contain_text("First")
@@ -514,10 +514,10 @@ def test_a_voice_session_on_a_draft_is_replayed_as_the_understood_words(
             expect(dialog).to_contain_text("This replay stores the caller's words")
             dialog.get_by_role("button", name="Start replay").press("Enter")
             expect(page.locator("#test-comparison-status")).to_have_text("Replay finished.")
+            end.release(page)
             assert "I moved" in [message.get("text") for message in sent]
             page.get_by_role("button", name="Back to session").press("Enter")
             expect(text).to_be_focused()
-            end.release(page)
             save(editing, 49)
             # The page looks again by itself every 15 seconds.
             expect(text).to_be_disabled(timeout=30000)
