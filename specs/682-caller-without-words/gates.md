@@ -1,13 +1,13 @@
 ---
 feature: 682-caller-without-words
 issue: 682
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -53,3 +53,5 @@ as a person's answer or approval.
 - 2026-12-31 — agent decision Q4 (F1, MEDIUM): each text request first checks that a conversation slot is free — the documentation promises that people come first
 - 2026-12-31 — agent decision Q5 (F2, LOW): T003 also runs the tests of the judges — it changes their service
 - 2026-12-31 — plan changed for Q4: the tasks were checked again and T003 was completed
+- 2026-12-31 — analyze pass 2: no findings; the two new cases for the free slot and for a stop during the pause also passed in the trial
+- 2026-12-31 — analyze passed after 2 passes; waiting for approval
