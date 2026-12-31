@@ -83,6 +83,11 @@ def test_exactly_the_shipped_voice_texts_count_as_shipped():
     )
 
 
+def test_the_shipped_voice_text_is_not_longer_than_the_one_it_replaced():
+    replaced = EARLIER_VOICE_TEXTS[-1]
+    assert len(modality_defaults.VOICE_INSTRUCTIONS.encode()) <= len(replaced.encode())
+
+
 def test_exactly_the_shipped_voice_rules_count_as_shipped():
     texts = (*EARLIER_VOICE_RULES, modality_defaults.VOICE_PLATFORM_RULES)
     assert len(texts) >= 4
