@@ -191,9 +191,9 @@ for reduced motion gets the same information without movement.
 
 ### Visual design
 
-Visual decision: one temporary line at the end of the conversation, where the answer will appear:
-three dots that move calmly, then the handover from one agent to the next, or the agent and its tool
-while one runs, then the seconds. The answer takes its place.
+Visual decision: one temporary line at the end of the conversation, where the answer will appear. It
+reads from left to right: three dots that move calmly, then the handover from one agent to the next, or
+the agent and its tool while one runs, then the seconds. The answer takes its place.
 
 ```text
   You       Can you check order 4711 for me?
@@ -218,7 +218,8 @@ Diagram decision: required. A small state diagram shows what starts, changes and
 - **SC-002**: In an automated test with a slow tool, the cue shows the tool until it is done, and in
   a second one until it fails.
 - **SC-003**: One browser test goes through sending, handover, tool, answer and failure and finds the
-  right cue each time, with the dots right after sending and the handover before the answer. No row of a cue is left in the conversation.
+  right cue each time, with the dots right after sending and the handover before the answer. No row of
+  a cue is left in the conversation.
 - **SC-004**: After the deployment to `int`, the two conversations of the issue are repeated with the
   same agents. The three turns with a handover take less than 5.9, 5.3 and 9.3 seconds, and no
   request is made only for a status line.
