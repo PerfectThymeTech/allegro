@@ -1,9 +1,9 @@
 ---
 feature: 666-expired-voice-session-reason
 issue: 666
-awaiting: human
-clarify: pending
-clarify_rounds: 0
+awaiting: agent
+clarify: in-progress
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,5 @@ as a person's answer or approval.
 
 - 2026-12-31 — specified: the voice relay is the task that can win; forced on the unchanged runtime it gave 4403 seven times and 4502 four times in 11 complete trials, never 4401
 - 2026-12-31 — clarify round 1 published as P666-1 with Q1 and Q2; waiting for a person
+- 2026-12-31 — resumed with the answers to P666-1; compared issue 666, contract 003, the design in the pull request and the full diff: scope and impacts unchanged, nothing new on the default branch
+- 2026-12-31 — clarify round 1: 2 answered, 0 deferred (Q1 A, Q2 A by marvinbuss, https://github.com/PerfectThymeTech/allegro/pull/667#issuecomment-8243939668)

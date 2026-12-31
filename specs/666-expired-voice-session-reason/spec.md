@@ -45,24 +45,44 @@ which part of the runtime notices the expiry first.
 **Input**: "A test of expired voice sessions fails at random (4403 instead of 4401)"
 Acceptance scenarios: the voice relay notices the expiry first, another part notices it first, a ping after the expiry, and a session that ended for another reason
 
+## Clarifications
+
+### Session 2026-12-31
+
+- Q: Does the caller voice of the evaluation get the same correction as the Test page? → A: Yes,
+  both endpoints are corrected, each with its own test. (Q1, FR-001,
+  [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/667#issuecomment-8243939668))
+- Q: Which reason does the client get if another failure ends the session, and it also expires
+  before it is closed? → A: The first cause: a lost authority stays 4403, a failed voice model
+  stays 4502. (Q2, FR-003,
+  [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/667#issuecomment-8243939668))
+
+The same comment limits the change: "keep the first reason where it is noticed, and use it when
+the connection is closed. No new state and no new setting."
+
 ## What was observed
 
-The part that can win is the **voice relay**: the background task that reads the events of the
-voice model (GPT-Live).
+Two background tasks can win and lose the reason. Each was forced to notice the expiry first, on
+a copy of the runtime.
 
-1. The session expires, and the relay is the first to check it.
-2. The relay treats the expiry like a failed voice model and marks the session as ended. The
-   reason is lost there.
-3. If another part checks next, it finds an ended session: 4403 `session_terminal`. If the relay
-   itself finishes first, the client gets 4502 `model_unavailable`.
+| Who notices first | Test page | Caller voice of the evaluation |
+| --- | --- | --- |
+| The **voice relay**, which exchanges sound and events with the voice model (GPT-Live) | 4403 or 4502 | 4502, sometimes 4500 `internal_error` |
+| The **work on a caller's request**, which runs the agents | 4502 | Has no such task |
 
-With this order forced on the unchanged runtime, 11 of 12 trial runs reached the end of the
-session. 7 closed with 4403, 4 with 4502 and none with 4401. The twelfth stopped earlier because
-the trial sent its `ping` before the expiry. Without the forced order, 150 of 150 runs on a busy
-machine passed, so repeating the test alone doesn't prove a fix.
+- **The voice relay** treats the expiry like a failed voice model and marks the session as ended.
+  If another part checks next, it finds an ended session (4403). If the relay finishes first, the
+  client gets 4502. On the Test page with a `ping`, 11 of 12 forced runs reached the end of the
+  session: 7 closed with 4403, 4 with 4502 and none with 4401. The twelfth sent its `ping` before
+  the expiry.
+- **The work on a request** ends the session itself and doesn't pass the reason on. This was
+  forced at each of the three moments at which the work checks the session.
 
-The [failed run](https://github.com/PerfectThymeTech/allegro/actions/runs/52892886595) fits this
-order, but its log doesn't name the task. The issue doesn't mention the 4502.
+Without a forced order, 150 of 150 runs on a busy machine passed, so repeating the test alone
+doesn't prove a fix. The
+[failed run](https://github.com/PerfectThymeTech/allegro/actions/runs/52892886595) fits the
+relay, because its test has no request, but its log doesn't name the task. The issue doesn't
+mention 4502, 4500, the work on a request or the caller voice.
 
 ## User Scenarios & Testing
 
@@ -78,9 +98,11 @@ close code and the reason.
 
 1. **Given** an open voice session, **When** it expires and the voice relay notices it first,
    **Then** it closes with 4401 `session_expired`.
-2. **Given** an open voice session, **When** it expires and any other part notices it first,
-   **Then** it closes with 4401 `session_expired`.
-3. **Given** an expired voice session, **When** the client sends a `ping`, **Then** it gets no
+2. **Given** an open voice session with a request in progress, **When** it expires and the work
+   on the request notices it first, **Then** it closes with 4401 `session_expired`.
+3. **Given** an open call of the evaluation's caller voice, **When** its session expires and the
+   voice relay notices it first, **Then** it closes with 4401 `session_expired`.
+4. **Given** an expired voice session, **When** the client sends a `ping`, **Then** it gets no
    `pong`, and the session closes with 4401 `session_expired`.
 
 ### User Story 2 - Other endings keep their reason (Priority: P1)
@@ -97,6 +119,8 @@ voice model, and compare the results with today's.
    with 4403 `session_terminal`, as today.
 2. **Given** a session that hasn't expired, **When** the voice model fails, **Then** it closes
    with 4502 `model_unavailable`, as today.
+3. **Given** a session that ended for one of these reasons, **When** its time also runs out before
+   the connection is closed, **Then** it keeps the first reason.
 
 ### User Story 3 - A reliable test (Priority: P2)
 
@@ -111,22 +135,27 @@ it doesn't throw a pull request out of the merge queue.
 
 ### Edge Cases
 
-- Another failure happens close to the expiry: [NEEDS CLARIFICATION: Q2, which reason wins]
-- The evaluation's caller voice has the same relay: [NEEDS CLARIFICATION: Q1, is it included]
+- Another failure ends the session and it expires before it is closed: the first cause wins.
+- The time of a call of the caller voice is used up: unchanged, it ends with `time_limit`.
+- A conversation in text mode expires: unchanged, this feature covers voice sessions only.
 - The service ends a call with a goodbye at the idle or time limit: unchanged.
 
 ## Requirements
 
 ### Functional Requirements
 
-- **FR-001**: A voice session of the Test page that ended because it expired MUST close with 4401
-  and the reason `session_expired`, whichever part of the runtime notices the expiry first.
+- **FR-001**: A voice session that ended because it expired MUST close with 4401 and the reason
+  `session_expired`, whichever part of the runtime notices the expiry first. This applies to the
+  Test page and to the caller voice of the evaluation.
 - **FR-002**: A `ping` MUST NOT keep an expired session alive or get a `pong`.
 - **FR-003**: A session that ended for another reason before it expired MUST keep today's close
-  code and reason.
-- **FR-004**: A test MUST force the voice relay to notice the expiry first. It MUST fail before
+  code and reason, also if it expires before the connection is closed.
+- **FR-004**: Tests MUST force each task that can lose the reason to notice the expiry first: the
+  voice relay on both endpoints, and the work on a request on the Test page. They MUST fail before
   the fix and pass after it.
 - **FR-005**: No waiting time, in the runtime or in a test, may be made longer for this.
+- **FR-006**: The change MUST keep the first reason where it is noticed and use it when the
+  connection is closed. It MUST NOT add a state or a setting.
 
 ### Not part of this change
 
@@ -135,7 +164,7 @@ it doesn't throw a pull request out of the merge queue.
 
 ## Success Criteria
 
-- **SC-001**: With the voice relay forced to be first, every run closes with 4401
+- **SC-001**: With each task from FR-004 forced to be first, every run closes with 4401
   `session_expired`.
 - **SC-002**: The test from the issue passes 50 times in a row on a busy machine.
 - **SC-003**: The existing tests of a lost authority and a failed voice model pass unchanged.
@@ -143,8 +172,7 @@ it doesn't throw a pull request out of the merge queue.
 ## Assumptions
 
 - **The runtime is corrected, not only the test.** The issue prefers this if the change is small.
-  The reason is lost in one place, so a small change is expected. If the plan shows otherwise,
-  the issue's second way applies: only the test becomes independent of the order.
+  A trial on a copy corrected both tasks with a few lines and no new state.
 
 Visual decision: nothing visual is added; the Test page keeps its messages
 Diagram decision: not required

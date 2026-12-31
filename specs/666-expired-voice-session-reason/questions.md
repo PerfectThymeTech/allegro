@@ -2,7 +2,7 @@
 feature: 666-expired-voice-session-reason
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P666-1
 ---
 
@@ -66,7 +66,11 @@ None.
 
 ## Settled
 
-None.
+Answered by @marvinbuss in
+[one comment](https://github.com/PerfectThymeTech/allegro/pull/667#issuecomment-8243939668):
+
+- **Q1: A.** Both endpoints are corrected, each with its own test.
+- **Q2: A.** The first cause wins.
 
 ## Presentation record
 
