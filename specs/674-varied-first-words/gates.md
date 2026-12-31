@@ -1,7 +1,7 @@
 ---
 feature: 674-varied-first-words
 issue: 674
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -58,3 +58,5 @@ as a person's answer or approval.
 - 2026-12-31 — agent decision Q9 (A2, LOW): the example for a yes-or-no or follow-up question says only, and the example for a number is shorter to keep the length — FR-003 asks for at most a short word
 - 2026-12-31 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-31 — analyze round 2: approval question Q10 posted
+- 2026-12-31 — approved for implementation by @marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/679#issuecomment-8255955359: the design of 1f7ce5aa with the agent decisions Q5 to Q9 and the visual decision; Project checks is to be recorded as pending with its run at converge, without waiting
+- 2026-12-31 — scope comparison before implementation: issue 674, the approved design and the branch are unchanged since the approval request, impacts and track stay the same
