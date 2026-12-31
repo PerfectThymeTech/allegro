@@ -32,5 +32,7 @@ and the one with a breath inside the first sentence logs the longer silence (SC-
    with a handover and 3.4 without (SC-003, the query in the
    [monitoring runbook](../../docs/runbooks/monitoring.md)).
 4. Listen to a few recorded calls: the first sentence ends normally, and every sentence comes once.
+   Compare the silence before the rest with `pause_seconds` in at least three of them, because the
+   log recognizes the rest only by its words.
 5. If a target is missed, the change stays. Open a new bug issue with these figures (Q3) and use
    [the table](contracts/turn-log-fields.md#how-to-read-a-long-pause) to name the cause.

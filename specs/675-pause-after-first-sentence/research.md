@@ -57,7 +57,24 @@ sound of the rest.
   would send `turn.timing` later.
 - Measuring recordings by hand: exact, but only for calls that were recorded.
 
-## R4. What isn't known
+## R4. When the rest has begun
+
+**Decision**: A gap of 0.5 seconds in GPT-Live's words counts only after the end of a sentence.
+
+**Rationale**: The first sentence was said with a breath in it, and an "okay" of the caller made the
+voice drop the rest. The scripted call showed how often the rest was given:
+
+| Confirmation | Today | Without the wait | With this rule too |
+| --- | --- | --- | --- |
+| quick | 1 (lost) | 1 (lost) | 2 |
+| late | 2 | 1 (lost) | 2 |
+
+**Alternatives considered**:
+
+- Leave it: callers would lose the rest more often than today, against FR-006.
+- Ignore gaps altogether: a rest that GPT-Live says in fewer words of its own would be said twice.
+
+## R5. What isn't known
 
 How long GPT-Live needs to go on when it already has the rest, and whether the early rest ever cuts
 off the first sentence. An *instruction* did that in feature 007; the rest is a commentary, which is

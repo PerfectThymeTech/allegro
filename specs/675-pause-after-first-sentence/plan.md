@@ -35,7 +35,7 @@ the time to the answer not longer than in run 23 (SC-003)
 
 **Constraints**: The first sentence starts as soon as now. No text, voice, setting or prompt changes.
 
-**Scale/Scope**: Three source files, about 25 changed lines
+**Scale/Scope**: Three source files, about 30 changed lines
 
 ## Design
 
@@ -64,13 +64,24 @@ after them skips the wait.
   that nobody heard and records it as not delivered.
 - A late confirmation of the first sentence is still cleaned up (`acknowledged(..., within=0)`).
 
-### 3. How long the finished rest waited (FR-008)
+### 3. A breath doesn't count as the begin of the rest (FR-005, FR-006, FR-009, Q5)
+
+The watch over the rest (`_rest_lost`) takes any words of GPT-Live after a gap of 0.5 seconds as the
+begin of the rest. Once the rest goes out during the first sentence, that gap can be a breath inside
+this sentence. In a discarded trial, a rest that was then lost through an "okay" of the caller was no
+longer given again after a late confirmation. Today it is.
+
+So such a gap counts only when GPT-Live's words before it end a sentence (`.`, `!`, `?` or `…`). The
+two other signs stay: more words than the first sentence has, and the first words of the rest. In the
+trial the lost rest was given again in all cases, and no further existing test changed.
+
+### 4. How long the finished rest waited (FR-008)
 
 `Turn` in `services/turn_timing.py` keeps the time from `written` to the first `handed_over` of the
 rest. `_report` writes it as `rest_wait_seconds`, and `observability.py` allows the name. A second
 attempt doesn't change it. A rest that was never given leaves it out.
 
-### 4. The pause stays the silence before the rest (FR-009, Q4)
+### 5. The pause stays the silence before the rest (FR-009, Q4)
 
 Today a turn takes the **first** silence of 0.2 seconds after the rest was given, and ends there.
 Once the rest goes out during the first sentence, that can be a breath inside it. In a discarded
@@ -102,7 +113,10 @@ A discarded trial of the whole change ran these files. Only these tests changed 
 - **That GPT-Live finishes the first sentence is an assumption.** It happens today when the
   confirmation comes quickly. No trial with the real voice measured it, and the run will show it.
 - **The begin of the rest is recognized by its words.** GPT-Live can use its own, and in doubt the
-  rest counts as begun, as in the present watch.
+  rest counts as begun, as in the present watch. A gap between two short sentences that were given
+  together as the first part still counts as well.
+- **The logged pause can then be too short**, also if the words of the rest arrive while the first
+  sentence still sounds. Step 4 of the [quickstart](quickstart.md) compares it with recorded calls.
 
 ## Rollout and rollback
 
@@ -135,7 +149,7 @@ specs/675-pause-after-first-sentence/
 └── gates.md, questions.md, checklists/requirements.md
 
 code/backend/src/caller_runtime/
-├── services/conversation.py     # the rest skips the wait; reports its begin
+├── services/conversation.py     # the rest skips the wait; a breath isn't its begin; reports it
 ├── services/turn_timing.py      # rest_wait_seconds, longest silence, rest_begun
 └── observability.py             # allows the new field
 

@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: pending
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -53,4 +53,9 @@ as a person's answer or approval.
 - 2026-12-31 — clarify reopened for the new requirement FR-009; a discarded trial logged 0.3 seconds instead of 1.5 for the same sound when the rest was given early, and 1.5 in both cases with the longest silence
 - 2026-12-31 — fresh clarify scan after Q4: no question left; clarify passed
 - 2026-12-31 — plan created or updated
+- 2026-12-31 — tasks created or updated: 3 tasks
+- 2026-12-31 — analyze pass 1: 2 findings; F1 MEDIUM, a breath inside the first sentence counts as the begin of the rest, so a lost rest is not given again and the log can show the wrong pause; F2 LOW, the plan did not say that the logged pause can be too short when the begin of the rest is recognized too early
+- 2026-12-31 — agent decision Q5 (F1, MEDIUM): a gap in the words of GPT-Live counts as the begin of the rest only after the end of a sentence — a discarded trial lost the rest after a late confirmation without it, and gave it again in all four cases with it
+- 2026-12-31 — agent decision Q6 (F2, LOW): the plan and the log contract name this limit, and the run compares the log with at least three recorded calls — the target is measured by this value
+- 2026-12-31 — plan changed for F1 and F2, tasks reopened and adapted; the spec already asks for this behavior in FR-005, FR-006 and FR-009 and is unchanged
 - 2026-12-31 — tasks created or updated: 3 tasks

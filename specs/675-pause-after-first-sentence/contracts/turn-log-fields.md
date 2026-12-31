@@ -10,6 +10,7 @@ Compatibility: All existing fields keep their names, units and meaning, and one 
 | `rest_wait_seconds` (new) | seconds, 0 to 600, voice only | From the finished answer until the voice got the rest of an early answer. Missing if there was no rest or it was never given |
 | `pause_seconds` | seconds, only if `early` and there was a silence of at least 0.2 | The silence before the rest. It is the longest one between the moment the voice got the rest and the first sound after its words were noticed |
 
+The rest is recognized by its words, so in doubt `pause_seconds` is too short rather than too long.
 A second attempt doesn't change `rest_wait_seconds`. No field holds words of the call.
 
 ## How to read a long pause
