@@ -2,25 +2,41 @@
 feature: 659-return-to-own-team
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: R659-C1
 ---
 
 # Open questions: clarify round 1
 
-The [spec](https://github.com/PerfectThymeTech/allegro/blob/0b57e13f21bd42d284d38cc29d352e6f57770555/specs/659-return-to-own-team/spec.md) is written, and two decisions need you. Answer both in one
-comment on the pull request, with the presentation ID `R659-C1`:
-
-```text
-@copilot R659-C1 Q1: yes, Q2: yes
-```
-
-`yes` accepts the recommendation. A letter chooses another option, and a short answer has at most five
-words. A question that you leave out stays open.
+Both questions are answered. The answers are in the [spec](spec.md#clarifications).
 
 ## Ready
 
-## Q1: No passing back and forth
+None.
+
+## Blocked
+
+None.
+
+## Settled
+
+- **Q1:** A, by @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/661#issuecomment-8241086938), for the spec at revision `0b57e13`. He added that the
+  instruction applies to text and voice, and that a caller must never hear an error because two agents passed
+  the request on: at the limit, the agent that has the request says what it can't do and what it can.
+  Covers FR-004, FR-005 and FR-010.
+- **Q2:** A, by @marvinbuss in [the same comment](https://github.com/PerfectThymeTech/allegro/pull/661#issuecomment-8241086938), for the same revision. Only the way back is new.
+  Covers FR-004.
+
+These points follow from the issue. @marvinbuss confirmed them in the same comment:
+
+- **A missing arrow no longer keeps an agent away from its entry agent.** That holds for every
+  community, also one that isn't routable, and from the deployment on also for R16.
+- **Handovers tab** (agent decision, visual): a locked row names the entry agent and says why it is
+  there. If an arrow leads to it, only that arrow's row is shown. The graph stays as it is.
+
+### As presented
+
+#### Q1: No passing back and forth
 
 **Question:** What stops two agents of a community from passing the same request back and forth? (FR-004 and FR-005)
 
@@ -37,7 +53,7 @@ Why it matters: With the way back, two agents can hand a request to each other f
 Depends on: none. Covers: [FR-004 and FR-005](https://github.com/PerfectThymeTech/allegro/blob/0b57e13f21bd42d284d38cc29d352e6f57770555/specs/659-return-to-own-team/spec.md#functional-requirements).
 Scope, premises and consequences: Handovers inside one community while one request is worked on, in text and voice. Today a request ends after 8 steps or at its time limit. The entry agent is told to hand a request on when another agent fits better. A caller can ask for two things in one request. Decides what a caller hears when no agent of the community can help, and whether a request with two parts can return.
 
-## Q2: Reach of the entry agent
+#### Q2: Reach of the entry agent
 
 **Question:** Should the entry agent also reach agents of its own community to which no arrow leads? (FR-004)
 
@@ -52,19 +68,6 @@ Why it matters: If neither Order Status nor Billing Desk has an arrow to a third
 
 Depends on: none. Covers: [FR-004](https://github.com/PerfectThymeTech/allegro/blob/0b57e13f21bd42d284d38cc29d352e6f57770555/specs/659-return-to-own-team/spec.md#functional-requirements).
 Scope, premises and consequences: Handovers from an entry agent to the other enabled agents of its community. Today an entry agent reaches its colleagues only along arrows. Routing already reaches every enabled agent of the communities that it leads to, but it is never offered to an agent for its own community. Decides whether a caller inside a community can reach a colleague that no arrow leads to.
-
-## Blocked
-
-None.
-
-## Settled
-
-No answers yet. These points follow from the issue, so I don't ask about them. Please object if one is wrong:
-
-- **A missing arrow no longer keeps an agent away from its entry agent.** That holds for every
-  community, also one that isn't routable, and from the deployment on also for R16.
-- **Handovers tab** (agent decision, visual): a locked row names the entry agent and says why it is
-  there. If an arrow leads to it, only that arrow's row is shown. The graph stays as it is.
 
 <details>
 <summary>Record for the agent</summary>

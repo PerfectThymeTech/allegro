@@ -30,7 +30,7 @@ conversation. No editor has to draw an arrow for this.
   "impact": {
     "internalOnly": {"value": "no", "fact": "Callers reach an agent that they can't reach today, and editors see a new row in the Handovers tab."},
     "intentChanged": {"value": "yes", "fact": "FR-008 of feature 007 lets an agent hand over within its community only along an arrow, and FR-010 of feature 587 kept that. The way back to the entry agent now needs no arrow."},
-    "interaction": {"value": "yes", "fact": "The Handovers tab of an agent shows a locked row for the entry agent of its community."},
+    "interaction": {"value": "yes", "fact": "The Handovers tab of an agent shows a locked row for the entry agent of its community. Callers hear an answer instead of an error when agents passed a request on until the limit."},
     "interface": {"value": "no", "fact": "No request, answer, event or stored field is added or changed. The new handover uses the existing kind for colleagues."},
     "data": {"value": "no", "fact": "Nothing new is stored. The way back follows from the published community and its entry agent."},
     "access": {"value": "yes", "fact": "An agent can hand over to the entry agent of its community, and so to its tools, also where an editor drew no arrow. A missing arrow no longer prevents this."},
@@ -56,6 +56,18 @@ Acceptance scenarios: new cases for the way back in Billing and in the technical
 Visual decision: one locked row in the Handovers tab, listed with the colleagues above connected communities, Routing and Goodbye. It names the entry agent and says that it is the entry agent of the community and can't be removed. If an arrow leads there, only the arrow's row is shown. The graph stays as it is.
 
 Diagram decision: not required
+
+## Clarifications
+
+### Session 2026-12-31
+
+- Q: What stops two agents of a community from passing the same request back and forth? (Q1) → A: Option A.
+  The agents are told, in text and voice, not to hand a request back to an agent that couldn't help with it,
+  but to say that they can't help. The existing limits stay as the safety net. A caller must never hear an
+  error because two agents passed the request on: at the limit, the agent that has the request says what it
+  can't do and what it can. (@marvinbuss, [answer](https://github.com/PerfectThymeTech/allegro/pull/661#issuecomment-8241086938))
+- Q: Should the entry agent also reach agents of its own community to which no arrow leads? (Q2) → A:
+  Option A. No, only the way back is new. (@marvinbuss, [answer](https://github.com/PerfectThymeTech/allegro/pull/661#issuecomment-8241086938))
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -89,8 +101,9 @@ A caller asks for something that no agent of the community can do, and is told s
 
 1. **Given** the entry agent got the request from a colleague and can't help, and no other agent fits,
    **When** it replies, **Then** it says so.
-2. **Given** two agents keep handing over the same request, **When** the existing limit is reached,
-   **Then** the next handover is refused, the work ends and the conversation stays usable.
+2. **Given** two agents keep handing over the same request, in text or voice, **When** the existing limit
+   is reached, **Then** the agent that has the request says what it can't do and what it can. The caller
+   hears no error, and the conversation stays usable.
 
 ---
 
@@ -130,11 +143,13 @@ An editor sees that an agent can always return to the entry agent of its communi
 - **FR-003**: This MUST also hold in communities that aren't routable and in revisions that were
   published earlier, without a new publish.
 - **FR-004**: The entry agent MUST answer the request or hand it on. If it can't help and no agent that it
-  can reach fits, it MUST say so.
-  [NEEDS CLARIFICATION: Q2, which agents of its community the entry agent can reach]
-- **FR-005**: Two agents MUST NOT pass a request back and forth without end. The existing limits of steps
-  and time for one request MUST apply to the way back.
-  [NEEDS CLARIFICATION: Q1, what stops a loop before these limits]
+  can reach fits, it MUST say so. It hands on only where it can today: within its community along its arrows.
+- **FR-005**: An agent that gets a request from another agent MUST be told, in text and voice, not to hand it
+  back to an agent that couldn't help with it, but to say that it can't help. Another part of the request
+  MAY still go back. This MUST work without a change by an editor.
+- **FR-010**: The existing limits of steps and time for one request MUST apply to the way back, with the same
+  values. A caller MUST NOT get an error because agents passed the request on: before such a limit ends the
+  work, the agent that has the request MUST answer and say what it can't do and what it can.
 - **FR-006**: Every handover over the way back MUST pass the same checks as any other handover, and it
   MUST be recorded in the same way.
 - **FR-007**: The Handovers tab MUST show exactly the handovers that callers are offered, including the
@@ -149,8 +164,8 @@ An editor sees that an agent can always return to the entry agent of its communi
 
 - **SC-001**: With the communities and arrows of R16, a request for the entry agent reaches it from Order
   Status and from Device Repair, in text and in voice: 4 of 4 cases.
-- **SC-002**: A forced loop between two agents ends at the existing limit in text and in voice, and the
-  next request in the same conversation is answered.
+- **SC-002**: A forced loop between two agents ends within the existing limits in text and in voice. The caller
+  gets an answer and no error in every case, and the next request in the same conversation is answered.
 - **SC-003**: For every shared example configuration, the Handovers tab and the calls list the same handovers.
 - **SC-004**: Before release, the conversation from the issue is repeated in Test Lab in text and voice, and
   the result is recorded. The caller isn't told to contact billing support.
