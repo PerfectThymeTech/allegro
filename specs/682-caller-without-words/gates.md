@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -49,3 +49,7 @@ as a person's answer or approval.
 - 2026-12-31 — clarify passed after 1 round: a fresh scan found nothing left to ask
 - 2026-12-31 — plan done: one changed check, one shared function and one log field; the regression and the design were tried on a copy outside the repository, and no product code changed
 - 2026-12-31 — tasks done: 4 tasks in 3 stories, the first one is the failing test
+- 2026-12-31 — analyze pass 1: 2 findings, 1 MEDIUM and 1 LOW, both settled as agent decisions; the size is within the limits
+- 2026-12-31 — agent decision Q4 (F1, MEDIUM): each text request first checks that a conversation slot is free — the documentation promises that people come first
+- 2026-12-31 — agent decision Q5 (F2, LOW): T003 also runs the tests of the judges — it changes their service
+- 2026-12-31 — plan changed for Q4: the tasks were checked again and T003 was completed

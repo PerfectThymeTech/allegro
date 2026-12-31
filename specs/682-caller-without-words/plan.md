@@ -44,7 +44,8 @@ In a call, `answer()` builds the question once per turn and uses it for both req
 because building it adds what Allegro said to the conversation. It now counts requests
 instead of turns against the limit of 200. `turns` in the log stays the number of turns. In
 text, `JudgeService.caller_turn` uses the same function with `check_turn`, which already
-refuses `go_on` without words.
+refuses `go_on` without words. Each text request first checks that a conversation slot is
+free, so people still come first. If none is free, the console waits and asks again, as today.
 
 **3. The reason in the log (FR-005).** `answer()` raises `caller_failed` together with the
 code of the last refusal. The handler that ends the call puts this code into

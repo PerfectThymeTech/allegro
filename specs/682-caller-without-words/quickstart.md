@@ -13,7 +13,7 @@ synthetic data.
 2. The second request in calls and in text, and the reason in the log:
 
    ```bash
-   uv run --directory code/backend --no-sync python -m pytest -q tests/contract/test_caller_voice_endpoint.py tests/contract/test_caller_voice_silence.py tests/contract/test_caller_turn_endpoint.py tests/unit/test_caller_voice.py tests/unit/test_observability.py
+   uv run --directory code/backend --no-sync python -m pytest -q tests/contract/test_caller_voice_endpoint.py tests/contract/test_caller_voice_silence.py tests/contract/test_caller_turn_endpoint.py tests/contract/test_judge_endpoint.py tests/unit/test_caller_voice.py tests/unit/test_observability.py
    ```
 
 3. The repository check and the documents:

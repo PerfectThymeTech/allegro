@@ -21,6 +21,7 @@ The code of the refusal is only in the log, as `refusal` of `evaluation.caller_v
 ## Text conversations
 
 The response and its codes stay. `unusable_answer` now means that two answers in a row
-couldn't be used, or that the time was over.
+couldn't be used, or that the time was over. If no conversation slot is free before the second request, the
+response is `capacity_unavailable`.
 
 Compatibility: No message, field or code between console and runtime is new, so any console works with any runtime. The log event has one more optional field, and existing queries keep working.
