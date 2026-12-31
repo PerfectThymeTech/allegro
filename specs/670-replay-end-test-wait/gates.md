@@ -1,8 +1,8 @@
 ---
 feature: 670-replay-end-test-wait
 issue: 670
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -44,3 +44,4 @@ as a person's answer or approval.
 
 - 2026-12-31 — agent decision (visual): no visual change and no diagram, because only tests change
 - 2026-12-31 — trial in a scratch copy, nothing committed: with the confirmation held back, the three variants of the keyboard test and the voice test failed on the focus check. With a wait for the page to close the connection of the replay, these four and a trial of the early return passed once with all 4 CPUs busy
+- 2026-12-31 — clarify round 1: 1 question(s) posted
