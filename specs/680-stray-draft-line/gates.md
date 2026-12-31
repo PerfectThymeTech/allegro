@@ -1,7 +1,7 @@
 ---
 feature: 680-stray-draft-line
 issue: 680
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -45,3 +45,4 @@ as a person's answer or approval.
 - 2026-12-31 — agent decision (visual): nothing is added, the two stray texts go away, because the header already shows the state of the draft
 - 2026-12-31 — reproduction in the browser: with a draft open the line was visible in all 18 combinations of three pages, two themes and three window widths, and the title stood 24 pixels too low; the word Loading was visible on all 5 pages checked in the new and in the old console
 - 2026-12-31 — design trial, discarded: with the usual way of hiding text alone, Loading stayed visible on Dashboard and Test of the old console, because these two pages do not have that style; with the style added there, both texts were hidden everywhere and stayed available to a screen reader
+- 2026-12-31 — clarify round 1: 1 question(s) posted as P680C1
