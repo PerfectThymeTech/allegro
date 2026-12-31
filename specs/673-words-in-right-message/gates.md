@@ -4,9 +4,9 @@ issue: 673
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
+plan: done
+tasks: done
+analyze: in-progress
 analyze_passes: 0
 accepted_risks: 0
 approval: pending
@@ -49,3 +49,5 @@ as a person's answer or approval.
 - 2026-12-31 — agent decision Q5: without a pause the new agent starts after a complete sentence and 0.4 seconds without new words — the runtime itself waits 0.5 seconds without words before it lets the next agent speak
 - 2026-12-31 — agent decision Q6: after the change is announced, the first pause starts the new agent, as today — nothing in the call tells a second sentence of the first agent apart
 - 2026-12-31 — fresh clarify scan found nothing left to ask
+- 2026-12-31 — plan and tasks written: a prototype outside the repository passed the existing voice and run tests, and the planned regression failed on the code of today and passed with the design
+- 2026-12-31 — analyze started; no earlier approval exists
