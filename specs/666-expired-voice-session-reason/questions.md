@@ -2,7 +2,7 @@
 feature: 666-expired-voice-session-reason
 gate: analyze
 round: 2
-status: open
+status: answered
 presentation_id: P666-2
 ---
 
@@ -18,7 +18,10 @@ implementation; that is a separate question after the next clean check.
 {"revision": "commit:c26bfd0d837e639c04330fb13abb441591f52554", "pass": 2, "finding_ids": ["F3"]}
 ```
 
-## Ready
+## Answered
+
+**Q5: A**, by @marvinbuss in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/667#issuecomment-8244648361).
 
 ## Q5: A call that is still running when the session expires
 

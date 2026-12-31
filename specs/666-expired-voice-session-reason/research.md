@@ -21,13 +21,17 @@ with 4502 in 4 of 4 runs, both today and with the design. Checking right there w
 has expired gave 4401 in 4 of 4 runs, and left a call that failed before the expiry and a lost
 authority as they are today (4 of 4 runs each).
 
-**Limits.** The call to a customer system was tried on the work itself, not through the endpoint,
-and with a stand-in for `capability_client.py`. That this file also replaces the reason was only
-read in the code. T003 tests both.
+The design now does this (Q5). The table above shows the design before that change. With the change,
+each of the three checks of the work gave 4401 in 4 of 4 runs through the endpoint; today's code gave
+4502 in the same runs.
+
+**Limits.** The timeout was put into the work directly; that the real `capability_client.py` reports
+one was tried separately. T003 tests both together.
 
 ## Where to keep the reason
 
-- **Decision**: at the three places that replace it, for the one code `session_expired`.
+- **Decision**: in the three methods of the voice relay that replace it, for the one code
+  `session_expired`, and where failed work ends a voice session.
 - **Rationale**: the maintainer asked to keep the first reason where it is noticed and to use it
   when the connection is closed, without a new state. The endpoints already do the second half.
 - **Alternatives considered**:
@@ -42,11 +46,15 @@ read in the code. T003 tests both.
 
 ## Passing the reason on from the work
 
-- **Decision**: raise it, only for a voice session.
+- **Decision**: when failed work ends a voice session, ask admission whether the session has
+  expired, and if so raise that reason (Q5,
+  [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/667#issuecomment-8244648361)).
 - **Rationale**: the endpoint watches this task and closes with its error. Text mode has another
   caller and isn't part of this feature.
 - **Alternatives considered**: a field on the executor that the endpoint reads (a new state); a
-  new return value (it changes every caller).
+  new return value (it changes every caller); looking for the expiry in the error and its cause
+  (it misses a call that is still running at the expiry, and needs a change in
+  `capability_client.py`).
 
 ## Proving it
 

@@ -1,7 +1,7 @@
 ---
 feature: 666-expired-voice-session-reason
 issue: 666
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -52,3 +52,5 @@ as a person's answer or approval.
 - 2026-12-31 — agent decision Q3 (F1, MEDIUM): the test for words also checks the reason that the relay method passes on — the close code alone is sometimes right by chance before the fix
 - 2026-12-31 — agent decision Q4 (F2, LOW): the work raises the expiry after its failure diagnostic and before its failure message — the diagnostic stays, and only the latency event of that request is lost
 - 2026-12-31 — analyze pass 2 on commit c26bfd0d: F1 and F2 resolved, 1 finding posted as question Q5 (F3, HIGH) in P666-2; waiting for a person
+- 2026-12-31 — answer to P666-2: Q5 A by marvinbuss, https://github.com/PerfectThymeTech/allegro/pull/667#issuecomment-8244648361; the same comment confirms the agent decisions Q3 and Q4, and does not approve the implementation
+- 2026-12-31 — plan changed for Q5, so tasks, analyze and approval were reset; issue, contract 003 and scope are unchanged; T003 rewritten to match step 2 of the plan
