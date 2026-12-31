@@ -11,7 +11,7 @@ analyze_passes: 5
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -94,3 +94,6 @@ as a person's answer or approval.
 - 2026-12-31 — approved for implementation by @marvinbuss: Q17 approve, design at 040de78a with the agent decisions Q4, Q5, Q7 and Q10 and the visual decision, https://github.com/PerfectThymeTech/allegro/pull/676#issuecomment-8256561225
 - 2026-12-31 — directions given with the approval: Foundation CI of a draft is stopped on purpose until all tasks are ticked, so the cancelled runs are no fault. After T004 a run goes to its end. Project checks is recorded as pending with the number of its run, without waiting for it. The pull request stays a draft until converge is done. marvinbuss checks E2E 09 and the unsure agent in the next recorded round in int
 - 2026-12-31 — scope compared: the issue, the approved design at 040de78a and the full diff with main. Only files of this feature differ, and all impacts are unchanged. main has one new commit without a conflict and without a reason to merge it
+- 2026-12-31 — the first gate check after the approval failed only because the approval was not committed yet. It passes on the commit of the approval, and no gate was reopened
+- 2026-12-31 — scope checked before T001: unchanged. The shared test fixture now reads the connections from a table, as it does for the arrows, and its own tests pass
+- 2026-12-31 — reproduction {"requirement":"specs/007-shared-conversation-history/contracts/handover.md#shipped-handover-rules","test":"code/backend/tests/integration/test_know_other_teams.py::test_an_agent_is_told_what_the_other_community_does","revision":"snapshot:7663fb1eec7024be619621ecc794aed21704ffa3db0ae114216e581764ac7c44","expected":"An agent is told what the other communities and their agents do, so a request on another topic reaches the agent that can handle it, in text and in voice.","actual":"All 10 cases fail: the handover to Routing holds only the name of the other community, and neither its routing description nor the names and descriptions of its agents.","result":"fail"}
