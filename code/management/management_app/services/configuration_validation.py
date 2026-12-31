@@ -211,13 +211,14 @@ class ConfigurationValidator:
             before = (previous_revision or {}).get("conversationSettings")
             if not isinstance(before, dict):
                 before = {}
-            unchanged = before.get("voice") == settings.voice
-            if settings.voice is not None and not (
-                settings.voice in limits.voices if limits is not None else unchanged
+            # What is already published stays valid when the catalog no longer has it (features 606
+            # and 642).
+            languages = limits.voices if limits is not None else {}
+            if (
+                settings.voice not in (None, before.get("voice"))
+                and settings.voice not in languages
             ):
                 reject("conversationSettings.voice", rule="conversation_voice")
-            # What is already published stays valid when the catalog no longer has it (feature 606).
-            languages = limits.voices if limits is not None else {}
             published = before.get("languageVoices") or {}
             for language, voice in (settings.language_voices or {}).items():
                 if published.get(language) != voice and languages.get(voice) != language:
