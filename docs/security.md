@@ -488,7 +488,15 @@ tenant, including unpublished prompts, and sees the author's sign-in name
 ([decision](../specs/154-release-draft-review/spec.md#replaced-rules)). Testers,
 the runtime and anyone without an editor session cannot. The name is stored
 with the draft and deleted with it; it never enters receipts, audit records or
-logs. A draft is deleted when its lifetime ends, counted from the last change of its
+logs. A published revision keeps the name of the person who published it, in the
+same way with and without a draft
+([decision](../specs/652-draft-publish-author/spec.md)). In a revision, only editors
+can read the name in the console, and an operator with a grant on the database can read
+it there. It can't be removed later, because a revision never changes, and later
+revisions repeat it for each agent that they don't change. *Notifications* shows
+the name to testers too, for 30 days. The call service never gets it.
+
+A draft is deleted when its lifetime ends, counted from the last change of its
 content. The server refuses it from that moment, also if the store still returns it. Overlap checks return only intersections with the draft's changed
 targets, never who else changed them.
 
@@ -597,7 +605,7 @@ starts and stops with the app. Without the setting it isn't imported.
   inside the in-process task and never reach alerts or responses.
 - **Metadata only.** A pass reads a snapshot of at most 24 pending entries
   (owner digest, operation and deadline), oldest deadline first. For a publish
-  it reads only the committed revision's ID, creation time and author, never the
+  it reads only the committed revision's ID, creation time and account ID, never the
   configuration graph. It never reads a draft, marker or diff, never calls the
   session or authorization layer, and never renews a session or TTL.
 - **Bounded work.** Each attempt runs under one 2-second timeout and starts only
@@ -621,7 +629,7 @@ flowchart LR
     end
     Index[("Pending index<br>owner digest, operation, deadline")]
     Receipt[("Receipt<br>bound owner and deadline")]
-    Revision[("Revision metadata<br>ID, time, author")]
+    Revision[("Revision metadata<br>ID, time, account ID")]
     Sink[("Disposable audit sink")]
     Alerts["draft.audit alerts<br>reason codes and counts"]
     Task -->|"snapshot, at most 24"| Index
@@ -659,7 +667,7 @@ whichever comes first, and the checks due before exposure.
 | Due | What to decide or measure |
 | --- | --- |
 | Security review | A removed role counts until the sign-in ends. The runtime gets a frozen copy of the draft for a test |
-| Privacy review | Drafts stay for 30 days after the last change and up to 7 more in backups. Every editor reads colleagues' drafts, with the name |
+| Privacy review | Drafts stay for 30 days after the last change and up to 7 more in backups. Every editor reads colleagues' drafts, with the name. A published revision keeps its publisher's name for good |
 | Security and privacy reviews (#166) | Record independent decisions against the exact revision for the release note (kept with the revision and readable by every editor) and for publishing from the card |
 | Platform review | Cost and capacity. The recovery logs fixed codes, but no alert uses them |
 | First environment | Reads and counts against the 300 ms p95 target, and accessibility against WCAG 2.2 AA |

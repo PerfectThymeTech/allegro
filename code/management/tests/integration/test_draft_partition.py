@@ -386,7 +386,7 @@ def desks(validator, configuration_graph, draft_environments):
 
     asyncio.run(desk().writer.initialize(configuration_graph, actor_id="manager"))
     owner = env.owners[0]
-    scope = DraftScope(env.environment_ref, owner.tenant_id, owner.actor_id, "session")
+    scope = DraftScope(env.environment_ref, owner.tenant_id, owner.actor_id, "session", "Ada")
     return desk, scope, env, store
 
 
@@ -446,7 +446,7 @@ def test_an_interrupted_step_leaves_all_of_it_or_nothing(desks, monkeypatch, act
         with monkeypatch.context() as patch:
             patch.setattr(store, "execute_item_batch", interrupted)
             with contextlib.nullcontext() if fault == "lost" else pytest.raises(Stopped):
-                await act(desk(), view, action)
+                name = await act(desk(), view, action)
         if fault == "before":
             assert store.items == before
             return
@@ -455,6 +455,10 @@ def test_an_interrupted_step_leaves_all_of_it_or_nothing(desks, monkeypatch, act
         assert (now.created is None) is (action != "draft.save")
         assert (now.graph == view.graph) is (action == "publish")
         assert now.live[0]["revisionNumber"] == (2 if action == "publish" else 1)
+        if action == "publish":
+            assert now.live[0]["publication"]["publishedByName"] == "Ada"
+        if fault == "lost":
+            assert "Ada" not in repr(store.items[COMMAND_PREFIX + name])
 
     asyncio.run(scenario())
 

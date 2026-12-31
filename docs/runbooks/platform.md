@@ -269,6 +269,7 @@ the v2 console with tests, and one replica of it.
 | Item | Deleted |
 | --- | --- |
 | Draft, with its content and its editor's sign-in name | 30 days after its last change, or when it is published or discarded |
+| Published revision, with its publisher's sign-in name | Never |
 | Marker of an editor's last write (`draft-owner-v1-`), without content | 30 days and 15 minutes after that write |
 | Marker of the live version (`draft-publication-v1`), without content | Never |
 | Record of a save, discard or publish, without content | With its audit record (`CALLER_AUDIT_RETENTION_SECONDS`) |
