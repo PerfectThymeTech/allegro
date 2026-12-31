@@ -1,13 +1,13 @@
 ---
 feature: 666-expired-voice-session-reason
 issue: 666
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -51,3 +51,4 @@ as a person's answer or approval.
 - 2026-12-31 — analyze pass 1 on commit bcc3ae19: 3 findings, F1 MEDIUM, F2 LOW and F3 HIGH; F3 is a call to a customer system that is still running when the session expires, which the plan does not cover
 - 2026-12-31 — agent decision Q3 (F1, MEDIUM): the test for words also checks the reason that the relay method passes on — the close code alone is sometimes right by chance before the fix
 - 2026-12-31 — agent decision Q4 (F2, LOW): the work raises the expiry after its failure diagnostic and before its failure message — the diagnostic stays, and only the latency event of that request is lost
+- 2026-12-31 — analyze pass 2 on commit c26bfd0d: F1 and F2 resolved, 1 finding posted as question Q5 (F3, HIGH) in P666-2; waiting for a person

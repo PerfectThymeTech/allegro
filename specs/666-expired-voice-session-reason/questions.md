@@ -1,64 +1,49 @@
 ---
 feature: 666-expired-voice-session-reason
-gate: clarify
-round: 1
-status: answered
-presentation_id: P666-1
+gate: analyze
+round: 2
+status: open
+presentation_id: P666-2
 ---
 
-# Open questions: clarify round 1
+# Open questions: analyze round 2
 
-Presentation ID: **P666-1**. Answer both in one comment on the pull request, for example
-`@copilot P666-1 Q1: A, Q2: A`. `Q1: yes` accepts the recommendation. An answer you leave out
-stays open.
+Presentation ID: **P666-2**. Answer in one comment on the pull request, for example
+`@copilot P666-2 Q5: A`. `Q5: yes` accepts the recommendation. This answer doesn't approve the
+implementation; that is a separate question after the next clean check.
 
-**What was found:** the background task that can win is the voice relay, which reads the events of
-the voice model. If it notices the expiry first, it marks the session as ended and the reason is
-lost. The client then gets 4403 `session_terminal` or, which the issue doesn't mention, 4502
-`model_unavailable`. Details are in the
-[spec](https://github.com/PerfectThymeTech/allegro/blob/f74381644c967d35a25982dc9ffc30d24be7e27a/specs/666-expired-voice-session-reason/spec.md).
+## Analysis scan
+
+```json
+{"revision": "commit:c26bfd0d837e639c04330fb13abb441591f52554", "pass": 2, "finding_ids": ["F3"]}
+```
 
 ## Ready
 
-## Q1: Caller voice of the evaluation
+## Q5: A call that is still running when the session expires
 
-**Question:** Does the caller voice of the evaluation get the same correction as the Test page?
+**Question:** How should we resolve a call to a customer system that is still running when the voice session expires, which the current plan would still close with 4502 instead of 4401? (F3, HIGH)
 
-Why it matters: the evaluation's simulated caller has its own voice endpoint with the same relay.
-The code can lose the reason there in the same way. I read this in the code and didn't try it.
+Why it matters: the session ended because it expired, so FR-001 asks for 4401 `session_expired`.
+Such a call may only run until the session ends. It therefore stops with a timeout, and the plan
+only looks for an expiry. On a copy of the runtime the Test page closed with 4502
+`model_unavailable` in 4 of 4 runs, both today and with the plan.
 
-**Recommended:** Option A: both use the same relay, so correcting only one would leave a known
-fault in the other.
-
-| Option | Description |
-| --- | --- |
-| A | Yes: both endpoints are corrected, each with its own test. |
-| B | No: only the Test page. The caller voice needs its own issue. |
-| Short | Another short answer (5 words) |
-
-Depends on: none. Covers: [edge cases and FR-001](https://github.com/PerfectThymeTech/allegro/blob/f74381644c967d35a25982dc9ffc30d24be7e27a/specs/666-expired-voice-session-reason/spec.md#edge-cases).
-Scope, premises and consequences: decides whether a second endpoint is changed and tested. Its
-own rule for the time limit stays.
-
-## Q2: Another failure close to the expiry
-
-**Question:** Which reason does the client get if another failure ends the session, and it also expires before it is closed?
-
-Why it matters: closing takes a moment, and the time can run out in it. The answer decides whether
-a real failure can look like an expiry.
-
-**Recommended:** Option A: the issue asks for 4401 when a session ended because it expired. The
-real failure stays visible for the tester and for operators.
+**Recommended:** Option A: it covers this case and is smaller than the plan. It needs no state or setting, and it keeps your answer to Q2, because the check looks at the ended mark before the time.
 
 | Option | Description |
 | --- | --- |
-| A | The first cause: a lost authority stays 4403, a failed voice model stays 4502. |
-| B | Always 4401 `session_expired` once the time has run out. |
-| Short | Another short answer (5 words) |
+| A | When failed work ends a voice session, check right there whether the session has expired, and if so pass `session_expired` on. This replaces steps 2 and 3 of the plan: one small method in `services/admission.py`, and no change to `capability_client.py`. T003 gets a test for this case. |
+| B | Keep the plan and exclude this case from FR-001. It keeps closing with 4502, as today. |
+| Short | Your own resolution (10 words or fewer) |
 
-Depends on: none. Covers: [edge cases and FR-003](https://github.com/PerfectThymeTech/allegro/blob/f74381644c967d35a25982dc9ffc30d24be7e27a/specs/666-expired-voice-session-reason/spec.md#edge-cases).
-Scope, premises and consequences: applies to every voice session this change covers. With B, a
-failure shortly before the limit is reported as an expiry.
+Depends on: none. Covers: F3, HIGH,
+[plan, steps 2 and 3](https://github.com/PerfectThymeTech/allegro/blob/c26bfd0d837e639c04330fb13abb441591f52554/specs/666-expired-voice-session-reason/plan.md#design);
+[FR-001](https://github.com/PerfectThymeTech/allegro/blob/c26bfd0d837e639c04330fb13abb441591f52554/specs/666-expired-voice-session-reason/spec.md#requirements).
+Scope, premises and consequences: only the work on a request on the Test page. On the copy, option
+A gave 4401 in 4 of 4 runs. A call that failed before the expiry and a lost authority closed as
+they do today, also in 4 of 4 runs each. The trial put the timeout into the work directly; that the
+real client reports a timeout was tried separately.
 
 ## Blocked
 
@@ -66,14 +51,20 @@ None.
 
 ## Settled
 
-Answered by @marvinbuss in
-[one comment](https://github.com/PerfectThymeTech/allegro/pull/667#issuecomment-8243939668):
+- **Q1: A** and **Q2: A**, answered by @marvinbuss in
+  [one comment](https://github.com/PerfectThymeTech/allegro/pull/667#issuecomment-8243939668).
+  The [first list](https://github.com/PerfectThymeTech/allegro/blob/c26bfd0d837e639c04330fb13abb441591f52554/specs/666-expired-voice-session-reason/questions.md)
+  shows the options.
 
-- **Q1: A.** Both endpoints are corrected, each with its own test.
-- **Q2: A.** The first cause wins.
+I settled two smaller findings myself. The approval question will list them again:
+
+- **Q3** (F1, MEDIUM): the test for words also checks the reason that the voice relay passes on,
+  because the close code alone is sometimes right by chance before the fix.
+- **Q4** (F2, LOW): the work passes the expiry on after its failure diagnostic, so that diagnostic
+  is still recorded.
 
 ## Presentation record
 
 ```json
-{"gate": "clarify", "revision": "commit:f74381644c967d35a25982dc9ffc30d24be7e27a", "presentation_id": "P666-1", "ready_ids": ["Q1", "Q2"], "prior_ids": []}
+{"gate": "analyze", "revision": "commit:c26bfd0d837e639c04330fb13abb441591f52554", "presentation_id": "P666-2", "ready_ids": ["Q5"], "prior_ids": ["P666-1"]}
 ```
