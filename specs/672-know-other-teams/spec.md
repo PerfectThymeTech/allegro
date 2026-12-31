@@ -89,6 +89,8 @@ Diagram decision: not required
   Routing without a community is recorded, in at most three tries, together with "E2E 09" in the next recorded round
   in `int`. If none is recorded, a new issue follows. "E2E 09" stays the acceptance of this issue. (@marvinbuss,
   [answer](https://github.com/PerfectThymeTech/allegro/pull/676#issuecomment-8255982823))
+- Q: What is an agent told about a connected community that isn't routable? → A: The same as about every other
+  connected one. Such a handover is offered today, and FR-001 and FR-006 keep it. (agent decision Q15)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -149,7 +151,9 @@ A configuration with many communities and long descriptions still runs, with all
 
 - An agent has no description: its name is used.
 - An agent of another community is disabled: it isn't mentioned.
-- A community is disabled, not routable or has no usable entry agent: it isn't mentioned, as today.
+- A community is disabled or has no usable entry agent: it isn't mentioned, as today.
+- A community isn't routable: Routing doesn't name it, as today. A direct connection to it still works, and its
+  handover gets the new text too (agent decision Q15).
 - The agent's community is connected to every other one: Routing isn't offered, as today.
 - The request is still too large without the new text: then handovers are left out as today.
 - A handover to a named community is already running: Routing keeps its limits as today.

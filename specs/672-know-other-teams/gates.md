@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 2
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -74,3 +74,8 @@ as a person's answer or approval.
 - 2026-12-31 — gates reopened from clarify, because the spec changed
 - 2026-12-31 — clarify passed again; a fresh scan of the changed spec found no remaining questions
 - 2026-12-31 — plan and tasks done again with these answers; still 4 tasks, and text-history.md is one more document in T004
+- 2026-12-31 — analyze pass 3 at the design commit 8124e8b4: a new independent review agent confirmed that F2, F3 and F5 are resolved, and reported F6 HIGH and F7 MEDIUM
+- 2026-12-31 — analyze F6 (HIGH): the design expects the handover to Routing for all 4 agents of R16, but the test graph that it names connects Billing directly to Technical Support, so both agents of Billing get no handover to Routing. A run of the present code on that graph confirms it. The rating stays HIGH, because an acceptance criterion can't be met as written, so a person decides
+- 2026-12-31 — agent decision Q15 (F7, MEDIUM): a connected community that isn't routable keeps its direct handover and gets the new text — this handover is offered today, and FR-006 keeps who may reach whom
+- 2026-12-31 — gates reopened from clarify, because the spec changed for F7
+- 2026-12-31 — clarify, plan and tasks closed again; a fresh scan of the changed edge case found no remaining questions, and the plan needs no change
