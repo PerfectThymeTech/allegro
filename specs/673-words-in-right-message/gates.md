@@ -1,8 +1,8 @@
 ---
 feature: 673-words-in-right-message
 issue: 673
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-31 — specified: restores FR-009 of feature 363; the cause was confirmed on made-up sound with the unchanged code
+- 2026-12-31 — clarify round 1 asked: four questions about unheard words, a change of the agent without a pause, long pauses, and the recorded run
