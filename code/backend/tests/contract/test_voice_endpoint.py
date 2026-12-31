@@ -1713,6 +1713,30 @@ def test_a_mark_for_a_sound_alone_is_no_words(endpoint, monkeypatch):
         socket.send_json({"type": "stop"})
 
 
+def test_a_mark_between_the_words_of_the_other_speaker_starts_no_line(endpoint):
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1))
+        socket.receive_json()
+        wait_for_failed_greeting(endpoint)
+        for at_ms, (speaker, text) in enumerate(
+            (
+                ("output", "Your order"),
+                ("input", " [sighs]"),
+                ("output", " "),
+                ("output", "is here."),
+            )
+        ):
+            words = {"delta": text, "start_ms": at_ms * 20, "end_ms": at_ms * 20 + 20}
+            provider_event(endpoint, {"type": f"session.{speaker}_transcript.delta"} | words)
+        shown = []
+        while len(shown) < 3:
+            event = socket.receive_json()
+            if event["type"] == "transcript.delta":
+                shown.append((event["speaker"], event["fragment"]))
+        assert shown == [("assistant", "Your order"), ("assistant", " "), ("assistant", "is here.")]
+        socket.send_json({"type": "stop"})
+
+
 @pytest.mark.parametrize("order", ["transcript_after", "transcript_past_offset"])
 def test_a_delegation_takes_the_callers_words_after_the_transcription_wait(endpoint, order):
     # On int the transcript reached the runtime after the delegation or ran past its offset.

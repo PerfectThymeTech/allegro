@@ -1028,13 +1028,16 @@ class ConversationExecutor:
                 elif input_audio_accepted:
                     wait.caller(heard)
         # One entry per caller turn or assistant response: deltas merge until the speaker changes.
-        if self._open_speech is not None and self._open_speech[0] != speaker:
-            self.flush_speech()
-        if self._open_speech is None:
-            self._open_speech = (speaker, float(event["start_ms"]), [])
-        self._open_speech[2].append(event["delta"])
-        if speaker == "assistant" and not self.introduced:
-            self.introduced = says_ai("".join(self._open_speech[2]))
+        # A piece without words, such as a mark for a sound, doesn't end what the other one says.
+        speaking = self._open_speech is not None and self._open_speech[0] == speaker
+        if speaking or event["delta"].strip():
+            if not speaking:
+                self.flush_speech()
+            if self._open_speech is None:
+                self._open_speech = (speaker, float(event["start_ms"]), [])
+            self._open_speech[2].append(event["delta"])
+            if speaker == "assistant" and not self.introduced:
+                self.introduced = says_ai("".join(self._open_speech[2]))
         if speaker == "caller":
             self._caller_end_ms = max(self._caller_end_ms, float(event["end_ms"]))
             self._caller_heard.set()

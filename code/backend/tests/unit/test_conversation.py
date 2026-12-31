@@ -1657,10 +1657,15 @@ def test_spoken_greeting_is_the_first_assistant_history_entry(live_case, text_ex
         controller = ConversationExecutor(
             policy=policy, text_adapter=adapter, utc_now=clock.utc_now
         )
-        for start, delta in ((0, "Hello and welcome. "), (100, "How can I help?")):
+        for speaker, start, delta in (
+            ("output", 0, "Hello and welcome. "),
+            # A cough of the caller, without its mark, splits nothing.
+            ("input", 50, " "),
+            ("output", 100, "How can I help?"),
+        ):
             await controller.accept_transcript(
                 {
-                    "type": "session.output_transcript.delta",
+                    "type": f"session.{speaker}_transcript.delta",
                     "delta": delta,
                     "start_ms": start,
                     "end_ms": start + 50,
