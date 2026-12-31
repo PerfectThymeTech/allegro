@@ -438,8 +438,11 @@ def test_dropped_words_stay_dropped_when_the_next_turn_is_dropped_too(endpoint, 
 def test_a_drop_without_words_changes_nothing_and_another_turn_is_refused(endpoint, asked):
     with connect(endpoint) as socket:
         ready = opened(endpoint, socket)
+        answers(endpoint.provider_sockets[0], 0)
         turn(socket, ready)
         until(socket, "turn")
+        while socket.receive().get("bytes") is None:
+            pass
         asked[1].update(message="", next="wait")
         turn(socket, ready, 2)
         until(socket, "turn")

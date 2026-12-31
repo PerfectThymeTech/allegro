@@ -15,7 +15,6 @@ from contextlib import suppress
 from datetime import datetime, timedelta
 from functools import partial
 from typing import Any, Literal, Protocol
-from uuid import uuid4
 
 from fastapi import APIRouter, WebSocket
 from pydantic import Field
@@ -271,14 +270,11 @@ def create_router(
                         for part in split_reply(message, READ_BYTES):
                             if part.strip():
                                 segment = segments.current
-                                event_id = "words_" + uuid4().hex
-                                # Asks the voice to speak; an instruction would only guide it.
-                                if not await segment.append_context(
-                                    None,
+                                event_id = await segment.append_instructions(
                                     f"{READ_START}{part}{READ_END}",
-                                    event_id=event_id,
                                     still=partial(counts, turn.id),
-                                ):
+                                )
+                                if not event_id:
                                     break
                                 given_at = time.monotonic()
                                 # Keeps the parts in order; a late confirmation ends nothing.
