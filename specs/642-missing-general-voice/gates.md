@@ -11,10 +11,10 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
-converge_passes: 1
-converge_gap_passes: 1
+converge_passes: 2
+converge_gap_passes: 2
 updated: 2026-12-31
 ---
 
@@ -78,3 +78,8 @@ as a person's answer or approval.
 - 2026-12-31 — implementation complete: all 7 tasks done
 - 2026-12-31 — converge pass 1 at d5623fe0: 1 gap, HIGH, next repair. US3/AC4, no test proves that the server refuses to publish a draft whose voice, own voice or expected language is not offered. A change that let publishing accept the choices of the draft passed 523 tests. The code itself refuses it. All other keys match; the backend tests, the management tests of the tasks and the journey through both applications pass. T006 is reopened. Scope compared with the issue and the approved design: unchanged
 - 2026-12-31 — T006 repaired after converge pass 1: a new table sends the publish command for a missing voice, own voice and expected language, each with an unknown list and with a list that lost it. It passes on the unchanged code and fails in all rows when publishing accepts the choices of the draft. One line of the guide was wrapped
+- 2026-12-31 — regression {"requirement": "specs/606-voice-per-language/spec.md#FR-007", "test": "code/backend/tests/integration/test_named_revision.py::test_a_missing_general_voice_stops_no_conversation", "revision": "commit:0dc7f9b294e9a0f426275d278f336c7cc9dac83f", "expected": "With a published voice that is no longer offered, the settings open, Channels names the voice and lets the editor choose another one, and calls start with the default voice", "actual": "With a published voice that is no longer offered, the settings open, Channels names the voice and lets the editor choose another one, and calls start with the default voice", "result": "pass"}
+- 2026-12-31 — converge pass 2 at 0dc7f9b2: 1 gap, HIGH, next repair. T005, the job Native checks of run 52878412291 fails: an older contract test of Test Lab still expects that a missing general voice of an earlier version is refused, while the approved design allows this test. The code follows the design, the test is outdated. No earlier run of this feature covered that file. T005 is reopened. All other keys match and 13 further changes that each remove one new behavior are caught by a test. Scope compared with the issue and the approved design: unchanged
+- 2026-12-31 — T005 repaired after converge pass 2: the contract test now expects that an earlier version with a missing general voice can be tested, as the approved design says. The whole management suite without the browser tests passes, and so does the quick check
+- 2026-12-31 — regression {"requirement": "specs/606-voice-per-language/spec.md#FR-007", "test": "code/backend/tests/integration/test_named_revision.py::test_a_missing_general_voice_stops_no_conversation", "revision": "commit:da1ed935bdefc3435235404d5b878c11f8b2e98c", "expected": "With a published voice that is no longer offered, the settings open, Channels names the voice and lets the editor choose another one, and calls start with the default voice", "actual": "With a published voice that is no longer offered, the settings open, Channels names the voice and lets the editor choose another one, and calls start with the default voice", "result": "pass"}
+- 2026-12-31 — paused in converge after pass 2: session time budget
