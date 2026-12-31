@@ -4,9 +4,9 @@ issue: 674
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
+plan: done
+tasks: done
+analyze: in-progress
 analyze_passes: 0
 accepted_risks: 0
 approval: pending
@@ -51,3 +51,5 @@ as a person's answer or approval.
 - 2026-12-31 — agent decision Q7: when the voice has already answered the only question, the agent asks briefly how it can help — an agent must always answer something, and this repeats nothing
 - 2026-12-31 — agent decision (visual): no mockup and no diagram — no page changes, only a default text and the words of a conversation
 - 2026-12-31 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-31 — plan created or updated
+- 2026-12-31 — tasks created or updated
