@@ -717,6 +717,32 @@ def test_a_published_voice_that_is_no_longer_offered_blocks_neither_reading_nor_
     ]
 
 
+def test_the_settings_stay_usable_when_the_published_general_voice_is_missing(
+    validated_api, validator, configuration_graph
+) -> None:
+    from management_app.services.configuration_validation import ConversationLimits
+
+    client, repository = validated_api
+    live = copy.deepcopy(configuration_graph) | {"conversationSettings": {"voice": "gone"}}
+    repository.snapshot = revision(live, 1, "bootstrap-fixture")
+    validator.conversation_limits = lambda: ConversationLimits({"marin": "English"}, 1024)
+
+    def publish(**settings):
+        return client.put(
+            PATH,
+            json=live | {"conversationSettings": settings},
+            headers={"If-Match": repository.etag},
+        )
+
+    assert client.get(PATH).json()["conversationSettings"] == {"voice": "gone"}
+    refused = problem(publish(voice="lost"), 422)
+    assert [error["path"] for error in refused["errors"]] == ["conversationSettings.voice"]
+    assert publish(voice="gone", idleTimeoutSeconds=30).status_code == 200
+    assert publish(voice="marin").status_code == 200
+    # Once it is replaced, the missing voice is a new choice like any other.
+    assert problem(publish(voice="gone"), 422)["errors"][0]["rule_id"] == "conversation_voice"
+
+
 def test_own_words_for_being_an_ai_are_checked_on_save_and_publish(
     validated_api, validator, configuration_graph
 ) -> None:

@@ -778,9 +778,9 @@ sample doesn't choose the voice; press anywhere else on the card for that. "Samp
 means that the voice has no sample or that it can't be played. The voice can still be chosen and
 published.
 
-Management validation refuses a voice outside the runtime catalog (rule `conversation_voice`) and
-values outside the limits (rule `conversation_limit`); until the runtime status has been read, only
-an unchanged voice is accepted. The runtime refuses a revision with values outside the limits, but
+Management validation refuses a voice outside the runtime catalog (rule `conversation_voice`),
+unless it is the published one, and values outside the limits (rule `conversation_limit`). Until the
+runtime status has been read, only the published voice is accepted. The runtime refuses a revision with values outside the limits, but
 not because of its voice: calls then use another one.
 
 ### Creating the voice samples
@@ -900,6 +900,11 @@ line per community it may delegate for, taken from the routing descriptions (see
   language and the voice used instead, until you choose another one. If the catalog no longer has the
   expected language, Channels says that too, and calls still greet in it. A revision is written as
   `2.6.0` only with one of the two fields, and users with only the tester role receive neither.
+- **When the chosen voice is no longer offered (feature 642).** An update can remove `voice` from
+  the catalog. Text conversations don't change, and calls that would use it start with the default
+  voice of the environment. Channels names the missing voice and the voice used instead, until you
+  choose another one. You can publish other changes with the missing voice unchanged; every other
+  voice that the catalog doesn't have is refused.
 - **Numbers.** The shipped voice texts ask for order, invoice and phone numbers digit by digit in
   small groups ("eight, one, five" for 815), and for amounts and dates as people say them. The
   agents write these numbers in digits, exactly as given.

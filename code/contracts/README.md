@@ -47,8 +47,9 @@ only when an agent has the field, and tester projections don't carry it. Schema 
 (feature 606) adds two optional fields of `conversationSettings`:
 `expectedLanguage`, the English name of the language that calls start in, and `languageVoices`,
 1 to 20 voices by language, such as `{"German": "nuri"}`. Management writes `2.6.0` only when one
-of them is present, and tester projections carry neither. A new choice must be in the voice
-catalog; the runtime checks only the form and falls back when a voice is gone.
+of them is present, and tester projections carry neither. A new choice, also of the general
+`voice`, must be in the voice catalog; the runtime checks only the form and falls back when a voice
+is gone.
 `allowedContextFields` stays in relationships
 and community connections as stored but filters nothing. Both services accept `2.0.0`, `2.1.0`,
 `2.2.0`, `2.3.0`, `2.4.0`, `2.5.0` and `2.6.0`; unknown fields are refused. The optional `publication.releaseNote` (1 to

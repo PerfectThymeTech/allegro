@@ -778,6 +778,23 @@ def test_without_the_runtime_catalog_only_an_unchanged_voice_is_accepted(
     assert rules(validator.validate(configuration_graph)) == {"conversation_voice"}
 
 
+@pytest.mark.parametrize("listed", [True, False], ids=["known list", "unknown list"])
+def test_a_missing_general_voice_is_accepted_only_while_it_is_the_published_one(
+    validator, configuration_graph, listed
+):
+    if listed:
+        with_limits(validator)
+    previous = {**configuration_graph, "conversationSettings": {"voice": "gone"}}
+
+    def refused(voice):
+        graph = configuration_graph | {"conversationSettings": {"voice": voice}}
+        errors = validator.validate(graph, previous_revision=previous, publishing=True)
+        return [(error["path"], error["rule_id"]) for error in errors]
+
+    assert refused("gone") == []
+    assert refused("lost") == [("conversationSettings.voice", "conversation_voice")]
+
+
 def test_conversation_limits_come_from_the_status_body():
     from management_app.services.configuration_validation import ConversationLimits
 

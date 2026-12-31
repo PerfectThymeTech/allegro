@@ -32,7 +32,7 @@ to Q1.
 **Independent test**: With a missing published voice, open Channels, choose another voice and
 publish.
 
-- [ ] T003 [US1] Accept the general voice that is already published (FR-001, FR-003, FR-004) in `code/management/management_app/services/configuration_validation.py`
+- [X] T003 [US1] Accept the general voice that is already published (FR-001, FR-003, FR-004) in `code/management/management_app/services/configuration_validation.py`
   First write tests: with a known and an unknown list, the published missing voice is accepted and another missing one refused, in `code/management/tests/unit/test_configuration_validation.py`; and through the routes, the settings can be read, another change is published with the voice unchanged, an offered voice is published, and another missing one is refused, in `code/management/tests/contract/test_configuration_api.py`. Expected failure: 503 when reading.
   Documents: `docs/configuration-guide.md`, next to the voices of single languages (FR-011): what calls, Channels and publishing do with a missing general voice. In *Settings Page* there, the published voice is accepted when it is missing. The sentence about a new choice in `code/contracts/README.md` also covers the general voice.
   Check: `uv run --directory code/management --no-sync python -m pytest -q tests/unit/test_configuration_validation.py tests/contract/test_configuration_api.py` passes.
