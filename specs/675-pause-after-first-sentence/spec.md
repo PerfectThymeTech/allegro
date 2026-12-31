@@ -14,7 +14,7 @@ early answer still starts as soon as now, and an interruption still stops the re
 ```sdd-scope
 {
   "repair": true,
-  "expected": "In 90 percent of the early answers with a pause, the rest follows the first sentence after at most 0.6 seconds, and the time to the answer is not longer than in quality run 23.",
+  "expected": "In an automated call with a finished answer and a late or missing confirmation of the first sentence, the voice gets the rest within one second of its first word, once and in order.",
   "source": {
     "kind": "spec",
     "revision": "commit:7b21a5887914c6e9bc26ded04ccadb29c2196e3f",

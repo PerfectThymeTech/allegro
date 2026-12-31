@@ -2,10 +2,14 @@
 feature: 675-pause-after-first-sentence
 gate: implement
 round: 4
-status: open
+status: answered
 ---
 
-# Open question: the outcome that this pull request can prove
+# The outcome that this pull request can prove: answered
+
+@marvinbuss chose A in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/678#issuecomment-8257232302), which also
+approves the design with this one sentence changed, if the check of the sentence finds nothing new.
 
 The three tasks are done and pushed. The merge check still can't pass, and the reason is a sentence
 that I wrote into the spec, not the code.
@@ -31,8 +35,6 @@ first sentence, the voice gets the rest within one second of its first word, onc
 
 After A, I change only this sentence in the spec, repeat the checks of the design and ask you for the
 approval again, because each change of the spec needs one. The code stays as it is.
-
-Answer in one pull request comment: `@copilot Q9: A`
 
 Q1 to Q3 are answered in
 [this comment](https://github.com/PerfectThymeTech/allegro/pull/678#issuecomment-8255425447), and Q8 with
