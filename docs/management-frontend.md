@@ -1853,7 +1853,9 @@ whether callers are offered them; the Handovers tab and the count in the header 
 examples in `code/contracts/handover_vectors.py` compare its offered rows with the runtime's
 `handover_rules.destinations`, so change both sides together. Routing's rows are compared by
 community: the runtime also offers the other enabled agents of each one, which the tab says in one
-sentence instead of listing them. `handovers.py` adds the controls:
+sentence instead of listing them. The entry agent of the agent's own community is a fixed row,
+**Entry agent of this community**, with the chip **Locked** and no button to remove it, unless an arrow
+leads there already. Removing that arrow brings the fixed row back. `handovers.py` adds the controls:
 it remembers removed handovers for the browser session, so that adding one again restores the same
 draft. **Changed in draft** compares the item with the revision the editor
 loaded. All tabs stay mounted, which keeps typed text when the tab changes.

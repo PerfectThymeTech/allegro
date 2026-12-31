@@ -64,13 +64,15 @@ one still loads, and the voice assistant would describe that community by an emp
 
 Since feature 007 agents hand over with SDK handoffs instead of `route_community` and the other
 application handover tools. Each agent is offered one handoff per destination the pinned graph
-allows: its colleagues along its links, the entry agent of every community its community
+allows: its colleagues along its links, the entry agent of its own community (since feature 659 also
+without a link), the entry agent of every community its community
 connects to (a direct handover), Routing for another routable community, which it must name,
 and Goodbye. Routing is offered the entry agent of every enabled, routable community with an
 enabled entry and, since feature 587, every other enabled agent of these communities, also without
 a link. During a cross-community transfer it is offered only the agents of the pending
 destination. To keep an agent away from callers, disable it. In a very large configuration, the
-agents that don't fit into the model request are left out; the entry agents always stay. The
+agents that don't fit into the model request are left out; at Routing the entry agents always stay, and
+an ordinary agent loses only the way back to its entry agent, if no link leads there. The
 handoff descriptions are the agent's description (or name) and, for entry agents, the communities'
 routing descriptions, at Routing with the name of the community in front; no directory is added to the instructions. The offer is
 not authority: trusted code rechecks role, enabled state, community membership, entry identity
