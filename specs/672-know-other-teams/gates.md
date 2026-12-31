@@ -11,7 +11,7 @@ analyze_passes: 5
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -106,3 +106,8 @@ as a person's answer or approval.
 - 2026-12-31 — scope checked before T004: unchanged. The issue, the approved design and the diff so far agree, and T004 changes only the wording of one note in Agent Studio and the five named documents.
 - 2026-12-31 — T004 is written but not ticked: the new browser test failed twice on the old wording; still to run are the frontend build with the new wording, that browser test, the quick check and the docs check
 - 2026-12-31 — paused after T003: session time budget
+- 2026-12-31 — resumed: T004. Scope checked: unchanged. The issue has no new requirement, spec, plan and tasks match the approved design, and the diff so far holds only the approved changes.
+- 2026-12-31 — regression {"requirement":"specs/007-shared-conversation-history/contracts/handover.md#shipped-handover-rules","test":"code/backend/tests/integration/test_know_other_teams.py::test_an_agent_is_told_what_the_other_community_does","revision":"snapshot:567ac7392c6cd5ba0e04a27768bb24979db18fa4f27a6b8374cb9d4bfed819cd","expected":"An agent is told what the other communities and their agents do, so a request on another topic reaches the agent that can handle it, in text and in voice.","actual":"An agent is told what the other communities and their agents do, so a request on another topic reaches the agent that can handle it, in text and in voice.","result":"pass"}
+- 2026-12-31 — T004 done: the browser test of the note passes on the new wording with 2 cases, the quick check passes with 1712 tests, and the docs check passes. The five documents were read again
+- 2026-12-31 — scope compared on the final diff: the issue, the approved design at 040de78a and all changes agree. The impacts are unchanged, and only planned files differ
+- 2026-12-31 — implementation complete

@@ -39,7 +39,7 @@ Both stories are in one task, because the new text must never cost a handover.
 
 ## Phase 3: Agent Studio and documentation
 
-- [ ] T004 [US1] Say who reads an agent's description, in `code/management/management_app/pages/studio_inspector/instructions.py`, `docs/configuration-guide.md`, `docs/conversation-endpoints.md`, `docs/runbooks/communities.md`, `docs/runbooks/monitoring.md` and `docs/runbooks/text-history.md` (FR-007; design steps 6 and 7)
+- [X] T004 [US1] Say who reads an agent's description, in `code/management/management_app/pages/studio_inspector/instructions.py`, `docs/configuration-guide.md`, `docs/conversation-endpoints.md`, `docs/runbooks/communities.md`, `docs/runbooks/monitoring.md` and `docs/runbooks/text-history.md` (FR-007; design steps 6 and 7)
   - Test first, in `code/management/tests/browser/test_studio_inspector.py`: the note of an entry agent and of another agent, with the words of the plan.
   - The guide: who reads the description, and that its topics belong at the beginning. The endpoint description: the texts and choices for Routing and connected communities, "not sure" and its limits, and what is left out first. The runbooks: what an agent is told about other communities, the value 0 of `agents_left_out`, and what the own community in `pendingDestination` means.
   - Check: run `<ci> frontend` once, then the changed test. `<ci> check` and `uv run --project code/tools --locked python code/tools/scripts/verify_docs.py` pass. A read of the five documents finds no sentence that says that an agent learns only the names of other communities.

@@ -68,10 +68,11 @@ application handover tools. Each agent is offered one handoff per destination th
 allows: its colleagues along its links, the entry agent of its own community (since feature 659 also
 without a link), the entry agent of every community its community
 connects to (a direct handover), Routing for another routable community, which it must name
-unless it isn't sure which one can help, and Goodbye. Routing is offered the entry agent of every enabled, routable community with an
-enabled entry and, since feature 587, every other enabled agent of these communities, also without
+unless it isn't sure which one can help, and Goodbye. Routing is offered the entry agent of every
+enabled, routable community with an enabled entry and, since feature 587, every other enabled agent of these communities, also without
 a link. During a cross-community transfer it is offered only the agents of the pending
-destination, or of all communities that the agent could have named if it wasn't sure. To keep an agent away from callers, disable it. In a very large configuration, the
+destination, or of all communities that the agent could have named if it wasn't sure. To keep an
+agent away from callers, disable it. In a very large configuration, the
 agents that don't fit into the model request are left out; at Routing the entry agents always stay, and
 an ordinary agent loses only the way back to its entry agent, if no link leads there. The
 handoff descriptions are the agent's description (or name) and, for entry agents, the communities'

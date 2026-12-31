@@ -1021,7 +1021,8 @@ agent that has the request must answer. It then says what it can't do and what i
 - **Description.** At most 1 KiB of UTF-8; a longer one is refused with
   `configuration_text_too_large` at `agents[N].description`. Describe what the agent handles,
   not how. Routing's choice of an entry agent uses the community's routing description. When Routing
-  chooses between agents, it also sees the name of each agent's community, so agents of two communities can have the same name.
+  chooses between agents, it also sees the name of each agent's community, so agents of two
+  communities can have the same name.
 - **What other communities read.** An agent is told about each community that it can reach directly
   or through Routing: at most the first 200 characters of the routing description, and the name and at
   most the first 100 characters of the description of each enabled agent. With many communities or
