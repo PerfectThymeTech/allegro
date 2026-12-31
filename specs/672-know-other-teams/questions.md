@@ -1,104 +1,53 @@
 ---
 feature: 672-know-other-teams
 gate: analyze
-round: 3
+round: 4
 status: open
-presentation_id: K672-3
 ---
 
-# Open question: analyze pass 4
+# Approval: analyze round 4
 
-Answer in one pull request comment, for example `@copilot K672-3 Q16: yes`. `yes` takes the recommendation.
+No finding is open. The design to approve is `040de78a`:
+[spec](https://github.com/PerfectThymeTech/allegro/blob/040de78aa22ed7142a4b77743fc47c6ed90e407c/specs/672-know-other-teams/spec.md), [plan](https://github.com/PerfectThymeTech/allegro/blob/040de78aa22ed7142a4b77743fc47c6ed90e407c/specs/672-know-other-teams/plan.md) and [tasks](https://github.com/PerfectThymeTech/allegro/blob/040de78aa22ed7142a4b77743fc47c6ed90e407c/specs/672-know-other-teams/tasks.md).
 
-Your answers to Q12 to Q14 are in the design, and the check confirms them. It found one new HIGH point, which I may not
-settle myself. The approval to implement follows as a separate question.
-
-"Team" means a community in Agent Studio. The design is [`1b041326`](https://github.com/PerfectThymeTech/allegro/blob/1b0413267ce3cc96fc8a5af93bdcea49920c988b/specs/672-know-other-teams/plan.md).
-
-## Ready
-
-## Q16: Connection in the tests
-
-**Question:** On which connections do we test that both teams learn about each other through Routing? (F6, HIGH)
-
-Why it matters: The spec expects the handover to Routing for all 4 agents of R16. But the test graph that I took for R16 connects Billing directly to Technical Support. The 2 agents of Billing then get a direct handover and none to Routing, so 4 of the 8 cases can't pass. I ran the present code on this graph, and it confirms this. I can't see whether R16 in `int` has this connection.
-
-**Recommended:** Option A: test it without the connection. The issue asks for a test for each team without a connection to the others, and this holds whatever R16 looks like in `int`. The product stays the same, only the test and two sentences of the spec change.
-
-| Option | Description |
-| --- | --- |
-| A | Test it without the connection between the teams: 4 agents, in text and voice, 8 cases. The case of Tech Desk also runs with the connection, as in the reported call. T002 tests the text for connected teams. |
-| B | Keep the connection. The 2 agents of Technical Support are tested for Routing, and the 2 of Billing for their direct handover to Tech Desk. No test then shows Billing without a connection. |
-| Short | Your own resolution, up to 10 words |
-
-Depends on: none. Covers: [F6: spec.md, SC-002](https://github.com/PerfectThymeTech/allegro/blob/1b0413267ce3cc96fc8a5af93bdcea49920c988b/specs/672-know-other-teams/spec.md#measurable-outcomes).
-
-## Settled
-
-- Your answers to Q12 to Q14 (K672-2) are in [the questions of pass 2](https://github.com/PerfectThymeTech/allegro/blob/8124e8b4c5286342c7945967210c96963390178d/specs/672-know-other-teams/questions.md) and in the spec. F2, F3 and F5 are
-  resolved.
-- F7 (MEDIUM), a connected team that isn't routable: it keeps its direct handover, as today, and gets the new text
-  (agent decision Q15).
-
-## Presentation record
-
-For the agent that applies the answer:
-
-```json
-{"gate": "analyze", "revision": "commit:1b0413267ce3cc96fc8a5af93bdcea49920c988b", "presentation_id": "K672-3", "ready_ids": ["Q16"], "prior_ids": ["K672-1", "K672-2"]}
-```
+An independent review agent checked the whole design in pass 4. Its only open finding was F6, which your answer to Q16
+settles. As you asked, pass 5 covers only the places that changed since then. I did it myself, without the review agent.
 
 ### Analysis scan
 
 ```json
-{"revision": "commit:1b0413267ce3cc96fc8a5af93bdcea49920c988b", "pass": 4, "finding_ids": ["F6"]}
+{"revision": "commit:040de78aa22ed7142a4b77743fc47c6ed90e407c", "pass": 5, "finding_ids": []}
 ```
 
-```json
-[
- {
-  "feature": "672-know-other-teams",
-  "id": "Q16",
-  "decision": "test-connections",
-  "question": "On which connections do we test that both teams learn about each other through Routing?",
-  "scope": "US1 scenario 3, SC-002 and T001; tests only",
-  "premises": [
-   "The graph of the tests of #659 connects Billing directly to Technical Support.",
-   "An agent isn't offered Routing if its team is connected to every other team.",
-   "R16 isn't in the repository, so its real connections are unknown here.",
-   "The issue asks for a test for each team without a connection to the others."
-  ],
-  "consequences": "Decides which cases prove SC-002. The behavior of the product is the same with both options.",
-  "prerequisites": [],
-  "options": {
-   "A": "Test it without the connection between the teams: 4 agents, in text and voice, 8 cases. The case of Tech Desk also runs with the connection, as in the reported call. T002 tests the text for connected teams.",
-   "B": "Keep the connection. The 2 agents of Technical Support are tested for Routing, and the 2 of Billing for their direct handover to Tech Desk. No test then shows Billing without a connection.",
-   "Short": "Your own resolution, up to 10 words"
-  },
-  "recommendation": "A",
-  "rationale": "test it without the connection. The issue asks for a test for each team without a connection to the others, and this holds whatever R16 looks like in `int`. The product stays the same, only the test and two sentences of the spec change.",
-  "requirements": [
-   "https://github.com/PerfectThymeTech/allegro/blob/1b0413267ce3cc96fc8a5af93bdcea49920c988b/specs/672-know-other-teams/spec.md#measurable-outcomes"
-  ],
-  "findings": [
-   {
-    "revision": "commit:1b0413267ce3cc96fc8a5af93bdcea49920c988b",
-    "pass": 4,
-    "id": "F6",
-    "severity": "HIGH",
-    "location": "spec.md, US1 scenario 3 and SC-002; tasks.md, T001",
-    "summary": "The spec expects the handover to Routing for all 4 agents, but both agents of Billing have a direct connection in the named graph and get no handover to Routing.",
-    "source": "https://github.com/PerfectThymeTech/allegro/blob/1b0413267ce3cc96fc8a5af93bdcea49920c988b/specs/672-know-other-teams/spec.md#measurable-outcomes"
-   }
-  ],
-  "evidence": [],
-  "escalation": "HIGH findings are decided by a person.",
-  "presented": {
-   "gate": "analyze",
-   "revision": "commit:1b0413267ce3cc96fc8a5af93bdcea49920c988b",
-   "presentation_id": "K672-3",
-   "status": "ready"
-  }
- }
-]
-```
+## Q17: Implementation approval
+
+**Question:** Do you approve the spec, plan, and tasks for implementation? Approving also confirms these agent decisions: Visual: only the wording of the note under the handover description changes in Agent Studio, no diagram (no new controls); Q4: after "not sure", Routing stays limited to these teams as long as after a named team today (one rule for both); Q5: a request that would be too large gets today's handover, without "not sure" (nothing that fits today becomes too large); Q7: the shipped platform rule about naming a team stays (published revisions have their own copy, so the handover has to explain "not sure" anyway); Q10: "not sure" is a flag next to the list of teams (the examples shared with Agent Studio stay as they are).
+
+**Recommended:** Option A: the design follows all your answers, the change stays small with 4 tasks, and no finding is open.
+
+Why it matters: implementation starts automatically once you approve. T001 reproduces the fault, T002 adds the text about
+the other teams, T003 adds "not sure", and T004 updates the note and five documents.
+
+| Option | Description |
+| --- | --- |
+| A | Approve: start implementation |
+| B | Request changes (describe them, or name an agent decision to overturn) |
+
+To approve, comment `@copilot approve` on the pull request. Approval doesn't authorize a merge.
+
+Worth knowing before you decide:
+
+- **Connected teams**: an agent reads at most 200 characters of their description, today up to 1,000. This follows from
+  your answer to Q3.
+- **Descriptions of agents**: other teams get at most the first 100 characters. A topic that is named later doesn't
+  reach them. The guide will say that topics belong at the beginning.
+- **Many teams**: with names of about 20 characters, more than 40 are named. With the longest allowed names of 128
+  characters, it is 7 (Q12).
+- **Previous version**: if it is deployed again, a text conversation that waits at Routing after "not sure" goes back to
+  its own team once (Q13).
+- **Ratings**: the first review agent rated F2, F3 and F4 HIGH, and later F3 CRITICAL. I rated them MEDIUM. You decided
+  F2 (Q13) and F3 (Q12) yourself, and F4 is Q10 above. All three are resolved.
+- **After the deployment**: tests can't show what the real model chooses. "E2E 09" and the check of an unsure agent are
+  step 4 of the [quickstart](https://github.com/PerfectThymeTech/allegro/blob/040de78aa22ed7142a4b77743fc47c6ed90e407c/specs/672-know-other-teams/quickstart.md).
+
+Your answers to Q12 to Q14 (K672-2) and Q16 (K672-3) are in the spec, with links. You confirmed Q15 with Q16.

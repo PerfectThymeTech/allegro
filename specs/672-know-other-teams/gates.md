@@ -1,13 +1,13 @@
 ---
 feature: 672-know-other-teams
 issue: 672
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 4
+analyze: passed
+analyze_passes: 5
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -88,3 +88,6 @@ as a person's answer or approval.
 - 2026-12-31 — directions with this answer: no further check of the whole design, look only at the changed places, settle what is left, then ask for approval
 - 2026-12-31 — gates reopened from clarify, because the spec changed for Q16
 - 2026-12-31 — clarify, plan and tasks closed again; a fresh scan of the changed sentences found no remaining questions. Still 4 tasks, and T001 has 10 cases
+- 2026-12-31 — analyze pass 5 at the design commit 040de78a, limited to the changed places as directed and done by the implementing agent: F6 is resolved, nothing new. A run of the present code confirms that all 4 agents get the handover to Routing without the connection, and only the agents of Technical Support with it
+- 2026-12-31 — analyze passed after 5 pass(es); waiting for approval
+- 2026-12-31 — Project checks: run 4996 for cab19d82 was cancelled, like the other 11 newest runs of Foundation CI, also of other pull requests. The run for the last push is named in the pull request comment and is not waited for
