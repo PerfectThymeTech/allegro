@@ -75,6 +75,12 @@ of 11.9 minutes:
   then uses its own cache ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/658#issuecomment-8238519714))
 - Q3: How much shorter must the short run be? → At most 7 minutes, because Q1 expects about 5.6
   of 11.9 minutes and runners differ (agent decision Q3)
+- Q4: What if the job that finds the changed files fails? → Without an answer from it, everything
+  runs. `Project checks` fails in any case (agent decision Q4)
+- Q5: Does a cancelled run make the next one complete? → Only if its commit changed files outside
+  `specs/`. The comparison goes back to the last commit that passed, as today (agent decision Q5)
+- Q7: Is every new test that reads `specs/` noticed? → Only if it names a path there. The merge
+  queue runs the others (agent decision Q7)
 
 ## User Scenarios & Testing
 
@@ -127,14 +133,17 @@ As a maintainer, I want `Project checks` to stay strict, so that untested code c
 ### Edge Cases
 
 - The queue run of the commit failed, was cancelled or can't be read: everything runs on `main`.
-- The last CI run of the pull request was cancelled or failed: the next push runs everything,
-  also if it changes only `specs/`.
+- The CI run of a commit that changed files outside `specs/` was cancelled or failed: the next
+  push runs everything, also if it changes only `specs/`. If the cancelled commit changed only
+  `specs/`, the next such push gets the short run, because the last commit that passed counts.
 - A run started by hand: everything runs.
-- A new test of the tools reads `specs/` but is missing in the list of FR-003: the tests of the
-  CI policy fail, so it can't be forgotten.
+- A new test of the tools names a path below `specs/` but is missing in the list of FR-003: the
+  tests of the CI policy fail. A test that finds its files without naming a path isn't noticed
+  there, but the merge queue runs it before the merge.
 - A `uv.lock` changed on `main`: the next run of each pull request downloads the packages
   itself. This makes the preparation slower once and changes no result.
-- The job that finds the changed files fails: everything runs, and `Project checks` fails as today.
+- The job that finds the changed files fails without an answer: everything runs. `Project checks`
+  fails whenever this job fails, as today.
 
 ## Requirements
 

@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: pending
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -49,3 +49,12 @@ as a person's answer or approval.
 - 2026-12-30 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-31 — plan created or updated
 - 2026-12-31 — tasks created or updated
+- 2026-12-31 — independent design review during analyze pass 1: no way for untested code to pass; three findings, all checked and right
+- 2026-12-31 — analyze pass 1 of commit cb388e85: F1, F2 and F3 MEDIUM, F4 LOW; no CRITICAL or HIGH
+- 2026-12-31 — spec, plan and tasks corrected for F1 to F4; clarify and all later gates reopened
+- 2026-12-31 — agent decision Q4 (F1, MEDIUM): everything runs if the job that finds the changed files fails without an answer — if it fails later, Project checks is red anyway, so no further condition is needed
+- 2026-12-31 — agent decision Q5 (F2, MEDIUM): a cancelled run makes the next one complete only if its commit changed files outside specs — this is how the present comparison works, and FR-003 already says so
+- 2026-12-31 — agent decision Q6 (F3, MEDIUM): T004 names the test that forbids conditions on steps — otherwise the commit of T004 would be red
+- 2026-12-31 — agent decision Q7 (F4, LOW): the spec states that a test without a named path is only run by the merge queue — the plan already had this limit
+- 2026-12-31 — clarify: fresh scan after the corrections found no question for a person; scope, FR-001 to FR-009 and the human answers are unchanged
+- 2026-12-31 — plan and tasks checked again against the corrected spec; still 5 tasks

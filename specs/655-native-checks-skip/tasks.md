@@ -37,7 +37,9 @@ The commands are in [quickstart.md](quickstart.md).
   First add a test to `code/tools/tests/test_ci_policy.py` that evaluates the real conditions
   of the steps for each case in the data model, and see it fail because every step always runs.
   It requires exactly one of the complete and the short steps wherever the job runs, and no
-  condition on the other steps. Then add the step and the conditions. In
+  condition on the other steps. Then add the step and the conditions. In the same commit,
+  `test_draft_predictions_cannot_route_or_skip_validation`, which forbids a condition on any
+  step, allows exactly these four and stays strict for all others. In
   `code/tools/tests/test_static_checks.py`, the Windows steps are compared without the
   conditions of `native`.
   Check: both test files and `ci.py check` pass. `windows-validation.yml` is unchanged.

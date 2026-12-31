@@ -74,7 +74,7 @@ the merge queue stay as they are: they need `code=true`, so a short run never st
 | `test_ci_policy.py`, `test_project_checks_accepts_only_allowed_skips` | the real check of the results, with `native` skipped, failed, cancelled and missing for each event |
 | `test_ci_policy.py`, new | the list of test files is complete |
 | `test_static_checks.py`, new | `check-specs` passes only files below `specs/` to `pre-commit`, runs the two test files, and fails if one fails or if there is no file |
-| Both files, changed | the rules that forbid any condition on `native`; Windows still runs the same commands as `native` |
+| Both files, changed | the rules that forbid any condition on `native` or its steps now allow exactly the planned ones; Windows still runs the same commands as `native` |
 
 ### Guides (FR-009)
 
@@ -91,7 +91,7 @@ the merge queue stay as they are: they need `code=true`, so a short run never st
 | --- | --- |
 | A wrong skip counts as green | `Project checks` accepts it only for `push` with `code=false`; the tests run the real check for each event |
 | Neither the long nor the short steps run, and the job is green | A test requires exactly one of the two in each case where the job runs |
-| `Changed files` fails or gives no value | `native` runs completely, and `Project checks` fails as today |
+| `Changed files` fails or gives no value | Without a value, `native` runs completely. If the job fails after it gave its value, for example while cleaning up, `native` follows the value. `Project checks` fails either way, as today |
 | A secret in `specs/` isn't found | The secret scan runs with the same settings as today, and again in the queue |
 | A new test reads `specs/` and is forgotten | The test of the list fails in the pull request that adds it. If the new test finds its files without naming a path, only the queue runs it |
 | A pull request deletes or renames a file that a test reads | The list is fixed, so the test still runs and fails |

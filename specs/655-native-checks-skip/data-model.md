@@ -11,7 +11,7 @@ Nothing is stored. `Changed files` gives one value, `code`, and these are all ca
 | `push` | `true` | no green queue run for this commit | runs | complete |
 | `push` | `false` | the queue has passed this commit | **skipped** | none |
 | `workflow_dispatch` | none | `Changed files` is skipped | runs | complete |
-| any other | none | `Changed files` failed | runs | complete |
+| any other | none | `Changed files` failed without a value | runs | complete |
 
 | Step of `native` | Complete | Short |
 | --- | --- | --- |
