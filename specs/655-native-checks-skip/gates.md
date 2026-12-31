@@ -1,13 +1,13 @@
 ---
 feature: 655-native-checks-skip
 issue: 655
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -58,3 +58,5 @@ as a person's answer or approval.
 - 2026-12-31 — agent decision Q7 (F4, LOW): the spec states that a test without a named path is only run by the merge queue — the plan already had this limit
 - 2026-12-31 — clarify: fresh scan after the corrections found no question for a person; scope, FR-001 to FR-009 and the human answers are unchanged
 - 2026-12-31 — plan and tasks checked again against the corrected spec; still 5 tasks
+- 2026-12-31 — analyze pass 2: no findings, also in the second look of the independent review
+- 2026-12-31 — analyze passed after 2 pass(es); waiting for approval
