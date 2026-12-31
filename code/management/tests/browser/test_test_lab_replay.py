@@ -21,10 +21,41 @@ from tests.browser.test_test_lab import (  # noqa: F401
     voice_clock,
     voice_page,
 )
-from tests.browser.test_theme import tab_to
+from tests.browser.test_theme import tab_to, wait_until
 from tests.conftest import configuration_graph_document
 
 pytestmark = pytest.mark.browser
+
+
+class HeldEnd:
+    """Holds the confirmed end of a replay, the second session, until the test releases it."""
+
+    def __init__(self):
+        self.sockets, self.held, self.closed = [], [], []
+
+    def watch(self, socket, server):
+        """Add a session and keep the service's own close from overtaking the held message."""
+        self.sockets.append(socket)
+
+        def close(code, reason):
+            self.closed.append(socket)
+            server.close()
+
+        socket.on_close(close)
+        server.on_close(lambda code, reason: None)
+
+    def holds(self, socket, event):
+        if self.sockets.index(socket) != 1 or event["type"] != "ended":
+            return False
+        self.held.append(json.dumps(event))
+        return True
+
+    def release(self, page):
+        """Wait until the page has handled the end: it closes the connection in the same task."""
+        wait_until(page, lambda: self.held)
+        assert self.sockets[1] not in self.closed
+        self.sockets[1].send(self.held.pop())
+        wait_until(page, lambda: self.sockets[1] in self.closed)
 
 
 def steps(*agents, tools=(), **changes):
@@ -319,11 +350,12 @@ def test_keyboard_compares_with_another_version_and_goes_on_writing(
 ):
     page, (earlier, live) = voice_page, two_revisions
     old, new = (f"R{version['revisionNumber']}" for version in (earlier, live))
-    sockets, held, waiting = [], [], [True]
+    sockets, held, waiting, end = [], [], [True], HeldEnd()
 
     def relay(socket):
         sockets.append(socket)
         number, server = len(sockets), socket.connect_to_server()
+        end.watch(socket, server)
         answers, completed = [], []
         socket.on_message(server.send)
 
@@ -343,7 +375,7 @@ def test_keyboard_compares_with_another_version_and_goes_on_writing(
                 number == 2 and waiting and completed[1:] and event["type"] == "text.delta"
             ):
                 held.append(event)
-            else:
+            elif not end.holds(socket, event):
                 socket.send(json.dumps(event))
 
         server.on_message(receive)
@@ -385,6 +417,7 @@ def test_keyboard_compares_with_another_version_and_goes_on_writing(
     while held:
         sockets[1].send(json.dumps(held.pop(0)))
     expect(status).to_have_text("Replay finished.")
+    end.release(page)
     expect(status).to_have_role("status")
     assert page.evaluate("[media.requests, media.tickets.length]") == [0, 2]
     first, second = (page.get_by_role("group", name=f"Turn {turn}") for turn in (1, 2))
@@ -415,13 +448,47 @@ def test_keyboard_compares_with_another_version_and_goes_on_writing(
     expect(compare).to_be_hidden()
 
 
+@pytest.mark.parametrize("voice_page", ["lab-revision-light"], indirect=True)
+def test_going_back_before_the_replay_has_ended_focuses_the_conversation(
+    two_revisions,  # noqa: F811
+    voice_page,  # noqa: F811
+):
+    page, end = voice_page, HeldEnd()
+
+    def relay(socket):
+        server = socket.connect_to_server()
+        end.watch(socket, server)
+        socket.on_message(server.send)
+        server.on_message(
+            lambda message: end.holds(socket, json.loads(message)) or socket.send(message)
+        )
+
+    page.route_web_socket(re.compile("/v1/console/sessions"), relay)
+    page.reload(wait_until="networkidle")
+    say(page, "First")
+    compare = page.get_by_role("button", name="Compare with…")
+    compare.press("Enter")
+    page.get_by_role("alertdialog").get_by_role("button", name="Start replay").press("Enter")
+    expect(page.locator("#test-comparison-status")).to_have_text("Replay finished.")
+    wait_until(page, lambda: end.held)
+    page.get_by_role("button", name="Back to session").press("Enter")
+    messages = page.locator("#test-messages")
+    expect(messages).to_be_focused()
+    expect(compare).to_be_disabled()
+    expect(compare).to_have_accessible_description("The last replay is still ending.")
+    end.release(page)
+    expect(compare).to_be_enabled()
+    expect(messages).to_be_focused()
+
+
 def test_a_voice_session_on_a_draft_is_replayed_as_the_understood_words(
     browser, editor_host_factory
 ):
-    sent = []
+    sent, end = [], HeldEnd()
 
     def relay(socket):
         server, added = socket.connect_to_server(), []
+        end.watch(socket, server)
 
         def forward(message):
             if isinstance(message, str):
@@ -433,6 +500,8 @@ def test_a_voice_session_on_a_draft_is_replayed_as_the_understood_words(
                 return socket.send(message)
             event = json.loads(message)
             event["sequence"] += len(added)
+            if end.holds(socket, event):
+                return
             socket.send(json.dumps(event))
             if event["type"] == "ready" and event.get("mode") == "speech":
                 added.append(1)
@@ -478,6 +547,7 @@ def test_a_voice_session_on_a_draft_is_replayed_as_the_understood_words(
             expect(dialog).to_contain_text("This replay stores the caller's words")
             dialog.get_by_role("button", name="Start replay").press("Enter")
             expect(page.locator("#test-comparison-status")).to_have_text("Replay finished.")
+            end.release(page)
             assert "I moved" in [message.get("text") for message in sent]
             page.get_by_role("button", name="Back to session").press("Enter")
             expect(text).to_be_focused()

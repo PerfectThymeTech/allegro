@@ -505,6 +505,8 @@ For the [replay and comparison](management-frontend.md#test-lab-page),
 agents or tools, incomplete steps, a failed or too long turn, a full runtime, more than 20
 turns, stopping in the middle of an answer and leaving. On the real page it covers one keyboard
 journey in both themes and at 320 px, and a voice session on a draft that changes afterwards.
+Both wait until the end of the replay is confirmed before they go back to the session. A third
+test goes back earlier and expects the focus on the conversation.
 `tests/unit/test_test_replay_state.py` covers what each role is offered, a changed draft, a
 version that is gone or can't be read, and a question closed during its check. The [feature's
 validation](../specs/159-test-lab-replay-compare/quickstart.md) lists the steps by hand.
