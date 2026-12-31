@@ -11,7 +11,7 @@ check comes from [quickstart.md](quickstart.md).
 
 **Independent test**: The regression of T001.
 
-- [ ] T001 [US1] Reproduce `specs/363-voice-callers/spec.md#FR-009` with `code/management/tests/unit/test_voice_conversation_words.py::test_words_of_the_next_sentence_start_the_next_message`; expected failure: "Invoice thirty," stands in the message before, because it arrives while that message is open; fix task T002
+- [X] T001 [US1] Reproduce `specs/363-voice-callers/spec.md#FR-009` with `code/management/tests/unit/test_voice_conversation_words.py::test_words_of_the_next_sentence_start_the_next_message`; expected failure: "Invoice thirty," stands in the message before, because it arrives while that message is open; fix task T002
   A new file with one call through the stand-in for the runtime. The agent says "I'll check." and, after a pause of 1.2 seconds, "Invoice thirty, forty is due.", whose words arrive 0.4 seconds early. It runs with the same agent and with a change of the agent in between (FR-007, SC-001). It sends `transcript.delta` with times itself, so it doesn't need the changed stand-in.
   Check: `uv run --directory code/management --no-sync python -m pytest -q tests/unit/test_voice_conversation_words.py` fails for both because of that text.
 - [ ] T002 [US1] Fix `specs/363-voice-callers/spec.md#FR-009` in `code/management/management_app/services/voice_conversation.py`; rerun `code/management/tests/unit/test_voice_conversation_words.py::test_words_of_the_next_sentence_start_the_next_message`
