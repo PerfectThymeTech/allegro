@@ -2,7 +2,7 @@
 feature: 680-stray-draft-line
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P680C1
 ---
 
@@ -36,6 +36,8 @@ Why it matters: The issue asks that no other place uses such a class. The search
 | Short | A different short answer (at most 5 words) |
 
 Depends on: none. Covers: FR-005 in the [spec](spec.md).
+
+**Answer:** A, by @marvinbuss on 2026-12-31 ([comment](https://github.com/PerfectThymeTech/allegro/pull/681#issuecomment-8255831761)).
 
 ## Blocked
 

@@ -1,9 +1,9 @@
 ---
 feature: 680-stray-draft-line
 issue: 680
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -46,3 +46,6 @@ as a person's answer or approval.
 - 2026-12-31 — reproduction in the browser: with a draft open the line was visible in all 18 combinations of three pages, two themes and three window widths, and the title stood 24 pixels too low; the word Loading was visible on all 5 pages checked in the new and in the old console
 - 2026-12-31 — design trial, discarded: with the usual way of hiding text alone, Loading stayed visible on Dashboard and Test of the old console, because these two pages do not have that style; with the style added there, both texts were hidden everywhere and stayed available to a screen reader
 - 2026-12-31 — clarify round 1: 1 question(s) posted as P680C1
+- 2026-12-31 — scope comparison on resume: issue, linked spec 129, artifacts and diff compared; the answer to Q1 narrows nothing but FR-005, no application code is changed, still a repair and no other impact
+- 2026-12-31 — clarify round 1: 1 answered, 0 deferred; Q1 is A, by marvinbuss in comment 8255831761 on pull request 681
+- 2026-12-31 — clarify passed after 1 round(s); fresh scan found no remaining questions

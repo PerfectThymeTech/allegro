@@ -57,7 +57,12 @@ effect anywhere in the console. No other text uses this mark.
 
 ## Clarifications
 
-No answers yet. The first round is in [questions.md](questions.md).
+### Session 2026-12-31
+
+- Q: Do three harmless names without a style also count as "a class that isn't
+  defined"? → A: No. Only names that are meant to change the look count, so
+  `allegro-size-default`, `allegro-chip-default` and `nodrag` stay as they are
+  (Q1, FR-005; @marvinbuss, [comment](https://github.com/PerfectThymeTech/allegro/pull/681#issuecomment-8255831761)).
 
 ## User Scenarios & Testing
 
@@ -100,8 +105,10 @@ title and read the page with a screen reader.
 - **FR-003**: Both texts MUST stay available to a screen reader, each once as a status.
 - **FR-004**: Both texts MUST use the way of hiding text that the rest of the console
   uses.
-- **FR-005**: No other place in the console may use a style name that isn't defined.
-  [NEEDS CLARIFICATION: Q1, whether three harmless names count]
+- **FR-005**: No other place in the console may use a style name that is meant to
+  change the look but isn't defined. Names that only say "standard size"
+  (`allegro-size-default`, `allegro-chip-default`) and the marker that the graph
+  library reads (`nodrag`) don't count and stay as they are.
 
 ## Success Criteria
 
@@ -110,6 +117,7 @@ title and read the page with a screen reader.
 - **SC-002**: Neither text can be seen on any page of the console, and the browser
   still offers each of them to a screen reader exactly once.
 - **SC-003**: A browser test of each text fails before the repair and passes after it.
+- **SC-004**: A search of the console finds no use of the mark without an effect any more.
 
 ## Assumptions
 
