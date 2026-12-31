@@ -90,7 +90,11 @@ Diagram decision: not required
   in `int`. If none is recorded, a new issue follows. "E2E 09" stays the acceptance of this issue. (@marvinbuss,
   [answer](https://github.com/PerfectThymeTech/allegro/pull/676#issuecomment-8255982823))
 - Q: What is an agent told about a connected community that isn't routable? → A: The same as about every other
-  connected one. Such a handover is offered today, and FR-001 and FR-006 keep it. (agent decision Q15)
+  connected one. Such a handover is offered today, and FR-001 and FR-006 keep it. (agent decision Q15,
+  confirmed by @marvinbuss, [answer](https://github.com/PerfectThymeTech/allegro/pull/676#issuecomment-8256339731))
+- Q: On which connections do we test that both teams learn about each other through Routing? (Q16) → A: Option A.
+  Without the connection between the teams, for all 4 agents, and at Tech Desk also with it. (@marvinbuss,
+  [answer](https://github.com/PerfectThymeTech/allegro/pull/676#issuecomment-8256339731))
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -100,7 +104,8 @@ A caller at Technical Support asks for an order and gets the answer.
 
 **Why this priority**: It is the reported fault. The caller got no help for something that the service can do.
 
-**Independent Test**: Use the communities and arrows of R16 and look at what each agent is told about Routing.
+**Independent Test**: Use the communities and arrows of R16, without a connection between the communities, and look at
+what each agent is told about Routing.
 
 **Acceptance Scenarios**:
 
@@ -108,8 +113,9 @@ A caller at Technical Support asks for an order and gets the answer.
    handover to Routing says what Billing and its agents do, including orders and deliveries, and the request
    can reach Order Status.
 2. **Given** Device Repair is active, **When** the caller asks the same, **Then** the same holds.
-3. **Given** Billing Desk or Order Status is active, **When** the caller asks about a broken device, **Then**
-   the handover to Routing says what the technical community and its agents do.
+3. **Given** Billing isn't connected to Technical Support, and Billing Desk or Order Status is active, **When** the
+   caller asks about a broken device, **Then** the handover to Routing says what the technical community and its
+   agents do.
 
 ---
 
@@ -196,8 +202,9 @@ A configuration with many communities and long descriptions still runs, with all
 
 - **SC-001**: With the communities and arrows of R16, the handover to Routing at Tech Desk names orders and
   deliveries, with at most 500 characters.
-- **SC-002**: For each of the 4 working agents of R16, in text and in voice, the handover to Routing says what
-  the other community and its agents do: 8 of 8 cases.
+- **SC-002**: For each of the 4 working agents of R16, without a connection between the communities, in text and in
+  voice, the handover to Routing says what the other community and its agents do: 8 of 8 cases. At Tech Desk it
+  says the same if Billing is connected to Technical Support: 2 of 2 cases.
 - **SC-003**: With the largest allowed configuration, the text keeps its limit of 1,000 characters, and every
   handover that is offered today is still offered.
 - **SC-004**: After the deployment, the recorded call "E2E 09" reaches Order Status.
@@ -213,5 +220,7 @@ A configuration with many communities and long descriptions still runs, with all
 
 - R16 isn't in the repository. Its communities, agents and arrows are taken from the issue and from the tests
   of #659. The tests give Billing and Order Status descriptions that mention orders and deliveries.
+- The graph of the tests of #659 connects Billing to Technical Support. Whether R16 does isn't known here, so the
+  tests cover both (Q16).
 - Tests decide what an agent is told and which handovers work. Whether the real model chooses well is checked
   in the recorded call.

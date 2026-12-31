@@ -1,7 +1,7 @@
 ---
 feature: 672-know-other-teams
 issue: 672
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -82,3 +82,9 @@ as a person's answer or approval.
 - 2026-12-31 — analyze pass 4 at the design commit 1b041326: the review agent confirmed that F7 is resolved and found nothing new. F6 HIGH is the only open finding
 - 2026-12-31 — analyze pass 4: 1 finding(s) posted as questions, Q16 for F6
 - 2026-12-31 — Project checks: pending, not waited for, as directed. The run for 8124e8b4 was number 4992 and was cancelled. The run for the last push is named in the pull request comment
+- 2026-12-31 — scope compared on resume: the issue is unchanged, main has only a test of Test Lab that is new, and no product code exists. The answer to Q16 changes the test cases and two sentences of the spec, not the impacts
+- 2026-12-31 — analyze pass 4: Q16 A answered by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/676#issuecomment-8256339731, for the design commit 1b041326. The question is at https://github.com/PerfectThymeTech/allegro/blob/cab19d824c97734387e8bb16c09414230fc44f2d/specs/672-know-other-teams/questions.md
+- 2026-12-31 — Q16 (F6): the 8 cases run without the connection between the teams, and Tech Desk also with it. Q15 is confirmed in the same comment
+- 2026-12-31 — directions with this answer: no further check of the whole design, look only at the changed places, settle what is left, then ask for approval
+- 2026-12-31 — gates reopened from clarify, because the spec changed for Q16
+- 2026-12-31 — clarify, plan and tasks closed again; a fresh scan of the changed sentences found no remaining questions. Still 4 tasks, and T001 has 10 cases

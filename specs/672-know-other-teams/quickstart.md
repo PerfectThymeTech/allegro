@@ -11,7 +11,8 @@ uv run --directory code/backend --no-sync python -m pytest -q tests/integration/
   tests/unit/test_conversation.py tests/unit/test_observability.py tests/load/test_handover_capacity.py
 ```
 
-Expected: each of the 4 agents of R16 is told what the other community and its agents do, in text and in voice. After
+Expected: without a connection between the communities, each of the 4 agents of R16 is told what the other community and
+its agents do, in text and in voice. Tech Desk is told the same with the connection. After
 "not sure", Routing reaches only the communities that the agent could have named.
 
 ## 2. The note in Agent Studio

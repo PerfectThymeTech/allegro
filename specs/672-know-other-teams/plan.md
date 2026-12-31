@@ -131,7 +131,7 @@ Checks: Each task runs its named tests and `uv run --project code/tools --locked
 
 | Requirement | Proof |
 | --- | --- |
-| FR-001, FR-005, SC-001, SC-002 | New `code/backend/tests/integration/test_know_other_teams.py`: 4 agents, text and voice |
+| FR-001, FR-005, SC-001, SC-002 | New `code/backend/tests/integration/test_know_other_teams.py`: 4 agents without a connection between the communities, and Tech Desk also with it, text and voice |
 | FR-002, FR-005, FR-006 | New `code/backend/tests/integration/test_unsure_handover.py`: the choice, the limits of Routing, a question in between, a stored conversation, a revision with its own rules, the record. `test_handover_rules.py`: when the choice is offered |
 | FR-003, SC-001, SC-003 | `test_handover_rules.py`: each pair of lengths, 500 characters with R16, many communities. `code/backend/tests/load/test_handover_capacity.py`: the largest configuration |
 | FR-004 | `code/backend/tests/unit/test_conversation.py` and `test_observability.py` |
