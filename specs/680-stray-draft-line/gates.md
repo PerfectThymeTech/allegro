@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -64,3 +64,5 @@ as a person's answer or approval.
 - 2026-12-31 — scope before T002: issue 680, linked spec 129, the design approved at f8ed6f9f and the diff agree; the task gives two texts the existing hiding class and two old pages its one rule, so no gate reopens
 - 2026-12-31 — regression {"requirement":"specs/129-per-user-drafts/spec.md#FR-006","test":"code/management/tests/browser/test_drafts.py::test_the_draft_state_shows_only_in_the_header","revision":"snapshot:074526a01f4461f65fa02abd69ce184cb25aae1faa7ca9137c1738ca72825898","expected":"With an open draft, only the header shows its state; the line above the page title takes no visible space and stays available to a screen reader. The word Loading is hidden in the same way.","actual":"With an open draft, only the header shows its state; the line above the page title takes no visible space and stays available to a screen reader. The word Loading is hidden in the same way.","result":"pass"}
 - 2026-12-31 — T002 checked: the 104 tests of the drafts, the frame and the controls pass, the quick check and the documentation check pass, and the old class is gone from code and docs. The five new cases passed 6 times alone and 5 times beside the unit tests. By hand with an open draft, Channels, Agent Studio and Overview show nothing between header and title in both themes at 1440, 950 and 320 pixels
+- 2026-12-31 — scope after T002: the full diff matches the approved design; only the two texts, their one rule, two tests and two documentation pages changed, so no gate reopens
+- 2026-12-31 — implementation complete
