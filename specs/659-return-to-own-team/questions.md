@@ -27,6 +27,10 @@ None.
 - **Q2:** A, by @marvinbuss in [the same comment](https://github.com/PerfectThymeTech/allegro/pull/661#issuecomment-8241086938), for the same revision. Only the way back is new.
   Covers FR-004.
 
+- **Q3** (agent decision, after round 1): once a request has come back to an agent that already had it, the
+  last part of its time is kept for the answer. It follows from the answer to Q1 and takes no time from
+  other requests. Covers FR-010.
+
 These points follow from the issue. @marvinbuss confirmed them in the same comment:
 
 - **A missing arrow no longer keeps an agent away from its entry agent.** That holds for every

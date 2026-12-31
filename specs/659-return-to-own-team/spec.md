@@ -68,6 +68,9 @@ Diagram decision: not required
   can't do and what it can. (@marvinbuss, [answer](https://github.com/PerfectThymeTech/allegro/pull/661#issuecomment-8241086938))
 - Q: Should the entry agent also reach agents of its own community to which no arrow leads? (Q2) → A:
   Option A. No, only the way back is new. (@marvinbuss, [answer](https://github.com/PerfectThymeTech/allegro/pull/661#issuecomment-8241086938))
+- Q: How is the answer kept possible when the time for a request, not its steps, runs out in a loop? (Q3) → A:
+  Once a request has come back to an agent that already had it, the last part of its time is kept for the
+  answer. Other requests keep their full time. (agent decision Q3)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -130,7 +133,10 @@ An editor sees that an agent can always return to the entry agent of its communi
 - The community isn't routable: the way back is offered too, because Routing isn't involved.
 - An arrow to the entry agent exists: it is offered once.
 - The revision was published before this change, such as R16: the way back works without a new publish.
-- One request has parts for two agents: a handover back for the second part is still possible.
+- One request has parts for two agents: a handover back for the second part is still possible, as long as
+  steps and time are left for an answer.
+- The model or a tool fails, or the model doesn't answer in the time kept for it: the caller gets today's
+  message, because passing on isn't the cause.
 
 ## Requirements *(mandatory)*
 
@@ -149,7 +155,8 @@ An editor sees that an agent can always return to the entry agent of its communi
   MAY still go back. This MUST work without a change by an editor.
 - **FR-010**: The existing limits of steps and time for one request MUST apply to the way back, with the same
   values. A caller MUST NOT get an error because agents passed the request on: before such a limit ends the
-  work, the agent that has the request MUST answer and say what it can't do and what it can.
+  work, the agent that has the request MUST answer and say what it can't do and what it can. For the time limit
+  this applies once a request has come back to an agent that already had it.
 - **FR-006**: Every handover over the way back MUST pass the same checks as any other handover, and it
   MUST be recorded in the same way.
 - **FR-007**: The Handovers tab MUST show exactly the handovers that callers are offered, including the

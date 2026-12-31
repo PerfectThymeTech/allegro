@@ -2,11 +2,11 @@
 feature: 659-return-to-own-team
 issue: 659
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
+plan: done
+tasks: done
+analyze: in-progress
 analyze_passes: 0
 accepted_risks: 0
 approval: pending
@@ -48,3 +48,7 @@ as a person's answer or approval.
 - 2026-12-31 — scope compared on resume: the answers add one outcome, an answer instead of an error when agents passed a request on until the limit. The impact facts are updated, access and intent stay as they were. No later gate had passed, so none is reopened
 - 2026-12-31 — clarify round 1: Q1 and Q2 answered by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/661#issuecomment-8241086938
 - 2026-12-31 — clarify round 1: 2 answered, 0 deferred
+- 2026-12-31 — agent decision Q3: once a request has come back to an agent that already had it, the last part of its time is kept for the answer — a slow loop would otherwise still end in an error, and other requests keep their full time
+- 2026-12-31 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-31 — plan created or updated
+- 2026-12-31 — tasks created or updated
