@@ -123,8 +123,15 @@ class Session:
         # The runtime closes the connection right after its last message.
         self.ended = self.ended or kind in {"ended", "error"}
 
-    def words(self, text):
-        self.put("transcript.delta", speaker="assistant", fragment=text)
+    def words(self, text, seconds=0.1):
+        start = round(asyncio.get_running_loop().time() * 1000)
+        self.put(
+            "transcript.delta",
+            speaker="assistant",
+            fragment=text,
+            start_ms=start,
+            end_ms=start + round(seconds * 1000),
+        )
 
     def sound(self, pcm=LOUD):
         self.sent_until = max(self.sent_until, asyncio.get_running_loop().time()) + 0.02
@@ -161,7 +168,7 @@ class Session:
 
     async def say(self, text, seconds=1.0, pcm=LOUD):
         if text:
-            self.words(text)
+            self.words(text, max(seconds, 0.1))
         for _ in range(round(seconds * 50)):
             self.sound(pcm)
             await asyncio.sleep(0.02)
@@ -242,7 +249,7 @@ class Voices:
         if then == "wait" or turn["id"] in self.dropped:
             return
         # The voice can't be stopped, so the sound of words that are dropped later still arrives.
-        self.caller.words(text)
+        self.caller.words(text, 1.0)
         await asyncio.sleep(self.breath)
         await self.caller.say("", 1.0 if text else 0)
 

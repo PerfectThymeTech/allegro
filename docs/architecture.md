@@ -315,9 +315,17 @@ flowchart LR
   and no conversation record.
 - The app plays both sides in steps of 20 ms, in real time. A part of the conversation starts and
   stops when its sound does, and both times are stored with it, exact to such a step.
-- The voice model sends words without times, so they are assigned in the order in which they arrive.
-  At the edge of an interrupted part the words can be a few off. If the model sends sound faster than
-  it is played, the part can show clearly more words than were heard. The times stay exact.
+- Words arrive a little before their sound. Words that follow each other without a gap of 0.3 seconds
+  form a phrase, which waits until its sound starts and then joins the part that is heard. The times
+  of the words only tell gaps and lengths, because their clock can jump during a call.
+- When Allegro changes the agent, the next pause of 0.3 seconds starts the part of the new agent.
+  Without a pause it starts with the first words that arrive after the change, follow a complete
+  sentence and come after at least 0.4 seconds without new words. If there are none, the words stay
+  with the first agent until the next pause.
+- After an interruption, phrases that still wait for their sound are forgotten. The phrase that broke
+  off stays whole, so at the edge of an interrupted part the words can be a few off, at most by the
+  rest of that phrase. The times of the parts stay exact. Only where a new agent starts without a
+  pause do the words decide the time.
 - The caller interrupts by its setting: never, once at the first number in digits (or else in the
   third answer), or in every second answer. For any other text the text model decides. An
   interruption shows in the times: the caller's part starts before Allegro's part stops.
