@@ -1,100 +1,36 @@
 ---
 feature: 680-stray-draft-line
-gate: clarify
-round: 1
-status: answered
-presentation_id: P680C1
+gate: analyze
+round: 2
+status: open
 ---
 
-# Open questions: clarify round 1
+# Implementation approval
 
-Presentation ID: **P680C1**
+## Q3: Implementation approval
 
-Answer on the pull request with one comment that starts with `@copilot`. To accept
-the recommendation:
+**Question:** Do you approve the spec, plan and tasks at `f8ed6f9f`, so that Copilot may write the tests and the repair? Approving also confirms two agent decisions: in a window 320 pixels wide, the header itself stays higher with a draft, because the stray line doesn't cause that (Q2); and nothing new is shown in place of the two texts, because the header already shows the draft (visual decision).
 
-`@copilot P680C1 Q1: yes`
+**Recommended:** A, approve. The analysis found nothing open, and in a trial of the repair both texts were hidden in both themes and in wide and narrow windows, and still offered to a screen reader once.
 
-You can also name a letter, for example `Q1: B`. This answer doesn't approve the
-implementation; that is a separate question after the plan.
+Review the [spec](https://github.com/PerfectThymeTech/allegro/blob/f8ed6f9f907df4e1f55d7c69ff0372d57f3ce4a6/specs/680-stray-draft-line/spec.md), [plan](https://github.com/PerfectThymeTech/allegro/blob/f8ed6f9f907df4e1f55d7c69ff0372d57f3ce4a6/specs/680-stray-draft-line/plan.md) and [tasks](https://github.com/PerfectThymeTech/allegro/blob/f8ed6f9f907df4e1f55d7c69ff0372d57f3ce4a6/specs/680-stray-draft-line/tasks.md) at `f8ed6f9f`.
 
-## Ready
+Why it matters: after the approval, Copilot commits the two failing browser tests first,
+one for each text, then the repair with its documentation. Two things to know first:
 
-## Q1: Harmless names without a style
+- **One change more than the wrong name:** Dashboard and Test of the old console don't
+  load the style that hides such texts. They get this one rule; without it, "Loading"
+  would still show there.
+- **The higher header at 320 pixels stays (Q2).** With a draft, the help button moves to
+  a second row there, and the header grows by 20.5 pixels. If you want this changed too,
+  it's better as its own issue.
 
-**Question:** Do three harmless names without a style also count as "a class that isn't defined"?
-
-Why it matters: The issue asks that no other place uses such a class. The search found no other text or control that looks wrong, but three names have no style. `allegro-size-default` and `allegro-chip-default` only say "standard size" on shared buttons and labels, and `nodrag` tells the graph library not to drag a node by its button.
-
-**Recommended:** Option A: The three names hide no fault, and nobody sees a difference. The repair stays small.
+The trial was discarded and isn't on this branch. Approval doesn't authorize a merge.
 
 | Option | Description |
 | --- | --- |
-| A | No. Only names that are meant to change the look count. The three stay as they are. |
-| B | Yes. The two size names are removed from the shared buttons and labels too; `nodrag` stays, because the graph library needs it. |
-| C | No, as in A, but a new automatic check also reports any future name without a style, with these three as listed exceptions. |
-| Short | A different short answer (at most 5 words) |
+| A | Approve: comment `@copilot Q3: A` on the pull request. |
+| B | Request changes: comment `@copilot Q3: B` and describe them, or name the agent decision to overturn. |
 
-Depends on: none. Covers: FR-005 in the [spec](spec.md).
-
-**Answer:** A, by @marvinbuss on 2026-12-31 ([comment](https://github.com/PerfectThymeTech/allegro/pull/681#issuecomment-8255831761)).
-
-## Blocked
-
-None.
-
-## Settled
-
-None.
-
-## Record for the agent
-
-The published list, kept unchanged until it is replaced.
-
-```json
-{
-  "presentation": {
-    "gate": "clarify",
-    "revision": "commit:d98e6454eeb8e9ea4a17f104e7dc2f914001b208",
-    "presentation_id": "P680C1",
-    "ready_ids": [
-      "Q1"
-    ],
-    "prior_ids": []
-  },
-  "choices": [
-    {
-      "feature": "680-stray-draft-line",
-      "id": "Q1",
-      "question": "Do three harmless names without a style also count as \"a class that isn't defined\"?",
-      "scope": "Names of styles used in the management console",
-      "premises": [
-        "rx-sr-only is the only name meant to change the look that has no style",
-        "allegro-size-default and allegro-chip-default mean the standard size and change nothing",
-        "nodrag is a marker that the graph library reads"
-      ],
-      "consequences": "Decides whether the repair stays at the two texts or also changes shared controls or adds a check.",
-      "prerequisites": [],
-      "options": {
-        "A": "No. Only names that are meant to change the look count. The three stay as they are.",
-        "B": "Yes. The two size names are removed from the shared buttons and labels too; nodrag stays, because the graph library needs it.",
-        "C": "No, as in A, but a new automatic check also reports any future name without a style, with these three as listed exceptions.",
-        "Short": "A different short answer (at most 5 words)"
-      },
-      "recommendation": "A",
-      "rationale": "The three names hide no fault, and nobody sees a difference. The repair stays small.",
-      "requirements": [
-        "specs/680-stray-draft-line/spec.md"
-      ],
-      "findings": [],
-      "evidence": [],
-      "presented": {
-        "gate": "clarify",
-        "revision": "commit:d98e6454eeb8e9ea4a17f104e7dc2f914001b208",
-        "presentation_id": "P680C1",
-        "status": "ready"
-      }
-    }
-  ]
-}
-```
+The first round, P680C1 with Q1, is answered: see
+[its question and answer](https://github.com/PerfectThymeTech/allegro/blob/f8ed6f9f907df4e1f55d7c69ff0372d57f3ce4a6/specs/680-stray-draft-line/questions.md).

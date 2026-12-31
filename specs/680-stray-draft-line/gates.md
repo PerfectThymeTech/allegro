@@ -1,13 +1,13 @@
 ---
 feature: 680-stray-draft-line
 issue: 680
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 0
+analyze: passed
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -54,3 +54,5 @@ as a person's answer or approval.
 - 2026-12-31 — clarify passed again: a fresh scan after agent decision Q2 found no remaining questions
 - 2026-12-31 — plan created or updated
 - 2026-12-31 — tasks created or updated
+- 2026-12-31 — second design trial, discarded: without the repair both planned tests failed because the texts take visible space; with it both passed in both themes, the title stayed 36 pixels below the header at all three widths, and all other tests of the two browser files passed; three unit tests failed for a missing prepared frontend, the same as without the trial
+- 2026-12-31 — analyze passed after 1 pass(es) with no findings; waiting for approval, asked as Q3
