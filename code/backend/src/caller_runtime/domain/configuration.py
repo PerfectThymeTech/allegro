@@ -274,10 +274,27 @@ def compose_instructions(
     return "\n\n".join(part for part in parts if part.strip())
 
 
+# The last sentence of the instructions while a request runs, for an agent that got it from another
+# one, and for the steps that are kept for the answer (feature 659).
+PASSED_ON = (
+    "Another agent already had this request and passed it on: don't hand the same part of it back, "
+    "and if no other agent clearly fits, say what you can't do and what you can."
+)
+ANSWER_NOW = "Answer the caller now: this request can't go to another agent any more."
+ANSWER_NOW_PASSED_ON = (
+    "Answer the caller now: this request can't go to another agent any more, and you can't use a "
+    "tool for it. Say what you can't do and what you can."
+)
+REQUEST_NOTES = (PASSED_ON, ANSWER_NOW, ANSWER_NOW_PASSED_ON)
+
+
 def instructions_fit(instructions: str) -> bool:
     """Whether composed instructions are within the limit. The line about progress reports, the
-    fixed line and the request about being an AI come on top, so a published version at the limit
-    still works. The name of the language that a call starts in doesn't count either."""
+    fixed line, the request about being an AI and the notes on a running request come on top, so a
+    published version at the limit still works. The name of the language that a call starts in
+    doesn't count either."""
+    for note in REQUEST_NOTES:
+        instructions = instructions.removesuffix("\n\n" + note)
     published = without_agent_rule(without_answer_request(instructions))
     for added in (modality_defaults.NO_PROGRESS_RULE, modality_defaults.NO_PROGRESS_TEXT_RULE):
         published = published.replace("\n" + added, "", 1)

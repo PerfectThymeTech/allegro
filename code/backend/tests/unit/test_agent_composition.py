@@ -2,7 +2,7 @@
 
 import pytest
 
-from caller_runtime.domain.ai_introduction import AGENT_RULE, voice_rule
+from caller_runtime.domain.ai_introduction import AGENT_RULE, answer_request, voice_rule
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
 from tests.unit.test_admission import signed_test_permit as signed_test_permit
@@ -131,6 +131,12 @@ def test_the_length_of_the_language_does_not_count_towards_the_limit(
     for language in ("English", "German", "Portuguese"):
         assert f"Start in {language}." in composed(language)
         assert configuration.instructions_fit(composed(language))
+        # A note on a running request comes on top too, with and without the request about being
+        # an AI (feature 659).
+        for request in ("", "\n\n" + answer_request()):
+            for note in configuration.REQUEST_NOTES:
+                text = composed(language) + request + "\n\n" + note
+                assert configuration.instructions_fit(text)
     agent["prompt"] += "p" * (len("English") + 1)
     with pytest.raises(ValueError, match="invalid_configuration_snapshot"):
         validate(rehashed(document), etag='"over"')

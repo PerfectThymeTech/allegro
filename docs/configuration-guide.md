@@ -627,6 +627,9 @@ off; the inspector says why. **Delete agent**, next to the switch, asks for conf
 
 The open tab stays open when you select another agent, and text you typed survives a change of tab.
 
+- **Handovers** shows the entry agent of the agent's community as a locked row, **Entry agent of this
+  community**, unless a link leads there already. It can't be removed. If callers don't get it, the
+  row says why, for example because the entry agent is disabled.
 - **Changed in draft** stays until the change is published or undone. It covers the agent's or
   community's own settings and tools, not a changed handover or connection alone.
 - **History** lists revisions newest first, with number, date (UTC) and editor, and marks the one
@@ -683,6 +686,9 @@ open it.
   the layers. The voice frontend and the fixed line about being an AI don't count. If voice or
   text is over 36 KiB, a warning names it, also when the other mode is selected.
 - **Preview full prompt** shows that text for the selected mode, read-only, with **Copy**.
+- While a request runs, the runtime can add a short text that the tab doesn't show: that another
+  agent passed the request on, or that the agent must answer now (see
+  [Handovers](#handovers-schema-230)). It doesn't count toward the 36 KiB.
 - **Try in Test Lab** opens the Test page. It needs the tester role and tests the published version.
 - **Handover description** isn't part of the instructions. Colleagues in the same community and
   Routing read it to decide on a handover. For an entry agent, Routing and other communities read the
@@ -982,6 +988,8 @@ Agents hand a request over to each other as part of the same piece of work, and 
 the whole conversation (feature 007). The published graph decides who may hand over to whom:
 
 - an agent reaches its colleagues along its links in the same community;
+- an agent can always return to the entry agent of its own community, also without a link. It uses
+  this for a request that it can't handle and that fits no other handover;
 - a **community connection** is a direct handover to the target community's entry agent;
 - Routing reaches every enabled agent of the routable communities in one step, also without a link,
   and hands the request to the best-fitting one; if none fits better, the community's entry agent
@@ -994,9 +1002,14 @@ the whole conversation (feature 007). The published graph decides who may hand o
 > leads to, also to one that no link leads to. To keep an agent away from callers, disable it. In a
 > very large configuration, an agent may be left out because the request to the model would be too
 > long. It is then reached only over a link, and without one not at all.
+>
+> A missing link doesn't keep an agent from the entry agent of its community. Only disabling the entry
+> agent does. In a very large request, this way back is left out first.
 
 An entry agent or Routing that receives a request hands it on to the best-fitting agent and
-speaks to the user only to resolve something unclear.
+speaks to the user only to resolve something unclear. Agents don't pass the same request back and
+forth: an agent that gets a request from another one is told so, and after several handovers the
+agent that has the request must answer. It then says what it can't do and what it can.
 
 | Field | Where | Default | Used by |
 |-------|-------|---------|---------|

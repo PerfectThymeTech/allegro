@@ -9,7 +9,10 @@ from functools import partial
 import pytest
 
 from caller_runtime.domain.ai_introduction import AGENT_RULE, answer_request
+from caller_runtime.domain.configuration import PASSED_ON
 from caller_runtime.services import modality_defaults
+from caller_runtime.services.conversation import HandoverRefused, StepActions
+from caller_runtime.services.delegation import MAX_WORK_STEPS
 from caller_runtime.services.speech_parts import ANSWER_NOTE, FIRST_NOTE, REST_NOTE
 from tests.doubles import LOOKUP, answer_lookup, model_capped, model_reply, model_stream
 from tests.unit.test_admission import admission_case as admission_case
@@ -913,6 +916,71 @@ def test_handovers_that_do_not_fit_into_the_model_request_are_left_out_from_the_
     telemetry.close()
 
 
+def test_the_way_back_is_left_out_only_when_the_model_request_would_be_too_large(
+    text_execution_case,
+):
+    """Feature 659: the event names it also when the agent before left out the same number."""
+    from caller_runtime.adapters.foundry_text import request_size
+    from caller_runtime.observability import Telemetry
+    from caller_runtime.services.handover_rules import WAY_BACK
+
+    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+    controls["telemetry"] = telemetry = Telemetry("caller-runtime", "local")
+    seen = []
+    checked = adapter._settings
+
+    def settings(instructions, inputs, model_settings, tools, handoffs, *rest):
+        seen.append(request_size(instructions, inputs, tools, handoffs))
+        return checked(instructions, inputs, model_settings, tools, handoffs, *rest)
+
+    adapter._settings = settings
+
+    async def scenario():
+        controller = await setup()
+        policy = controller.policy
+        asked = 0
+
+        async def ask(limit):
+            nonlocal asked
+            asked += 1
+            controller.history.clear()
+            controller.introduced = False
+            controller.max_input_tokens = adapter.max_input_tokens = limit
+            await controller.submit_text(f"text-{asked}", "Synthetic question")
+            await controller.process_next(emit=emit)
+            assert messages[-1]["type"] == "text.completed", messages[-1]
+            return [tool["description"] for tool in requests[-1]["tools"]]
+
+        def left_out():
+            offers = [event for event in telemetry.events if event["event"] == "test.routing.offer"]
+            return [event["value"] for event in offers]
+
+        # The first agent leaves out one further agent.
+        today = policy.offered()
+        policy.offered = lambda: [*today, *further_agents(1)]
+        await ask(131072)
+        assert "Further agent 0" not in await ask(seen[-1] - 1)
+        assert left_out() == ["1"]
+        del policy.offered
+
+        controller.max_input_tokens = adapter.max_input_tokens = 131072
+        controls["wire_actions"] = [(handoff_to(requests[-1], "b-peer"), {})]
+        everything = await ask(131072)
+        assert policy.active_agent_id == "b-peer"
+        assert everything[-1] == "b-entry" + WAY_BACK
+        # Without the handover before it, the request is smaller.
+        assert await ask(131072) == everything
+        exact = seen[-1]
+        assert await ask(exact) == everything and left_out() == ["1"]
+        assert await ask(exact - 1) == everything[:-1]
+        assert left_out() == ["1", "1"]
+        assert "b-entry" not in json.dumps(telemetry.events[-1])
+        await adapter.close()
+
+    asyncio.run(scenario())
+    telemetry.close()
+
+
 def test_long_instructions_leave_less_room_for_further_agents(text_execution_case, monkeypatch):
     from caller_runtime.services import conversation_agents
 
@@ -962,7 +1030,8 @@ def test_text_executor_applies_an_sdk_handoff_and_the_destination_sees_everythin
             + AGENT_RULE
             + "\n\nSynthetic prompt for b-peer"
         )
-        assert requests[1]["instructions"] == expected + "\n\n" + answer_request()
+        expected += "\n\n" + answer_request() + "\n\n" + PASSED_ON
+        assert requests[1]["instructions"] == expected
         # No reset and no context filter: the destination continues with the full input (FR-007).
         target = requests[1]["input"]
         assert "Synthetic original source-only detail" in json.dumps(target)
@@ -1103,9 +1172,30 @@ def test_a3_after_a_transfer_through_routing_billing_sees_the_earlier_billing_ex
         assert controller.policy.active_agent_id == "b-entry"
         received = json.dumps(requests[-1]["input"])
         assert "Synthetic billing question" in received and "Synthetic alpha question" in received
-        assert requests[-1]["instructions"].endswith("Synthetic prompt for b-entry")
+        prompt = "Synthetic prompt for b-entry\n\n" + PASSED_ON
+        assert requests[-1]["instructions"].endswith(prompt)
         paths = [e.handover.path for e in controller.history.entries if e.kind == "handover"]
         assert paths == ["routing", "routing", "direct"]
+        await adapter.close()
+
+    asyncio.run(scenario())
+
+
+def test_a_handover_past_the_step_limit_is_still_refused(text_execution_case):
+    """No agent is offered one there any more (feature 659); the check stays as a safety net."""
+    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+
+    async def scenario():
+        controller = await setup()
+        await controller.submit_text("text-limit", "Synthetic question")
+        item = controller.queue.take(now=controller.utc_now())
+        item.steps = MAX_WORK_STEPS
+        destination = controller.policy.offered()[0]
+        source = controller.policy.slot
+        with pytest.raises(HandoverRefused) as refused:
+            await controller._apply_handoff(destination, item, source, StepActions(), "{}")
+        assert refused.value.record.reason == "refused_step_limit"
+        assert controller.policy.active_agent_id == source.active_agent_id
         await adapter.close()
 
     asyncio.run(scenario())
@@ -3027,8 +3117,10 @@ def test_a_voice_test_shows_the_agent_and_the_tool_only_in_the_console(
         # Routing hands over to b-entry, which uses the same tool twice and then answers.
         if len(requests) == 1:
             return handoff_to(body, "Synthetic beta routing"), {}
+        if len(requests) >= 4:
+            return None
         tool = next(t["name"] for t in body["tools"] if t["name"].startswith("public_"))
-        return (tool, {"inputs": {}}) if len(requests) < 4 else None
+        return tool, {"inputs": {}}
 
     monkeypatch.setattr(ConversationPolicy, "capability", capability)
     controls["route"] = route

@@ -5,8 +5,10 @@ sorted by destination name and named `handover_<n>`: Routing reaches the entry a
 enabled, routable community and Goodbye, and then, as optional ones, the other enabled agents of
 these communities, also without a link (feature 587); an ordinary agent reaches its colleagues along
 relationships, the entry agents of connected communities, Routing for a routable community that is
-neither its own nor connected, and Goodbye; Welcome and Goodbye reach no one. The list grants
-nothing on its own: `ConversationPolicy.handover` rechecks every choice against the same rules.
+neither its own nor connected, and Goodbye, and then, as an optional one, the entry agent of its own
+community, also without a relationship (feature 659); Welcome and Goodbye reach no one. The list
+grants nothing on its own: `ConversationPolicy.handover` rechecks every choice against the same
+rules.
 """
 
 from dataclasses import dataclass, replace
@@ -19,6 +21,10 @@ DESCRIPTION_CHARS = 1000
 GOODBYE_DESCRIPTION = "Published-policy goodbye"
 # Added to an entry agent's description when Routing is offered other agents of its community.
 FALLBACK = " Choose this agent when no other agent of this community fits better."
+# Ends an entry agent's description at the other agents of its community (feature 659).
+WAY_BACK = (
+    " Also choose this agent for a request that you can't handle and that fits no other handover."
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,6 +47,15 @@ class Destination:
 
 def _key(name: str, identifier: str) -> tuple[str, str]:
     return name.casefold(), identifier
+
+
+def _own_text(agent: dict[str, Any]) -> str:
+    text: str = agent.get("description") or agent["name"]
+    return text
+
+
+def _way_back(entry_agent: dict[str, Any]) -> str:
+    return _own_text(entry_agent)[: DESCRIPTION_CHARS - len(WAY_BACK)] + WAY_BACK
 
 
 def _entry(graph: dict[str, Any], community: dict[str, Any]) -> dict[str, Any] | None:
@@ -75,6 +90,8 @@ def destinations(snapshot: RevisionSnapshot, agent_id: str) -> list[Destination]
     }
     found: list[tuple[HandoverPath, dict[str, Any], str | None, str, tuple[str, ...]]] = []
     goodbye = by_role["goodbye"]
+    # The entry agent that an ordinary agent can return to; an entry agent has none.
+    back: dict[str, Any] | None = None
     if source["role"] == "routing":
         for identifier, (community, entry) in routable.items():
             found.append(("routing", entry, identifier, community["routingDescription"], ()))
@@ -83,6 +100,9 @@ def destinations(snapshot: RevisionSnapshot, agent_id: str) -> list[Destination]
         own = source["communityId"]
         if own not in communities or communities[own]["enabled"] is not True:
             return []
+        entry_agent = _entry(graph, communities[own])
+        if entry_agent is not None and entry_agent["agentId"] != agent_id:
+            back = entry_agent
         for edge in graph["relationships"]:
             target = agents.get(edge["targetAgentId"])
             if (
@@ -93,7 +113,8 @@ def destinations(snapshot: RevisionSnapshot, agent_id: str) -> list[Destination]
                 and target["role"] == "ordinary"
                 and target["communityId"] == own
             ):
-                found.append(("peer", target, own, target.get("description") or target["name"], ()))
+                text = _way_back(target) if back and target is back else _own_text(target)
+                found.append(("peer", target, own, text, ()))
         connected = set()
         for edge in graph["communityConnections"]:
             community = communities.get(edge["targetCommunityId"])
@@ -132,8 +153,9 @@ def destinations(snapshot: RevisionSnapshot, agent_id: str) -> list[Destination]
         ]
         further.sort(key=lambda agent: _key(agent["name"], agent["agentId"]))
         for agent in further:
-            description = agent.get("description") or agent["name"]
-            found.append(("routing", agent, agent["communityId"], description, ()))
+            found.append(("routing", agent, agent["communityId"], _own_text(agent), ()))
+    elif back is not None and all(row[1] is not back for row in found):
+        found.append(("peer", back, back["communityId"], _way_back(back), ()))
     return [
         Destination(
             name=f"handover_{index}",

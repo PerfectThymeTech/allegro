@@ -60,6 +60,51 @@ def test_an_ordinary_agent_lists_every_handover_in_order_with_its_reason():
     assert [row["removable"] for row in rows] == [True, True, True, True, False, False]
 
 
+OWN_ENTRY = "Entry agent of this community"
+
+
+def test_the_entry_agent_of_the_community_is_a_fixed_row_unless_an_arrow_leads_there():
+    graph, agent = example("way back without an arrow")
+    rows = handover_rows(graph, agent)
+    assert [(row["name"], row["reason"], row["removable"]) for row in rows] == [
+        ("Ana", OWN_ENTRY, False),
+        ("Orders", "Connected community", True),
+        ("Sales", "Connected community", True),
+        ("Routing", "Default for every agent, reaches Travel", False),
+        ("Goodbye", "Default for every agent", False),
+    ]
+    assert (rows[0]["kind"], rows[0]["blocked"], rows[0]["offered"]) == ("peer", "", True)
+    with_arrow = handover_rows(*example("way back along an arrow"))
+    assert [(row["name"], row["reason"], row["removable"]) for row in with_arrow][:2] == [
+        ("Ana", "Same community", True),
+        ("Orders", "Connected community", True),
+    ]
+    # The entry agent itself has no such row.
+    assert OWN_ENTRY not in [row["reason"] for row in handover_rows(graph, "ana")]
+
+
+@pytest.mark.parametrize(
+    ("name", "shown", "blocked"),
+    [
+        ("way back to a disabled entry agent", "Ana", "This agent is disabled"),
+        ("way back to a missing entry agent", "Entry agent", "The entry agent is missing"),
+        (
+            "way back to an entry agent in another community",
+            "Tia",
+            "This agent is in another community",
+        ),
+    ],
+)
+def test_the_fixed_row_of_the_entry_agent_says_why_it_is_not_offered(name, shown, blocked):
+    (row,) = [row for row in handover_rows(*example(name)) if row["reason"] == OWN_ENTRY]
+    assert (row["name"], row["blocked"], row["offered"], row["removable"]) == (
+        shown,
+        blocked,
+        False,
+        False,
+    )
+
+
 def test_predefined_agents_list_their_fixed_handovers_and_the_routed_communities():
     graph, _agent = example()
     routing = handover_rows(graph, "routing")
@@ -84,7 +129,11 @@ def test_predefined_agents_list_their_fixed_handovers_and_the_routed_communities
 @pytest.mark.parametrize(
     ("agent", "names", "blocked"),
     [
-        ("cleo", ["Orders", "Sales", "Routing", "Goodbye"], "The selected agent is disabled"),
+        (
+            "cleo",
+            ["Ana", "Orders", "Sales", "Routing", "Goodbye"],
+            "The selected agent is disabled",
+        ),
         (
             "cam",
             ["Sales", "Routing", "Goodbye"],
@@ -214,6 +263,22 @@ def test_only_allowed_colleagues_are_offered_and_disabled_ones_say_so(tab):
     assert not state.colleagues
 
 
+def test_an_arrow_to_the_entry_agent_replaces_its_fixed_row_until_it_is_removed(tab):
+    state = tab("agent-peer")
+    before = draft(state)
+
+    def entry_row():
+        (row,) = [row for row in state.handovers if row["name"] == "Alpha entry"]
+        return row["detail"], bool(row["id"])
+
+    fixed = ("Entry agent of this community · can't be removed", False)
+    assert entry_row() == fixed
+    add(state, "peer", "agent-alpha")
+    assert entry_row() == ("Same community", True)
+    remove(state, "Alpha entry")
+    assert entry_row() == fixed and draft(state) == before
+
+
 def test_a_removal_and_an_addition_say_where_the_focus_goes(tab):
     state = tab(graph=three_colleagues())
     remove(state, "Peer")
@@ -246,7 +311,7 @@ def test_a_connection_belongs_to_the_community_of_the_agent(tab):
         "community-alpha",
         "community-beta",
     )
-    assert (state.place, state.said) == (0, "Added a handover to beta.")
+    assert (state.place, state.said) == (1, "Added a handover to beta.")
     state.parent_state.selected_agent_id = "agent-alpha"
     assert "beta" in [row["name"] for row in state.handovers]
     assert not state.other_communities
