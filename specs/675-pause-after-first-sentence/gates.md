@@ -4,8 +4,8 @@ issue: 675
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -49,3 +49,8 @@ as a person's answer or approval.
 - 2026-12-31 — clarify round 1: 3 answered, 0 deferred; Q1 C, Q2 B, Q3 A by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/678#issuecomment-8255425447
 - 2026-12-31 — fresh clarify scan: no question left; the case of an interruption after the voice got the rest is named and keeps the behavior of today
 - 2026-12-31 — clarify passed after 1 round
+- 2026-12-31 — agent decision Q4: the logged pause becomes the longest silence until the rest begins, because the first silence after the rest was given can now be a breath inside the first sentence and hide a long gap
+- 2026-12-31 — clarify reopened for the new requirement FR-009; a discarded trial logged 0.3 seconds instead of 1.5 for the same sound when the rest was given early, and 1.5 in both cases with the longest silence
+- 2026-12-31 — fresh clarify scan after Q4: no question left; clarify passed
+- 2026-12-31 — plan created or updated
+- 2026-12-31 — tasks created or updated: 3 tasks

@@ -25,7 +25,7 @@ early answer still starts as soon as now, and an interruption still stops the re
     "internalOnly": {"value": "no", "fact": "Callers hear a shorter pause inside an answer."},
     "intentChanged": {"value": "yes", "fact": "Feature 587 sets no limit for the pause; issue 675 asks for at most about half a second."},
     "interaction": {"value": "no", "fact": "No page, control or displayed text changes."},
-    "interface": {"value": "yes", "fact": "The log entry of a voice request gets one new value: how long the finished rest waited."},
+    "interface": {"value": "yes", "fact": "The log entry of a voice request gets one new value, how long the finished rest waited, and its pause must stay the silence before the rest."},
     "data": {"value": "no", "fact": "No stored conversation or record changes its form."},
     "access": {"value": "no", "fact": "No permission or role changes."},
     "security": {"value": "no", "fact": "No check, boundary or secret is touched."},
@@ -61,6 +61,10 @@ All three answers are from @marvinbuss in [this comment](https://github.com/Perf
 - Q: What happens if the recorded run after the merge misses the 0.6 seconds? → A: The fix stays,
   and a missed target becomes a new bug issue with its figures. @marvinbuss starts the run after
   the next deployment. (Q3: SC-002, SC-003)
+- Q: Which silence counts as the pause once the rest is given during the first sentence? → A: The
+  longest one until the voice begins the rest. Today the log takes the first silence after the rest
+  was given. With this change that could be a breath inside the first sentence, and it would hide a
+  long gap after it. (agent decision Q4: FR-009, SC-002)
 
 ## What was observed
 
@@ -151,6 +155,8 @@ of a pause from that of GPT-Live.
    shows how long the finished rest waited until the voice got it.
 2. **Given** a rest that was never given, **When** the request is logged, **Then** the value is
    missing.
+3. **Given** the voice got the rest during the first sentence, **When** it takes a breath in that
+   sentence and stops for longer after it, **Then** the logged pause is the longer silence.
 
 ### Edge Cases
 
@@ -162,6 +168,8 @@ of a pause from that of GPT-Live.
   confirmation.
 - Nobody hears the first sentence: unchanged, it is sent once more, and the rest never comes alone.
 - The agent uses a tool or hands over after the first sentence: unchanged (feature 587).
+- The voice takes a breath inside the first sentence and stops for longer after it: the log shows the
+  longer silence.
 - An answer longer than one message to the voice: its pieces still arrive in order.
 - An answer without an early first sentence: unchanged.
 
@@ -185,6 +193,9 @@ of a pause from that of GPT-Live.
   passes after it. GPT-Live's own share is measured in the next recorded run, not before (Q2).
 - **FR-008**: The log entry of a voice request MUST show how long the finished rest waited until the
   voice got it. It MUST NOT hold words of the call (Q2).
+- **FR-009**: The logged pause MUST stay the silence before the rest of the answer, also when the
+  voice got the rest during the first sentence. A shorter silence inside the first sentence MUST NOT
+  replace it (Q4).
 
 ### Not part of this change
 
@@ -202,12 +213,17 @@ of a pause from that of GPT-Live.
   bug issue gets the figures (Q3).
 - **SC-003**: In that run, half of the answers are heard within 3.8 seconds with a handover and
   3.4 seconds without. The same rule applies if it misses this (Q3).
-- **SC-004**: The existing tests of early answers, interruptions and lost answers pass.
+- **SC-004**: The existing tests of early answers, interruptions and lost answers pass. Only tests
+  that hold the rest back through the confirmation, or that end a request at its first pause, are
+  adapted, and each keeps what it proves.
+- **SC-005**: In an automated test with a short silence inside the first sentence and a long one
+  after it, the log shows the long one, whether the rest was given early or late.
 
 ## Assumptions
 
 - **Pauses are counted as in the issue**: only answers with a measured pause (0.2 seconds or
-  longer) count for the 90 %.
+  longer) count for the 90 %. The log now takes the longest silence before the rest instead of the
+  first one, so the new way of counting can't make a pause look shorter than in run 23.
 - **The new run uses the same cases as run 23**, so that the two can be compared.
 - **GPT-Live finishes the first sentence when it gets the rest meanwhile.** This happens today
   whenever the confirmation comes quickly. No trial has measured it, and the run will show it.
