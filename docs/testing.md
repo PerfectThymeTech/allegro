@@ -8,6 +8,7 @@ environment. No test is skipped or weakened for speed.
 | Quick | `uv run --project code/tools --no-sync python code/tools/scripts/ci.py quick` | Unit and contract tests that build no frontend and start no host |
 | Full | `ci.py test` and `pytest code/tools/tests` | Every test, including integration, owned-host and browser cases (the required gate) |
 | Checks | `ci.py check` | Lock, pre-commit (including `check_modules.py --strict`), Terraform verification and tooling tests |
+| Checks for `specs/` | `ci.py check-specs` | The part of `ci.py check` that reads `specs/`; CI uses it for a PR where only `specs/` changed |
 | Opt-in | not run by CI | Live provider, real-environment and device acceptance; they need separately approved access |
 
 ## Choose a check by change
@@ -298,13 +299,23 @@ cancellations, failures and missing results do not pass, and a skip passes only 
 
 In a PR where only files under `specs/` changed, compared with its base or with its last commit
 that passed the whole workflow, `browser`, `runtime`, images, Terraform and E2E are skipped. The
-job `Changed files` decides this; in doubt, everything runs. `native` and candidate history always
-run, because they read `specs/`: the secret scan, the tooling tests, the documentation check and
-the comparison of the published records contract with its approved source. A new check that reads
-`specs/` belongs in `native` too. The merge queue skips the same five jobs if a green CI run of the
-same PR has tested exactly the same files outside `specs/`; if `main` moved since that run, everything
-runs. A push to `main` skips them if the merge queue has just passed for exactly this commit; a direct
-push runs them. `Harness checks` is skipped in the same cases. Dispatches always run everything.
+job `Changed files` decides this; in doubt, everything runs. `native` then runs only what reads
+`specs/`: the documentation check, the comparison of the published records contract with its approved
+source, and `ci.py check-specs` (whitespace, secret scan, publication guard and the tooling tests
+that read `specs/`). It leaves out the rest of `ci.py check`, the console tests and the proof that a
+failing test is noticed.
+
+The merge queue skips the same five jobs if a green CI run of the same PR has tested exactly the same
+files outside `specs/`; if `main` moved since that run, everything runs. `native` always runs
+completely there. A push to `main` skips the five jobs and `native` if the merge queue has just passed
+for exactly this commit; a direct push runs everything. `Harness checks` is skipped in the same cases.
+Candidate history always runs, and dispatches always run everything.
+
+A new check that reads `specs/` belongs in `native`, as a step without a condition or in
+`ci.py check-specs`. If a tooling test names a path below `specs/`, add its file to `SPECS_TESTS` in
+`ci.py`; a test fails until you do. If it finds its files without naming a path, that test can't
+notice it, and only the merge queue runs it for a change of `specs/`.
+
 `Harness checks`, `Dependency review` and `SDD gates` remain independently required. No tests,
 platform-specific feature acceptance or release evidence requirements change. Ubuntu success is not
 Windows evidence.

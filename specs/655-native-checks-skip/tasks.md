@@ -48,7 +48,7 @@ The commands are in [quickstart.md](quickstart.md).
 
 **Independent test**: read both chapters.
 
-- [ ] T005 [US2] Correct `docs/testing.md`, `docs/setup.md` and `CHANGELOG.md` as listed in the plan (`FR-009`)
+- [X] T005 [US2] Correct `docs/testing.md`, `docs/setup.md` and `CHANGELOG.md` as listed in the plan (`FR-009`)
   Check: `verify_docs.py` passes, and no guide says any more that the native checks always run
   or are never skipped.
 

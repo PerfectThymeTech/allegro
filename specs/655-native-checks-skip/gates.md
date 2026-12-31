@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -67,3 +67,6 @@ as a person's answer or approval.
 - 2026-12-31 — T002: scope compared, unchanged. Both expectations from T001 pass with the condition and the new rule in Project checks; 392 tests in the two test files pass, and the quick check passes with 1705 tests
 - 2026-12-31 — T003: scope compared, unchanged. Five new tests failed before because the command did not exist, and pass now. The short command takes 34 seconds here; it fails with a renamed settings contract and with a whitespace error in specs. The quick check passes with 1710 tests
 - 2026-12-31 — T003: one earlier quick check overlapped with the renamed contract and another heavy command, and its secret and Terraform hooks failed; the clean rerun passed, and the Terraform check alone passes with the contract renamed, so it does not read specs
+- 2026-12-31 — T004: scope compared, unchanged. The new test failed before because the short step did not exist, and passes now. Six deliberately wrong conditions, for example a short run in the merge queue, each make a test fail. The quick check passes with 1711 tests; windows-validation.yml is unchanged
+- 2026-12-31 — T005: scope compared, unchanged. The document check passes for 1553 documents, and no guide says any more that the native checks always run or are never skipped, except an older changelog entry about the merge queue, where it is still true
+- 2026-12-31 — implementation complete
