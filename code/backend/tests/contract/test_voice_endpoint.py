@@ -555,6 +555,48 @@ def test_a_stop_during_running_work_is_not_reported_as_failed_work(endpoint, mon
     assert "test.work" not in {event["event"] for event in events}
 
 
+def expire_in_relay(endpoint, monkeypatch, method):
+    """Let the voice relay notice the expiry first, in its next call of `method`.
+
+    Returns `begin`, which starts that call, and an event for the moved clock. Nothing else runs
+    between the moved clock and the relay's own check of the session.
+    """
+    from caller_runtime.adapters.gpt_live import GptLiveSession
+
+    relayed, started, expired = getattr(GptLiveSession, method), asyncio.Event(), threading.Event()
+
+    async def expiring(self, *arguments, **options):
+        await started.wait()
+        if not expired.is_set():
+            endpoint.clock.advance(121)
+            expired.set()
+        return await relayed(self, *arguments, **options)
+
+    monkeypatch.setattr(GptLiveSession, method, expiring)
+    return partial(endpoint.client.portal.call, started.set), expired
+
+
+@pytest.mark.parametrize("ping", [False, True], ids=["only_waits", "ping"])
+def test_an_expiry_that_the_voice_relay_notices_first_closes_as_expired(
+    endpoint, monkeypatch, ping
+):
+    begin, expired = expire_in_relay(endpoint, monkeypatch, "next_event")
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1))
+        ready = socket.receive_json()
+        assert ready["type"] == "ready"
+        wait_for_failed_greeting(endpoint)
+        begin()
+        if ping:
+            wait_for(expired.is_set)
+            socket.send_json(
+                {"type": "ping", "sequence": 1, "sessionId": ready["sessionId"], "nonce": "late"}
+            )
+        # A `pong` would fail in `refusal`: a `ping` doesn't keep an expired session alive.
+        errors, code = refusal(socket)
+    assert (code, [error["reason"] for error in errors]) == (4401, ["session_expired"])
+
+
 @pytest.mark.parametrize("stop_first", [False, True])
 def test_a_voice_stop_waits_for_the_settlement_of_an_unsent_greeting(
     endpoint, monkeypatch, stop_first

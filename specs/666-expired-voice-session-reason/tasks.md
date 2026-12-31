@@ -12,7 +12,7 @@ other endings keep their reason.
 
 **Independent test**: The regression of T001 and the forced orders of T002.
 
-- [ ] T001 [US1] Reproduce `specs/003-codebase-simplification/contracts/conversation-endpoints.md#L23` with `code/backend/tests/contract/test_voice_endpoint.py::test_an_expiry_that_the_voice_relay_notices_first_closes_as_expired`; expected failure: the Test page closes with 4502 or 4403 instead of 4401 `session_expired`, because the voice relay replaces the reason; fix task T002
+- [X] T001 [US1] Reproduce `specs/003-codebase-simplification/contracts/conversation-endpoints.md#L23` with `code/backend/tests/contract/test_voice_endpoint.py::test_an_expiry_that_the_voice_relay_notices_first_closes_as_expired`; expected failure: the Test page closes with 4502 or 4403 instead of 4401 `session_expired`, because the voice relay replaces the reason; fix task T002
   The test lets the voice relay notice the expiry before any other part: once the call is ready, the relay's next read moves the synthetic clock by 121 seconds and then checks the session (FR-001, FR-004). One case only waits for the end. The other sends a `ping` right after the clock moved and also expects no `pong` (FR-002).
   Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/contract/test_voice_endpoint.py -k voice_relay_notices_first` fails only because of the close code. The other tests of the file pass.
 - [ ] T002 [US1] Fix `specs/003-codebase-simplification/contracts/conversation-endpoints.md#L23` in `code/backend/src/caller_runtime/adapters/gpt_live.py`; rerun `code/backend/tests/contract/test_voice_endpoint.py::test_an_expiry_that_the_voice_relay_notices_first_closes_as_expired`

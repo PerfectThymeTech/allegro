@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -59,3 +59,6 @@ as a person's answer or approval.
 - 2026-12-31 — resumed for the comment with Q5 A, which was already integrated; compared issue 666, contract 003, the design and the full diff: scope unchanged; pull request 662 on the default branch leaves the planned places as they are; Q6 is still open, waiting for a person
 - 2026-12-31 — approved for implementation by marvinbuss: spec, plan and tasks at commit 4900a5fb with the agent decisions Q3 and Q4, https://github.com/PerfectThymeTech/allegro/pull/667#issuecomment-8244826688
 - 2026-12-31 — resumed: T001; compared issue 666, contract 003, the approved design and the full diff: scope unchanged; the default branch with pull request 662 is merged first, as the approval asks
+- 2026-12-31 — T001 started; compared issue 666, contract 003, the approved design and the full diff after the merge of the default branch: scope and impacts unchanged
+- 2026-12-31 — reproduction {"requirement":"specs/003-codebase-simplification/contracts/conversation-endpoints.md#L23","test":"code/backend/tests/contract/test_voice_endpoint.py::test_an_expiry_that_the_voice_relay_notices_first_closes_as_expired","revision":"snapshot:e52adf04ba7ab386d771af3e0b753978c7d34f5d2ea1465469597b83a5d81b42","expected":"A voice session that ended because it expired always closes with 4401 and the reason session_expired, whichever part of the runtime notices the expiry first.","actual":"The Test page closes with 4502 and the reason model_unavailable in 30 of 30 runs, because the voice relay replaces the reason.","result":"fail"}
+- 2026-12-31 — T001 done: the new test fails in every record variant because the connection closes with 4502 and model_unavailable; the 427 other tests of the file pass
