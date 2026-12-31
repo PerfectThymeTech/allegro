@@ -2,13 +2,13 @@
 feature: 675-pause-after-first-sentence
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
-# Open questions: approval to implement
+# Approval to implement: answered
 
-Answer in one pull request comment that starts with `@copilot`, for example `@copilot approve` or
-`@copilot Q8: B, <what to change>`. In a live agent session, answer in chat.
+@marvinbuss approved the design and the agent decisions Q4 to Q7 in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/678#issuecomment-8256131622).
 
 ## Q8: Implementation approval
 

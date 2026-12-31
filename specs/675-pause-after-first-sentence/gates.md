@@ -1,7 +1,7 @@
 ---
 feature: 675-pause-after-first-sentence
 issue: 675
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -67,3 +67,6 @@ as a person's answer or approval.
 - 2026-12-31 — plan and 3 tasks rechecked against the corrected spec: both already fit and are unchanged
 - 2026-12-31 — analyze pass 3 on commit 57c999d: no finding, also compared with the code
 - 2026-12-31 — analyze passed after 3 pass(es); waiting for approval
+- 2026-12-31 — approved for implementation by @marvinbuss: the design at commit 57c999d with the agent decisions Q4 to Q7 and nothing visual, in https://github.com/PerfectThymeTech/allegro/pull/678#issuecomment-8256131622
+- 2026-12-31 — by the same comment: Project checks is recorded as pending with the number of its run and not waited for, and the pull request stays a draft until converge is done
+- 2026-12-31 — scope compared before T001: issue, spec, plan and tasks are those of the approved commit 57c999d, the diff has only the feature artifacts, and main changed nothing this feature uses
