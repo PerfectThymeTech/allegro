@@ -14,7 +14,7 @@ after a change of the documents also
 
 **Independent test**: The regression of T001.
 
-- [ ] T001 [US1] Reproduce `specs/363-voice-callers/spec.md#FR-007` with `code/backend/tests/contract/test_caller_voice_words.py::test_a_caller_that_goes_on_without_words_waits`; expected failure: the call ends with `caller_failed`, because `go_on` with an empty message is refused; fix task T002
+- [X] T001 [US1] Reproduce `specs/363-voice-callers/spec.md#FR-007` with `code/backend/tests/contract/test_caller_voice_words.py::test_a_caller_that_goes_on_without_words_waits`; expected failure: the call ends with `caller_failed`, because `go_on` with an empty message is refused; fix task T002
   The stand-in for the text model answers the first turn with `go_on` and an empty message, and the second one with words. The first gives `turn` with `next: "wait"`, one request and no sound. The second is spoken (FR-001, SC-001).
   Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/contract/test_caller_voice_words.py` fails because the connection closes with `caller_failed`.
 - [ ] T002 [US1] Fix `specs/363-voice-callers/spec.md#FR-007` in `code/backend/src/caller_runtime/domain/caller_voice.py`; rerun `code/backend/tests/contract/test_caller_voice_words.py::test_a_caller_that_goes_on_without_words_waits`
