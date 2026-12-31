@@ -1,13 +1,13 @@
 ---
 feature: 675-pause-after-first-sentence
 issue: 675
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -65,3 +65,5 @@ as a person's answer or approval.
 - 2026-12-31 — clarify and all later gates reopened, because the spec changed for Q7
 - 2026-12-31 — fresh clarify scan after Q7: no question left; clarify passed
 - 2026-12-31 — plan and 3 tasks rechecked against the corrected spec: both already fit and are unchanged
+- 2026-12-31 — analyze pass 3 on commit 57c999d: no finding, also compared with the code
+- 2026-12-31 — analyze passed after 3 pass(es); waiting for approval
