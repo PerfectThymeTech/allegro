@@ -1,8 +1,8 @@
 ---
 feature: 672-know-other-teams
 issue: 672
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -44,3 +44,4 @@ as a person's answer or approval.
 
 - 2026-12-31 — scope compared: the issue asks that an agent knows what other teams do. The handover contract of feature 007 describes Routing only by the names of the communities, so the intent changes. Access stays as it is. Interface and data depend on Q1
 - 2026-12-31 — agent decision (visual): only the wording of the note under the handover description changes, no diagram — the note would otherwise name too few readers
+- 2026-12-31 — clarify round 1: 3 question(s) posted
