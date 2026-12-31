@@ -8,8 +8,8 @@ import pytest
 
 from management_app.adapters.configuration_repository import listed_revisions
 from management_app.reflex_security import ReflexEventGuard
-from management_app.services.configuration_publication import publication
-from management_app.services.test_revisions import limited_tools
+from management_app.services.configuration_publication import ConfigurationRejected, publication
+from management_app.services.test_revisions import checked_graph, limited_tools
 from management_app.state.test_revision import DRAFT
 from management_app.state.test_session import PUBLISHED
 from tests.conftest import capability_graph_document, configuration_graph_document
@@ -401,3 +401,21 @@ def test_a_draft_and_an_earlier_revision_bring_their_own_voices_for_a_language(d
     remaining = STATUS | {"supportedVoices": STATUS["supportedVoices"][:1]}
     store.validator.remember_status(remaining | {"limits": {"maxOutputTokens": 4096}})
     assert drafting().voice_name == "Marin" and state.revision_problem == ""
+
+
+def test_an_earlier_revision_with_a_missing_general_voice_can_only_be_tested(drafting, store):
+    store.validator.remember_status(STATUS | {"limits": {"maxOutputTokens": 4096}})
+    earlier = store.publish(
+        graph=configuration_graph_document() | {"conversationSettings": {"voice": "nuri"}}
+    )
+    store.publish()
+    remaining = STATUS | {"supportedVoices": STATUS["supportedVoices"][:1]}
+    store.validator.remember_status(remaining | {"limits": {"maxOutputTokens": 4096}})
+    state = drafting()
+    state._choose(earlier)
+    assert drafting().revision_problem == ""
+    # Loading it into a draft would publish the voice again, so that stays refused.
+    revision = next(item for item in store.documents if item["id"] == earlier)
+    with pytest.raises(ConfigurationRejected) as refused:
+        checked_graph(revision, store.documents[-1], store.validator)
+    assert [issue["rule_id"] for issue in refused.value.issues] == ["conversation_voice"]

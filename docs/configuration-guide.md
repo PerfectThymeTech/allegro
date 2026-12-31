@@ -1403,8 +1403,8 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
   next 20. Testers see the number and the date; editors also see the title. Your choice
   applies to your own text and voice tests until you change it or leave or reload the
   page. Callers keep the live revision. An earlier revision must pass today's checks. Only its
-  expected language and its voices for single languages may be gone from the catalog; the test
-  then falls back as a call does. If it doesn't pass, or can't be read, no test starts and the
+  voices and its expected language may be gone from the catalog; the test then falls back as a
+  call does. If it doesn't pass, or can't be read, no test starts and the
   page says so; the live revision never
   takes its place. A text test that is refused after its start ends; use **New session**
   to try again. While the list can't be read, the button is disabled and says why. Your

@@ -2087,7 +2087,8 @@ shows whether they fit.
 `state/test_session.py`. `LabServices` reads the published revision and the voice
 catalog on the server when the page opens, when a test begins and after it ends. It
 first applies the rule of the test itself (`require_tester`), so whoever may not test
-gets nothing. An editor gets the name of the published voice and its mark in the list. A tester without
+gets nothing. An editor gets the name of the published voice and its mark in the list, or those of
+the default voice when the catalog no longer has the published one. A tester without
 the editor role gets neither, only “Published voice” as the first entry. The choice
 lives in the page's state until it is changed or the page is left or reloaded. A
 refresh keeps it, also when that voice becomes the published one. While the catalog

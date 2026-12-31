@@ -530,6 +530,10 @@ def test_the_fitting_voice_of_a_language_is_its_own_while_the_catalog_has_it() -
     for language, voice in {"German": "nuri", "French": "quartz", "English": "quartz"}.items():
         assert fitting_voice(settings, language, VOICES, "marin") == voice
     assert fitting_voice({}, "German", VOICES, "marin") == "marin"
+    # The general voice counts only while the catalog has it, too.
+    gone = settings | {"voice": "vesper"}
+    for language, voice in {"German": "nuri", "French": "marin", "English": "marin"}.items():
+        assert fitting_voice(gone, language, VOICES, "marin") == voice
 
 
 def test_a_voice_for_a_language_is_saved_removed_and_restored(monkeypatch) -> None:

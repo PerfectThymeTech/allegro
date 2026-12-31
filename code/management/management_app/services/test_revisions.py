@@ -87,7 +87,7 @@ def tested_graph(revision: Document, live: Document, validator: ConfigurationVal
     """
     own, current = (item.get("conversationSettings") or {} for item in (revision, live))
     settings = {key: value for key, value in current.items() if key not in VOICE_SETTINGS}
-    settings |= {key: own[key] for key in VOICE_SETTINGS if key in own}
+    settings |= {key: own[key] for key in ("voice", *VOICE_SETTINGS) if key in own}
     return checked_graph(revision, live | {"conversationSettings": settings}, validator)
 
 

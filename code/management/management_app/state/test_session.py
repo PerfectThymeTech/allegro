@@ -166,8 +166,8 @@ def published_voice(
     settings = document.get("conversationSettings") or {}
     if status is None:
         # The runtime decides with the catalog, so every choice counts while it can't be read.
-        own = (settings.get("languageVoices") or {}).values()
-        catalog, default = [{"id": voice} for voice in own], ""
+        chosen = [settings.get("voice"), *(settings.get("languageVoices") or {}).values()]
+        catalog, default = [{"id": voice} for voice in chosen if voice], ""
     else:
         catalog, default = status["supportedVoices"], status["defaults"].get("voice") or ""
     language = language or settings.get("expectedLanguage") or DEFAULT_LANGUAGE
