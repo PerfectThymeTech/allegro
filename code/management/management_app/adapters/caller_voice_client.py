@@ -15,7 +15,7 @@ from array import array
 from collections import deque
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 from typing import Any, Final, Literal
 
@@ -99,6 +99,15 @@ class Choice:
 
     next: Literal["go_on", "goal_reached", "gave_up", "wait"]
     interrupt_next: bool
+
+
+@dataclass(frozen=True, slots=True)
+class Words:
+    """A piece of what is said, with its times in seconds on the clock of the voice."""
+
+    text: str = field(repr=False)
+    start: float
+    end: float
 
 
 class Side:
@@ -198,7 +207,8 @@ class Side:
                     value["speaker"] == "assistant"
                     and value["generation"] == self._frames.generation
                 ):
-                    self._arrived.append(("words", str(value["fragment"])))
+                    start, end = value["start_ms"] / 1000, value["end_ms"] / 1000
+                    self._arrived.append(("words", Words(str(value["fragment"]), start, end)))
             elif kind == "ping":
                 await self.send("pong", nonce=value["nonce"])
             elif kind == "turn":

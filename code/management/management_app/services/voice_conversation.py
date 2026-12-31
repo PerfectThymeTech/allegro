@@ -15,7 +15,7 @@ from itertools import cycle, starmap
 from typing import Any, Final, Literal, Protocol
 
 from management_app.adapters.backend_errors import BackendRefusal
-from management_app.adapters.caller_voice_client import Choice, audible, samples_of
+from management_app.adapters.caller_voice_client import Choice, Words, audible, samples_of
 from management_app.models.evaluation import Caller
 from management_app.models.evaluation_runs import CallerEnding, Stretch
 from management_app.models.test_session import TurnTiming
@@ -29,6 +29,11 @@ LATE_SECONDS: Final = 0.1
 # shorter one is also a pause within a part.
 SILENCE_SECONDS: Final = 1.0
 HANDOVER_SECONDS: Final = 0.3
+# Sound this much longer than its words has further words. The voice also pauses within words of
+# which more than this is still to be heard.
+BEYOND_SECONDS: Final = 0.5
+# At the end of a part less is enough, but not less than this.
+BEYOND_AT_END_SECONDS: Final = 0.1
 # The caller decides again after this silence of both sides.
 QUIET_SECONDS: Final = 15
 # The caller interrupts once Allegro has spoken for this long, or at a number.
@@ -101,6 +106,25 @@ class Part:
         return len("".join(self.words[: heard.before]).split())
 
 
+@dataclass(slots=True)
+class Phrase:
+    """Words without a pause in their times. `arrived` and `newest` are times of the loop."""
+
+    words: list[Words]
+    arrived: float
+    newest: float
+
+    @property
+    def seconds(self) -> float:
+        return self.words[-1].end - self.words[0].start
+
+    def goes_on(self, words: Words) -> bool:
+        """The clock of the voice can jump, also back. A long text has pieces with one start."""
+        last = self.words[-1]
+        pause = words.start - last.end + STEP_SECONDS / 2
+        return words.start >= last.start and pause < HANDOVER_SECONDS
+
+
 class KeepPart(Protocol):
     def __call__(
         self,
@@ -168,7 +192,11 @@ class Listeners:
 
 
 class Speaker:
-    """Cuts what one side says into parts."""
+    """Cuts what one side says into parts.
+
+    Words arrive a little before their sound, so they wait for it, phrase by phrase. Their times
+    only tell pauses and lengths, because their clock isn't the one of the sound.
+    """
 
     def __init__(self, speaker: Literal["caller", "agent"], agent: str | None, now: float) -> None:
         self.speaker, self.agent = speaker, agent
@@ -179,47 +207,52 @@ class Speaker:
         self._heard = 0
         self._following: str | None = None
         self._after_greeting: str | None = None
-        self._waiting: list[str] = []
-        self._waiting_since = now
+        # The phrase that is heard, when its sound began, and those that wait for their sound.
+        self._saying: Phrase | None = None
+        self._since = now
+        self._waiting: list[Phrase] = []
+        self._closed = now
 
-    def step(self, now: float, turn: int, found: list[tuple[str, str]], pcm: bytes) -> Part | None:
+    def step(self, now: float, turn: int, found: list[tuple[str, Any]], pcm: bytes) -> Part | None:
         """Take 20 ms; the part that is complete now, if any."""
         if turn and self._after_greeting:
             found, self._after_greeting = [("agent", self._after_greeting), *found], None
+        if self.part is None and self._waiting:
+            since = max(self._waiting[-1].newest, self._closed)
+            if now - since > SILENCE_SECONDS:
+                self.forget()
         for kind, value in found:
-            if kind == "agent" and not turn:
+            if kind == "words":
+                self._arrive(now, value)
+            elif not turn:
                 # The runtime hands over once the greeting is written, so before it is heard.
                 self._after_greeting = value
-            elif kind == "agent":
-                if self.part is None:
-                    self.agent = value
-                else:
-                    self._following = value
-            elif self.part is not None and self._following is None:
-                self.part.words.append(value)
+            elif self.part is None:
+                self.agent = value
             else:
-                if not self._waiting:
-                    self._waiting_since = now
-                self._waiting.append(value)
+                self._following = value
         loud, done = audible(pcm), None
         quiet = now - self.stopped + STEP_SECONDS / 2
         if self.part is not None and not loud and quiet >= SILENCE_SECONDS:
-            # The next agent spoke without a pause, so its words belong to this part.
-            self.part.words += self._waiting
-            self._waiting = []
-            done = self._close()
+            done = self.end(now)
         elif self.part is not None and loud and self._following and quiet >= HANDOVER_SECONDS:
-            done = self._close()
+            # What waits is said by the next agent.
+            done = self._close(now)
         if loud:
+            fresh = self.part is None
             if self.part is None:
-                fresh = done is not None or now - self._waiting_since <= SILENCE_SECONDS
-                words = self._waiting if fresh else []
-                self.part = Part(self.speaker, self.agent, turn, words)
-                self._waiting, self._heard = [], 0
-            if not self.part.stretches or quiet >= HANDOVER_SECONDS:
+                self.part, self._heard = Part(self.speaker, self.agent, turn, []), 0
+            if fresh or quiet >= HANDOVER_SECONDS:
                 self.part.stretches.append(Heard(now, now, self._heard))
+                if self._ends - self.stopped > BEYOND_SECONDS:
+                    self._since += now - self.stopped
+                else:
+                    self._saying = None
+                    self._say(now)
                 self.started = now
             self.part.stretches[-1].stopped = self.stopped = now + STEP_SECONDS
+            if self.stopped - self._ends + STEP_SECONDS / 2 >= BEYOND_SECONDS:
+                self._say(self._ends)
             self._heard = len(self.part.words)
         return done
 
@@ -227,9 +260,44 @@ class Speaker:
         """Its words that wait for their sound won't be heard."""
         self._waiting = []
 
-    def _close(self) -> Part | None:
+    def end(self, now: float) -> Part | None:
+        """The part that is over, with the words that its sound still had."""
+        while self._waiting:
+            phrase, beyond = self._waiting[0], self.stopped - self._ends + STEP_SECONDS / 2
+            enough = max(BEYOND_AT_END_SECONDS, min(BEYOND_SECONDS, phrase.seconds / 2))
+            if phrase.arrived > self.stopped + STEP_SECONDS / 2 or beyond < enough:
+                break
+            self._say(self._ends)
+        return self._close(now)
+
+    @property
+    def _ends(self) -> float:
+        """When the phrase that is heard should end."""
+        return self._since + self._saying.seconds if self._saying else self.stopped
+
+    def _arrive(self, now: float, words: Words) -> None:
+        last = self._waiting[-1] if self._waiting else self._saying
+        if last is not None and last.goes_on(words):
+            last.words.append(words)
+            last.newest = now
+            if self.part is not None and last is self._saying:
+                self.part.words.append(words.text)
+            return
+        self._waiting.append(Phrase([words], now, now))
+        if self.part is not None and self._saying is None:
+            # The words come after the start of their sound.
+            self._say(self.started)
+
+    def _say(self, since: float) -> None:
+        """The sound of the next phrase, if one waits, began at `since`."""
+        if self.part is not None and self._waiting:
+            self._saying, self._since = self._waiting.pop(0), since
+            self.part.words += [words.text for words in self._saying.words]
+
+    def _close(self, now: float) -> Part | None:
         done, self.part = self.part, None
         self.agent, self._following = self._following or self.agent, None
+        self._saying, self._closed = None, now
         return done
 
 
@@ -330,9 +398,8 @@ class VoiceCall:
         if not isinstance(ending, Ended) or ending.reason == "time_limit":
             # A normal end keeps what was heard of an unfinished part.
             for side in (self._caller, self._agent):
-                if side.part is not None:
-                    self._parts.put_nowait(side.part)
-                    side.part = None
+                if part := side.end(asyncio.get_running_loop().time()):
+                    self._parts.put_nowait(part)
         if isinstance(ending, Ended):
             self._over.set_exception(ending)
         else:

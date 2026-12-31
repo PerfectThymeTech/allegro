@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from management_app.adapters.caller_voice_client import samples_of
+from management_app.adapters.caller_voice_client import Words, samples_of
 from management_app.models.evaluation import CallLimits, TurnTakingJudge
 from management_app.models.evaluation_runs import Message
 from management_app.services.caller_background import noise_steps
@@ -22,9 +22,17 @@ from tests.voice_double import LOUD, QUIET, Voices
 
 
 def played(script):
-    """Play (steps, sound, words or agents) for one side; its parts."""
+    """Play (steps, sound, words or agents) for one side; its parts.
+
+    Text alone is said when it arrives.
+    """
     speaker, step, found = Speaker("agent", "one", 0.0), 0, []
     for steps, pcm, said in script:
+        now = step * 0.02
+        said = [
+            (kind, Words(value, now, now + 0.1) if (kind, type(value)) == ("words", str) else value)
+            for kind, value in said
+        ]
         for _ in range(steps):
             if part := speaker.step(step * 0.02, 1, said, pcm):
                 found.append(part)
