@@ -1503,8 +1503,10 @@ sequenceDiagram
   `goal_reached`, `gave_up` or `wait`) and `interruptNext`. Sound, `transcript.delta`, `pong`, `error`
   and `ended` are as in a voice session, but silence isn't sent, apart from the first two seconds after
   sound that can be heard.
-- **Only the given words.** The voice gets the words as an instruction to read exactly the text between
-  `<say>` and `</say>`, in parts of at most 500 bytes that follow each other. Such marks, control marks
+- **Only the given words.** The voice is asked to say the words with `session.commentary.append`:
+  each event tells it to read exactly the text between `<say>` and `</say>`, in parts of at most 500
+  bytes that follow each other. `session.instructions.append` would only guide the voice, which then
+  mostly stays silent. Such marks, control marks
   like `<|…|>` and every other `<` and `>` are removed from the words first. The voice is told never to
   answer the words and never to hand over work.
 - **Words that nobody heard.** With `drop` the app takes back the words of the last turn, because Allegro
