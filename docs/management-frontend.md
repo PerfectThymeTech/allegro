@@ -661,6 +661,10 @@ conversation, with its limits, model calls and storage. A caller with the channe
 - What each side says appears once it has finished, in the order in which the sides started to speak.
   If the call ends in the middle of a sentence, the transcript keeps what was heard until then. After
   **End call**, a new live version or an error it doesn't keep that sentence.
+- If the voice of a simulated caller has no sound twice in a row, also not after a second attempt, the call
+  ends with **Error** and "The simulated caller's voice stayed silent. This isn't a fault of Allegro." The
+  list of recorded calls and the dialog of a run say the same. In a run, the call counts as an error, not
+  as passed or failed. A goodbye that has no sound ends the call after about 10 seconds, as the caller decided.
 - A voice call shows as running until its last parts and its result are stored. If an editor selects
   **End call** in that time, the first reason stays the result.
 - **Listen in** plays both sides of a running voice call, for editors and testers. It is off at

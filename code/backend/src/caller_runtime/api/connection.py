@@ -188,6 +188,7 @@ INTERNAL_ERRORS: dict[str, PublicError] = {
             "clock_unavailable": "clock_unavailable",
             "live_unavailable": "model_unavailable",
             "caller_failed": "caller_failed",
+            "caller_silent": "caller_silent",
             "conversation_unavailable": "model_unavailable",
             "capability_unavailable": "capability_unavailable",
             "test_runtime_unavailable": "runtime_unavailable",
