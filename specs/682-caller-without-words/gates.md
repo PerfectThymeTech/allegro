@@ -1,8 +1,8 @@
 ---
 feature: 682-caller-without-words
 issue: 682
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-31 — agent decision (visual): no new visual and no diagram; the pages stay as they are
+- 2026-12-31 — clarify round 1: 3 question(s) posted
