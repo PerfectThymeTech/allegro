@@ -2106,9 +2106,10 @@ def test_native_ci_collects_complete_apps_docs_and_no_live_endurance(monkeypatch
     assert setup[-1]["run"].endswith("ci.py prepare")
     for name in ("browser", "runtime"):
         assert workflow["jobs"][name]["steps"][:5] == setup
-    # Every Windows step equals a step of `native`, in the same order.
+    # Every Windows step equals a step of `native`, in the same order, but runs always.
     subset = windows["jobs"]["windows"]["steps"]
-    assert subset == [s for s in native["steps"] if s in subset]
+    unconditional = [{k: v for k, v in s.items() if k != "if"} for s in native["steps"]]
+    assert subset == [s for s in unconditional if s in subset]
     assert subset[:5] == setup
     executed = [step["run"] for step in steps if "run" in step]
     assert any("verify_docs.py" in command for command in executed)

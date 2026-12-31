@@ -51,6 +51,11 @@ def test_foundation_retains_independent_gates_and_full_ubuntu_work():
                 assert re.search("@[0-9a-f]{40}$", step["uses"])
 
 
+# The steps of `native` that a pull request with changes only in specs/ replaces with the short one.
+COMPLETE = ("ci.py check", "ci.py test --only management-core", "verify_failure_gate.py")
+SHORT = "ci.py check-specs"
+
+
 @pytest.mark.parametrize(
     ("workflow", "required"),
     [
@@ -80,7 +85,9 @@ def test_draft_predictions_cannot_route_or_skip_validation(workflow, required):
         else:
             assert not {"if", "needs"} & job.keys()
         assert "continue-on-error" not in job
-        assert all("if" not in step and "continue-on-error" not in step for step in job["steps"])
+        assert all("continue-on-error" not in step for step in job["steps"])
+        conditional = [step["run"].split("scripts/")[-1] for step in job["steps"] if "if" in step]
+        assert sorted(conditional) == (sorted((*COMPLETE, SHORT)) if name == "native" else [])
     if workflow == "ci.yml":
         assert set(config["jobs"]["project"]["needs"]) == {*required, "changes"}
         assert config["jobs"]["project"]["if"] == "always()"
@@ -143,6 +150,25 @@ def test_native_checks_are_skipped_only_on_main_after_the_queue():
     assert native["needs"] == "changes"
     # Without `!cancelled()`, GitHub skips the job if `changes` failed or was skipped.
     assert condition.startswith("${{ !cancelled() && (") and condition.endswith(") }}")
+
+
+def test_native_runs_either_every_check_or_only_those_that_read_specs():
+    native = yaml.load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader)[
+        "jobs"
+    ]["native"]
+    conditions = {
+        step["run"].split("scripts/")[-1]: step.get("if")
+        for step in native["steps"]
+        if "run" in step
+    }
+    for event, code in CASES:
+        if not holds(native["if"], event, code):
+            continue
+        only_specs = (event, code) == ("pull_request", "false")
+        expected = {command: not only_specs for command in COMPLETE} | {SHORT: only_specs}
+        assert {
+            command: holds(conditions[command] or "True", event, code) for command in expected
+        } == expected, (event, code)
 
 
 def test_proof_for_the_merge_queue_comes_last_and_only_after_a_full_run():

@@ -381,13 +381,21 @@ jobs:
           bun-version: "1.4.4"
       - name: Prepare independent locked environments
         run: uv run --project code/tools --locked python code/tools/scripts/ci.py prepare
+      # If a pull request changed only specs/, only the checks that read specs/ run. In the merge
+      # queue, `false` means that the pull request's CI has tested this code: everything runs.
       - name: Check source and tooling regressions
+        if: github.event_name != 'pull_request' || needs.changes.outputs.code != 'false'
         run: uv run --project code/tools --locked python code/tools/scripts/ci.py check
+      - name: Check only what reads specs/
+        if: github.event_name == 'pull_request' && needs.changes.outputs.code == 'false'
+        run: uv run --project code/tools --locked python code/tools/scripts/ci.py check-specs
       - name: Prepare real frontend and Chromium
         run: uv run --project code/tools --locked python code/tools/scripts/ci.py frontend
       - name: Test the management console without the browser tests
+        if: github.event_name != 'pull_request' || needs.changes.outputs.code != 'false'
         run: uv run --project code/tools --locked python code/tools/scripts/ci.py test --only management-core
       - name: Prove starter assertion failure and restoration
+        if: github.event_name != 'pull_request' || needs.changes.outputs.code != 'false'
         run: uv run --project code/tools --locked python code/tools/scripts/verify_failure_gate.py
       - name: Validate documentation and render Mermaid
         run: uv run --project code/tools --locked python code/tools/scripts/verify_docs.py

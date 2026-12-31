@@ -26,14 +26,14 @@ The commands are in [quickstart.md](quickstart.md).
 
 **Independent test**: compare the steps for such a change with the list in `FR-003`.
 
-- [ ] T003 [US2] Add `check-specs` to `code/tools/scripts/ci.py` (`FR-003`)
+- [X] T003 [US2] Add `check-specs` to `code/tools/scripts/ci.py` (`FR-003`)
   First add the tests and see them fail because the command doesn't exist. In
   `code/tools/tests/test_static_checks.py`: only files below `specs/` go to `pre-commit`, the
   two test files run, and a failed check or an empty list of files fails. In
   `code/tools/tests/test_ci_policy.py`: the list of test files is complete.
   Check: both test files, `ci.py check-specs` and `ci.py check` pass. With a renamed
   `application-settings.md`, `check-specs` fails (quickstart.md).
-- [ ] T004 [US2] Use `check-specs` in `.github/workflows/ci.yml` (`FR-003`, `FR-004`, `FR-005`, `FR-007`)
+- [X] T004 [US2] Use `check-specs` in `.github/workflows/ci.yml` (`FR-003`, `FR-004`, `FR-005`, `FR-007`)
   First add a test to `code/tools/tests/test_ci_policy.py` that evaluates the real conditions
   of the steps for each case in the data model, and see it fail because every step always runs.
   It requires exactly one of the complete and the short steps wherever the job runs, and no
