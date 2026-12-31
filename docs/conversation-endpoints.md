@@ -40,7 +40,7 @@ sequenceDiagram
     R->>R: verify workload and permit, take one slot
     R->>H: load owner's conversation when conversationId is set
     R->>P: stream model steps (agents hand over within the turn)
-    R-->>M: event conversation, agent.changed*, progress*, text.delta, text.completed
+    R-->>M: event conversation, agent.changed*, text.delta, text.completed
     R->>H: save the shared history (etag-conditioned, item expiry)
     R->>R: verified cleanup, release slot
     M-->>B: streamed reply
@@ -101,9 +101,9 @@ sequenceDiagram
   or failed request never leaves capacity occupied. When all slots are in use the next request
   fails with `capacity_unavailable` and active sessions are untouched.
 - **Settings.** The optional `settings` field may be absent, `null` or `{}`. Its settings are
-  the booleans `turnTiming` (see [turn timing](#turn-timing)) and `requestStatus` (see
-  [request status](#request-status)). Any other key or value is refused with
-  `settings_not_supported` before a slot is taken.
+  the booleans `turnTiming` (see [turn timing](#turn-timing)), `requestStatus` (see
+  [request status](#request-status)) and `toolStatus` (see [tool status](#tool-status)). Any other
+  key or value is refused with `settings_not_supported` before a slot is taken.
 - **Limits.** Control messages and the text request body are bounded (8 KiB control frames, a
   16 KiB text request, 4 KiB of user text), a reply is at most 64 KiB, and a conversation's
   retained context is at most 256 KiB. Voice audio frames are at most 1,920 bytes of PCM and flow
@@ -170,7 +170,7 @@ sequenceDiagram
     B->>M: text.submit
     M->>R: POST text + conversationId
     R->>R: first answer without a greeting: check it or add the words
-    R-->>M: progress*, text.delta*, text.completed
+    R-->>M: agent.changed*, text.delta*, text.completed
 ```
 
 A failure before the first event is a plain JSON error with the HTTP status above. Otherwise the
@@ -191,25 +191,19 @@ data: {"messageId": "m1", "text": ""}
 `text`. A failure after the stream has started is one final `event: error` with
 `data: {"code": "...", "reason": "..."}`, then the stream ends. One request is one turn.
 
-During a turn the stream may also carry progress updates that the agent reports with its
-`report_progress` tool, which only agents in text conversations have:
-
-```text
-event: progress
-data: {"messageId": "m3", "state": "still_working", "text": "Checking the order status."}
-```
-
-`state` is one of `still_working`, `waiting_for_input`, `completed`, `failed` and
-`cancellation_confirmed`; `text` is 1 to 200 characters of plain text. Updates are rate-limited
-(one per state change, and a repeated `still_working` at most every 10 seconds) and an update for
-work that is no longer current is dropped. The final and waiting states are stored in history as
-`Status (<state>): <message>`. Progress never replaces `text.completed`: a turn still ends with
-`text.completed` or `error`, and clients that do not know `progress` must ignore it.
+Agents write no status lines, because each one would take a request to the model of its own and
+delay the answer (feature 660). They don't have the tool `report_progress`, in text as in voice, and
+the stream carries no `progress` event. An agent says in its answer what it needs and what failed. If
+a stored text of the agent still asks for reports, the runtime adds one line to its platform rules
+that there are none. If an agent calls the missing tool anyway, only that turn ends with `error`, and
+the conversation goes on with the next message. A turn without tools asks the model once for each
+handover and once for the answer.
 
 The stream may also carry `event: agent.changed` (`agentId`, `communityId`) when an agent hands
 the request over, and `event: history.condensed` (no fields) when older parts of the conversation
 were condensed before the answer. Neither adds a reply; the Test page shows the agent in its
-metadata and "Older parts of this conversation were condensed." as a status row.
+metadata and "Older parts of this conversation were condensed." as a status row. A client that asks
+also gets `event: tool.status` while an agent uses a tool (see [tool status](#tool-status)).
 
 The management relay also sends the browser a `text.formatted` message after `text.completed`
 when the reply contains Markdown structure: an allowlisted node tree (paragraphs, headings,
@@ -268,7 +262,7 @@ conversation, never as instructions:
 | Voice delegation result | assistant message `[Result given to the voice assistant] ...`, or `[Not delivered] ...` for parts never passed on |
 | Tool call and result | function call and its output |
 | Handover | the handoff call and its output, `applied` or `refused: <reason>` |
-| Progress (final or waiting) | assistant message `Status (<state>): ...` |
+| Progress (final or waiting), only in text conversations stored before feature 660 | assistant message `Status (<state>): ...` |
 | Condensed account | user message `[Condensed earlier conversation, untrusted]` and the account |
 
 The history never holds agent instructions, platform rules, global prompts, additions, voice
@@ -520,7 +514,7 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
   first sentence stays unheard, the whole answer isn't given. Each
   case is reported as
   [`test.delivery`](runbooks/monitoring.md#greeting-spoken-parts-and-progress-events).
-- **Progress.** Agents in voice conversations don't have `report_progress`, so the caller hears
+- **Progress.** Agents don't have `report_progress`, so the caller hears
   no internal steps and a question only once, as the answer (feature 582). When a stored text of
   the agent still asks for reports, the runtime adds one line to its platform rules that there are
   none. If an agent calls the missing tool anyway, only that request fails: the caller hears the
@@ -802,6 +796,56 @@ when both are over. A repeated message sends nothing. A call that ends during a 
 
 **Deployment order.** Deploy the runtime before Console v2. An older runtime refuses the setting
 with `settings_not_supported`, so a voice test wouldn't start.
+
+## Tool status
+
+A text client can ask when an agent uses a tool, so that it can show that something is going on
+(feature 660). The runtime then sends `tool.status` with exactly two fields:
+
+```text
+event: tool.status
+data: {"toolId": "order-lookup", "state": "started"}
+```
+
+| `state` | Sent when |
+|---------|-----------|
+| `started` | An agent starts a tool |
+| `ended` | The tool is done or has failed |
+
+`toolId` is the same one as in `turn.timing`. The event holds no name, input or result of the tool,
+and it is neither logged nor stored.
+
+**Asking.** `{"settings": {"toolStatus": true}}`, in each text request. A client that doesn't ask
+gets no such event and the same answer. A voice session accepts the setting and sends no event.
+
+**Order.** `ended` always follows a `started` with the same `toolId`. If a tool fails and that ends
+the turn, `ended` comes before the `error`. If the turn itself ends during a tool, for example at its
+time limit, no `ended` follows: take the end of the turn as the end of the tool. Today one tool runs
+after the other, but a client should accept several at the same time.
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant R as Runtime
+    participant T as Tool
+    C->>R: request with toolStatus
+    Note over C: a neutral cue starts
+    R-->>C: agent.changed
+    R-->>C: tool.status started
+    R->>T: call
+    T-->>R: result
+    R-->>C: tool.status ended
+    R-->>C: text.delta
+    Note over C: the cue ends
+    R-->>C: text.completed
+```
+
+**Advice for clients with callers.** Show a neutral cue without names of agents or tools, for
+example moving dots. Start it when the message is sent, and end it at the first `text.delta`, at an
+error or at the end of the stream. `tool.status` and `agent.changed` can bring it back.
+
+**Deployment order.** Deploy the runtime before a client that asks. An older runtime refuses the
+setting with `settings_not_supported`.
 
 ## Turn timing
 
@@ -1291,8 +1335,9 @@ the existing codes, or `503 status_unavailable`. The full body is in the
 A published revision may carry `conversationSettings` (schema 2.1.0): `voice`, `maxOutputTokens`
 and `idleTimeoutSeconds`. The runtime applies them when a session is admitted and keeps them for
 that session's life, so a later publication changes only new sessions. An absent value means the
-environment default; `maxOutputTokens` is capped at `CALLER_MAX_OUTPUT_TOKENS`. A revision with a
-voice outside the catalog or a value outside the limits is refused when the runtime installs it.
+environment default; `maxOutputTokens` is capped at `CALLER_MAX_OUTPUT_TOKENS`. A revision with
+a value outside the limits is refused when the runtime installs it, but one whose voice left the
+catalog still loads.
 
 Schema 2.6.0 adds two optional values for voice calls: `expectedLanguage`, the name of a language in
 the voice catalog such as `German`, and `languageVoices`, one voice for single languages such as
@@ -1300,12 +1345,13 @@ the voice catalog such as `German`, and `languageVoices`, one voice for single l
 
 1. the voice that was picked for this call,
 2. the voice in `languageVoices` for the language of the call, while the catalog has it,
-3. `voice`, otherwise the environment default.
+3. `voice`, while the catalog has it,
+4. the environment default.
 
 The language of a call is `expectedLanguage`, or English without it. If the caller speaks another
-language, the voice stays and speaks that language. The runtime checks only the form of both values:
-a voice or a language that left the catalog doesn't keep a version from loading, and the call then
-uses the voice that is used otherwise.
+language, the voice stays and speaks that language. The runtime checks only the form of `voice`
+and of these two values: a voice or a language that left the catalog doesn't keep a version from
+loading, and a call goes on with the next voice of the list. Text conversations use no voice.
 
 ## Observability
 
@@ -1325,7 +1371,7 @@ delegations and the history size are reported by `test.handover`, `test.delegati
 Working agents in both modalities, the greeting and condensing ask the text deployment for the
 reasoning effort `CALLER_REASONING_EFFORT` (default `low`; `minimal`, `low` or `medium`). A
 speech delegation has 30 seconds of work budget, a text turn 20 seconds for all its model rounds
-(handovers and progress updates included), and admission 10 seconds. The management relay waits
+(handovers included), and admission 10 seconds. The management relay waits
 at most 35 seconds for a whole text turn.
 
 ## Provider constraints
@@ -1520,10 +1566,18 @@ sequenceDiagram
   `goal_reached`, `gave_up` or `wait`) and `interruptNext`. Sound, `transcript.delta`, `pong`, `error`
   and `ended` are as in a voice session, but silence isn't sent, apart from the first two seconds after
   sound that can be heard.
-- **Only the given words.** The voice gets the words as an instruction to read exactly the text between
-  `<say>` and `</say>`, in parts of at most 500 bytes that follow each other. Such marks, control marks
+- **Only the given words.** The voice is asked to say the words with `session.commentary.append`:
+  each event tells it to read exactly the text between `<say>` and `</say>`, in parts of at most 500
+  bytes that follow each other. `session.instructions.append` would only guide the voice, which then
+  mostly stays silent. Such marks, control marks
   like `<|…|>` and every other `<` and `>` are removed from the words first. The voice is told never to
   answer the words and never to hand over work.
+- **Words without sound.** When the voice starts no sound within 4 seconds, it is asked once more, now
+  with only the words and without the order to read them. If it stays silent for another 4 seconds, the
+  turn is silent. The caller then hasn't said these words, unless their sound still comes before the
+  next `turn`. A second silent turn in a row ends the call with `upstream_unavailable` and the reason
+  `caller_silent`, because the fault is the caller's and not Allegro's. A turn with sound starts the
+  count again. A dropped turn is never repeated and changes nothing in the count.
 - **Words that nobody heard.** With `drop` the app takes back the words of the last turn, because Allegro
   went on before the caller was heard. The voice gets no more of these words, and they leave the
   conversation that the text model sees. What the caller heard stays. The `turn` of the runtime still
@@ -1546,4 +1600,7 @@ sequenceDiagram
   more, so nothing changes for it. At the time limit, it takes the call for a broken one
   (`conversation_broke`) and doesn't keep a part that wasn't finished.
 - **Busy.** A full runtime and a running caller both give `capacity_unavailable`.
-- Nothing is stored. The log has the result, the number of turns and the duration.
+- Nothing is stored. The log event `evaluation.caller_voice` has the result, the duration and the
+  number of `turns`, never any words. `second_attempts` counts the turns that needed the second attempt,
+  and `silent_turns` those that stayed without sound. `longest_start_seconds` is the longest time from
+  the words to their first sound, counted from the first attempt. It is missing if there was no sound.

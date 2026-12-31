@@ -90,20 +90,17 @@ def build_agents(
     fast_model: Model | None = None,
     mode: Mode,
     capabilities: Callable[[Document], list[FunctionTool]],
-    policy_tools: Callable[[Document], list[FunctionTool]],
     reasoning_effort: ReasoningEffort | None = None,
     handoffs: HandoffFactory | None = None,
     language: str = DEFAULT_LANGUAGE,
 ) -> dict[str, Agent[Any]]:
     fast_model = fast_model or model
-    if not isinstance(model, Model) or capabilities is None or policy_tools is None:
+    if not isinstance(model, Model) or capabilities is None:
         raise ValueError("explicit_configured_agent_ports_required")
     result: dict[str, Agent[Any]] = {}
     graph = snapshot.for_runtime()
     for configured in graph["agents"]:
-        tools = list(policy_tools(configured))
-        if configured["role"] == "ordinary":
-            tools.extend(capabilities(configured))
+        tools = list(capabilities(configured)) if configured["role"] == "ordinary" else []
         if (
             len(tools) > 128
             or any(not isinstance(tool, FunctionTool) for tool in tools)

@@ -30,6 +30,7 @@ import pytest
 from azure.core.exceptions import ResourceNotFoundError
 from caller_runtime.live import build_live_runtime
 from caller_runtime.main import create_app
+from caller_runtime.services.conversation_policy import ConversationPolicy
 from caller_runtime.settings import Settings as RuntimeSettings
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -38,6 +39,7 @@ from management_app.adapters.backend_connection import correlation_for
 from management_app.adapters.configuration_repository import graph_document
 from management_app.api.configuration import unique_object
 from management_app.live import build_live_management, reviewed_fingerprint
+from management_app.models.capabilities import ApprovedCapabilities
 from management_app.services.configuration_publication import ConfigurationRejected
 from management_app.settings import Settings as ManagementSettings
 from starlette.websockets import WebSocketDisconnect
@@ -154,7 +156,7 @@ class Hosts:
 
 
 def model_transport(
-    requests: list[dict[str, Any]], choices: list[dict[str, Any]]
+    requests: list[dict[str, Any]], choices: list[dict[str, Any]], calls: list[str]
 ) -> httpx2.MockTransport:
     message = {
         "type": "message",
@@ -196,10 +198,29 @@ def model_transport(
         {"type": "response.completed", "response": reply},
     ]
 
+    def called(name: str, arguments: dict[str, Any]) -> list[dict[str, Any]]:
+        call = {
+            "type": "function_call",
+            "id": "fc-e2e",
+            "call_id": "call-" + name[:24],
+            "name": name,
+            "arguments": json.dumps(arguments),
+            "status": "completed",
+        }
+        return [
+            {"type": "response.created", "response": {**reply, "output": []}},
+            {"type": "response.output_item.added", "output_index": 0, "item": call},
+            {"type": "response.output_item.done", "output_index": 0, "item": call},
+            {"type": "response.completed", "response": {**reply, "output": [call]}},
+        ]
+
     class Chunks(httpx2.AsyncByteStream):
+        def __init__(self, sent: list[dict[str, Any]]) -> None:
+            self.sent = sent
+
         async def __aiter__(self):
             # The runtime calls the Responses API, streamed as server-sent events.
-            for number, event in enumerate(events):
+            for number, event in enumerate(self.sent):
                 yield (
                     "data: " + json.dumps({**event, "sequence_number": number}) + "\n\n"
                 ).encode()
@@ -240,7 +261,15 @@ def model_transport(
             text = json.dumps(choices.pop(0)) if chosen else WRITTEN_GREETING
             greeting = {**message, "content": [{**message["content"][0], "text": text}]}
             return httpx2.Response(200, json={**reply, "output": [greeting]})
-        return httpx2.Response(200, headers={"Content-Type": "text/event-stream"}, stream=Chunks())
+        sent = events
+        if calls:
+            # The agent first uses the offered tool or handover whose name starts like this.
+            start = calls.pop(0)
+            name = next(tool["name"] for tool in body["tools"] if tool["name"].startswith(start))
+            sent = called(name, {"inputs": {}} if start == "public_" else {})
+        return httpx2.Response(
+            200, headers={"Content-Type": "text/event-stream"}, stream=Chunks(sent)
+        )
 
     return httpx2.MockTransport(dispatch)
 
@@ -329,6 +358,36 @@ def load[T](monkeypatch: pytest.MonkeyPatch, values: dict[str, str], settings: t
     return settings()
 
 
+def give_tool(graph: dict[str, Any], validator: Any) -> None:
+    """The last agent of `graph` may look something up; `validator` takes that as reviewed."""
+    graph["tools"] = [
+        {
+            "toolId": "tool-public",
+            "name": "Public lookup",
+            "description": "Synthetic public lookup",
+            "schemaVersion": "1.0.0",
+            "inputSchema": {"type": "object"},
+            "outputAllowlist": ["name"],
+            "enabled": True,
+            "approvedDestinationRef": "fixture-public-endpoint",
+            "effect": "read_only",
+            "classification": "public",
+        }
+    ]
+    graph["agents"][-1]["capabilityAssignments"] = [
+        {
+            "agentId": graph["agents"][-1]["agentId"],
+            "toolId": "tool-public",
+            "permittedActionNames": ["lookup"],
+            "allowedInputConstraints": {},
+        }
+    ]
+    validator.reviewed = ApprovedCapabilities.from_reviewed(
+        graph, direct_actions={"tool-public": ["lookup"]}
+    )
+    validator.destinations = frozenset({"fixture-public-endpoint"})
+
+
 class Journey:
     """The composed world; `management` and `runtime` are the apps' real ASGI applications."""
 
@@ -344,6 +403,7 @@ class Journey:
     ) -> None:
         self.model_requests: list[dict[str, Any]] = []
         self.choices: list[dict[str, Any]] = []
+        self.model_calls: list[str] = []
         self.configuration, self.audit = ConfigurationStore(), AuditStore()
         self.runtime_stores = {
             "call-sessions": RuntimeStore(),
@@ -409,7 +469,7 @@ class Journey:
             cosmos_factory=lambda endpoint, **keywords: Cosmos(self.runtime_stores),
             http=identity_keys(),
             configuration_transport=httpx.ASGITransport(app=self.management.api),
-            text_transport=model_transport(self.model_requests, self.choices),
+            text_transport=model_transport(self.model_requests, self.choices, self.model_calls),
         )
         self.live = AsyncMock(side_effect=lambda *a, **kw: Live())
         composition.runtime._live_socket_factory = self.live
@@ -420,7 +480,7 @@ class Journey:
         )
         self.transport.target = httpx.ASGITransport(app=self.runtime)
 
-    def publish(self, prompt: str, *, fast_routing: bool = False) -> None:
+    def publish(self, prompt: str, *, fast_routing: bool = False, tool: bool = False) -> None:
         """An editor publishes: the welcome agent gets a new prompt (through the repository)."""
 
         async def publish() -> None:
@@ -443,6 +503,8 @@ class Journey:
                     "capabilityAssignments": [],
                 }
             )
+            if tool:
+                give_tool(graph, repository.validator)
             graph["communities"] = [
                 {
                     "communityId": "community-alpha",
@@ -707,6 +769,60 @@ def test_a_voice_test_starts_with_the_voice_of_its_language_through_both_apps(mo
                 receive_until(socket, "ended")
     voices = [peer.session["audio"]["output"]["voice"] for peer in peers]
     assert voices == ["nuri", "marin"]
+
+
+def test_a_voice_test_uses_the_default_voice_once_the_published_one_is_gone(monkeypatch):
+    from caller_runtime.api import status as runtime_status
+    from caller_runtime.domain import voices
+    from management_app.adapters.runtime_status_client import checked
+
+    world = Journey(monkeypatch, v2=True)
+    world.publish(PUBLISHED_PROMPT)
+    api = world.management.api
+    api.state.ready = True
+    repository = api.state.management_repository
+    peers = []
+
+    async def publish_quartz():
+        document, etag = await repository.read_active()
+        graph = graph_document(document)
+        graph["conversationSettings"] = (graph.get("conversationSettings") or {}) | {
+            "voice": "quartz"
+        }
+        assert await repository.publish(graph, if_match=etag, actor_id="e2e-editor")
+
+    def peer(*args, **options):
+        peers.append(Live())
+        return peers[-1]
+
+    world.live.side_effect = peer
+    with TestClient(Hosts(world.runtime, api), base_url=MANAGEMENT_ORIGIN) as client:
+
+        def read_the_list():
+            caller = bearer_headers(RUNTIME_REGISTRATION, "Caller.Management", MANAGEMENT_PRINCIPAL)
+            status = client.get("/v1/status", headers={"Host": RUNTIME_HOST} | caller)
+            assert status.status_code == 200
+            offered = checked(status.json())
+            repository.validator.remember_status(offered)
+            return {voice["id"] for voice in offered["supportedVoices"]}
+
+        def talk():
+            with voice_test(client, api, bearer_headers()) as (socket, ready, _ticket):
+                socket.send_json({"type": "stop", "sequence": 1, "sessionId": ready["sessionId"]})
+                receive_until(socket, "ended")
+
+        assert "quartz" in read_the_list()
+        asyncio.run(publish_quartz())
+        talk()
+        remaining = tuple(voice for voice in voices.CATALOG if voice.id != "quartz")
+        for module in (voices, runtime_status):
+            monkeypatch.setattr(module, "CATALOG", remaining)
+        assert "quartz" not in read_the_list()
+        assert client.get("/readyz", headers={"Host": RUNTIME_HOST}).status_code == 200
+        talk()
+    used = [peer.session["audio"]["output"]["voice"] for peer in peers]
+    # The second one is the default voice of this environment.
+    assert used == ["quartz", "alloy"]
 
 
 def steppable_clocks(monkeypatch: pytest.MonkeyPatch, apps: str) -> Callable[[int], None]:
@@ -984,12 +1100,14 @@ class Voice(Live):
     async def send(self, raw: str) -> None:
         message = json.loads(raw)
         match message["type"]:
+            case "session.commentary.append" if "<say> " in message["content"]:
+                await self.put("session.commentary.appended", client_event_id=message["event_id"])
+                await self.say(message["content"].partition("<say> ")[2].removesuffix("</say>"))
             case "session.commentary.append":
                 (text,) = (text for text in self.texts if text in message["content"])
                 await self.say(text)
-            case "session.instructions.append":
+            case "session.instructions.append":  # Guides the voice, but never makes it speak.
                 await self.put("session.instructions.appended", client_event_id=message["event_id"])
-                await self.say(message["content"].partition("<say> ")[2].removesuffix("</say>"))
             case "session.input_audio.append":
                 if base64.b64decode(message["audio"]) == ASSISTANT:
                     if self.answering is not None:
@@ -1497,3 +1615,48 @@ def test_the_console_asks_the_runtime_when_a_voice_request_starts_and_ends(monke
     for message in states:
         assert message.keys() == {"type", "sessionId", "sequence", "generation", "state"}
         assert message["sessionId"] == ready["sessionId"]
+
+
+def test_the_console_hears_when_a_tool_of_a_text_test_starts_and_ends(monkeypatch):
+    """Console v2 asks for both events for its cue; the tool itself is a stand-in (issue 660)."""
+    looked_up = AsyncMock(return_value={"name": "Synthetic result"})
+    monkeypatch.setattr(ConversationPolicy, "capability", looked_up)
+    world = Journey(monkeypatch, v2=True)
+    world.publish(PUBLISHED_PROMPT, tool=True)
+    api = world.management.api
+    api.state.ready = True
+    headers = bearer_headers()
+    with TestClient(Hosts(world.runtime, api), base_url=MANAGEMENT_ORIGIN) as client:
+        ticket = client.post(
+            "/v1/console/tickets", json={"mode": "text", "requestId": "tool-1"}, headers=headers
+        ).json()
+        with connected(
+            client,
+            f"wss://{MANAGEMENT_HOST}" + ticket["socketPath"],
+            subprotocols=["caller.console.v1"],
+            headers=headers,
+        ) as socket:
+            socket.send_json(
+                {"type": "authenticate", "permit": ticket["permit"], "requestId": "tool-1"}
+            )
+            session = receive_until(socket, "text.completed")[0]["sessionId"]
+            world.model_requests.clear()
+            # Routing hands over to the agent that has the tool.
+            world.model_calls[:] = ["handover_", "public_"]
+            socket.send_json(
+                {"type": "text.submit", "sessionId": session, "sequence": 1, "text": "Look it up."}
+            )
+            turn = receive_until(socket, "text.completed")
+            socket.send_json({"type": "stop", "sessionId": session, "sequence": 2})
+            receive_until(socket, "ended")
+
+    told = [message for message in turn if message["type"] == "tool.status"]
+    assert [(message["toolId"], message["state"]) for message in told] == [
+        ("tool-public", "started"),
+        ("tool-public", "ended"),
+    ]
+    for message in told:
+        assert message.keys() == {"type", "sessionId", "sequence", "generation", "toolId", "state"}
+    assert looked_up.await_count == 1
+    # The handover, the tool and the answer: no request only for a status line.
+    assert len(world.model_requests) == 3

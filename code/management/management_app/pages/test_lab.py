@@ -4,7 +4,7 @@ from typing import Any, cast
 
 import reflex as rx
 
-from management_app.components.audio_visuals import clip_waveform, level_bars
+from management_app.components.audio_visuals import clip_waveform, dots, level_bars
 from management_app.components.configuration_graph import Interval
 from management_app.components.control_selection import Choice, tabs
 from management_app.components.control_toast import toast_region
@@ -350,12 +350,35 @@ def _composer() -> rx.Component:
     )
 
 
+def _cue() -> rx.Component:
+    """The cue at the end of a text conversation: dots, names and seconds."""
+    return cast(
+        rx.Component,
+        rx.el.div(
+            dots(),
+            rx.el.span(
+                min_width="0", overflow="hidden", text_overflow="ellipsis", white_space="nowrap"
+            ),
+            rx.el.span(flex_shrink="0", font_variant_numeric="tabular-nums"),
+            aria_hidden="true",
+            display="flex",
+            align_items="center",
+            gap=var("sp-8"),
+            min_height="2em",
+            padding_inline=var("sp-8"),
+            font_size=var("fs-13"),
+            color=var("fg-muted"),
+        ),
+    )
+
+
 def _conversation() -> rx.Component:
     return card(
         _session_bar(),
         _channel_dialog(),
         # Clone the shared clip styling in the browser; levels never enter Reflex state.
         rx.el.div(clip_waveform([1], "0.0 s"), id="test-clip", hidden=True),
+        rx.el.div(_cue(), id="test-cue", hidden=True),
         turn_samples(),
         rx.foreach(Console.rule_notices, lambda notice: inline_notice("warning", notice)),
         rx.el.div(

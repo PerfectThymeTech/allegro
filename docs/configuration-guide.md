@@ -672,7 +672,7 @@ open it.
 | Layer | Where you change it |
 |---|---|
 | Voice frontend (Voice only) | Channels. It speaks with the caller, passes each request to the agent and never sees the agent's texts |
-| Platform rules, with the rule added by **Announce agent changes** and, in voice, a line that there are no progress reports when a text asks for `report_progress`. They always end with the fixed line about being an AI | Channels, except the fixed line |
+| Platform rules, with the rule added by **Announce agent changes** and a line that there are no progress reports when a text asks for `report_progress`. They always end with the fixed line about being an AI | Channels, except the fixed line |
 | Global prompt | Channels |
 | Agent prompt | Here. **Restore default** resets a pre-defined agent |
 | Voice or text addition | Here, with **Add** and **Remove** |
@@ -784,9 +784,10 @@ sample doesn't choose the voice; press anywhere else on the card for that. "Samp
 means that the voice has no sample or that it can't be played. The voice can still be chosen and
 published.
 
-Management validation refuses a voice outside the runtime catalog (rule `conversation_voice`) and
-values outside the limits (rule `conversation_limit`); until the runtime status has been read, only
-an unchanged voice is accepted. The runtime refuses a revision whose settings break the same rules.
+Management validation refuses a voice outside the runtime catalog (rule `conversation_voice`),
+unless it is the published one, and values outside the limits (rule `conversation_limit`). Until the
+runtime status has been read, only the published voice is accepted. The runtime refuses a revision
+with values outside the limits, but not because of its voice: calls then use another one.
 
 ### Creating the voice samples
 
@@ -850,10 +851,11 @@ line, with empty parts left out:
 3. the agent's prompt,
 4. the agent's addition for that modality.
 
-Voice agents don't have the `report_progress` tool. When one of the four voice texts still asks for
-it, one line that there are no progress reports follows the platform rules.
+Agents don't have the `report_progress` tool. When one of the four texts of a modality still asks for
+it, one line that there are no progress reports follows the platform rules of that modality.
 
-The composed text is at most 36 KiB in either modality, without the fixed line. The speaking model
+The composed text is at most 36 KiB in either modality, without the fixed line and, in text, without
+the line about progress reports. The speaking model
 never receives platform rules, global prompts, agent prompts or additions: it gets the voice
 conversation instructions, its own fixed line about being an AI and the delegation scope, one
 line per community it may delegate for, taken from the routing descriptions (see [Handovers](#handovers-schema-230)).
@@ -905,6 +907,13 @@ line per community it may delegate for, taken from the routing descriptions (see
   language and the voice used instead, until you choose another one. If the catalog no longer has the
   expected language, Channels says that too, and calls still greet in it. A revision is written as
   `2.6.0` only with one of the two fields, and users with only the tester role receive neither.
+- **When the chosen voice is no longer offered (feature 642).** An update can remove `voice` from
+  the catalog. Text conversations don't change, and calls that would use it start with the default
+  voice of the environment. Channels names the missing voice and the voice used instead, until you
+  choose another one. You can publish other changes with the missing voice unchanged; every other
+  voice that the catalog doesn't have is refused. A draft with a missing voice, voice of a language
+  or expected language that was never published still opens, and you can save other changes in it and
+  test it, but not publish it.
 - **Numbers.** The shipped voice texts ask for order, invoice and phone numbers digit by digit in
   small groups ("eight, one, five" for 815), and for amounts and dates as people say them. The
   agents write these numbers in digits, exactly as given.
@@ -1019,6 +1028,9 @@ agent that has the request must answer. It then says what it can't do and what i
 - **It is not the quiet update.** "Quiet update on delegation" concerns the voice assistant: the
   silent note it gets when it hands a request to the agents. "Announce agent changes" concerns
   the agents: whether one says that it took over from another.
+- **Needs and failures in text.** The shipped text platform rules ask an agent to say in its answer
+  what it needs, to end with that question, and to say what failed. They don't ask for status lines:
+  the application itself shows that an agent is working.
 - **Handover rules in the platform rules.** The shipped voice and text platform rules end with a
   "Handover rules:" block that tells agents when to hand over. Custom platform rules published
   before feature 007 do not have it; the Test page then shows "Custom platform rules have no
@@ -1377,7 +1389,10 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
   tints: yours are on the right (**You**), the agent's on the left (**A**).
 - **Text:** Type in the message field and press Enter. Shift+Enter adds a line; in the
   field, Space inserts a space. The first nonblank message (up to 4 KiB in UTF-8) starts
-  Text and sends once the session is live.
+  Text and sends once the session is live. While you wait, a line at the end of the
+  conversation shows what is going on: three dots, **Routing → Orders** when another agent
+  takes over, and **Orders · Order lookup** while a tool runs. After 3 seconds the seconds
+  follow. The line goes away when the answer begins and is not part of the conversation.
 - **Voice:** Check **Audio devices** and the recording disclosure, if offered,
   before pressing the mic. The recording choice starts off each time. Permission
   denial leaves Text available. Outside interactive controls, Space invokes
@@ -1411,8 +1426,8 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
   next 20. Testers see the number and the date; editors also see the title. Your choice
   applies to your own text and voice tests until you change it or leave or reload the
   page. Callers keep the live revision. An earlier revision must pass today's checks. Only its
-  expected language and its voices for single languages may be gone from the catalog; the test
-  then falls back as a call does. If it doesn't pass, or can't be read, no test starts and the
+  voices and its expected language may be gone from the catalog; the test then falls back as a
+  call does. If it doesn't pass, or can't be read, no test starts and the
   page says so; the live revision never
   takes its place. A text test that is refused after its start ends; use **New session**
   to try again. While the list can't be read, the button is disabled and says why. Your

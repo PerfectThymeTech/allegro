@@ -244,6 +244,13 @@ async def send_turn(
                                 correlation_id=correlation_id,
                             )
                         continue
+                elif kind == "tool.status" and settings and settings.get("toolStatus"):
+                    valid = (
+                        isinstance(data, dict)
+                        and set(data) == {"toolId", "state"}
+                        and _identifier(data["toolId"])
+                        and data["state"] in ("started", "ended")
+                    )
                 elif kind == "history.condensed":
                     # Older parts were condensed before this answer (feature 007).
                     valid = data == {}
@@ -282,10 +289,11 @@ class TextRelay:
         self._permits, self._active_revision = permits, active_revision
         self._utc_now, self._monotonic, self._skew = utc_now, monotonic, skew
         self._transport, self._telemetry = transport, telemetry
-        # Only Console v2 asks for turn timing and is told the conversation's id.
+        # Only Console v2 asks for turn timing and the status of tools, and is told the
+        # conversation's id.
         self._v2 = v2
         self._note = note
-        self._settings = {"turnTiming": True} if v2 else None
+        self._settings = {"turnTiming": True, "toolStatus": True} if v2 else None
 
     async def run(
         self,

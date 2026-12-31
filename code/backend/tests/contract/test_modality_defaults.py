@@ -1,5 +1,7 @@
 import ast
+import asyncio
 import hashlib
+import json
 import runpy
 from itertools import product
 from pathlib import Path
@@ -11,7 +13,11 @@ from caller_runtime.domain import ai_introduction
 from caller_runtime.domain.configuration import RevisionSnapshot, compose_instructions
 from caller_runtime.domain.voice_commands import for_model
 from caller_runtime.services import modality_defaults
+from tests.unit.test_admission import admission_case as admission_case
+from tests.unit.test_admission import authority_store as authority_store
+from tests.unit.test_admission import live_case as live_case
 from tests.unit.test_agent_composition import layered
+from tests.unit.test_conversation import text_execution_case as text_execution_case
 
 MANAGEMENT = Path(__file__).resolve().parents[3] / "management"
 MANAGEMENT_DEFAULTS = MANAGEMENT / "management_app" / "services" / "default_prompts.py"
@@ -27,6 +33,8 @@ def shipped_before(folder: str) -> tuple[str, ...]:
 # The earlier shipped voice texts as they were, named after their day. Never correct them.
 EARLIER_VOICE_TEXTS = shipped_before("shipped_voice_texts")
 EARLIER_VOICE_RULES = shipped_before("shipped_voice_rules")
+# Only the section about progress reports, which the voice rules had too before feature 582.
+(PROGRESS_SECTION,) = shipped_before("shipped_text_rules")
 
 
 @pytest.fixture(autouse=True)
@@ -55,10 +63,10 @@ def test_runtime_copies_are_byte_equal_to_the_management_defaults():
         "VOICE_INSTRUCTIONS",
         "VOICE_PLATFORM_RULES",
         "TEXT_PLATFORM_RULES",
-        "PROGRESS_RULES",
         "HANDOVER_RULES",
         "ANNOUNCE_RULE",
         "NO_PROGRESS_RULE",
+        "NO_PROGRESS_TEXT_RULE",
     ):
         assert getattr(modality_defaults, name).encode("utf-8") == management[name].encode(
             "utf-8"
@@ -150,12 +158,19 @@ def test_the_shipped_voice_prompt_asks_for_no_waiting_sound():
         assert "background sound" not in text.lower()
 
 
-def test_only_the_text_rules_ask_for_progress_reports():
+def test_no_shipped_rules_ask_for_progress_reports():
     voice, text = modality_defaults.VOICE_PLATFORM_RULES, modality_defaults.TEXT_PLATFORM_RULES
     ending = "\n\n" + modality_defaults.HANDOVER_RULES
-    assert text.endswith("\n\n" + modality_defaults.PROGRESS_RULES + ending)
+    # An agent in text says in its answer what it needs and what failed (feature 660, FR-003).
+    assert text.endswith(
+        "\n- If you need something from the user, ask for it in your answer and end with that "
+        "question. If something failed, say so in your answer." + ending
+    )
     assert voice.endswith("offer the best next step." + ending)
-    assert "report_progress" in text and "progress" not in voice.lower()
+    for mode, rules in (("speech", voice), ("text", text)):
+        assert "progress" not in rules.lower()
+        composed = compose_instructions({}, {"prompt": "Own"}, mode)
+        assert composed == f"{rules}\n{ai_introduction.AGENT_RULE}\n\nOwn"
 
 
 ASKS = "Call `report_progress` before each tool."
@@ -163,7 +178,7 @@ ASKS = "Call `report_progress` before each tool."
 
 @pytest.mark.parametrize("place", ["PlatformRules", "GlobalPrompt", "prompt", "Addition", None])
 @pytest.mark.parametrize("mode", ["speech", "text"])
-def test_a_stored_text_that_asks_for_reports_is_answered_in_voice_only(mode, place):
+def test_a_stored_text_that_asks_for_reports_is_answered_once_for_its_channel(mode, place):
     prefix = "voice" if mode == "speech" else "text"
     settings = {prefix + "PlatformRules": "Stored rules", "announceAgentChanges": True}
     agent = {"prompt": "Synthetic prompt"}
@@ -175,24 +190,32 @@ def test_a_stored_text_that_asks_for_reports_is_answered_in_voice_only(mode, pla
         settings[prefix + place] = ASKS
     composed = compose_instructions({"conversationSettings": settings}, agent, mode)
     rules = settings[prefix + "PlatformRules"] + "\n" + modality_defaults.ANNOUNCE_RULE
-    if mode == "speech" and place is not None:
-        rules += "\n" + modality_defaults.NO_PROGRESS_RULE
+    if place is not None:
+        rules += "\n" + (
+            modality_defaults.NO_PROGRESS_RULE
+            if mode == "speech"
+            else modality_defaults.NO_PROGRESS_TEXT_RULE
+        )
     rules += "\n" + ai_introduction.AGENT_RULE
     assert composed.startswith(rules + "\n\n")
-    assert composed.count(modality_defaults.NO_PROGRESS_RULE) == rules.count(
-        modality_defaults.NO_PROGRESS_RULE
-    )
+    assert composed.count("There are no progress updates in") == int(place is not None)
 
 
 # The voice rules as shipped before feature 582, which a published version can still store.
 SHIPPED_BEFORE = modality_defaults.VOICE_PLATFORM_RULES.replace(
     modality_defaults.HANDOVER_RULES,
-    modality_defaults.PROGRESS_RULES + "\n\n" + modality_defaults.HANDOVER_RULES,
+    PROGRESS_SECTION + "\n\n" + modality_defaults.HANDOVER_RULES,
+)
+# The same for the text rules before feature 660.
+TEXT_SHIPPED_BEFORE = modality_defaults.TEXT_PLATFORM_RULES.replace(
+    modality_defaults.HANDOVER_RULES,
+    PROGRESS_SECTION + "\n\n" + modality_defaults.HANDOVER_RULES,
 )
 STORED = (
     {},
     {"announceAgentChanges": True},
     {"voicePlatformRules": SHIPPED_BEFORE},
+    {"textPlatformRules": TEXT_SHIPPED_BEFORE},
     {
         "voicePlatformRules": "Voice rules für alle",
         "voiceGlobalPrompt": " \n ",
@@ -221,3 +244,64 @@ def test_the_studio_shows_and_counts_exactly_what_the_runtime_composes(mode):
         assert len(shown.encode()) == len(received.encode())
         layers = management["layers"](stored, agent, mode)
         assert "\n\n".join(text for text in layers.values() if text.strip()) == received
+
+
+OLD_VERSION = {"voicePlatformRules": SHIPPED_BEFORE, "textPlatformRules": TEXT_SHIPPED_BEFORE}
+
+
+@pytest.mark.parametrize("runtime_revision_v2", [OLD_VERSION], indirect=True)
+def test_a_version_with_the_earlier_text_rules_still_answers_in_text(text_execution_case):
+    setup, emit, messages, requests, _controls, _entered, _release, adapter = text_execution_case
+
+    async def scenario():
+        controller = await setup()
+        await controller.submit_text("text-old-version", "Synthetic order request")
+        assert await controller.process_next(emit=emit)
+        assert messages[-1]["type"] == "text.completed" and len(requests) == 1
+        line = "\n" + modality_defaults.NO_PROGRESS_TEXT_RULE + "\n"
+        assert requests[0]["instructions"].startswith(TEXT_SHIPPED_BEFORE + line)
+        assert "report_progress" not in json.dumps(requests[0]["tools"])
+        await controller.close()
+        await adapter.close()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("runtime_revision_v2", [OLD_VERSION], indirect=True)
+def test_a_version_with_the_earlier_text_rules_still_answers_in_voice(
+    live_case, text_execution_case
+):
+    from caller_runtime.services.conversation import ConversationExecutor
+    from caller_runtime.services.conversation_policy import ConversationPolicy
+
+    service, _repository, clock, socket, opened = live_case
+    _setup, emit, _messages, requests, controls, _entered, _release, adapter = text_execution_case
+    controls["reply"] = "Synthetic spoken answer"
+
+    async def scenario():
+        original, segment = await opened()
+        slot = await service.check_output(original.session_id, original.owner_epoch, generation=1)
+        policy = ConversationPolicy(
+            slot=slot, snapshot=service.configuration.pin(), admission=service
+        )
+        controller = ConversationExecutor(
+            policy=policy, text_adapter=adapter, utc_now=clock.utc_now
+        )
+        delegation = {"id": "delegation-old-version", "type": "delegation", "target": "client"}
+        created = {
+            "type": "session.delegation.created",
+            "delegation": delegation,
+            "offset_ms": 10,
+        }
+        event = segment.protocol.accept(json.dumps(created))
+        await controller.submit_delegation(segment, event, task_text="Synthetic order request")
+        assert await controller.process_next(emit=emit)
+        spoken = [e for e in socket.sent if e["type"] == "session.commentary.append"]
+        assert spoken[-1]["content"].endswith("Synthetic spoken answer") and len(requests) == 1
+        line = "\n" + modality_defaults.NO_PROGRESS_RULE + "\n"
+        assert requests[0]["instructions"].startswith(SHIPPED_BEFORE + line)
+        await segment.close()
+        await controller.close()
+        await adapter.close()
+
+    asyncio.run(scenario())

@@ -23,8 +23,7 @@ from management_app.services.run_summary import (
     passes,
 )
 from management_app.state.answer_times import limit_name, waits_of
-from management_app.state.caller_try import RESULTS as ENDINGS
-from management_app.state.caller_try import SIGN_IN, shown_messages, storing, why
+from management_app.state.caller_try import SIGN_IN, ending_of, shown_messages, storing, why
 from management_app.state.judge_try import CAUSES as CASE_CAUSES
 from management_app.state.judge_try import RESULTS as OUTCOMES
 
@@ -194,7 +193,7 @@ def recorded_rows(latest: Latest) -> list[dict[str, str]]:
     rows = []
     for item in latest.run.items:
         if isinstance(item, CallerItem) and item.recording:
-            ended, sentence = ENDINGS[item.ending or ("error" if item.reason else "cancelled")]
+            ended, sentence = ending_of(item.ending, item.reason)
             rows.append(
                 {
                     "position": str(item.position),
@@ -241,8 +240,7 @@ def _heading(shown: CallerConversation) -> dict[str, str]:
     } | (waits_of(shown.answers) if shown.spoken else {})
     if shown.dataset and not shown.reason:
         return about | {"sentence": f"A test case of {shown.dataset}."}
-    ending = ENDINGS[shown.ending or ("error" if shown.reason else "cancelled")]
-    return about | {"sentence": ending[1]}
+    return about | {"sentence": ending_of(shown.ending, shown.reason)[1]}
 
 
 class RunView(rx.State, mixin=True):

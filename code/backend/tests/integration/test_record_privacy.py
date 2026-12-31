@@ -5,6 +5,7 @@ import json
 import pytest
 
 from tests.contract.test_text_endpoint import REPLY, WORKLOAD
+from tests.doubles import LOOKUP, answer_lookup
 from tests.integration.test_text_records import (
     admission_case as admission_case,
 )
@@ -32,10 +33,11 @@ BASE = "/v1/conversation-records"
 
 
 @pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
-def test_no_caller_content_or_credentials_escape_the_record_boundary(endpoint, caplog):
+def test_no_caller_content_or_credentials_escape_the_record_boundary(endpoint, caplog, monkeypatch):
+    answer_lookup(monkeypatch, {"status": "sentinel-private-result"})
     endpoint.controls["wire_actions"] = [
         ("handover_1", {}),
-        ("report_progress", {"state": "completed", "message": "sentinel-private-result"}),
+        (LOOKUP, {"inputs": {}}),
     ]
     key = identifier(
         endpoint.post(1, actor="sentinel-private-actor", text="sentinel-private +15550100999")

@@ -373,9 +373,9 @@ and `model:` in both reviewers' agent files.
 ### Let review triage run your checks and read sources
 
 Review triage tests a fix before it pushes it, but it may run only the
-commands on its allowlist: `git`, `python3`, `python`, `mktemp`, `node`, and
-`jq`.
-Without your project's commands, it escalates fixes that it can't verify.
+commands on its allowlist: `git`, `python3`, `python`, `mktemp`, `node`, `jq`,
+and `shellcheck`. Without your project's commands, it escalates fixes that it
+can't verify.
 
 In `.github/workflows/sdd-review-triage.md`, add the name of each command that
 your `Project checks` job runs, your linter and formatter (for example `ruff`),
@@ -386,7 +386,7 @@ and the package ecosystem if a check installs packages
 network:
   allowed: [defaults, node]
 tools:
-  bash: ["git:*", "python3:*", "python:*", "mktemp:*", "node:*", "jq:*", "npm:*"]
+  bash: ["git:*", "python3:*", "python:*", "mktemp:*", "node:*", "jq:*", "shellcheck:*", "npm:*"]
 ```
 
 Only the command name counts: `"pwsh:*"` works, a full command line doesn't.
@@ -418,6 +418,11 @@ files under `specs/` differ from the base, or from the newest commit with a gree
 CI run that included `Project checks`, among the pull request's last 100 commits.
 A skipped job counts as passed. In every other case they run. Manually started
 runs always run them.
+
+`Harness checks` are also skipped if none of the files that they read differs from
+the default branch, for example in a pull request that changes only your product. The
+list is `HARNESS_FILES` in `ci.yml`. The job checks out only these files, so a check
+of yours that needs another one fails until you add it there.
 
 The merge queue skips both if a green CI run of the same pull request has tested
 exactly the same files (without `specs/`). That is the case if `main` hasn't moved
@@ -504,12 +509,15 @@ success for prerequisites that must pass. For example:
 
 > **Allegro:** *Foundation CI* keeps the `changes` job although some checks
 > read `specs/` (secret scan, tooling and contract tests, documentation).
-> These all run in the native checks, which are never skipped, and so is the
-> candidate history. Only `Harness checks`, the browser tests, runtime tests,
-> images, Terraform and the end-to-end journey are skipped: in such a pull
-> request, in the merge queue if the pull request's CI has tested the same
-> code, and on `main` after the queue. `Project checks` accepts a skipped job
-> for no other reason
+> These all run in the native checks. In such a pull request, the native checks
+> run only them. On `main` after the queue, the native checks are skipped; in
+> the merge queue, they always run completely. The candidate history is never
+> skipped. `Harness checks`, the browser tests, runtime tests, images,
+> Terraform and the end-to-end journey are skipped in such a pull request, in
+> the merge queue if the pull request's CI has tested the same code, and on
+> `main` after the queue. `Project checks` accepts a skipped job for no other
+> reason. `Harness checks` are also skipped in a pull request that changes none of
+> the files in `HARNESS_FILES`
 > ([Windows validation](testing.md#windows-validation)).
 
 ### Cloud agent model and effort
@@ -548,7 +556,7 @@ The checks come with the files:
 - **`Harness checks`** tests and lints the harness, and checks action pins and
   lock files.
 - **`Project checks`** runs your build and tests. Both are skipped if
-  [only specs changed or the same files were already tested](#skip-your-expensive-jobs-when-only-specs-changed).
+  [their files didn't change or were already tested](#skip-your-expensive-jobs-when-only-specs-changed).
 - **`Dependency review`** fails when a pull request adds or updates a
   dependency with a known high or critical vulnerability. Update or replace
   the dependency. If the advisory doesn't apply, add its ID to `allow-ghsas`
@@ -568,18 +576,13 @@ it, only through a pull request. To change the policy, edit the file and run
 - A workflow that produces a required check needs a `merge_group` trigger, or
   the queue waits for it until it times out.
 - The queue waits up to 180 minutes for the required checks
-  (`check_response_timeout_minutes`). A check without a result by then counts as
-  failed. The time limits of the jobs in `ci.yml` usually end a check that hangs
-  much earlier.
+  (`check_response_timeout_minutes`), and waiting for a free runner counts. A check
+  without a result by then counts as failed. The time limits of the jobs in `ci.yml`
+  usually end a check that hangs much earlier.
 - Private repositories need GitHub Pro or Team for rulesets, and GitHub
   Enterprise Cloud for a merge queue. The script applies what GitHub accepts
   and prints the rest. Without a ruleset, the checks still show red or green,
   but nothing blocks the merge.
-
-> **Allegro:** keep these 180 minutes when you update the harness, whose own value
-> is 60. Waiting for a runner counts too, and on a busy day the queue removed pull
-> requests although no test had failed
-> ([#632](https://github.com/PerfectThymeTech/allegro/issues/632)).
 
 #### Copilot review only at checkpoints
 
@@ -630,6 +633,8 @@ AI, starts review triage instead. It runs:
 - when `SDD gates` finds something for it to do on Copilot's branch: a Copilot
   finding without a triage reply, or a finished session for
   [automatic continuation](#automatic-continuation);
+- when `SDD gates` failed because review triage was running, and that round is
+  over by now, on any branch;
 - when the [next review](process.md#the-next-review-after-fixes) is due, on any
   branch of this repository;
 - when you run it from the Actions tab with a pull request number.
@@ -640,7 +645,9 @@ one; GitHub shows the replaced one as cancelled.
 It starts triage for unresolved Copilot findings that have no triage reply,
 and refreshes `SDD gates` when a review has none. While a spec-conformance
 review still runs, it starts no triage: the round after that review handles the
-findings of both, also when the review fails or is cancelled. There's no schedule: if a
+findings of both, also when the review fails or is cancelled. If a cancelled round left
+`sdd:review-triage` behind, the sweep removes the label and reruns the failed
+`SDD gates`. There's no schedule: if a
 review came late and nothing happens, add `sdd:re-triage` or run the sweep.
 After you dismiss a Copilot change request, rerun `SDD gates` yourself. In a
 private repository, the wait uses Actions minutes, usually 2 to 5 per review.

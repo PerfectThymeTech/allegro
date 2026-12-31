@@ -112,8 +112,5 @@ class RuntimeStatusClient:
                         raise ValueError("runtime_status_limit")
         return checked(json.loads(bytes(body)))
 
-    async def has_speech_model(self) -> bool:
-        return "audio" in await self.fetch()
-
     async def has_fast_text_model(self) -> bool:
         return "fastText" in await self.fetch()

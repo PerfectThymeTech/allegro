@@ -94,8 +94,8 @@ def test_settings_can_only_ask_for_turn_timing_and_request_status(kind):
 
     assert "settings" not in compose_request(kind, **arguments).message
     assert compose_request(kind, settings={}, **arguments).message["settings"] == {}
-    asked = {"turnTiming": True, "requestStatus": True}
-    for allowed in (asked, {"turnTiming": True}, {"requestStatus": False}):
+    asked = {"turnTiming": True, "requestStatus": True, "toolStatus": True}
+    for allowed in (asked, {"turnTiming": True}, {"requestStatus": False}, {"toolStatus": True}):
         assert compose_request(kind, settings=allowed, **arguments).message["settings"] == allowed
     for forbidden in (
         {"revision_id": "x"},
@@ -105,6 +105,7 @@ def test_settings_can_only_ask_for_turn_timing_and_request_status(kind):
         {"turnTiming": 1},
         {"turnTiming": True, "requestStatus": 1},
         {"request_status": True},
+        {"toolStatus": "yes"},
         asked | {"a": 1},
     ):
         with pytest.raises(ValueError, match="^settings_not_supported$"):

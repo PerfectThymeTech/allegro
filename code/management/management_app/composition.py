@@ -472,6 +472,23 @@ class ManagedApplication:
         await self.asgi(scope, receive, send)
 
 
+def remembered_status(
+    fetch: Callable[[], Awaitable[dict[str, Any]]], validator: ConfigurationValidator
+) -> Callable[[], Awaitable[dict[str, Any]]]:
+    """Reads the runtime status and tells the validator its voices, whoever reads it."""
+
+    async def read() -> dict[str, Any]:
+        status = await fetch()
+        validator.remember_status(status)
+        return status
+
+    return read
+
+
+async def has_speech_model(read_status: Callable[[], Awaitable[dict[str, Any]]]) -> bool:
+    return "audio" in await read_status()
+
+
 async def require_grant(
     request: ManagementRequest, authority: ManagementAuthority, fingerprint: str, deadline: float
 ) -> None:
@@ -863,12 +880,15 @@ async def compose_management(
                     notifications=startup.notifications is not None,
                 )
             )
-            status_client = (
-                RuntimeStatusClient(
-                    origin=urlsplit(request.tests.runtime_endpoint).netloc,
-                    audience=request.tests.runtime_audience,
-                    credential=resolved.tests.credential,
-                    transport=resolved.tests.transport,
+            read_status = (
+                remembered_status(
+                    RuntimeStatusClient(
+                        origin=urlsplit(request.tests.runtime_endpoint).netloc,
+                        audience=request.tests.runtime_audience,
+                        credential=resolved.tests.credential,
+                        transport=resolved.tests.transport,
+                    ).fetch,
+                    validator,
                 )
                 if request.tests is not None and resolved.tests is not None
                 else None
@@ -876,10 +896,9 @@ async def compose_management(
             api.include_router(
                 status_router(
                     identity=identity,
-                    fetch=status_client.fetch if status_client is not None else None,
+                    fetch=read_status,
                     test_role=request.tests.test_role if request.tests is not None else None,
                     telemetry=telemetry,
-                    on_status=validator.remember_status,
                 )
             )
             editor = EditorServices(
@@ -903,7 +922,7 @@ async def compose_management(
                     read_revision=repository.read_revision,
                     list_revisions=repository.list_revisions,
                     validator=repository.validator,
-                    fetch_status=status_client.fetch if status_client is not None else None,
+                    fetch_status=read_status,
                     copies=copies,
                 )
                 api.state.overview_kpis = OverviewKpis(
@@ -930,7 +949,7 @@ async def compose_management(
                     read_active=repository.read_active,
                     list_revisions=repository.list_revisions,
                     telemetry=telemetry,
-                    fetch_status=status_client.fetch if status_client is not None else None,
+                    fetch_status=read_status,
                 )
                 api.state.conversation_insights = ConversationInsights(
                     authorize=api.state.overview_services.authorize,
@@ -969,16 +988,8 @@ async def compose_management(
                         monotonic=time.monotonic,
                         max_clock_skew_seconds=request.tests.max_clock_skew_seconds,
                         relay=startup.test_relay,
-                        fetch_status=(
-                            status_client.fetch
-                            if resolved.recordings is not None and status_client is not None
-                            else None
-                        ),
-                        fetch_voices=(
-                            status_client.fetch
-                            if registry.v2 and status_client is not None
-                            else None
-                        ),
+                        fetch_status=read_status if resolved.recordings is not None else None,
+                        fetch_voices=read_status if registry.v2 else None,
                         choices=choices,
                     )
                 )
@@ -1008,9 +1019,7 @@ async def compose_management(
             ):
                 resolved.evaluation_runs.metrics = metrics
                 can_record = recording_possible(
-                    status_client.fetch
-                    if resolved.recordings is not None and status_client is not None
-                    else None,
+                    read_status if resolved.recordings is not None else None,
                     test_clock,
                     fresh_seconds=CACHE_SECONDS,
                     skew_seconds=request.tests.max_clock_skew_seconds,
@@ -1024,7 +1033,9 @@ async def compose_management(
                     tell_starter=partial(tell_starter, startup.notifications)
                     if startup.notifications
                     else None,
-                    has_speech_model=status_client.has_speech_model if status_client else None,
+                    has_speech_model=partial(has_speech_model, read_status)
+                    if read_status
+                    else None,
                     can_record=can_record,
                 )
                 permits = JudgePermits(
@@ -1042,7 +1053,7 @@ async def compose_management(
                     permits=permits,
                     transport=resolved.tests.transport,
                 )
-                if startup.clips is not None and status_client is not None:
+                if startup.clips is not None and read_status is not None:
                     api.state.evaluation_speech = EvaluationSpeech(
                         api.state.evaluation_runs,
                         api.state.evaluation,
@@ -1054,7 +1065,7 @@ async def compose_management(
                             permits=permits,
                             transport=resolved.tests.transport,
                         ),
-                        status_client.fetch,
+                        read_status,
                         validator.detector,
                     )
                 api.state.judging = Judging(

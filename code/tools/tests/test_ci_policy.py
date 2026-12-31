@@ -13,10 +13,14 @@ import yaml
 ROOT = Path(__file__).resolve().parents[3]
 WORKFLOWS = ROOT / ".github/workflows"
 # These don't read specs/, so a pull request that changes only specs/ may skip them.
+# `native` does, so it may be skipped only on main.
 # The merge queue skips them if the pull request's CI has tested the same code, and a
 # push to main if the queue has just tested the same commit.
 SKIPPABLE = ("browser", "runtime", "images", "terraform", "e2e")
 SKIP = "${{ !cancelled() && needs.changes.outputs.code != 'false' }}"
+SKIP_ON_MAIN = (
+    "${{ !cancelled() && (github.event_name != 'push' || needs.changes.outputs.code != 'false') }}"
+)
 
 
 def test_foundation_retains_independent_gates_and_full_ubuntu_work():
@@ -47,6 +51,11 @@ def test_foundation_retains_independent_gates_and_full_ubuntu_work():
                 assert re.search("@[0-9a-f]{40}$", step["uses"])
 
 
+# The steps of `native` that a pull request with changes only in specs/ replaces with the short one.
+COMPLETE = ("ci.py check", "ci.py test --only management-core", "verify_failure_gate.py")
+SHORT = "ci.py check-specs"
+
+
 @pytest.mark.parametrize(
     ("workflow", "required"),
     [
@@ -71,16 +80,20 @@ def test_draft_predictions_cannot_route_or_skip_validation(workflow, required):
         job = config["jobs"][name]
         if workflow == "ci.yml" and name in SKIPPABLE:
             assert (job["needs"], job["if"]) == ("changes", SKIP)
+        elif name == "native":
+            assert (job["needs"], job["if"]) == ("changes", SKIP_ON_MAIN)
         else:
             assert not {"if", "needs"} & job.keys()
         assert "continue-on-error" not in job
-        assert all("if" not in step and "continue-on-error" not in step for step in job["steps"])
+        assert all("continue-on-error" not in step for step in job["steps"])
+        conditional = [step["run"].split("scripts/")[-1] for step in job["steps"] if "if" in step]
+        assert sorted(conditional) == (sorted((*COMPLETE, SHORT)) if name == "native" else [])
     if workflow == "ci.yml":
         assert set(config["jobs"]["project"]["needs"]) == {*required, "changes"}
         assert config["jobs"]["project"]["if"] == "always()"
 
 
-def test_checks_that_read_specs_run_in_a_job_that_is_never_skipped():
+def test_checks_that_read_specs_run_in_the_job_that_no_pull_request_skips():
     jobs = yaml.load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader)[
         "jobs"
     ]
@@ -91,6 +104,71 @@ def test_checks_that_read_specs_run_in_a_job_that_is_never_skipped():
             if any(command in step.get("run", "") for step in job["steps"])
         ]
         assert users == ["native"]
+
+
+def test_check_specs_runs_every_tooling_test_that_names_a_file_in_specs(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "code/tools/scripts"))
+    import ci
+
+    readers = {
+        path.relative_to(ROOT).as_posix()
+        for path in (ROOT / "code/tools/tests").rglob("*.py")
+        for name in re.findall(r"specs/[\w./-]*\w", path.read_text(encoding="utf-8"))
+        if (ROOT / name).exists()
+    }
+    assert set(ci.SPECS_TESTS) == readers
+
+
+def holds(condition, event, code):
+    """Evaluate a real condition as GitHub does. Without a value, an output is empty."""
+    text = condition.removeprefix("${{").removesuffix("}}")
+    for name, value in (
+        ("github.event_name", repr(event)),
+        ("needs.changes.outputs.code", repr(code)),
+        ("!cancelled()", "True"),
+        ("&&", "and"),
+        ("||", "or"),
+    ):
+        text = text.replace(name, value)
+    assert re.fullmatch(r"(?:True|and|or|[=!]=|[()\s]|'[a-z_]*')+", text), condition
+    return eval(text.strip())
+
+
+CASES = [
+    (event, code)
+    for event in ("pull_request", "merge_group", "push", "workflow_dispatch")
+    for code in ("true", "false", "")
+]
+
+
+def test_native_checks_are_skipped_only_on_main_after_the_queue():
+    native = yaml.load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader)[
+        "jobs"
+    ]["native"]
+    condition = native.get("if", "True")
+    assert [case for case in CASES if not holds(condition, *case)] == [("push", "false")]
+    assert native["needs"] == "changes"
+    # Without `!cancelled()`, GitHub skips the job if `changes` failed or was skipped.
+    assert condition.startswith("${{ !cancelled() && (") and condition.endswith(") }}")
+
+
+def test_native_runs_either_every_check_or_only_those_that_read_specs():
+    native = yaml.load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader)[
+        "jobs"
+    ]["native"]
+    conditions = {
+        step["run"].split("scripts/")[-1]: step.get("if")
+        for step in native["steps"]
+        if "run" in step
+    }
+    for event, code in CASES:
+        if not holds(native["if"], event, code):
+            continue
+        only_specs = (event, code) == ("pull_request", "false")
+        expected = {command: not only_specs for command in COMPLETE} | {SHORT: only_specs}
+        assert {
+            command: holds(conditions[command] or "True", event, code) for command in expected
+        } == expected, (event, code)
 
 
 def test_proof_for_the_merge_queue_comes_last_and_only_after_a_full_run():
@@ -119,26 +197,39 @@ OTHER_EVENTS = ("workflow_dispatch",)
         *((event, "false", SKIPPED, True) for event in DECIDED_EVENTS),
         *((event, "false", {}, True) for event in DECIDED_EVENTS),
         *((event, None, {"changes": "skipped"}, True) for event in OTHER_EVENTS),
+        ("push", "false", {**SKIPPED, "native": "skipped"}, True),
         # Skipped for any other reason
         *((event, "true", SKIPPED, False) for event in DECIDED_EVENTS),
         *((event, None, SKIPPED, False) for event in DECIDED_EVENTS),
         *(("pull_request", "true", {name: "skipped"}, False) for name in SKIPPABLE),
         *((event, None, {"changes": "skipped", **SKIPPED}, False) for event in OTHER_EVENTS),
         *((event, "false", SKIPPED, False) for event in OTHER_EVENTS),
+        *(
+            (event, code, {"native": "skipped"}, False)
+            for event in DECIDED_EVENTS
+            for code in ("true", None)
+        ),
+        *(
+            (event, code, {"changes": "skipped", "native": "skipped"}, False)
+            for event in OTHER_EVENTS
+            for code in ("false", None)
+        ),
         # The decision itself is missing
         *(
-            (event, code, {**SKIPPED, "changes": result}, False)
+            (event, code, {**SKIPPED, **native, "changes": result}, False)
             for event in DECIDED_EVENTS
+            for native in ({}, {"native": "skipped"})
             for code in ("false", None)
             for result in ("failure", "cancelled", "skipped", None)
         ),
         ("pull_request", None, {"changes": "failure"}, False),
-        # Never skipped, failed, cancelled or missing, also when only specs/ changed
+        # Never failed, cancelled or missing, also when only specs/ changed. Skipped only above
         *(
             (event, "false", {**SKIPPED, name: result}, False)
             for event in DECIDED_EVENTS
             for name in ("native", "candidate-history")
             for result in ("skipped", "failure", "cancelled", None)
+            if (event, name, result) != ("push", "native", "skipped")
         ),
         *(
             ("pull_request", "false", {**SKIPPED, name: result}, False)
@@ -390,7 +481,7 @@ def test_queue_cleanup_has_the_only_right_to_stop_runs_and_blocks_no_merge():
 
 
 def test_ruleset_and_guide_keep_the_long_waiting_time_of_the_queue():
-    """The harness says 60 minutes. On a busy day the queue then removes passing pull requests."""
+    """With only 60 minutes, the queue removes passing pull requests on a busy day."""
     rules = json.loads((ROOT / "tooling/repo/rulesets/main.json").read_text())["rules"]
     (queue,) = (rule["parameters"] for rule in rules if rule["type"] == "merge_queue")
     guide = " ".join((ROOT / "docs/setup.md").read_text(encoding="utf-8").split())

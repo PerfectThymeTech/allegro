@@ -1036,6 +1036,7 @@ TEXT_FAST = {
     ("fast", "expected"),
     [
         (None, set()),
+        (KeyError, set()),
         (TEXT_FAST, set()),
         ("gpt-6-luna", {("", "invalid_format")}),
         ({**TEXT_FAST, "effort": "low"}, {(".effort", "unknown_key")}),
@@ -1055,7 +1056,7 @@ TEXT_FAST = {
     ],
 )
 def test_the_fast_text_model_is_optional_but_complete_with_a_name_of_its_own(base, fast, expected):
-    assert "text_fast" not in read(base)["app_environment"]["model"]
+    assert read(base)["app_environment"]["model"]["text_fast"] == TEXT_FAST
     mutate(base, "app_environment.model.text_fast", fast)
     assert problems(base) == {
         ("app_environment.model.text_fast" + field, problem) for field, problem in expected

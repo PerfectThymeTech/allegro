@@ -73,10 +73,10 @@ def call_voice(
     otherwise: str,
 ) -> tuple[str, str]:
     """The language and the voice that a call starts with (feature 606). The language is the one
-    that the start names, then the expected one. A picked voice wins, then the voice of the language
-    while the catalog has it, then the voice that is used otherwise."""
+    that the start names, then the expected one. A picked voice wins, then the voice of the
+    language and the general voice, each while the catalog has it, then the environment default."""
     language: str = named or settings.get("expectedLanguage") or DEFAULT_LANGUAGE
-    fitting = (settings.get("languageVoices") or {}).get(language)
-    if fitting not in voice_ids():
-        fitting = None
-    return language, picked or fitting or settings.get("voice") or otherwise
+    offered = voice_ids()
+    chosen = (settings.get("languageVoices") or {}).get(language), settings.get("voice")
+    fitting = next((voice for voice in chosen if voice in offered), otherwise)
+    return language, picked or fitting

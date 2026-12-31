@@ -778,6 +778,23 @@ def test_without_the_runtime_catalog_only_an_unchanged_voice_is_accepted(
     assert rules(validator.validate(configuration_graph)) == {"conversation_voice"}
 
 
+@pytest.mark.parametrize("listed", [True, False], ids=["known list", "unknown list"])
+def test_a_missing_general_voice_is_accepted_only_while_it_is_the_published_one(
+    validator, configuration_graph, listed
+):
+    if listed:
+        with_limits(validator)
+    previous = {**configuration_graph, "conversationSettings": {"voice": "gone"}}
+
+    def refused(voice):
+        graph = configuration_graph | {"conversationSettings": {"voice": voice}}
+        errors = validator.validate(graph, previous_revision=previous, publishing=True)
+        return [(error["path"], error["rule_id"]) for error in errors]
+
+    assert refused("gone") == []
+    assert refused("lost") == [("conversationSettings.voice", "conversation_voice")]
+
+
 def test_conversation_limits_come_from_the_status_body():
     from management_app.services.configuration_validation import ConversationLimits
 
@@ -820,6 +837,35 @@ def test_a_new_voice_or_language_must_be_in_the_catalog(
     assert [(error["path"], error["rule_id"]) for error in errors] == [
         (path, "conversation_voice") for path in refused
     ]
+
+
+@pytest.mark.parametrize("listed", [True, False], ids=["known list", "unknown list"])
+@pytest.mark.parametrize(
+    ("chosen", "other", "path"),
+    [
+        ({"voice": "gone"}, {"voice": "lost"}, "conversationSettings.voice"),
+        (
+            {"languageVoices": {"Welsh": "gone"}},
+            {"languageVoices": {"Welsh": "lost"}},
+            f"{LANGUAGE_VOICES}.Welsh",
+        ),
+        ({"expectedLanguage": "Welsh"}, {"expectedLanguage": "Irish"}, EXPECTED_LANGUAGE),
+    ],
+)
+def test_what_the_saved_draft_already_has_is_accepted(
+    validator, configuration_graph, chosen, other, path, listed
+):
+    if listed:
+        with_limits(validator)
+    saved = configuration_graph | {"conversationSettings": chosen}
+
+    def refused(settings, **options):
+        graph = configuration_graph | {"conversationSettings": settings}
+        errors = validator.validate(graph, previous_revision=configuration_graph, **options)
+        return [(error["path"], error["rule_id"]) for error in errors]
+
+    assert refused(chosen, saved=saved) == []
+    assert refused(chosen) == refused(other, saved=saved) == [(path, "conversation_voice")]
 
 
 def test_without_the_runtime_catalog_only_unchanged_voices_of_languages_are_accepted(

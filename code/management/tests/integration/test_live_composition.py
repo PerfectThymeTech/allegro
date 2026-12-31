@@ -1224,7 +1224,8 @@ def test_only_console_v2_offers_a_voice_and_names_the_conversation(monkeypatch, 
     from management_app.security import Principal
 
     settings = settings_for(monkeypatch, INT_SHELL if v2 else {})
-    read = AsyncMock(return_value={"supportedVoices": [{"id": "marin"}]})
+    voices = [{"id": "marin", "language": "English"}]
+    read = AsyncMock(return_value={"supportedVoices": voices, "limits": {"maxOutputTokens": 1024}})
     monkeypatch.setattr(RuntimeStatusClient, "fetch", read)
 
     async def scenario():
@@ -1259,6 +1260,8 @@ def test_only_console_v2_offers_a_voice_and_names_the_conversation(monkeypatch, 
                 assert response.status_code == (200 if v2 else 503)
                 assert v2 or response.json()["code"] == "test_unavailable"
                 assert read.await_count == int(v2)
+                limits = managed.api.state.management_repository.validator.conversation_limits()
+                assert (limits is not None) is v2
 
     asyncio.run(scenario())
 
@@ -1282,7 +1285,7 @@ def test_only_the_v2_shell_asks_for_turn_timing(monkeypatch):
     for shell, settings in (
         ({}, None),
         (legacy, None),
-        (INT_SHELL, {"turnTiming": True}),
+        (INT_SHELL, {"turnTiming": True, "toolStatus": True}),
         (legacy, None),  # switched back
     ):
         options.clear()
@@ -1300,8 +1303,8 @@ def test_only_the_v2_shell_asks_for_turn_timing(monkeypatch):
         )
         run_relay(client, socket, permit)
         start = json.loads(sent[0])
-        # Only a voice test also asks when a request starts and ends.
-        voice = settings and settings | {"requestStatus": True}
+        # A text test asks when a tool runs, a voice test when a request starts and ends.
+        voice = settings and {"turnTiming": True, "requestStatus": True}
         assert start.get("settings") == voice and ("settings" in start) is bool(voice)
 
 

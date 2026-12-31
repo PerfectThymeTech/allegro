@@ -661,6 +661,10 @@ conversation, with its limits, model calls and storage. A caller with the channe
 - What each side says appears once it has finished, in the order in which the sides started to speak.
   If the call ends in the middle of a sentence, the transcript keeps what was heard until then. After
   **End call**, a new live version or an error it doesn't keep that sentence.
+- If the voice of a simulated caller has no sound twice in a row, also not after a second attempt, the call
+  ends with **Error** and "The simulated caller's voice stayed silent. This isn't a fault of Allegro." The
+  list of recorded calls and the dialog of a run say the same. In a run, the call counts as an error, not
+  as passed or failed. A goodbye that has no sound ends the call after about 10 seconds, as the caller decided.
 - A voice call shows as running until its last parts and its result are stored. If an editor selects
   **End call** in that time, the first reason stays the result.
 - **Listen in** plays both sides of a running voice call, for editors and testers. It is off at
@@ -1943,7 +1947,10 @@ Below the voices, the card "Languages" has the list "Expected language" and one 
 language of the catalog. A row offers only the voices made for its language and "Same as
 otherwise", which stores nothing. A chosen voice gets the same play button as on its card. While the
 catalog can't be read, nothing can be published: the lists are disabled and name the stored choices
-by their ids. `services/voice_choice.py` holds the rule for the voice of a language, the same as the
+by their ids. When the catalog no longer has the chosen voice, a notice above the cards names it and
+the default voice that calls use instead, until another voice is chosen (`voice_notice` in
+`SettingsState`). Other changes can still be published. The notices of the languages and the bar in
+Studio then name the default voice too. `services/voice_choice.py` holds the rule for the voice of a language, the same as the
 runtime's.
 
 ## Test Page Endings
@@ -1989,6 +1996,55 @@ flowchart TD
     Fresh -->|Text or fresh mic gesture| Connecting
     Stop -->|Missing receipt| Pending[No automatic restart]
 ```
+
+#### Cue in a text test
+
+While someone waits for an answer in a text test, one line at the end of the conversation says what is
+going on. `LabCue` in `components/lab_cue_js.py` works it out in the browser from what the page sent and
+from the events of the test: `agent.changed`, `text.delta`, `text.completed`, `error` and
+[`tool.status`](conversation-endpoints.md#tool-status). It keeps nothing, and no row stays in the
+conversation.
+
+| Cue | When |
+| --- | --- |
+| Three dots | Right after **Send**, also while the test still starts, and while the greeting is on its way |
+| **Routing → Orders** | Another agent has taken over while a message waits |
+| **Orders · Order lookup** | A tool runs. If several run, the one that started last |
+
+After 3 seconds the seconds of the oldest waiting message follow, as in **Orders · Order lookup 4 s**. If
+another message waits behind it, its seconds start when the answer before it ends. Someone who may not see
+the names reads **Agent** and **Tool**. There are no sentences, so the cue fits any language and can't
+repeat the answer.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Dots: message sent or text test starts
+    Dots --> Handover: another agent takes over
+    Handover --> Handover: another agent takes over
+    Dots --> Tool: tool starts
+    Handover --> Tool: tool starts
+    Tool --> Handover: last tool ends, after a handover in this turn
+    Tool --> Dots: last tool ends, no handover in this turn
+    Dots --> Hidden: first words
+    Handover --> Hidden: first words
+    Tool --> Hidden: first words
+    Hidden --> Tool: tool starts
+    Hidden --> Handover: another agent takes over
+    Dots --> Next: answer complete or failed
+    Handover --> Next: answer complete or failed
+    Tool --> Next: answer complete or failed
+    Hidden --> Next: answer complete or failed
+    state Next <<choice>>
+    Next --> Dots: another message waits
+    Next --> [*]: nothing waits
+```
+
+The end of the test leads from every state to the end, and stops the timer.
+
+The line comes from the hidden sample `#test-cue`. The dots move for three rounds, less than 5 seconds, and
+then rest, also when new rows come in front of them. With reduced motion they never move. Screen readers skip
+the line and hear **Checking** once for each message, from `#test-voice-announcement`. A voice test and a
+replay show no cue; the comparison of a replay keeps **Waiting for the answer…**.
 
 #### Voice status
 
@@ -2086,7 +2142,8 @@ shows whether they fit.
 `state/test_session.py`. `LabServices` reads the published revision and the voice
 catalog on the server when the page opens, when a test begins and after it ends. It
 first applies the rule of the test itself (`require_tester`), so whoever may not test
-gets nothing. An editor gets the name of the published voice and its mark in the list. A tester without
+gets nothing. An editor gets the name of the published voice and its mark in the list, or those of
+the default voice when the catalog no longer has the published one. A tester without
 the editor role gets neither, only “Published voice” as the first entry. The choice
 lives in the page's state until it is changed or the page is left or reloaded. A
 refresh keeps it, also when that voice becomes the published one. While the catalog
@@ -2203,9 +2260,10 @@ no chips. Without a name, an agent reads “Agent” and a tool “Tool”. The 
 text outside the announcements, so they don't interrupt a reply being read. See the
 [measured moments](conversation-endpoints.md#turn-timing) for what the numbers mean.
 
-Console v2 asks for the timing in every test, and in a voice test also when a request
-starts and ends ([request status](conversation-endpoints.md#request-status)). So it needs a
-runtime that knows the settings `turnTiming` (#125) and `requestStatus` (#585). An older
+Console v2 asks for the timing in every test, in a voice test also when a request starts and
+ends ([request status](conversation-endpoints.md#request-status)), and in a text test also when a
+tool starts and ends ([tool status](conversation-endpoints.md#tool-status)). So it needs a runtime
+that knows the settings `turnTiming` (#125), `requestStatus` (#585) and `toolStatus` (#660). An older
 runtime refuses the test with `settings_not_supported`. Deploy the runtime first, then the
 console, also when v2 is already on. Before going back to an older runtime, switch v2 off or
 go back to the older console. The endpoint that gives the runtime the content of

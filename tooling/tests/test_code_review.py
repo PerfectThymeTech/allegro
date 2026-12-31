@@ -628,6 +628,14 @@ class NextReviewTest(LivePullRequest):
         self.hub.reviewed()
         self.assertEqual(self.steps(), ([], code_review.SPEC_FAILED), "a run without a review isn't repeated")
 
+    def test_answers_count_while_the_run_that_posted_the_review_still_goes_on(self):
+        self.ready_and_reviewed()
+        self.close_threads()
+        self.runs[-1].update(id=5, status="in_progress")
+        self.assertEqual(self.steps(), (["label"], ""))
+        self.runs[-1]["id"] = 6
+        self.assertEqual(self.steps(), ([], ""), "another run hasn't posted its review yet")
+
     def test_no_writer_to_start_the_follow_up_keeps_the_spec_label(self):
         self.ready_and_reviewed()
         self.close_threads()

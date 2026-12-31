@@ -188,6 +188,7 @@ INTERNAL_ERRORS: dict[str, PublicError] = {
             "clock_unavailable": "clock_unavailable",
             "live_unavailable": "model_unavailable",
             "caller_failed": "caller_failed",
+            "caller_silent": "caller_silent",
             "conversation_unavailable": "model_unavailable",
             "capability_unavailable": "capability_unavailable",
             "test_runtime_unavailable": "runtime_unavailable",
@@ -262,6 +263,8 @@ class ConnectionSettings(Metadata):
     turn_timing: bool = Field(default=False, alias="turnTiming")
     # Send one `request.status` event when a voice request starts and when it ends.
     request_status: bool = Field(default=False, alias="requestStatus")
+    # Send one `tool.status` event when a tool of a text turn starts and when it ends.
+    tool_status: bool = Field(default=False, alias="toolStatus")
 
 
 def parse_settings(value: Any) -> ConnectionSettings:

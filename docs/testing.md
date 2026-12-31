@@ -8,6 +8,7 @@ environment. No test is skipped or weakened for speed.
 | Quick | `uv run --project code/tools --no-sync python code/tools/scripts/ci.py quick` | Unit and contract tests that build no frontend and start no host |
 | Full | `ci.py test` and `pytest code/tools/tests` | Every test, including integration, owned-host and browser cases (the required gate) |
 | Checks | `ci.py check` | Lock, pre-commit (including `check_modules.py --strict`), Terraform verification and tooling tests |
+| Checks for `specs/` | `ci.py check-specs` | The part of `ci.py check` that reads `specs/`; CI uses it for a PR where only `specs/` changed |
 | Opt-in | not run by CI | Live provider, real-environment and device acceptance; they need separately approved access |
 
 ## Choose a check by change
@@ -75,6 +76,13 @@ replace required CI, security checks, independent review or human acceptance.
   in all places, and no text in logs or events.
 
   `uv run --directory code/management --no-sync python -m pytest -q tests/integration/test_quality_gate.py tests/unit/test_notifications.py`
+
+- **[Status of a tool](../code/backend/tests/integration/test_tool_status.py)** — a text client that asks
+  learns when a tool starts and ends: a slow tool, one that fails, two in a row, one after a handover,
+  and a client that leaves meanwhile. Without the setting nothing changes, and a voice call sends no
+  such event.
+
+  `uv run --directory code/backend --no-sync python -m pytest -q tests/integration/test_tool_status.py`
 
 - **[Recording fault handling](../code/backend/tests/integration/test_recording_failures.py)** —
   The backend tests inject faults into synthetic calls and check audio and cleanup.
@@ -298,13 +306,24 @@ cancellations, failures and missing results do not pass, and a skip passes only 
 
 In a PR where only files under `specs/` changed, compared with its base or with its last commit
 that passed the whole workflow, `browser`, `runtime`, images, Terraform and E2E are skipped. The
-job `Changed files` decides this; in doubt, everything runs. `native` and candidate history always
-run, because they read `specs/`: the secret scan, the tooling tests, the documentation check and
-the comparison of the published records contract with its approved source. A new check that reads
-`specs/` belongs in `native` too. The merge queue skips the same five jobs if a green CI run of the
-same PR has tested exactly the same files outside `specs/`; if `main` moved since that run, everything
-runs. A push to `main` skips them if the merge queue has just passed for exactly this commit; a direct
-push runs them. `Harness checks` is skipped in the same cases. Dispatches always run everything.
+job `Changed files` decides this; in doubt, everything runs. `native` then runs only what reads
+`specs/`: the documentation check, the comparison of the published records contract with its approved
+source, and `ci.py check-specs` (whitespace, secret scan, publication guard and the tooling tests
+that read `specs/`). It leaves out the rest of `ci.py check`, the console tests and the proof that a
+failing test is noticed.
+
+The merge queue skips the same five jobs if a green CI run of the same PR has tested exactly the same
+files outside `specs/`; if `main` moved since that run, everything runs. `native` always runs
+completely there. A push to `main` skips the five jobs and `native` if the merge queue has just passed
+for exactly this commit; a direct push runs everything. `Harness checks` is skipped in the same cases,
+and in a PR that changes none of the files in `HARNESS_FILES` in `ci.yml`.
+Candidate history always runs, and dispatches always run everything.
+
+A new check that reads `specs/` belongs in `native`, as a step without a condition or in
+`ci.py check-specs`. If a tooling test names a path below `specs/`, add its file to `SPECS_TESTS` in
+`ci.py`; a test fails until you do. If it finds its files without naming a path, that test can't
+notice it, and only the merge queue runs it for a change of `specs/`.
+
 `Harness checks`, `Dependency review` and `SDD gates` remain independently required. No tests,
 platform-specific feature acceptance or release evidence requirements change. Ubuntu success is not
 Windows evidence.
@@ -425,6 +444,7 @@ responses and page-view telemetry. Neither suite is evidence of a live rollout.
 | `test_test_page.py` | Text and voice console on `/test`, leaving during a test, role checks |
 | `test_test_lab.py`, `test_test_lab_replay.py`, `test_test_console_formatting.py` | [Test Lab page of Console v2](#test-lab-verification), its replay and comparison, published console controls, safe formatting, announcements and cleanup |
 | `test_lab_voice_status.py` | [Voice status](management-frontend.md#voice-status) of Test Lab, with the page's own code, a stopped clock and stand-ins for the sound: one voice test through every state with its announcements, and pauses, noise, silence, muted replies, a second request, an unknown event and every way a test ends |
+| `test_lab_text_cue.py` | [Cue in a text test](management-frontend.md#cue-in-a-text-test) of Test Lab, with the page's own code, a stopped clock and a stand-in for the connection: one conversation from Send to a failed tool, two messages in a row, handovers, tools, late names, voice, a replay and every way a test ends. On the real page: one line with long names at 320 px, Axe in light and dark, dots that come to rest, nothing that moves with reduced motion, and the place of someone who has scrolled up |
 | `test_lab_quieter_voice.py` | [Lower volume](management-frontend.md#quieter-while-the-caller-speaks) while the caller speaks, with the same stand-ins: down within 0.2 s and back up, with every packet played once, a long sound, an answer that stops, words right after a pause, a handover, an echo, a knock, muting the microphone or the voice, and every way a test ends. Two tests check with the browser's real sound functions that the volume never jumps while the voice is heard, and that it is full at once in silence |
 | `test_lab_voice_bars.py` | The status line of a voice test on the real page at 320 px: bars that follow the microphone and come to rest, nothing that moves with reduced motion, Axe in light and dark, and the controls next to it stay in their place |
 | `test_datasets.py` | Datasets page of the v2 console: a linked dataset after sign-in, a read-only tester, and an editor's keyboard journey through adding a case, a conflict, removing a case, the Coverage card and an older version. Another one downloads the template and imports a file: too large, nearly 1 MB with a bad line, a conflict and one saved version. A third one adds two audio clips after a refused file, plays both and jumps. A fourth one runs a single case, closes the dialog while the run goes on, reads the failed result and retries after an error. All four run in both themes and at 320 px |
@@ -641,6 +661,8 @@ runtime, and checks the stored history and the one correlation id in both apps' 
 exercises voice and recording, including a recorded call of a simulated caller that its starter plays.
 With Console v2 on, `test_the_console_asks_the_runtime_when_a_voice_request_starts_and_ends` checks that
 the console's settings reach the runtime and that both `request.status` events come back.
+`test_the_console_hears_when_a_tool_of_a_text_test_starts_and_ends` does the same for text and
+`tool.status`, with an agent whose tool is a stand-in.
 To reproduce the CI job from a clean checkout, run from the repository root:
 
 ```sh

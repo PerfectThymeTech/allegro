@@ -255,7 +255,6 @@ def test_absent_routable_and_conversation_settings_mean_defaults(cache, runtime_
     "settings",
     [
         {"voice": "Not A Voice"},
-        {"voice": "cove"},
         {"maxOutputTokens": 0},
         {"maxOutputTokens": "800"},
         {"idleTimeoutSeconds": 29},
@@ -281,6 +280,13 @@ def test_other_schema_versions_are_still_refused(cache, runtime_revision_v2, ver
     document["schemaVersion"] = version
     with pytest.raises(ValueError, match="invalid_configuration_snapshot"):
         cache.install(rehashed(document), etag='"other-version"')
+
+
+@pytest.mark.parametrize("missing", ["cove", "gone"])
+def test_a_general_voice_that_left_the_catalog_still_loads(cache, runtime_revision_v2, missing):
+    document = schema_two_one(runtime_revision_v2(), voice=missing)
+    snapshot = cache.install(document, etag='"missing-voice"')
+    assert snapshot.conversation_settings() == {"voice": missing}
 
 
 def test_schema_2_5_0_carries_a_voice_for_each_language(cache, runtime_revision_v2):
@@ -357,23 +363,27 @@ def test_composed_instructions_over_36_kib_are_refused_on_load(cache, runtime_re
     assert cache.install(rehashed(document), etag='"composed-fits"')
 
 
-def test_a_full_voice_text_still_loads_with_the_line_about_reports(cache, runtime_revision_v2):
+@pytest.mark.parametrize("mode", ["speech", "text"])
+def test_a_full_text_still_loads_with_the_line_about_reports(cache, runtime_revision_v2, mode):
     from caller_runtime.domain.ai_introduction import AGENT_RULE
     from caller_runtime.domain.configuration import COMPOSED_LIMIT, compose_instructions
-    from caller_runtime.services.modality_defaults import NO_PROGRESS_RULE
+    from caller_runtime.services.modality_defaults import NO_PROGRESS_RULE, NO_PROGRESS_TEXT_RULE
 
+    prefix, line = (
+        ("voice", NO_PROGRESS_RULE) if mode == "speech" else ("text", NO_PROGRESS_TEXT_RULE)
+    )
     asks = "Call `report_progress` first."
     settings = RESOLVED_SETTINGS | {
-        "voicePlatformRules": asks + "r" * (8 * 1024 - len(asks)),
-        "voiceGlobalPrompt": "g" * 8 * 1024,
+        prefix + "PlatformRules": asks + "r" * (8 * 1024 - len(asks)),
+        prefix + "GlobalPrompt": "g" * 8 * 1024,
     }
     document = schema_two_one(runtime_revision_v2(), **settings)
     document["agents"][0]["prompt"] = "p" * 16 * 1024
-    document["agents"][0]["voiceAddition"] = "a" * (4 * 1024 - 6)
+    document["agents"][0][prefix + "Addition"] = "a" * (4 * 1024 - 6)
     snapshot = cache.install(rehashed(document), etag='"line-on-top"')
-    composed = compose_instructions(snapshot.for_runtime(), document["agents"][0], "speech")
-    assert len(composed) == COMPOSED_LIMIT + len(f"\n{NO_PROGRESS_RULE}\n{AGENT_RULE}")
-    document["agents"][0]["voiceAddition"] += "a"
+    composed = compose_instructions(snapshot.for_runtime(), document["agents"][0], mode)
+    assert len(composed) == COMPOSED_LIMIT + len(f"\n{line}\n{AGENT_RULE}")
+    document["agents"][0][prefix + "Addition"] += "a"
     with pytest.raises(ValueError, match="invalid_configuration_snapshot"):
         cache.install(rehashed(document), etag='"too-long"')
 

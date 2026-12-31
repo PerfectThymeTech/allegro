@@ -262,7 +262,7 @@ class DraftRepository:
         if (
             base is None
             or (stored.base_id == live[0]["id"] and stored.base_etag != live[1])
-            or self.writer.validator.validate(graph, previous_revision=base)
+            or self.writer.validator.validate(graph, previous_revision=base, saved=graph)
         ):
             raise ValueError("invalid_draft")
         changes = compare(base, graph, actor=stored.owner, now=stored.created)
@@ -676,7 +676,7 @@ class DraftRepository:
         self.check_version(view, view.version, reviewed=action == "draft.update")
         scope = view.scope
         key = owner_key(scope)
-        if self.writer.validator.validate(graph, previous_revision=view.base):
+        if self.writer.validator.validate(graph, previous_revision=view.base, saved=view.graph):
             raise ValueError("invalid_draft")
         graph = ConfigurationGraph.model_validate(graph).model_dump(mode="json", by_alias=True)
         now = datetime.fromtimestamp(self.clock(), UTC)

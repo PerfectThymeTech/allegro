@@ -505,6 +505,7 @@ def test_the_last_answered_turn_counts_however_the_call_ends(endpoint, clock, en
         (GERMAN, {}, "nuri"),
         (GERMAN, {"voice": "ripple"}, "ripple"),
         (GERMAN | {"languageVoices": {"German": "gone"}}, {}, "quartz"),
+        ({"voice": "gone"}, {}, "marin"),
         ({"languageVoices": {"German": "nuri"}}, SIMULATED | {"language": "German"}, "nuri"),
     ],
 )

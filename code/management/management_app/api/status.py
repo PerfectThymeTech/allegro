@@ -43,7 +43,6 @@ def create_router(
     telemetry: Telemetry | None = None,
     monotonic: Callable[[], float] = time.monotonic,
     utc_now: Callable[[], datetime] = lambda: datetime.now(UTC),
-    on_status: Callable[[dict[str, Any]], None] | None = None,
 ) -> APIRouter:
     router = APIRouter()
     lock = asyncio.Lock()
@@ -73,8 +72,6 @@ def create_router(
                     if key not in RECORDING_KEYS
                 }
                 status = status | {"voice": voice}
-            if on_status is not None:
-                on_status(status)
         elif last_success:
             runtime["lastSuccessAt"] = last_success[0]
         if telemetry is not None:

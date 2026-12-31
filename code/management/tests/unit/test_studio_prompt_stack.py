@@ -300,6 +300,8 @@ def test_the_bar_shows_the_model_the_voice_and_the_shared_texts(standard):
         f"Rules {1200 + len('\n' + AGENT_RULE):,} B · global prompt empty",
     ]
     assert values(standard(body=known))[0] == "gpt-live-1 · voice Marin"
+    # Calls use the default voice when the catalog no longer has the chosen one.
+    assert values(standard(body=known, voice="vesper"))[0] == "gpt-live-1 · voice Marin"
     state.parent_state.authorized = False
     assert state.standard_parts == []
 

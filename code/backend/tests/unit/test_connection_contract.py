@@ -46,6 +46,10 @@ def test_absent_or_empty_settings_are_accepted(value):
         {"requestStatus": "true"},
         {"requestStatus": None},
         {"request_status": True},
+        {"toolStatus": 1},
+        {"toolStatus": "true"},
+        {"toolStatus": None},
+        {"tool_status": True},
         [],
         ["x"],
         "settings",
@@ -69,6 +73,13 @@ def test_a_client_can_ask_for_the_status_of_requests():
     assert connection.parse_settings({"requestStatus": False}).request_status is False
     assert connection.parse_settings({"turnTiming": True}).request_status is False
     assert connection.parse_settings(None).request_status is False
+
+
+def test_a_client_can_ask_for_the_status_of_tools():
+    assert connection.parse_settings({"toolStatus": True}).tool_status is True
+    assert connection.parse_settings({"toolStatus": False}).tool_status is False
+    assert connection.parse_settings({"turnTiming": True}).tool_status is False
+    assert connection.parse_settings(None).tool_status is False
 
 
 def test_each_public_code_has_one_status_and_one_distinct_close_code():

@@ -21,6 +21,23 @@ on:
 permissions:
   contents: read
 
+env:
+  # Every file that `Harness checks` reads. The job checks out nothing else, so a
+  # test that needs another file fails until that file is listed here. The job is
+  # skipped if none of them differs from the default branch. The last line adds
+  # every other file, but only in the template's own repository.
+  HARNESS_FILES: |
+    /.gitattributes
+    /.github/
+    /.gitignore
+    /.specify/
+    /AGENTS.md
+    /CLAUDE.md
+    /REVIEW.md
+    /docs/setup.md
+    /tooling/
+    ${{ github.repository == 'PerfectThymeTech/agentic-engineering' && '/*' || '' }}
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -29,7 +46,7 @@ jobs:
   harness:
     name: Harness checks
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.harness != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -43,6 +60,9 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: ${{ env.HARNESS_FILES }}
+          sparse-checkout-cone-mode: false
 
       - name: Install PSScriptAnalyzer
         shell: pwsh
@@ -239,8 +259,9 @@ jobs:
   # if only files under specs/ differ from its base, or from its newest commit
   # with a green CI run that included `Project checks`. The merge queue doesn't
   # if a CI run of the pull request has tested the same code, and a push to the
-  # default branch doesn't if nothing changed since the queue. If this job is
-  # skipped or fails, they run. Your own expensive jobs opt in with the same two
+  # default branch doesn't if nothing changed since the queue. `harness` doesn't
+  # have to run either if no file of HARNESS_FILES changed. If this job is
+  # skipped or fails, both run. Your own expensive jobs opt in with the same two
   # lines, `needs` and `if`, as `project` (docs/setup.md).
   changes:
     name: Changed files
@@ -254,6 +275,7 @@ jobs:
       pull-requests: read
     outputs:
       code: ${{ steps.compare.outputs.code }}
+      harness: ${{ steps.compare.outputs.harness }}
       key: ${{ steps.compare.outputs.key }}
     steps:
       - name: Check out
@@ -266,6 +288,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           only_specs() {
             git diff --quiet --ignore-submodules=none "$1" "$2" -- . ':(exclude,glob)specs/**'
@@ -308,8 +331,8 @@ jobs:
             exit 1
           )
           # Only the queue's own runs carry its branch name, also after the branch is gone. In a green run there, a
-          # skipped `Project checks` means that the pull request's run has tested the code. `Harness checks` skips
-          # on the same condition, and only a run that is green as a whole counts, so the proof covers both.
+          # skipped `Project checks` means that the pull request's run has tested the code. A skipped `Harness checks`
+          # means the same, or that its files are those of the default branch, where they are tested.
           passed_in_queue() (
             set -o pipefail # a failed request never counts as passed
             commit="repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}"
@@ -320,6 +343,14 @@ jobs:
               jq -e --argjson suites "${suites}" 'any(.check_runs[];
                 (.conclusion | IN("success", "skipped")) and (.check_suite.id | IN($suites[])))' >/dev/null
           )
+          # Compared with the default branch, not with the parent: so it also counts what a pull request ahead in the
+          # queue changes, or the branch that this one builds on. A failed fetch counts as changed.
+          same_harness() {
+            local files
+            read -rd '' -a files <<<"${HARNESS_FILES}"
+            git fetch --quiet --depth=1 origin "refs/heads/${DEFAULT_BRANCH}" &&
+              git diff --quiet --ignore-submodules=none FETCH_HEAD HEAD -- "${files[@]#/}"
+          }
           code=true
           if [[ "${GITHUB_EVENT_NAME}" == push ]]; then
             if passed_in_queue; then
@@ -347,12 +378,20 @@ jobs:
           else
             echo "Code changed, or no green commit to compare with: running everything."
           fi
-          printf 'code=%s\nkey=%s\n' "${code}" "${key}" >>"${GITHUB_OUTPUT}"
+          harness="${code}"
+          if [[ "${code}" == true && "${GITHUB_EVENT_NAME}" != push ]] && same_harness; then
+            harness=false
+            echo "Every file that Harness checks reads is the same as on ${DEFAULT_BRANCH}."
+          fi
+          printf 'code=%s\nkey=%s\nharness=%s\n' "${code}" "${key}" "${harness}" >>"${GITHUB_OUTPUT}"
 
   # native, browser and runtime share the full suite; windows-validation.yml runs some of
-  # native's steps outside the required checks.
+  # native's steps outside the required checks. Some of native's steps read specs/, so it is
+  # skipped only on main, for a commit that the merge queue has just tested.
   native:
     name: Native checks (ubuntu-24.04)
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.changes.outputs.code != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -378,13 +417,21 @@ jobs:
           bun-version: "1.4.4"
       - name: Prepare independent locked environments
         run: uv run --project code/tools --locked python code/tools/scripts/ci.py prepare
+      # If a pull request changed only specs/, only the checks that read specs/ run. In the merge
+      # queue, `false` means that the pull request's CI has tested this code: everything runs.
       - name: Check source and tooling regressions
+        if: github.event_name != 'pull_request' || needs.changes.outputs.code != 'false'
         run: uv run --project code/tools --locked python code/tools/scripts/ci.py check
+      - name: Check only what reads specs/
+        if: github.event_name == 'pull_request' && needs.changes.outputs.code == 'false'
+        run: uv run --project code/tools --locked python code/tools/scripts/ci.py check-specs
       - name: Prepare real frontend and Chromium
         run: uv run --project code/tools --locked python code/tools/scripts/ci.py frontend
       - name: Test the management console without the browser tests
+        if: github.event_name != 'pull_request' || needs.changes.outputs.code != 'false'
         run: uv run --project code/tools --locked python code/tools/scripts/ci.py test --only management-core
       - name: Prove starter assertion failure and restoration
+        if: github.event_name != 'pull_request' || needs.changes.outputs.code != 'false'
         run: uv run --project code/tools --locked python code/tools/scripts/verify_failure_gate.py
       - name: Validate documentation and render Mermaid
         run: uv run --project code/tools --locked python code/tools/scripts/verify_docs.py
@@ -566,7 +613,8 @@ jobs:
       # A skipped job passes only if `changes` succeeded and said `false`: only
       # specs/ files changed in the pull request, its CI run has tested the code
       # that the merge queue tests, or the queue has just tested the pushed
-      # commit. Two jobs must always run.
+      # commit. `native` reads specs/, so only the last case may skip it.
+      # `candidate-history` must always run.
       - name: Require every application job to pass
         env:
           EVENT: ${{ github.event_name }}
@@ -575,7 +623,9 @@ jobs:
           if ! jq -e --arg event "${EVENT}" '
             (.changes.result == "success" and .changes.outputs.code == "false") as $may_skip
             | .changes.result == (if $event == "workflow_dispatch" then "skipped" else "success" end)
-              and all(.native, ."candidate-history"; .result == "success")
+              and ."candidate-history".result == "success"
+              and (.native.result == "success"
+                or ($may_skip and $event == "push" and .native.result == "skipped"))
               and all(.browser, .runtime, .images, .terraform, .e2e;
                 .result == "success" or ($may_skip and .result == "skipped"))
           ' <<<"${JOBS}" >/dev/null; then

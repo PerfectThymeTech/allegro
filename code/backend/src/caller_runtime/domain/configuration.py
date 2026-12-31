@@ -26,7 +26,7 @@ from caller_runtime.domain.ai_introduction import (
     without_answer_request,
 )
 from caller_runtime.domain.visibility import CommunityVisibility
-from caller_runtime.domain.voices import DEFAULT_LANGUAGE, voice_ids
+from caller_runtime.domain.voices import DEFAULT_LANGUAGE
 from caller_runtime.services import modality_defaults
 
 GRAPH_FIELDS = frozenset(
@@ -187,9 +187,10 @@ Language = Annotated[str, Field(pattern=r"^[A-Z][a-z]{1,31}$")]
 
 
 class _ConversationSettings(_Strict):
+    # Only the form of a voice or a language is checked: one that left the catalog must not keep a
+    # version from loading, or it would stop every conversation (feature 642).
     voice: VoiceId | None = None
     expectedLanguage: Language | None = None
-    # Only the form is checked: a voice that left the catalog must not keep a version from loading.
     languageVoices: dict[Language, VoiceId] | None = Field(
         default=None, min_length=1, max_length=20
     )
@@ -203,13 +204,6 @@ class _ConversationSettings(_Strict):
     quietHandover: bool | None = None
     announceAgentChanges: bool | None = None
     aiIntroduction: Introduction | None = None
-
-    @field_validator("voice")
-    @classmethod
-    def supported_voice(cls, value: str | None) -> str | None:
-        if value is not None and value not in voice_ids():
-            raise ValueError("unsupported_voice")
-        return value
 
 
 class _Revision(_Strict):
@@ -270,8 +264,12 @@ def compose_instructions(
         str(agent["prompt"]),
         agent.get(prefix + "Addition") or "",
     ]
-    if mode == "speech" and any("report_progress" in part for part in parts):
-        parts[0] += "\n" + modality_defaults.NO_PROGRESS_RULE
+    if any("report_progress" in part for part in parts):
+        parts[0] += "\n" + (
+            modality_defaults.NO_PROGRESS_RULE
+            if mode == "speech"
+            else modality_defaults.NO_PROGRESS_TEXT_RULE
+        )
     parts[0] = with_agent_rule(parts[0])
     return "\n\n".join(part for part in parts if part.strip())
 
@@ -297,8 +295,9 @@ def instructions_fit(instructions: str) -> bool:
     doesn't count either."""
     for note in REQUEST_NOTES:
         instructions = instructions.removesuffix("\n\n" + note)
-    added = "\n" + modality_defaults.NO_PROGRESS_RULE
-    published = without_agent_rule(without_answer_request(instructions)).replace(added, "", 1)
+    published = without_agent_rule(without_answer_request(instructions))
+    for added in (modality_defaults.NO_PROGRESS_RULE, modality_defaults.NO_PROGRESS_TEXT_RULE):
+        published = published.replace("\n" + added, "", 1)
     published = re.sub(r"Start in [A-Z][a-z]+\.", "Start in .", published, count=1)
     return len(published.encode()) <= COMPOSED_LIMIT
 

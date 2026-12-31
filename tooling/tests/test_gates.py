@@ -1722,6 +1722,8 @@ class TriageSweepTest(unittest.TestCase):
             if "/sdd-spec-review.lock.yml/runs?" in path:
                 since = path.split("created=%3E%3D", 1)[1].split("&", 1)[0]
                 return [{"workflow_runs": [run for run in reviews if run["created_at"] >= since]}]
+            if "/sdd-review-triage.lock.yml/runs?" in path:
+                return [{"workflow_runs": list(triage_runs)}]
             return json.loads(gh_text(["api", "--paginate", "--slurp", path]))
 
         with patch.object(triage_sweep.os, "environ", environ), patch.object(triage_sweep.sys, "argv", ["x", *argv]), \
@@ -1743,6 +1745,35 @@ class TriageSweepTest(unittest.TestCase):
             self.assertEqual(triage_sweep.main(), 0)
         self.waited = clock[0]
         return calls, out.getvalue()
+
+    def test_a_left_over_lock_is_removed_and_its_red_gates_rerun_once(self):
+        locked = {"labels": ["sdd:review-triage"], "timeline": self.timeline()[:1]}
+        remove = ["api", "-X", "DELETE", "repos/octo/repo/issues/14/labels/sdd:review-triage", "--silent"]
+        rerun = ["run", "rerun", "7", "--repo", "octo/repo"]
+
+        def gates(started):
+            return [{"workflow_runs": [{"id": 7, "event": "pull_request", "status": "completed", "conclusion": "failure",
+                                        "created_at": "2026-12-05T22:00:00Z", "run_started_at": started}]}]
+
+        judged_locked = gates("2026-12-05T22:00:00Z")
+        ended = {"id": 5, "display_title": "SDD review triage: PR #14", "status": "completed", "conclusion": "cancelled",
+                 "event": "workflow_dispatch", "created_at": "2026-12-05T21:40:00Z"}
+        # Another round of this pull request still runs or waits; one of another pull request doesn't count.
+        for status in ("queued", "in_progress", "pending"):
+            calls, _ = self.run_reopen([], [], gates_pages=judged_locked, triage_runs=[ended, dict(ended, status=status)], **locked)
+            self.assertEqual(calls, [], status)
+        other = dict(ended, status="in_progress", display_title="SDD review triage: PR #15")
+        calls, _ = self.run_reopen([], [], gates_pages=judged_locked, triage_runs=[ended, other], **locked)
+        self.assertEqual(calls, [remove, rerun])
+        # Later sweeps see the removal in the timeline: they repeat a run from before it, but not the rerun.
+        removed = [*self.timeline()[:1], {"event": "unlabeled", "created_at": "2026-12-05T22:10:00Z",
+                                          "label": {"name": "sdd:review-triage"}}]
+        self.assertEqual(self.run_reopen([], [], gates_pages=judged_locked, timeline=removed)[0], [rerun])
+        self.assertEqual(self.run_reopen([], [], gates_pages=gates("2026-12-05T22:10:05Z"), timeline=removed)[0], [])
+        # A failed removal keeps the pull request locked for this sweep.
+        calls, out = self.run_reopen([], [self.thread()], gates_pages=judged_locked, triage_runs=[ended], fail="DELETE", **locked)
+        self.assertEqual(calls, [])
+        self.assertIn("::warning::PR #14: couldn't check or remove a left-over `sdd:review-triage`: HTTP 502", out)
 
     def test_rechecks_live_target_and_active_triage_before_dispatch_or_notice(self):
         timeline = self.timeline()
@@ -3721,8 +3752,8 @@ esac
     def test_finish_reruns_only_the_newest_gates_run_of_each_event(self):
         def reruns(*runs):
             listed = [{"id": n, "name": "SDD gates", "event": event, "status": "completed", "conclusion": conclusion,
-                       "actor": {"login": actor}}
-                      for n, (event, conclusion, actor) in enumerate(runs, 1)]
+                       "actor": {"login": actor}, "pull_requests": [{"number": number} for number in (other or [14])]}
+                      for n, (event, conclusion, actor, *other) in enumerate(runs, 1)]
             calls = self.finish(current_head=None, gates=json.dumps({"workflow_runs": listed[::-1]}))
             return [int(c.split()[2]) for c in calls if c.startswith("run rerun")]
 
@@ -3735,7 +3766,25 @@ esac
         self.assertEqual(reruns((pr, "failure", person), (pr, "failure", person), (review, "cancelled", person),
                                 (pr, "success", person), *((review, "failure", login) for login in triage_sweep.COPILOT_REVIEWERS)), [3])
         self.assertEqual(reruns((pr, "failure", "Copilot")), [1])
-        self.assertEqual(reruns((review, "failure", person), (pr, "cancelled", person)), [2, 1])
+        # One is enough: when it passes, it reruns the other one.
+        self.assertEqual(reruns((review, "failure", person), (pr, "cancelled", person)), [2])
+        # Another pull request can have the same commit.
+        self.assertEqual(reruns((pr, "failure", person), (pr, "cancelled", person, 15)), [1])
+
+    def test_finish_waits_only_for_a_running_gates_run_and_at_most_a_minute(self):
+        def finish(*runs):
+            listed = [{"id": n, "name": "SDD gates", "event": event, "status": status, "conclusion": conclusion}
+                      for n, (event, status, conclusion) in enumerate(runs, 1)]
+            calls = self.finish(current_head=None, gates=json.dumps({"workflow_runs": listed}))
+            looks = sum("&per_page=100" in c and "event=" not in c for c in calls)
+            return looks, [c for c in calls if c.startswith(("run rerun", "workflow run sdd-gates"))]
+
+        pr, review = "pull_request", "pull_request_review"
+        # A queued run reads the state after this round, and reruns the other event's red run when it passes.
+        self.assertEqual(finish((pr, "queued", None)), (1, []))
+        self.assertEqual(finish((pr, "completed", "failure"), (review, "queued", None)), (1, []))
+        self.assertEqual(finish((review, "completed", "failure"), (pr, "queued", None)), (1, []))
+        self.assertEqual(finish((pr, "completed", "failure"), (review, "in_progress", None)), (7, []))
 
     def test_finish_dispatches_ci_when_a_github_token_push_started_no_runs(self):
         # #112: without GH_AW_AGENT_TOKEN, a GITHUB_TOKEN push in a private repository starts no runs at all.
@@ -3979,16 +4028,20 @@ class NotifyTest(unittest.TestCase):
                 self.assertRegex(text, hint)
                 self.assertEqual(re.search(hint, text).group(1).lower().replace(" ", "-"), model)
 
-    def test_other_labels_take_no_runner_and_the_intakes_keep_their_checks(self):
-        for intake, label in (("sdd-intake", "sdd:ready"), ("assess-intake", "assess:ready")):
-            with self.subTest(intake=intake):
-                lock = (ROOT / f".github/workflows/{intake}.lock.yml").read_text(encoding="utf-8")
+    def test_other_labels_take_no_runner_and_the_workflows_keep_their_checks(self):
+        for workflow, label, checks in (
+                ("sdd-intake", "sdd:ready", ["needs.pre_activation.outputs.author_allowed == 'true'"]),
+                ("assess-intake", "assess:ready", ["needs.pre_activation.outputs.author_allowed == 'true'"]),
+                ("sdd-spec-review", "sdd:re-review", ["needs.pre_activation.outputs.same_repo == 'true'",
+                                                      "github.event.pull_request.head.repo.id == github.repository_id"])):
+            with self.subTest(workflow=workflow):
+                lock = (ROOT / f".github/workflows/{workflow}.lock.yml").read_text(encoding="utf-8")
                 pre, activation = (lock.split(f"\n  {job}:\n", 1)[1].split("\n    runs-on:", 1)[0]
                                    for job in ("pre_activation", "activation"))
                 self.assertIn(f"\n    if: github.event.label == null || github.event.label.name == '{label}'", pre)
                 self.assertIn("    needs: pre_activation\n", activation)
-                for output in ("activated", "author_allowed"):
-                    self.assertIn(f"needs.pre_activation.outputs.{output} == 'true'", activation)
+                for check in ("needs.pre_activation.outputs.activated == 'true'", *checks):
+                    self.assertIn(check, activation)
                 self.assertNotIn("always()", activation)
 
     def test_manual_intakes_only_preview_the_assignment(self):

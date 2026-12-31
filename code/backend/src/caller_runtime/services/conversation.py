@@ -18,7 +18,7 @@ import math
 import time
 from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from functools import partial
@@ -122,8 +122,7 @@ from caller_runtime.settings import (
 # The caller hears this once when work fails.
 WORK_FAILED_LINE = "I could not finish that, please try again."
 CLARIFY_LINE = "Please clarify your request."
-# `report_progress` (FR-018-FR-025): the states, the ones that end the work and the ones that
-# enter history, the still-working repeat interval and the rounds one item may spend on updates.
+# The states of a `progress` message.
 PROGRESS_STATES = (
     "still_working",
     "waiting_for_input",
@@ -131,22 +130,9 @@ PROGRESS_STATES = (
     "failed",
     "cancellation_confirmed",
 )
-FINAL_STATES = frozenset({"completed", "failed", "cancellation_confirmed"})
-HISTORY_STATES = FINAL_STATES | {"waiting_for_input"}
-STILL_WORKING_REPEAT_SECONDS = 10.0
-PROGRESS_ROUNDS = 6
 # The console's status lines during one voice request (feature 582).
 STATUS_LINES = 6
 STATUS_LINE_CHARACTERS = 200
-PROGRESS_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "properties": {
-        "state": {"type": "string", "enum": list(PROGRESS_STATES)},
-        "message": {"type": "string", "minLength": 1, "maxLength": 200},
-    },
-    "required": ["state", "message"],
-    "additionalProperties": False,
-}
 # What one model request may count, unless the deployment sets a lower limit.
 MAX_INPUT_TOKENS = 131072
 # A spoken part waits this long for the previous part's acknowledgement.
@@ -173,7 +159,7 @@ BOUNDED_WORK_FAILURES = frozenset(
         "progress_unavailable",
     }
 )
-# How the SDK refuses a progress report of a voice agent, which has no tool for it (feature 582).
+# How the SDK refuses a progress report: no agent has a tool for it (features 582 and 660).
 _NO_PROGRESS_TOOL = "Tool report_progress not found in agent "
 # Cleanup retried once a detached model request has finished, held strongly until done.
 _LATE_CLEANUPS: set[asyncio.Task[None]] = set()
@@ -214,7 +200,6 @@ class StepActions:
     """What one model step did: at most one tool call or handoff (`called`)."""
 
     called: bool = False
-    reported: bool = False
     applied: tuple[Destination, Handover, str] | None = None
 
 
@@ -255,11 +240,8 @@ class StepSpeech:
 
 @dataclass(slots=True)
 class ProgressState:
-    """The rate limit for the progress reports and status lines of one work item."""
+    """The limit for the status lines of one work item."""
 
-    last_state: str | None = None
-    last_still_working_at: datetime | None = None
-    rounds: int = 0
     last_line: str | None = None
     lines: int = 0
 
@@ -357,6 +339,8 @@ class ConversationExecutor:
         self._requested: set[str] = set()
         # Accepted voice delegations whose words are there, reported when their item ends.
         self._delegation_ready: dict[str, bool] = {}
+        # Whether the client of a text conversation asked for `tool.status` events.
+        self.tool_status = False
         # Where the time of each turn goes; the endpoint says whether the client asked for it.
         work_seconds = speech_work_seconds if policy.slot.mode == "speech" else TEXT_WORK_SECONDS
         self.timing = TurnTiming(
@@ -706,6 +690,17 @@ class ConversationExecutor:
                     "generation": self.policy.slot.generation,
                 }
             )
+
+    async def _send_tool_status(
+        self,
+        tool_id: str,
+        state: Literal["started", "ended"],
+        source: TestSlot,
+        emit: Callable[[dict[str, Any]], Awaitable[None]] | None,
+    ) -> None:
+        """Say that a tool of a text turn starts or ends, if the client asked for it."""
+        if emit is not None and self.tool_status and source.mode == "text":
+            await emit({"type": "tool.status", "toolId": tool_id, "state": state})
 
     def _agent(self, agent_id: str) -> dict[str, Any]:
         agents = self.policy.snapshot.for_runtime()["agents"]
@@ -1279,6 +1274,7 @@ class ConversationExecutor:
                 using = f" is using {action_id}"
                 shown = agent_name[: STATUS_LINE_CHARACTERS - len(using)]
                 await self._status_line(item, shown + using, emit)
+            await self._send_tool_status(tool_id, "started", source, emit)
             started = self.timing.clock()
             try:
                 result = await self.policy.capability(
@@ -1295,8 +1291,12 @@ class ConversationExecutor:
                 # A failed call is kept too, so later agents do not repeat it blindly (FR-002).
                 code = error.args[0] if error.args and isinstance(error.args[0], str) else "error"
                 self._record_tool(item, name, call_id, arguments, "failed: " + code)
+                # The failure of the tool counts, also if its end can't be sent.
+                with suppress(Exception):
+                    await self._send_tool_status(tool_id, "ended", source, emit)
                 raise
             self.timing.tool(item.receipt.task_id, tool_id, started, completed=True)
+            await self._send_tool_status(tool_id, "ended", source, emit)
             output = json.dumps(result, allow_nan=False, separators=(",", ":"))
             self._record_tool(item, name, call_id, arguments, output)
             await self._gate(item)
@@ -1356,37 +1356,31 @@ class ConversationExecutor:
         source: TestSlot,
         actions: StepActions,
         *,
-        capabilities: bool,
         emit: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
     ) -> list[FunctionTool]:
-        if configured["agentId"] != source.active_agent_id:
+        if (
+            configured["agentId"] != source.active_agent_id
+            or configured["role"] != "ordinary"
+            or self.capability_client is None
+            or (item.answer_now and self._handed_on)
+        ):
             return []
-        if item.answer_now and self._handed_on:
-            return []
-        role = configured["role"]
-        if capabilities:
-            if role != "ordinary" or self.capability_client is None:
-                return []
-            return [
-                self._tool(
-                    "public_"
-                    + hashlib.sha256((grant["toolId"] + ":" + action).encode()).hexdigest()[:32],
-                    {"inputs": {"type": "object"}},
-                    item,
-                    source,
-                    actions,
-                    tool_id=grant["toolId"],
-                    action_id=action,
-                    agent_name=configured["name"],
-                    emit=emit,
-                )
-                for grant in configured["capabilityAssignments"]
-                for action in grant["permittedActionNames"]
-            ]
-        # In voice an update would be spoken, so only text agents report progress (feature 582).
-        if emit is None or source.mode == "speech":
-            return []
-        return [self._progress_tool(item, actions, emit)]
+        return [
+            self._tool(
+                "public_"
+                + hashlib.sha256((grant["toolId"] + ":" + action).encode()).hexdigest()[:32],
+                {"inputs": {"type": "object"}},
+                item,
+                source,
+                actions,
+                tool_id=grant["toolId"],
+                action_id=action,
+                agent_name=configured["name"],
+                emit=emit,
+            )
+            for grant in configured["capabilityAssignments"]
+            for action in grant["permittedActionNames"]
+        ]
 
     def _handoffs(
         self,
@@ -1516,53 +1510,6 @@ class ConversationExecutor:
             return "\n\n" + (ANSWER_NOW_PASSED_ON if self._handed_on else ANSWER_NOW)
         return "\n\n" + PASSED_ON if item.passed_on else ""
 
-    def _progress_tool(
-        self,
-        item: WorkItem,
-        actions: StepActions,
-        emit: Callable[[dict[str, Any]], Awaitable[None]],
-    ) -> FunctionTool:
-        async def invoke(context: RunContextWrapper[Any], arguments: str) -> str:
-            if actions.called:
-                raise PermissionError("stale_agent_epoch")
-            # The answer goes back to the model either way, so the agent loop continues.
-            actions.called = True
-            call_id = getattr(context, "tool_call_id", None) or "call_" + uuid4().hex
-            progress = self._progress.get(item.receipt.task_id)
-            values: Any = None
-            if len(arguments.encode("utf-8")) <= 8192:
-                try:
-                    values = json.loads(arguments, object_pairs_hook=unique_object)
-                except ValueError:
-                    values = None
-            if (
-                progress is None
-                or progress.rounds >= PROGRESS_ROUNDS
-                or not isinstance(values, dict)
-                or not Draft202012Validator(PROGRESS_SCHEMA).is_valid(values)
-                or not values["message"].strip()
-            ):
-                refused = json.dumps("refused")
-                self._record_tool(item, "report_progress", call_id, arguments, refused)
-                return refused
-            progress.rounds += 1
-            actions.reported = True
-            self._record_tool(item, "report_progress", call_id, arguments, json.dumps("reported"))
-            await self._report_progress(item, progress, values["state"], values["message"], emit)
-            return json.dumps("reported")
-
-        return FunctionTool(
-            name="report_progress",
-            description=(
-                "Tell the user how the current request is going. Use still_working before a "
-                "tool or external call, waiting_for_input when you ask the user something, and "
-                "completed, failed or cancellation_confirmed only once the outcome is known."
-            ),
-            params_json_schema=PROGRESS_SCHEMA,
-            on_invoke_tool=invoke,
-            strict_json_schema=False,
-        )
-
     async def _status_line(
         self, item: WorkItem, text: str, emit: Callable[[dict[str, Any]], Awaitable[None]]
     ) -> None:
@@ -1587,48 +1534,6 @@ class ConversationExecutor:
             self._telemetry.event(
                 "test.progress", outcome, mode=self.policy.slot.mode, reason=reason
             )
-
-    async def _report_progress(
-        self,
-        item: WorkItem,
-        progress: ProgressState,
-        state: str,
-        message: str,
-        emit: Callable[[dict[str, Any]], Awaitable[None]],
-    ) -> None:
-        """Deliver one update unless it is stale or rate-limited (FR-024, FR-025)."""
-        now = self.utc_now()
-        slot = self.policy.slot
-        if (
-            self._failed
-            or item is not self._current_item
-            or item.generation != slot.generation
-            or item.receipt.work.remaining(now) <= 0
-        ):
-            self._progress_event("failure", "stale")
-            return
-        if state == progress.last_state and (
-            state != "still_working"
-            or progress.last_still_working_at is None
-            or (now - progress.last_still_working_at).total_seconds() < STILL_WORKING_REPEAT_SECONDS
-        ):
-            self._progress_event("failure", "rate_limited")
-            return
-        await emit(
-            {
-                "type": "progress",
-                "messageId": item.receipt.task_id,
-                "state": state,
-                "text": message,
-                "generation": slot.generation,
-            }
-        )
-        progress.last_state = state
-        if state == "still_working":
-            progress.last_still_working_at = now
-        if state in HISTORY_STATES:
-            self._record_item(item, "progress", message, state=state)
-        self._progress_event("success", state)
 
     async def _execute(
         self, item: WorkItem, emit: Callable[[dict[str, Any]], Awaitable[None]]
@@ -1686,7 +1591,6 @@ class ConversationExecutor:
         own: list[Any] = []
         reply_bytes = 0
         first_text = False
-        progress_round = False
         working: str | None = None
         deadline = asyncio.get_running_loop().time() + item.receipt.work.remaining(self.utc_now())
 
@@ -1708,11 +1612,7 @@ class ConversationExecutor:
         async with self._speech_settled(item), asyncio.timeout_at(deadline) as limit:
             while True:
                 slot = await self._gate(item)
-                if progress_round:
-                    # A round after a progress update is bounded by PROGRESS_ROUNDS instead.
-                    item.receipt.work.require(self.utc_now())
-                else:
-                    item.step(self.utc_now())
+                item.step(self.utc_now())
                 self.timing.step(item.receipt.task_id, slot.active_agent_id)
                 self.timing.used(item.receipt.task_id, item.steps)
                 actions = StepActions()
@@ -1764,15 +1664,6 @@ class ConversationExecutor:
                         item=item,
                         source=slot,
                         actions=actions,
-                        capabilities=True,
-                        emit=emit,
-                    ),
-                    policy_tools=partial(
-                        self._tools,
-                        item=item,
-                        source=slot,
-                        actions=actions,
-                        capabilities=False,
                         emit=emit,
                     ),
                     reasoning_effort=self.reasoning_effort,
@@ -1916,19 +1807,17 @@ class ConversationExecutor:
                         for entry in self._item_entries[shown_at:]:
                             own = [*own, *entry.items()]
                         own = [*own, *heard_line(early)]
-                        progress_round = False
                         continue
                     except ModelBehaviorError as error:
-                        if slot.mode != "speech" or not str(error).startswith(_NO_PROGRESS_TOOL):
+                        if not str(error).startswith(_NO_PROGRESS_TOOL):
                             raise
-                        # Only this request fails; the call goes on.
+                        # Only this request fails; the conversation goes on.
                         run_completed = True
                         raise PermissionError("progress_unavailable") from None
                     run_completed = True
                     if actions.applied is not None or actions.called:
                         self._record_shown(item, slot, "".join(reply), step_start)
                     await self._gate(item)
-                    progress_round = actions.reported
                     if actions.called:
                         # Usually settled when the action started.
                         await self._speech_before_action(item)
