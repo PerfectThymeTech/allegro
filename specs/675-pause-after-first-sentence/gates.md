@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -70,3 +70,5 @@ as a person's answer or approval.
 - 2026-12-31 — approved for implementation by @marvinbuss: the design at commit 57c999d with the agent decisions Q4 to Q7 and nothing visual, in https://github.com/PerfectThymeTech/allegro/pull/678#issuecomment-8256131622
 - 2026-12-31 — by the same comment: Project checks is recorded as pending with the number of its run and not waited for, and the pull request stays a draft until converge is done
 - 2026-12-31 — scope compared before T001: issue, spec, plan and tasks are those of the approved commit 57c999d, the diff has only the feature artifacts, and main changed nothing this feature uses
+- 2026-12-31 — reproduction {"requirement":"specs/587-answer-sooner-voice/spec.md#FR-005","test":"code/backend/tests/integration/test_early_answer.py::test_the_rest_does_not_wait_for_the_confirmation","revision":"snapshot:0eec63b44fbdf99482ba4e96af35683292232a53073ad5430a2075b0c1d72202","expected":"In 90 percent of the early answers with a pause, the rest follows the first sentence after at most 0.6 seconds, and the time to the answer is not longer than in quality run 23.","actual":"the finished rest was still held back one second after the first word was heard, with a late and with a missing confirmation, so both cases failed","result":"fail"}
+- 2026-12-31 — T001 done: both cases of the reproducer fail because the rest is missing, every other test of the file passes, and the quick check passes

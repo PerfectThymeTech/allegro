@@ -571,6 +571,39 @@ async def test_a_first_sentence_that_nobody_hears_is_sent_once_more_and_then_all
 
 ONCE, AGAIN = [FIRST_NOTE + FIRST, REST_NOTE + REST], [FIRST_NOTE + FIRST, *[REST_NOTE + REST] * 2]
 SPOKEN, LOST_REST = [(False, FIRST + REST)], [(False, FIRST), (True, REST)]
+
+
+@pytest.mark.parametrize("confirmed", ["late", "never"])
+async def test_the_rest_does_not_wait_for_the_confirmation(live_case, call, monkeypatch, confirmed):
+    """The first word shows that GPT-Live speaks; the confirmation only that it got the text."""
+    from caller_runtime.services import conversation
+
+    # Only the confirmation could end this wait in time.
+    monkeypatch.setattr(conversation, "PART_ACK_SECONDS", 30.0)
+    before = asyncio.all_tasks()
+    call.acked.clear()
+    await call.open(live_case)
+    pause = call.write()
+    await call.ask()
+    call.read()
+    work = asyncio.create_task(call.controller.process_next(emit=call.emit))
+    await pause.reached.wait()
+    await call.sent.wait()
+    # The whole answer is written before the first word.
+    pause.go.set()
+    await asyncio.sleep(0.2)
+    assert call.given == ONCE[:1]
+    call.words.set()
+    await until(lambda: call.given == ONCE, within=1.0)
+    if confirmed == "late":
+        call.acked.set()
+    await asyncio.wait_for(work, 4)
+    assert call.given == ONCE and call.results() == SPOKEN
+    assert not call.segment._acks
+    call.acked.set()
+    await call.finish(before)
+
+
 FAILS = [("failure", "caller_spoke")]
 # How often the rest is dropped, what happens then, what the voice gets, the history, the log.
 REST_LOST = {

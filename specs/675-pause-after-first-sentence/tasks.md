@@ -14,7 +14,7 @@ an answer starts and stops as today.
 
 **Independent test**: The regression of T001 and the existing tests of early answers.
 
-- [ ] T001 [US1] Reproduce `specs/587-answer-sooner-voice/spec.md#FR-005` with `code/backend/tests/integration/test_early_answer.py::test_the_rest_does_not_wait_for_the_confirmation`; expected failure: the voice hasn't got the finished rest within one second of its first word, because the rest waits for the confirmation; fix task T002
+- [X] T001 [US1] Reproduce `specs/587-answer-sooner-voice/spec.md#FR-005` with `code/backend/tests/integration/test_early_answer.py::test_the_rest_does_not_wait_for_the_confirmation`; expected failure: the voice hasn't got the finished rest within one second of its first word, because the rest waits for the confirmation; fix task T002
   The answer is finished before the first word, and the limit of 2 seconds is raised to 30 so that only the confirmation can end the wait. Two cases: the confirmation comes only after the rest, and it never comes. Both expect no rest before the first word, then the rest within one second, every part once and in order, and nothing left behind from the confirmations (FR-001, FR-002, FR-005, FR-007, SC-001).
   Check: `<py> tests/integration/test_early_answer.py -k does_not_wait_for_the_confirmation` fails only because the rest is missing. The other tests of the file pass, and `<ci> check` passes. This failure is the only one allowed until T002.
 - [ ] T002 [US1] Fix `specs/587-answer-sooner-voice/spec.md#FR-005` in `code/backend/src/caller_runtime/services/conversation.py`; rerun `code/backend/tests/integration/test_early_answer.py::test_the_rest_does_not_wait_for_the_confirmation`
