@@ -2,7 +2,7 @@
 feature: 673-words-in-right-message
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Approval: analyze round 2
@@ -30,7 +30,12 @@ Why it matters: implementation starts automatically once you approve.
 | A | Approve: start implementation |
 | B | Request changes (describe them, or name an agent decision to overturn) |
 
-To approve, comment `@copilot approve` on the pull request.
+**Answer:** Option A, with one reduction, by @marvinbuss in
+[his comment](https://github.com/PerfectThymeTech/allegro/pull/677#issuecomment-8255990424). He confirms
+Q5 to Q9. T004 gets smaller: after an interruption, phrases that still wait for their sound are
+forgotten. No single pieces are removed from a message that broke off, and the end of a call isn't
+treated specially. His answer to Q1 becomes "a phrase whose sound never started is left out". The spec,
+the plan and the tasks are adapted in the same step as T004, without a new question.
 
 ## Settled
 

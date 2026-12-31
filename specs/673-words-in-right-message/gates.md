@@ -1,7 +1,7 @@
 ---
 feature: 673-words-in-right-message
 issue: 673
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -56,3 +56,6 @@ as a person's answer or approval.
 - 2026-12-31 — agent decision Q8 (F2, MEDIUM): the second task also runs the tests of background sounds, evaluation runs and quality runs — they use the changed stand-in
 - 2026-12-31 — agent decision Q9 (F3 and F4, LOW): the last task replaces both outdated sentences of the architecture document, and the plan names all new limits — both texts were incomplete
 - 2026-12-31 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-31 — approved for implementation by marvinbuss at e424b9c, with the agent decisions Q5 to Q9: https://github.com/PerfectThymeTech/allegro/pull/677#issuecomment-8255990424
+- 2026-12-31 — the approval includes one reduction of T004: only phrases whose sound never started are left out, no single pieces and no special end of a call; it changes the answer to Q1, needs no new question, and the design is adapted in the same step as T004
+- 2026-12-31 — scope compared before T001 with the issue, feature 363 and the approved design: no new impact, the track stays standard
