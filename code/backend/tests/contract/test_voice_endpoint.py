@@ -178,7 +178,12 @@ def refusal(socket):
             if event["type"] == "error":
                 errors.append(event)
             else:
-                assert event["type"] in {"audio.credit", "agent.changed"}
+                assert event["type"] in {
+                    "audio.credit",
+                    "transcript.delta",
+                    "agent.changed",
+                    "progress",
+                }
     return errors, failure.value.code
 
 
@@ -657,15 +662,29 @@ def test_the_first_cause_stays_when_the_session_expires_before_the_connection_cl
 def ask_for_work(endpoint, socket):
     """Start the voice call and let GPT-Live hand over one request."""
     socket.send_json(endpoint.message(1))
-    assert socket.receive_json()["type"] == "ready"
+    ready = socket.receive_json()
+    assert ready["type"] == "ready"
     wait_for_failed_greeting(endpoint)
     endpoint.controls["prepare"] = False
+    provider = endpoint.provider_sockets[0]
+    socket.send_bytes(struct.pack(">BII", 1, ready["generation"], 1) + b"\x05\0" * 480)
+    wait_for(lambda: any(e["type"] == "session.input_audio.append" for e in provider.sent))
+    provider_event(
+        endpoint,
+        {
+            "type": "session.input_transcript.delta",
+            "delta": "Synthetic caller request",
+            "start_ms": 20,
+            "end_ms": 60,
+            "event_id": "event_input",
+        },
+    )
     provider_event(
         endpoint,
         {
             "type": "session.delegation.created",
             "delegation": {"id": "delegation-1", "type": "delegation", "target": "client"},
-            "offset_ms": 40,
+            "offset_ms": 60,
         },
     )
 
@@ -727,7 +746,10 @@ def test_the_first_cause_stays_when_failed_work_ends_the_call_before_the_session
         ask_for_work(endpoint, socket)
         errors, code = refusal(socket)
     assert endpoint.clock.seconds >= 121
-    assert (code, [error["reason"] for error in errors]) == (4502, ["model_unavailable"])
+    assert (code, [error["reason"] for error in errors]) == (
+        4502,
+        ["runtime_unavailable", "model_unavailable"],
+    )
 
 
 @pytest.mark.parametrize("stop_first", [False, True])
