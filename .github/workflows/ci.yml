@@ -350,9 +350,12 @@ jobs:
           printf 'code=%s\nkey=%s\n' "${code}" "${key}" >>"${GITHUB_OUTPUT}"
 
   # native, browser and runtime share the full suite; windows-validation.yml runs some of
-  # native's steps outside the required checks.
+  # native's steps outside the required checks. Some of native's steps read specs/, so it is
+  # skipped only on main, for a commit that the merge queue has just tested.
   native:
     name: Native checks (ubuntu-24.04)
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.changes.outputs.code != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -378,13 +381,21 @@ jobs:
           bun-version: "1.4.4"
       - name: Prepare independent locked environments
         run: uv run --project code/tools --locked python code/tools/scripts/ci.py prepare
+      # If a pull request changed only specs/, only the checks that read specs/ run. In the merge
+      # queue, `false` means that the pull request's CI has tested this code: everything runs.
       - name: Check source and tooling regressions
+        if: github.event_name != 'pull_request' || needs.changes.outputs.code != 'false'
         run: uv run --project code/tools --locked python code/tools/scripts/ci.py check
+      - name: Check only what reads specs/
+        if: github.event_name == 'pull_request' && needs.changes.outputs.code == 'false'
+        run: uv run --project code/tools --locked python code/tools/scripts/ci.py check-specs
       - name: Prepare real frontend and Chromium
         run: uv run --project code/tools --locked python code/tools/scripts/ci.py frontend
       - name: Test the management console without the browser tests
+        if: github.event_name != 'pull_request' || needs.changes.outputs.code != 'false'
         run: uv run --project code/tools --locked python code/tools/scripts/ci.py test --only management-core
       - name: Prove starter assertion failure and restoration
+        if: github.event_name != 'pull_request' || needs.changes.outputs.code != 'false'
         run: uv run --project code/tools --locked python code/tools/scripts/verify_failure_gate.py
       - name: Validate documentation and render Mermaid
         run: uv run --project code/tools --locked python code/tools/scripts/verify_docs.py
@@ -566,7 +577,8 @@ jobs:
       # A skipped job passes only if `changes` succeeded and said `false`: only
       # specs/ files changed in the pull request, its CI run has tested the code
       # that the merge queue tests, or the queue has just tested the pushed
-      # commit. Two jobs must always run.
+      # commit. `native` reads specs/, so only the last case may skip it.
+      # `candidate-history` must always run.
       - name: Require every application job to pass
         env:
           EVENT: ${{ github.event_name }}
@@ -575,7 +587,9 @@ jobs:
           if ! jq -e --arg event "${EVENT}" '
             (.changes.result == "success" and .changes.outputs.code == "false") as $may_skip
             | .changes.result == (if $event == "workflow_dispatch" then "skipped" else "success" end)
-              and all(.native, ."candidate-history"; .result == "success")
+              and ."candidate-history".result == "success"
+              and (.native.result == "success"
+                or ($may_skip and $event == "push" and .native.result == "skipped"))
               and all(.browser, .runtime, .images, .terraform, .e2e;
                 .result == "success" or ($may_skip and .result == "skipped"))
           ' <<<"${JOBS}" >/dev/null; then

@@ -227,7 +227,10 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   queue has tested the same commit, the template's `changes` job skips the
   browser tests, runtime tests, images, Terraform and the end-to-end journey
   ([#515](https://github.com/PerfectThymeTech/allegro/issues/515)). The native
-  checks and the candidate history always run, because they read `specs/`.
+  checks read `specs/`: in such a pull request they run only the checks that do,
+  and they are skipped only on `main` after the merge queue
+  ([#655](https://github.com/PerfectThymeTech/allegro/issues/655)). The
+  candidate history always runs.
 - The catalog `bug` extension stays installed (Spec Kit sync updates it); the
   local `caller-github` extension is removed, because `speckit.agentic.pr`
   opens and updates the pull request.
