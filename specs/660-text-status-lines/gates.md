@@ -1,13 +1,13 @@
 ---
 feature: 660-text-status-lines
 issue: 660
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -58,3 +58,5 @@ as a person's answer or approval.
 - 2026-12-31 — agent decision Q8 (clarify rescan): the move from Welcome to Routing comes right after the greeting and shows only if a message already waits — this is when the runtime makes the move, and it corrects the wording of Q7
 - 2026-12-31 — clarify rescan after the fixes of analyze pass 1: nothing left to ask
 - 2026-12-31 — plan and tasks updated and checked again after the fixes of analyze pass 1
+- 2026-12-31 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-31 — implementation approval requested as Q9
