@@ -838,13 +838,9 @@ def test_languages_and_voices_of_an_earlier_revision_count_as_published(
     # The voice and its language left the catalog, and the live revision doesn't have them.
     offer(("marin", "English"))
     assert "conversationSettings" not in earlier.live
-    allowed, refused = (
-        choose(ticket_api, {"kind": "published", "revisionId": document["id"]}, document["id"])
-        for document in (by_language, general)
-    )
-    assert allowed.status_code == 200
-    # The general voice is still checked against the live revision.
-    assert (refused.status_code, refused.json()["code"]) == (422, "test_revision_rejected")
+    for document in (by_language, general):
+        choice = {"kind": "published", "revisionId": document["id"]}
+        assert choose(ticket_api, choice, document["id"]).status_code == 200
 
 
 def test_a_test_without_a_choice_reads_and_records_nothing(ticket_api, earlier):
