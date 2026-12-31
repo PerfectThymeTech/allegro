@@ -1,7 +1,7 @@
 ---
 feature: 660-text-status-lines
 issue: 660
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-31 — agent decision (visual): one temporary line with calm dots, the agent and the tool where the answer will appear — it is where the reader looks and leaves no row behind
+- 2026-12-31 — clarify round 1: 3 question(s) posted
