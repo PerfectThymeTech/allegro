@@ -1,7 +1,7 @@
 ---
 feature: 682-caller-without-words
 issue: 682
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -55,3 +55,6 @@ as a person's answer or approval.
 - 2026-12-31 — plan changed for Q4: the tasks were checked again and T003 was completed
 - 2026-12-31 — analyze pass 2: no findings; the two new cases for the free slot and for a stop during the pause also passed in the trial
 - 2026-12-31 — analyze passed after 2 passes; waiting for approval
+- 2026-12-31 — approved for implementation by marvinbuss
+- 2026-12-31 — approval source: https://github.com/PerfectThymeTech/allegro/pull/685#issuecomment-8256756366 for the design at 0bab7d84, with the agent decisions Q4 and Q5; a cancelled Foundation CI of the draft before T004 means nothing
+- 2026-12-31 — resumed: the issue, the linked specs, the approved design and the full diff were compared; the scope and the evidence track are unchanged, next is T001
