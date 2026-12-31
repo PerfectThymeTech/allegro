@@ -1,13 +1,13 @@
 ---
 feature: 672-know-other-teams
 issue: 672
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 3
+analyze_passes: 4
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -79,3 +79,6 @@ as a person's answer or approval.
 - 2026-12-31 — agent decision Q15 (F7, MEDIUM): a connected community that isn't routable keeps its direct handover and gets the new text — this handover is offered today, and FR-006 keeps who may reach whom
 - 2026-12-31 — gates reopened from clarify, because the spec changed for F7
 - 2026-12-31 — clarify, plan and tasks closed again; a fresh scan of the changed edge case found no remaining questions, and the plan needs no change
+- 2026-12-31 — analyze pass 4 at the design commit 1b041326: the review agent confirmed that F7 is resolved and found nothing new. F6 HIGH is the only open finding
+- 2026-12-31 — analyze pass 4: 1 finding(s) posted as questions, Q16 for F6
+- 2026-12-31 — Project checks: pending, not waited for, as directed. The run for 8124e8b4 was number 4992 and was cancelled. The run for the last push is named in the pull request comment
