@@ -740,6 +740,12 @@ class GptLiveSession:
         )
         self._closure_confirmed = True
 
+    @staticmethod
+    def _raise_expiry(error: Exception) -> None:
+        """An expired session keeps its reason, whichever part notices it first."""
+        if isinstance(error, AdmissionError) and error.code == "session_expired":
+            raise error
+
     async def send_audio(self, pcm: bytes) -> None:
         try:
             event = self.protocol.audio_event(pcm)
@@ -749,7 +755,8 @@ class GptLiveSession:
             await self._send(event)
         except PermissionError:
             raise
-        except Exception:
+        except Exception as error:
+            self._raise_expiry(error)
             if self.adapter._telemetry is not None and not self._retired:
                 self.adapter._telemetry.event(
                     "test.session", "failure", mode="speech", reason="unavailable"
@@ -784,9 +791,10 @@ class GptLiveSession:
             if not sent and event_id is not None:
                 self._acks.pop(event_id, None)
             return sent
-        except Exception:
+        except Exception as error:
             if event_id is not None:
                 self._acks.pop(event_id, None)
+            self._raise_expiry(error)
             raise PermissionError("live_context_unavailable") from None
 
     async def append_instructions(
@@ -860,6 +868,7 @@ class GptLiveSession:
                     raise PermissionError("stale_generation")
                 return event
         except Exception as error:
+            self._raise_expiry(error)
             if not isinstance(error, (PermissionError, AdmissionError)):
                 self._lost = True
                 self._terminal(False)
