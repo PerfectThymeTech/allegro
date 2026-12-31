@@ -114,8 +114,9 @@ def until(socket, kind):
 
 
 def given(provider):
-    """What the voice was told to read, part by part."""
-    return [e["content"] for e in provider.sent if e["type"] == "session.instructions.append"]
+    """What the voice was asked to say, part by part; it never gets words as guidance."""
+    assert not [e for e in provider.sent if e["type"] == "session.instructions.append"]
+    return [e["content"] for e in general_commentary(provider)]
 
 
 def answers(provider, *starts):
@@ -203,7 +204,7 @@ def test_a_caller_speaks_the_words_of_the_model_with_its_own_voice(endpoint, ask
             True,
         )
         wait_for(lambda: given(provider))
-        assert given(provider) == [f"{READ}{WORDS}</say>"] and not general_commentary(provider)
+        assert given(provider) == [f"{READ}{WORDS}</say>"]
         pcm = b"\x35\x12" * 480
         provider_event(
             endpoint,
@@ -258,10 +259,10 @@ def test_long_words_are_read_in_parts_one_after_the_other(endpoint, asked):
         for read in (1, 2, 3):
             wait_for(lambda read=read: len(given(provider)) >= read)
             assert len(given(provider)) == read  # The next part waits for the confirmation.
-            event = [e for e in provider.sent if e["type"] == "session.instructions.append"][-1]
+            event = general_commentary(provider)[-1]
             provider_event(
                 endpoint,
-                {"type": "session.instructions.appended", "client_event_id": event["event_id"]},
+                {"type": "session.commentary.appended", "client_event_id": event["event_id"]},
             )
         for part in given(provider):
             assert part.startswith(READ) and part.endswith("</say>")
@@ -418,10 +419,10 @@ def test_dropped_words_stay_dropped_when_the_next_turn_is_dropped_too(endpoint, 
         send(socket, ready, 5, "ping", nonce="after")
         until(socket, "pong")
         assert given(provider) == first and len(first) == 1
-        (event,) = [e for e in provider.sent if e["type"] == "session.instructions.append"]
+        (event,) = general_commentary(provider)
         provider_event(
             endpoint,
-            {"type": "session.instructions.appended", "client_event_id": event["event_id"]},
+            {"type": "session.commentary.appended", "client_event_id": event["event_id"]},
         )
         assert until(socket, "turn")["id"] == "turn-3"
         asked[1]["message"] = "Other words."
