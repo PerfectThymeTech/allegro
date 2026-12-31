@@ -597,6 +597,63 @@ def test_an_expiry_that_the_voice_relay_notices_first_closes_as_expired(
     assert (code, [error["reason"] for error in errors]) == (4401, ["session_expired"])
 
 
+def test_an_expiry_that_the_relay_of_sound_notices_first_closes_as_expired(endpoint, monkeypatch):
+    begin, _ = expire_in_relay(endpoint, monkeypatch, "send_audio")
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1))
+        ready = socket.receive_json()
+        assert ready["type"] == "ready"
+        wait_for_failed_greeting(endpoint)
+        socket.send_bytes(struct.pack(">BII", 1, ready["generation"], 1) + b"\x05\0" * 480)
+        begin()
+        errors, code = refusal(socket)
+    assert (code, [error["reason"] for error in errors]) == (4401, ["session_expired"])
+
+
+@pytest.mark.parametrize(
+    ("cause", "expected"),
+    [
+        ("lost_authority", (4403, ["session_terminal"])),
+        ("closed_voice_model", (4502, ["model_unavailable"])),
+    ],
+)
+def test_the_first_cause_stays_when_the_session_expires_before_the_connection_closes(
+    endpoint, monkeypatch, cause, expected
+):
+    from caller_runtime.services.admission import TestAdmissionService
+    from caller_runtime.services.conversation_policy import SpeechSegments
+
+    lost, fail = asyncio.Event(), SpeechSegments._fail
+
+    async def watch(self, session_id, owner_epoch, *, stopped, observed):
+        await lost.wait()
+        self.fence_local(session_id)
+        endpoint.clock.advance(121)
+
+    async def failing(self):
+        await fail(self)
+        endpoint.clock.advance(121)
+
+    monkeypatch.setattr(TestAdmissionService, "watch", watch)
+    monkeypatch.setattr(SpeechSegments, "_fail", failing)
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1))
+        assert socket.receive_json()["type"] == "ready"
+        wait_for_failed_greeting(endpoint)
+        if cause == "lost_authority":
+            endpoint.client.portal.call(lost.set)
+        else:
+            closed = {
+                "type": "session.closed",
+                "reason": "connection_lost",
+                "usage": {"seconds": 1},
+            }
+            provider_event(endpoint, closed)
+        errors, code = refusal(socket)
+    assert endpoint.clock.seconds >= 121
+    assert (code, [error["reason"] for error in errors]) == expected
+
+
 @pytest.mark.parametrize("stop_first", [False, True])
 def test_a_voice_stop_waits_for_the_settlement_of_an_unsent_greeting(
     endpoint, monkeypatch, stop_first
