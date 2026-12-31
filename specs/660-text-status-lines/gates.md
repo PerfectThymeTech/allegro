@@ -70,3 +70,4 @@ as a person's answer or approval.
 - 2026-12-31 — T003 checked: 739 backend tests and 147 management tests pass, and the quick check passes
 - 2026-12-31 — scope comparison before T004: issue 660, the approved design and the diff including uncommitted work match. T004 adds one opt-in setting and one event for text, as the contract says. No new impact, scope unchanged
 - 2026-12-31 — T004 checked: the 788 tests of its five named files pass while browser tests run beside them, and the new file passed ten times in a row
+- 2026-12-31 — T005 checked: the 17 tests of the new cue file pass ten times in a row, partly under load, and the 225 tests of the existing Test Lab files pass. T005 adds only the cue of step 5 of the plan. No new impact, scope unchanged

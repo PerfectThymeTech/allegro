@@ -1368,7 +1368,10 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
   tints: yours are on the right (**You**), the agent's on the left (**A**).
 - **Text:** Type in the message field and press Enter. Shift+Enter adds a line; in the
   field, Space inserts a space. The first nonblank message (up to 4 KiB in UTF-8) starts
-  Text and sends once the session is live.
+  Text and sends once the session is live. While you wait, a line at the end of the
+  conversation shows what is going on: three dots, **Routing → Orders** when another agent
+  takes over, and **Orders · Order lookup** while a tool runs. After 3 seconds the seconds
+  follow. The line goes away when the answer begins and is not part of the conversation.
 - **Voice:** Check **Audio devices** and the recording disclosure, if offered,
   before pressing the mic. The recording choice starts off each time. Permission
   denial leaves Text available. Outside interactive controls, Space invokes

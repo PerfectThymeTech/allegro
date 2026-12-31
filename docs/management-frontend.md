@@ -1988,6 +1988,55 @@ flowchart TD
     Stop -->|Missing receipt| Pending[No automatic restart]
 ```
 
+#### Cue in a text test
+
+While someone waits for an answer in a text test, one line at the end of the conversation says what is
+going on. `LabCue` in `components/lab_cue_js.py` works it out in the browser from what the page sent and
+from the events of the test: `agent.changed`, `text.delta`, `text.completed`, `error` and
+[`tool.status`](conversation-endpoints.md#tool-status). It keeps nothing, and no row stays in the
+conversation.
+
+| Cue | When |
+| --- | --- |
+| Three dots | Right after **Send**, also while the test still starts, and while the greeting is on its way |
+| **Routing → Orders** | Another agent has taken over while a message waits |
+| **Orders · Order lookup** | A tool runs. If several run, the one that started last |
+
+After 3 seconds the seconds of the oldest waiting message follow, as in **Orders · Order lookup 4 s**. If
+another message waits behind it, its seconds start when the answer before it ends. Someone who may not see
+the names reads **Agent** and **Tool**. There are no sentences, so the cue fits any language and can't
+repeat the answer.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Dots: message sent or text test starts
+    Dots --> Handover: another agent takes over
+    Handover --> Handover: another agent takes over
+    Dots --> Tool: tool starts
+    Handover --> Tool: tool starts
+    Tool --> Handover: last tool ends, after a handover in this turn
+    Tool --> Dots: last tool ends, no handover in this turn
+    Dots --> Hidden: first words
+    Handover --> Hidden: first words
+    Tool --> Hidden: first words
+    Hidden --> Tool: tool starts
+    Hidden --> Handover: another agent takes over
+    Dots --> Next: answer complete or failed
+    Handover --> Next: answer complete or failed
+    Tool --> Next: answer complete or failed
+    Hidden --> Next: answer complete or failed
+    state Next <<choice>>
+    Next --> Dots: another message waits
+    Next --> [*]: nothing waits
+```
+
+The end of the test leads from every state to the end, and stops the timer.
+
+The line comes from the hidden sample `#test-cue`. The dots move for three rounds, less than 5 seconds, and
+then rest, also when new rows come in front of them. With reduced motion they never move. Screen readers skip
+the line and hear **Checking** once for each message, from `#test-voice-announcement`. A voice test and a
+replay show no cue; the comparison of a replay keeps **Waiting for the answer…**.
+
 #### Voice status
 
 During a voice test, one line next to the microphone says what is going on now. `LabStatus` in

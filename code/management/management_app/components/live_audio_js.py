@@ -247,6 +247,7 @@ CONTROL_CODE = r"""
             "agent.changed": ["agentId", "communityId"], "generation.changed": ["reason"],
             "history.condensed": [], "conversation.started": ["conversationId"],
             "turn.timing": ["timing"], "request.status": ["state"],
+            "tool.status": ["toolId", "state"],
             "audio.credit": ["availableSamples", "acceptedAudioSequence"],
             "command.ack": ["acceptedSequence"], "ping": ["nonce"], "pong": ["nonce"],
             "error": ["code", "cleanupStatus", "correlationId"],
@@ -362,6 +363,10 @@ CONTROL_CODE = r"""
             if (this.mode !== "speech" || !["started", "ended"].includes(value.state))
                 throw Error("invalid_request_status");
             this.requestStatus(value.state);
+        } else if (value.type === "tool.status") {
+            if (this.mode !== "text" || !identifier(value.toolId) ||
+                !["started", "ended"].includes(value.state)) throw Error("invalid_tool_status");
+            this.toolStatus(value.toolId, value.state);
         } else if (value.type === "history.condensed") {
             // A status row only; it is never spoken (feature 007, FR-016).
             this.status("Older parts of this conversation were condensed.", "");
@@ -436,6 +441,7 @@ CONTROL_CODE = r"""
     }
     timing() {} // Only the Test Lab shows the timing of a turn.
     requestStatus() {} // Only the Test Lab shows that a request is being worked on.
+    toolStatus() {} // Only the Test Lab shows that a tool is running.
     status(text, prefix = "Status: ") {
         // A progress update or a notice: its own row, kept in the log (FR-041).
         const count = new TextEncoder().encode(text).length + 8;
