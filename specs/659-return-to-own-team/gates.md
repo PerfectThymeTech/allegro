@@ -1,7 +1,7 @@
 ---
 feature: 659-return-to-own-team
 issue: 659
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -44,3 +44,4 @@ as a person's answer or approval.
 
 - 2026-12-31 — scope compared: the issue asks for a handover that features 007 and 587 allowed only along an arrow, so the intent changes. Access is marked yes, because a missing arrow no longer keeps an agent away from its entry agent
 - 2026-12-31 — agent decision (visual): one locked row for the entry agent in the Handovers tab, no change to the graph and no diagram — the tab already explains fixed handovers this way
+- 2026-12-31 — clarify round 1: 2 question(s) posted
