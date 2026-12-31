@@ -285,12 +285,12 @@ history within 16 KiB of its 256 KiB limit.
 
 Agents hand a request over to each other with SDK handoffs, inside the same work item. The
 active agent is offered one handoff per destination the published graph allows, named
-`handover_<n>` in the order of the destination names (Routing's further agents come after the
-others):
+`handover_<n>` in the order of the destination names (Routing's further agents and the way back to
+the entry agent come after the others):
 
 | Path | From | To | Handoff description |
 |------|------|----|---------------------|
-| `peer` | An ordinary agent | A colleague it links to in its community | The colleague's description, or its name |
+| `peer` | An ordinary agent | A colleague it links to in its community, and always the entry agent of its community, also without a link | The colleague's description, or its name; for the entry agent also that it is the choice for a request that fits no other handover |
 | `direct` | An ordinary agent | The entry agent of a community its community connects to | That community's routing description |
 | `routing` | An ordinary agent | Routing, naming a routable community that is neither its own nor connected (`community_id`) | `Routing can reach: <names>` |
 | `routing` | Routing | The entry agent of an enabled, routable community | That community's routing description; if other agents of it are offered, also that the entry agent is the choice when none of them fits better |
@@ -305,7 +305,8 @@ Routing's further agents are left out from the end of the list while the model r
 larger than `CALLER_MAX_INPUT_TOKENS` allows; the entry agents and Goodbye always stay. The event
 `test.routing.offer` counts the agents left out (see
 [monitoring](runbooks/monitoring.md)). Such an agent can be reached only through a link from an
-agent of its community.
+agent of its community. The way back to the entry agent is left out in the same way if no link leads
+there; all other handovers of an ordinary agent stay.
 
 Welcome runs no request: it hands over to Routing after the greeting, or as soon as a request
 comes first (`lifecycle`). Every handoff the model chooses is checked again when it is applied:
@@ -313,7 +314,23 @@ the graph, the agent epoch, the work budget and the step limit. A refused handof
 with its reason (`refused_graph`, `refused_stale`, `refused_budget`, `refused_step_limit`) and
 the requesting agent continues with the output `refused: <reason>`. An applied one ends the
 step; the destination runs the next step with the whole history. A chain counts against the
-work budget (20 s text, 30 s speech) and the 8-step limit. During a transfer through Routing,
+work budget (20 s text, 30 s speech) and the 8-step limit.
+
+Two rules keep agents from passing a request back and forth (feature 659):
+
+- Once an ordinary agent has handed a request over, each further step except Goodbye's is told that
+  another agent already had it, not to hand the same part of it back, and to say what it can't do and
+  what it can if no other agent clearly fits. Another part of the request may still go back.
+- Steps 7 and 8 are kept for the answer. They offer no handover, because the next agent would have no
+  step left, and the agent is told to answer now. If the request was handed over before, they offer no
+  tool either, and the agent says what it can't do and what it can. If Routing answers there, a
+  transfer that isn't finished ends.
+
+So a loop ends with an answer and not with an error. `refused_step_limit` stays as a safety net. There
+is no rule about the time: if a model or a tool is so slow that the work budget runs out first, the
+caller still gets the error message for failed work.
+
+During a transfer through Routing,
 Routing is offered only the enabled agents of the named community; in text this pending
 destination is stored between requests. Handovers are quiet unless "Announce agent changes" is
 on; the client gets `agent.changed` only.

@@ -207,21 +207,65 @@ def test_routing_is_offered_only_when_a_routable_community_is_neither_own_nor_co
         }
     )
     offered = destinations(snapshot_of(graph), "a-peer")
-    assert [item.path for item in offered] == ["peer", "direct", "direct", "lifecycle"]
+    assert [item.path for item in offered] == ["peer", "direct", "direct", "lifecycle", "peer"]
     assert all(item.agent_id != "routing" for item in offered)
 
 
 def test_descriptions_are_the_agent_description_or_name_cut_to_1000_characters(graph):
-    from caller_runtime.services.handover_rules import destinations
+    from caller_runtime.services.handover_rules import WAY_BACK, destinations
 
     for agent in graph["agents"]:
         if agent["agentId"] == "a-entry":
             agent["description"] = "Handles synthetic alpha requests"
     graph["communities"][1]["routingDescription"] = "b" * 1500
     offered = {item.agent_id: item for item in destinations(snapshot_of(graph), "a-source")}
-    assert offered["a-entry"].description == "Handles synthetic alpha requests"
+    assert offered["a-entry"].description == "Handles synthetic alpha requests" + WAY_BACK
     assert offered["a-peer"].description == "a-peer"
     assert offered["b-entry"].description == "b" * 1000
+
+
+def test_the_way_back_is_the_last_and_optional_entry_and_changes_no_other_one(graph):
+    from caller_runtime.services.handover_rules import WAY_BACK, destinations, with_fallback
+
+    graph["relationships"] = [
+        edge for edge in graph["relationships"] if edge["targetAgentId"] != "a-entry"
+    ]
+    snapshot = snapshot_of(graph)
+    offered = destinations(snapshot, "a-peer")
+    assert rows(offered) == [
+        ("handover_0", "peer", "a-source", "alpha", ()),
+        ("handover_1", "direct", "b-entry", "beta", ()),
+        ("handover_2", "lifecycle", "goodbye", None, ()),
+        ("handover_3", "routing", "routing", None, ("gamma",)),
+        ("handover_4", "peer", "a-entry", "alpha", ()),
+    ]
+    assert [item.optional for item in offered] == [False, False, False, False, True]
+    assert [item.description for item in offered] == [
+        "a-source",
+        "Synthetic beta routing",
+        "Published-policy goodbye",
+        "Routing can reach: Gamma",
+        "a-entry" + WAY_BACK,
+    ]
+    assert with_fallback(offered) == offered
+    # The entry agent is never offered to itself.
+    assert all(item.agent_id != "a-entry" for item in destinations(snapshot, "a-entry"))
+
+
+@pytest.mark.parametrize("arrow", [True, False])
+def test_the_sentence_of_the_way_back_stays_when_a_long_description_is_cut(graph, arrow):
+    from caller_runtime.services.handover_rules import WAY_BACK, destinations
+
+    graph["relationships"] = [
+        edge for edge in graph["relationships"] if arrow or edge["targetAgentId"] != "a-entry"
+    ]
+    entry = next(agent for agent in graph["agents"] if agent["agentId"] == "a-entry")
+    entry["description"] = "a" * 1000
+    (back,) = [
+        item for item in destinations(snapshot_of(graph), "a-source") if item.agent_id == "a-entry"
+    ]
+    assert back.description == "a" * (1000 - len(WAY_BACK)) + WAY_BACK
+    assert (back.path, back.optional) == ("peer", not arrow)
 
 
 def test_disabled_agents_and_communities_are_never_offered(graph):

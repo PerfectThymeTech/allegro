@@ -290,7 +290,7 @@ are closed sets.
 | `test.history` | success / failure | `condensed` / `limit` | `history_kib` | Condensing ran / the conversation ended at the limit |
 | `test.latency` | success | `ready` | `path`; measurement `handover_seconds` | From the handoff to the destination's first output |
 | `test.latency` | success | `ready` | measurement `transcription_wait_seconds` | The transcription wait of a voice delegation |
-| `test.routing.offer` | success | `limited` | measurement `agents_left_out` (`1` to `200`) | Routing got a model request without this many of the agents it may hand over to, because the request would have become too large. Emitted again only when the number changes. The event names no agent. If it comes often, link the entry agent to the agents of its community: an agent that is left out is then reached through the entry agent |
+| `test.routing.offer` | success | `limited` | measurement `agents_left_out` (`1` to `200`) | Routing got a model request without this many of the agents it may hand over to, or an ordinary agent without the way back to the entry agent of its community (`1`), because the request would have become too large. Emitted again only when the number changes for the same agent. The event names no agent. If it comes often for Routing, link the entry agent to the agents of its community: an agent that is left out is then reached through the entry agent. That doesn't bring back a way back that is left out. There, shorten the prompts and descriptions of the agents, so that the request gets smaller |
 | `test.model.request` | success / failure | `ready`, `interrupted` / `unavailable`, `deadline` | `role`, `model` (`strong`, `fast`, `strong_for_fast`), `first` (`true`/`false`), `connection_reused` (`true`/`false`), `request_seconds`, `input_tokens`, `cached_tokens` | Each request of an agent to its text model ended, also for the greeting and the goodbye. `strong_for_fast`: the agent is set to "Fast", but the environment has no second model. `first`: the first request of this agent in the conversation. `interrupted`: the caller went on or the conversation ended. The two token fields are missing without an answer. A request that was never sent has no entry. The entry triggers no alert |
 
 Roles are `welcome`, `routing`, `goodbye` and `ordinary`; `path` is `peer` (within a community),
@@ -431,10 +431,13 @@ window were refused. Its owner is the runtime on-call.
    last publication with the one before, check that custom platform rules still contain the
    "Handover rules:" block (the Test page shows a notice when they do not), and that agent and
    routing descriptions are clear. Publish a correction or roll back to the earlier revision.
-3. `refused_budget` or `refused_step_limit`: chains are too long for the work budget. Look for a
+3. `refused_budget`: chains are too long for the work budget. Look for a
    loop between two agents (the same `path` repeating) and for slow model answers in
    `test.latency` (`handover_seconds`, `work_seconds`). Remove the loop in the graph or the
    prompts; do not raise the budget without a plan review.
+   A loop that ends at the step limit isn't refused and doesn't raise this alert: the last agent
+   answers, and the loop shows as repeated `applied` handovers of one conversation, mostly with the
+   path `peer`. `refused_step_limit` is only a safety net; treat it as a runtime defect.
 4. `refused_stale`: two changes raced in one session. A few are expected; many point at a runtime
    defect. Preserve the logs and open an incident.
 5. Record the cause and the action in the incident; close the alert only after the failure share

@@ -420,19 +420,17 @@ def _row(row: ObjectVar[dict[str, Any]]) -> rx.Component:
             overflow_wrap="anywhere",
         ),
     )
+    locked = chip("Locked", size="sm", icon="i-lock")
+    # The entry agent of the own community has the symbol of an agent and no ID to remove.
+    right = rx.cond(row["id"].to(str) != "", _remove_button(row), locked)
     return cast(
         rx.Component,
         rx.fragment(
             rx.match(
                 row["symbol"].to(str),
-                (
-                    "agent",
-                    list_row("i-bot", name, detail, tone="agent", right=_remove_button(row)),
-                ),
+                ("agent", list_row("i-bot", name, detail, tone="agent", right=right)),
                 ("community", list_row("i-layers", name, detail, right=_remove_button(row))),
-                list_row(
-                    "i-handover", name, detail, right=chip("Locked", size="sm", icon="i-lock")
-                ),
+                list_row("i-handover", name, detail, right=locked),
             ),
             key=row["key"].to(str),
         ),

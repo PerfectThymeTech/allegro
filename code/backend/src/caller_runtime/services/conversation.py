@@ -48,6 +48,7 @@ from caller_runtime.domain.ai_introduction import (
     unmarked,
     without_introduction,
 )
+from caller_runtime.domain.configuration import ANSWER_NOW, ANSWER_NOW_PASSED_ON, PASSED_ON
 from caller_runtime.domain.conversation import (
     SPEECH_WORK_SECONDS,
     TEXT_WORK_SECONDS,
@@ -290,8 +291,8 @@ class ConversationExecutor:
         # The language a voice conversation starts in (feature 606); text always starts in English.
         self.language = language
         self.max_input_tokens = max_input_tokens
-        # How many agents the last offer to Routing left out, for its event (feature 587).
-        self._agents_left_out = 0
+        # How many agents the last offer to each agent left out, for its event (features 587, 659).
+        self._agents_left_out: dict[str, int] = {}
         # The reachable set the last delegation update described (R5).
         self._update_destinations: tuple[str, ...] | None = None
         self._update_watches: set[asyncio.Task[None]] = set()
@@ -1361,6 +1362,7 @@ class ConversationExecutor:
             configured["agentId"] != source.active_agent_id
             or configured["role"] != "ordinary"
             or self.capability_client is None
+            or (item.answer_now and self._handed_on)
         ):
             return []
         return [
@@ -1394,8 +1396,8 @@ class ConversationExecutor:
         """The active agent's SDK handoffs, one per permitted destination (FR-008, FR-028).
 
         Optional ones are left out from the end until the model request fits (feature 587), with
-        what this step adds to the instructions (`asked`)."""
-        if configured["agentId"] != source.active_agent_id:
+        what this step adds to the instructions (`asked`). The last steps are for the answer."""
+        if configured["agentId"] != source.active_agent_id or item.answer_now:
             return []
         # During a transfer the others would only count against the limit of 128 names.
         allowed = [
@@ -1423,8 +1425,8 @@ class ConversationExecutor:
 
         # Without any optional one the request is the smallest possible, whether it fits or not.
         left_out = bisect.bisect_left(range(optional), True, key=fits)
-        if optional and left_out != self._agents_left_out:
-            self._agents_left_out = left_out
+        if optional and left_out != self._agents_left_out.get(source.active_agent_id, 0):
+            self._agents_left_out[source.active_agent_id] = left_out
             if left_out:
                 self._event(
                     "test.routing.offer",
@@ -1495,9 +1497,18 @@ class ConversationExecutor:
         item.agent_epoch = self.policy.agent_epoch
         actions.applied = (destination, record, text)
         self._handed_on = True
+        item.passed_on = item.passed_on or self._role(source.active_agent_id) == "ordinary"
         self._handover_started = (self.utc_now(), destination.path)
         self._handover_event(record)
         self.timing.handover(*moved, "applied")
+
+    def _request_note(self, item: WorkItem, role: str) -> str:
+        """What the active agent is told about the running request, after its instructions."""
+        if role == "goodbye":
+            return ""
+        if item.answer_now:
+            return "\n\n" + (ANSWER_NOW_PASSED_ON if self._handed_on else ANSWER_NOW)
+        return "\n\n" + PASSED_ON if item.passed_on else ""
 
     async def _status_line(
         self, item: WorkItem, text: str, emit: Callable[[dict[str, Any]], Awaitable[None]]
@@ -1633,7 +1644,9 @@ class ConversationExecutor:
                     if slot.mode == "speech"
                     else FirstAnswer(self._own_words())
                 )
+                role = self._role(slot.active_agent_id)
                 asked = "" if first is None else "\n\n" + answer_request(self._own_words())
+                asked += self._request_note(item, role)
                 # Each step is one request, of the agent that is responsible now.
                 model_for = partial(
                     self.text_adapter.model_for,
@@ -1838,6 +1851,9 @@ class ConversationExecutor:
                         )
                         continue
                     answer = "".join(reply)
+                    if role == "routing" and item.answer_now:
+                        # Routing was offered no handover, so its answer ends the transfer.
+                        self.policy.restore_pending(None)
                     if slot.mode == "speech":
                         segment = self._speech.get(item.receipt.task_id)
                         if segment is None:

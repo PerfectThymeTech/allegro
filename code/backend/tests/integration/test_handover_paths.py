@@ -49,6 +49,8 @@ PEERS = (
     ("tech-2", "tech-1"),
     ("int-1", "int-2"),
 )
+# The agents that have the tool of the base revision. A test can name some.
+TOOL_USERS: tuple[str, ...] = ()
 
 
 @pytest.fixture
@@ -74,7 +76,16 @@ def runtime_revision_v2(runtime_revision_v2):
                 "enabled": True,
                 "role": "ordinary",
                 "communityId": community,
-                "capabilityAssignments": [],
+                "capabilityAssignments": [
+                    {
+                        "agentId": identifier,
+                        "toolId": "beta-tool",
+                        "permittedActionNames": ["public-lookup"],
+                        "allowedInputConstraints": {},
+                    }
+                ]
+                if identifier in TOOL_USERS
+                else [],
             }
             for identifier, name, community, description in AGENTS
         ]
@@ -106,7 +117,7 @@ def runtime_revision_v2(runtime_revision_v2):
                 "allowedContextFields": [],
             }
         ]
-        document["tools"] = []
+        document["tools"] = document["tools"] if TOOL_USERS else []
         policy = {key: document[key] for key in GRAPH_FIELDS} | {
             key: document[key] for key in OPTIONAL_GRAPH_FIELDS if key in document
         }

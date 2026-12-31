@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import pytest
 
 from caller_runtime.domain.ai_introduction import answer_request
-from tests.contract.test_text_endpoint import FIRST_REPLY
+from tests.contract.test_text_endpoint import FIRST_REPLY, REPLY
 from tests.integration.test_handover_paths import hand
 from tests.integration.test_handover_paths import runtime_revision_v2 as runtime_revision_v2
 from tests.integration.test_voice_delegation_context import delegate, say, voice
@@ -245,7 +245,7 @@ async def test_a_handover_outside_the_work_budget_is_refused_and_recorded(
 
 
 @MODES
-async def test_a_handover_past_the_step_limit_is_refused_and_recorded(
+async def test_a_loop_of_handovers_ends_with_an_answer_at_the_step_limit(
     mode, admission_case, live_case, text_execution_case, runtime_revision_v2
 ):
     revision = runtime_revision_v2()
@@ -253,19 +253,23 @@ async def test_a_handover_past_the_step_limit_is_refused_and_recorded(
     session = await start(mode, admission_case, live_case, text_execution_case)
     controller = session.controller
     # Steps: Routing (1) and its handoff (2), Billing desk (3), a refused handoff (no step),
-    # Billing desk (4) and its handoff (5), Refund desk (6) and its handoff (7), Billing desk (8):
-    # its handoff would be the ninth step.
+    # Billing desk (4) and its handoff (5), Refund desk (6) and its handoff (7), Billing desk (8),
+    # which can only answer.
     controls["wire_actions"] = [
         (hand(revision, "routing", "bill-1"), {}),
         (hand(revision, "bill-1", "bill-2"), {"community_id": "billing"}),
         (hand(revision, "bill-1", "bill-2"), {}),
         (hand(revision, "bill-2", "bill-1"), {}),
-        (hand(revision, "bill-1", "bill-2"), {}),
     ]
     await ask(session, text_execution_case, "Pass me around, please.")
     assert controller.policy.active_agent_id == "bill-1"
-    assert refusals(controller) == [("bill-2", "refused_graph"), ("bill-2", "refused_step_limit")]
-    assert any(message["type"] == "error" for message in messages)
+    assert refusals(controller) == [("bill-2", "refused_graph")]
+    assert "tools" not in requests[-1] or requests[-1]["tools"] == []
+    assert controller.history.entries[-1].content == FIRST_REPLY
+    await ask(session, text_execution_case, "And another question.")
+    assert controller.history.entries[-1].content == REPLY
+    assert handover_tools(streamed(requests)[-1])
+    assert not any(message["type"] == "error" for message in messages)
     assert not controller._failed
     await finish(session, adapter)
 

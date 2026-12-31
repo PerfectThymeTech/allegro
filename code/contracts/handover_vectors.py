@@ -78,8 +78,19 @@ def _graph(**changes):
     return graph
 
 
+def _one_way(**changes):
+    """The same graph without the arrow that leads from Ben back to Billing's entry agent Ana."""
+    graph = _graph(**changes)
+    graph["relationships"] = [
+        edge for edge in graph["relationships"] if edge["sourceAgentId"] != "ben"
+    ]
+    return graph
+
+
 _GOODBYE = ("lifecycle", "goodbye", None, ())
 _SALES = ("direct", "sam", "sales", ())
+_TRAVEL = ("routing", "routing", None, ("travel",))
+_BACK = ("peer", "ana", "billing", ())
 
 # Each example: the graph, the selected agent, and per offered handover its path, target agent,
 # community and the communities that Routing reaches from there.
@@ -117,6 +128,33 @@ EXAMPLES = {
             ("routing", "routing", None, ("travel",)),
             _GOODBYE,
         },
+    ),
+    # Feature 659: the way back to the entry agent of the own community needs no arrow.
+    "way back without an arrow": (
+        _one_way(),
+        "ben",
+        {_BACK, _SALES, _TRAVEL, _GOODBYE},
+    ),
+    "way back along an arrow": (_graph(), "ben", {_BACK, _SALES, _TRAVEL, _GOODBYE}),
+    "way back in a community that isn't routable": (
+        _one_way(billing={"routable": False}),
+        "ben",
+        {_BACK, _SALES, _TRAVEL, _GOODBYE},
+    ),
+    "way back to a disabled entry agent": (
+        _one_way(ana={"enabled": False}),
+        "ben",
+        {_SALES, _TRAVEL, _GOODBYE},
+    ),
+    "way back to a missing entry agent": (
+        _one_way(billing={"entryAgentId": "gone"}),
+        "ben",
+        {_SALES, _TRAVEL, _GOODBYE},
+    ),
+    "way back to an entry agent in another community": (
+        _one_way(billing={"entryAgentId": "tia"}),
+        "ben",
+        {_SALES, _TRAVEL, _GOODBYE},
     ),
     "disabled agent": (_graph(), "cleo", set()),
     "disabled community": (_graph(), "cam", set()),
