@@ -112,14 +112,26 @@ def test_both_platform_rules_end_with_the_handover_rules():
         assert getattr(default_prompts, name).endswith("\n\n" + HANDOVER_RULES), name
 
 
-def test_a_voice_text_that_asks_for_reports_adds_a_line_to_the_platform_rules():
+def test_a_text_that_asks_for_reports_adds_the_line_of_its_channel_to_the_platform_rules():
     asks = "Rules\n" + default_prompts.PROGRESS_RULES
     settings = {"voicePlatformRules": asks, "textPlatformRules": asks}
+    settings |= {"voiceGlobalPrompt": "", "textGlobalPrompt": ""}
     voice = default_prompts.layers(settings, {"prompt": "Own"}, "speech")
     assert voice["platformRules"] == f"{asks}\n{default_prompts.NO_PROGRESS_RULE}\n{AGENT_RULE}"
     assert voice["prompt"] == "Own"
     text = default_prompts.layers(settings, {"prompt": "Own"}, "text")
-    assert text["platformRules"] == f"{asks}\n{AGENT_RULE}"
+    line = default_prompts.NO_PROGRESS_TEXT_RULE
+    assert text["platformRules"] == f"{asks}\n{line}\n{AGENT_RULE}"
+    assert text["prompt"] == "Own"
+    # A text at the limit can still be published in text. In voice the line has always counted.
+    counted = {
+        mode: default_prompts.composed_size(
+            default_prompts.compose(settings, {"prompt": "Own"}, mode)
+        )
+        - len(f"{asks}\n\nOwn".encode())
+        for mode in ("speech", "text")
+    }
+    assert counted == {"speech": len("\n" + default_prompts.NO_PROGRESS_RULE), "text": 0}
 
 
 def test_the_composed_size_counts_the_announce_rule_only_when_enabled():

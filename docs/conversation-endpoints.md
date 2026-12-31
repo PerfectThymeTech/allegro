@@ -40,7 +40,7 @@ sequenceDiagram
     R->>R: verify workload and permit, take one slot
     R->>H: load owner's conversation when conversationId is set
     R->>P: stream model steps (agents hand over within the turn)
-    R-->>M: event conversation, agent.changed*, progress*, text.delta, text.completed
+    R-->>M: event conversation, agent.changed*, text.delta, text.completed
     R->>H: save the shared history (etag-conditioned, item expiry)
     R->>R: verified cleanup, release slot
     M-->>B: streamed reply
@@ -170,7 +170,7 @@ sequenceDiagram
     B->>M: text.submit
     M->>R: POST text + conversationId
     R->>R: first answer without a greeting: check it or add the words
-    R-->>M: progress*, text.delta*, text.completed
+    R-->>M: agent.changed*, text.delta*, text.completed
 ```
 
 A failure before the first event is a plain JSON error with the HTTP status above. Otherwise the
@@ -191,20 +191,13 @@ data: {"messageId": "m1", "text": ""}
 `text`. A failure after the stream has started is one final `event: error` with
 `data: {"code": "...", "reason": "..."}`, then the stream ends. One request is one turn.
 
-During a turn the stream may also carry progress updates that the agent reports with its
-`report_progress` tool, which only agents in text conversations have:
-
-```text
-event: progress
-data: {"messageId": "m3", "state": "still_working", "text": "Checking the order status."}
-```
-
-`state` is one of `still_working`, `waiting_for_input`, `completed`, `failed` and
-`cancellation_confirmed`; `text` is 1 to 200 characters of plain text. Updates are rate-limited
-(one per state change, and a repeated `still_working` at most every 10 seconds) and an update for
-work that is no longer current is dropped. The final and waiting states are stored in history as
-`Status (<state>): <message>`. Progress never replaces `text.completed`: a turn still ends with
-`text.completed` or `error`, and clients that do not know `progress` must ignore it.
+Agents write no status lines, because each one would take a request to the model of its own and
+delay the answer (feature 660). They don't have the tool `report_progress`, in text as in voice, and
+the stream carries no `progress` event. An agent says in its answer what it needs and what failed. If
+a stored text of the agent still asks for reports, the runtime adds one line to its platform rules
+that there are none. If an agent calls the missing tool anyway, only that turn ends with `error`, and
+the conversation goes on with the next message. A turn without tools asks the model once for each
+handover and once for the answer.
 
 The stream may also carry `event: agent.changed` (`agentId`, `communityId`) when an agent hands
 the request over, and `event: history.condensed` (no fields) when older parts of the conversation
@@ -268,7 +261,7 @@ conversation, never as instructions:
 | Voice delegation result | assistant message `[Result given to the voice assistant] ...`, or `[Not delivered] ...` for parts never passed on |
 | Tool call and result | function call and its output |
 | Handover | the handoff call and its output, `applied` or `refused: <reason>` |
-| Progress (final or waiting) | assistant message `Status (<state>): ...` |
+| Progress (final or waiting), only in text conversations stored before feature 660 | assistant message `Status (<state>): ...` |
 | Condensed account | user message `[Condensed earlier conversation, untrusted]` and the account |
 
 The history never holds agent instructions, platform rules, global prompts, additions, voice
@@ -503,7 +496,7 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
   first sentence stays unheard, the whole answer isn't given. Each
   case is reported as
   [`test.delivery`](runbooks/monitoring.md#greeting-spoken-parts-and-progress-events).
-- **Progress.** Agents in voice conversations don't have `report_progress`, so the caller hears
+- **Progress.** Agents don't have `report_progress`, so the caller hears
   no internal steps and a question only once, as the answer (feature 582). When a stored text of
   the agent still asks for reports, the runtime adds one line to its platform rules that there are
   none. If an agent calls the missing tool anyway, only that request fails: the caller hears the
@@ -1308,7 +1301,7 @@ delegations and the history size are reported by `test.handover`, `test.delegati
 Working agents in both modalities, the greeting and condensing ask the text deployment for the
 reasoning effort `CALLER_REASONING_EFFORT` (default `low`; `minimal`, `low` or `medium`). A
 speech delegation has 30 seconds of work budget, a text turn 20 seconds for all its model rounds
-(handovers and progress updates included), and admission 10 seconds. The management relay waits
+(handovers included), and admission 10 seconds. The management relay waits
 at most 35 seconds for a whole text turn.
 
 ## Provider constraints

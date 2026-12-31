@@ -669,7 +669,7 @@ open it.
 | Layer | Where you change it |
 |---|---|
 | Voice frontend (Voice only) | Channels. It speaks with the caller, passes each request to the agent and never sees the agent's texts |
-| Platform rules, with the rule added by **Announce agent changes** and, in voice, a line that there are no progress reports when a text asks for `report_progress`. They always end with the fixed line about being an AI | Channels, except the fixed line |
+| Platform rules, with the rule added by **Announce agent changes** and a line that there are no progress reports when a text asks for `report_progress`. They always end with the fixed line about being an AI | Channels, except the fixed line |
 | Global prompt | Channels |
 | Agent prompt | Here. **Restore default** resets a pre-defined agent |
 | Voice or text addition | Here, with **Add** and **Remove** |
@@ -844,10 +844,11 @@ line, with empty parts left out:
 3. the agent's prompt,
 4. the agent's addition for that modality.
 
-Voice agents don't have the `report_progress` tool. When one of the four voice texts still asks for
-it, one line that there are no progress reports follows the platform rules.
+Agents don't have the `report_progress` tool. When one of the four texts of a modality still asks for
+it, one line that there are no progress reports follows the platform rules of that modality.
 
-The composed text is at most 36 KiB in either modality, without the fixed line. The speaking model
+The composed text is at most 36 KiB in either modality, without the fixed line and, in text, without
+the line about progress reports. The speaking model
 never receives platform rules, global prompts, agent prompts or additions: it gets the voice
 conversation instructions, its own fixed line about being an AI and the delegation scope, one
 line per community it may delegate for, taken from the routing descriptions (see [Handovers](#handovers-schema-230)).

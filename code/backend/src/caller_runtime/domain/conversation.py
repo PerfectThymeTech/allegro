@@ -32,8 +32,8 @@ UnconfirmedKind = Literal["live", "model"]
 CleanupKind = Literal[
     "no_external_attempt", "work_disposed", "speech_session_closed", "released_unconfirmed"
 ]
-# Admission and readiness get 10 s. A text turn gets 20 s for its model rounds (agent changes and
-# progress updates add rounds) and still fits the management relay's 35 s per turn with admission.
+# Admission and readiness get 10 s. A text turn gets 20 s for its model rounds (each agent
+# change adds one) and still fits the management relay's 35 s per turn with admission.
 # A speech delegation gets a longer, configurable budget (default 30 s, never above 60 s) because
 # the caller hears a holding line meanwhile.
 WORK_SECONDS = 10

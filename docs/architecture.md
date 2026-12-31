@@ -868,9 +868,9 @@ flowchart LR
 - Handovers are SDK handoffs that the published graph offers to the active agent and the runtime
   checks again when they are applied; see [conversation endpoints](conversation-endpoints.md#handovers).
 - A working agent's instructions are composed per modality: platform rules, global prompt,
-  prompt, addition, blank-line separated with empty parts skipped, at most 36 KiB. In voice, one line that there
-  are no progress reports follows the platform rules, on top of that limit in the runtime, when a
-  text of the agent asks for `report_progress`. One fixed line about being an AI always ends the
+  prompt, addition, blank-line separated with empty parts skipped, at most 36 KiB. When a text of
+  the agent asks for `report_progress`, one line that there are no progress reports follows the
+  platform rules, on top of that limit in the runtime. One fixed line about being an AI always ends the
   platform rules, also empty ones, and the speaking model gets one of its own; both come on top of
   the limits (feature 604). A projection
   from an earlier management release carries no layers, so the runtime's shipped platform rules
@@ -878,8 +878,9 @@ flowchart LR
 - Management stores only the values editors set and resolves every absent field to the shipped
   default in the runtime projection before computing `policyHash`. A session keeps the snapshot it
   started with.
-- Working agents in text report progress with `report_progress`, streamed as `progress` events.
-  Voice agents don't have the tool; the runtime fills a wait with remarks of its own. See [conversation endpoints](conversation-endpoints.md).
+- Working agents don't report progress, because each report would take a request to the model of its
+  own (features 582 and 660). In voice, the runtime fills a wait with remarks of its own. See
+  [conversation endpoints](conversation-endpoints.md).
 
 ## Feature 002 Shared Test Runtime
 

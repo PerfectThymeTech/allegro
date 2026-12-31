@@ -15,7 +15,7 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from tests.doubles import ContainerDouble, parse_sse
+from tests.doubles import LOOKUP, ContainerDouble, answer_lookup, parse_sse
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
@@ -210,24 +210,6 @@ def test_turn_streams_conversation_then_deltas_then_completion(endpoint):
     assert endpoint.requests[0]["instructions"] == expected + "\n\n" + answer_request()
 
 
-def test_progress_events_stream_during_a_turn_that_still_ends_with_completion(endpoint):
-    endpoint.controls["wire_actions"] = [
-        ("report_progress", {"state": "still_working", "message": "Checking the order status."}),
-        ("report_progress", {"state": "completed", "message": "The order was found."}),
-    ]
-    events = parse_sse(endpoint.post(1).text)
-    kinds = [kind for kind, _ in events]
-    assert kinds[0] == "conversation" and kinds[-1] == "text.completed"
-    progress = [data for kind, data in events if kind == "progress"]
-    message_id = events[-1][1]["messageId"]
-    assert progress == [
-        {"messageId": message_id, "state": "still_working", "text": "Checking the order status."},
-        {"messageId": message_id, "state": "completed", "text": "The order was found."},
-    ]
-    # Updates come before the answer text of the same turn.
-    assert kinds.index("progress") < kinds.index("text.delta")
-
-
 def test_new_conversation_is_stored_for_its_owner_only_with_item_expiry(endpoint):
     identifier = parse_sse(endpoint.post(1).text)[0][1]["conversationId"]
     record = endpoint.history.records[identifier]
@@ -256,11 +238,12 @@ def test_follow_up_continues_from_the_stored_history(endpoint):
     assert record["ttl"] == 2_592_000
 
 
-def test_a_later_request_resumes_with_the_tool_and_handover_entries(endpoint):
-    # Routing (after Welcome's move) hands off to beta's entry, which reports progress.
+def test_a_later_request_resumes_with_the_tool_and_handover_entries(endpoint, monkeypatch):
+    answer_lookup(monkeypatch, {"status": "The order was found."})
+    # Routing (after Welcome's move) hands off to beta's entry, which calls its tool.
     endpoint.controls["wire_actions"] = [
         ("handover_1", {}),
-        ("report_progress", {"state": "completed", "message": "The order was found."}),
+        (LOOKUP, {"inputs": {}}),
     ]
     identifier = parse_sse(endpoint.post(1, text="Synthetic order question").text)[0][1][
         "conversationId"
@@ -271,7 +254,6 @@ def test_a_later_request_resumes_with_the_tool_and_handover_entries(endpoint):
         "handover",
         "tool_call",
         "tool_result",
-        "progress",
         "agent_answer",
     ]
     assert record["activeAgentId"] == "b-entry" and record["activeCommunityId"] == "beta"
@@ -281,9 +263,8 @@ def test_a_later_request_resumes_with_the_tool_and_handover_entries(endpoint):
     sent = endpoint.requests[-1]["input"]
     calls = [item["name"] for item in sent if item.get("type") == "function_call"]
     outputs = [item["output"] for item in sent if item.get("type") == "function_call_output"]
-    assert calls == ["handover_1", "report_progress"]
-    assert outputs == ["applied", '"reported"']
-    assert "Status (completed): The order was found." in json.dumps(sent)
+    assert calls == ["handover_1", LOOKUP]
+    assert outputs == ["applied", '{"status":"The order was found."}']
     expected = endpoint.requests[-1]["instructions"]
     assert expected.endswith("Synthetic prompt for b-entry")
 
@@ -881,34 +862,38 @@ def test_only_the_first_answer_says_that_it_is_an_ai(endpoint, second):
     assert asked == [True, False, False]
 
 
-@pytest.mark.parametrize(
-    "call",
-    [
-        ("handover_1", {}),
-        ("report_progress", {"state": "completed", "message": "The order was found."}),
-    ],
-)
-def test_text_before_a_call_says_it_and_the_answer_after_it_does_not(endpoint, call):
-    endpoint.controls["text_with_call"] = True
-    endpoint.controls["wire_actions"] = [call]
+@pytest.mark.parametrize("call", ["handover", "tool"])
+def test_text_before_a_call_says_it_and_the_answer_after_it_does_not(endpoint, call, monkeypatch):
+    answer_lookup(monkeypatch, {"status": "The order was found."})
+    # Only b-entry has a tool, so Routing hands over to it first, without a word.
+    calls = [("handover_1", {}), (LOOKUP, {"inputs": {}})][: 1 if call == "handover" else 2]
+    asked = len(calls) + 1
+
+    def route(body):
+        endpoint.controls["text_with_call"] = len(calls) == 1
+        return calls.pop(0) if calls else None
+
+    endpoint.controls["route"] = route
     first = endpoint.post(1)
     text = shown(first)
     assert text.count("digital assistant") == 1
     assert text.startswith("I'm your digital assistant") and text.endswith(REPLY)
-    assert len(endpoint.requests) == 2
+    assert len(endpoint.requests) == asked
     # What the person read before the call is stored before it, by the agent that wrote it.
     before = text.removesuffix(REPLY)
     identifier = parse_sse(first.text)[0][1]["conversationId"]
     entries = endpoint.history.records[identifier]["entries"]
     answers = [(e["content"], e["agentId"]) for e in entries if e["kind"] == "agent_answer"]
-    writer = "b-entry" if call[0] == "handover_1" else "routing"
-    assert answers == [(before, "routing"), (REPLY, writer)]
-    assert kinds({"entries": entries})[:2] == ["user_text", "agent_answer"]
-    assert entries[2]["kind"] in {"handover", "tool_call"}
+    writer = "routing" if call == "handover" else "b-entry"
+    assert answers == [(before, writer), (REPLY, "b-entry")]
+    after = {"handover": ["handover"], "tool": ["tool_call", "tool_result"]}[call]
+    earlier = ["handover"] * (call == "tool")
+    stored = kinds({"entries": entries})
+    assert stored == ["user_text", *earlier, "agent_answer", *after, "agent_answer"]
     # The model gets its words once, in the same request and in the next one.
     endpoint.post(2, conversationId=identifier, text="And now?")
     written = before.partition(" \u2013 ")[2]
-    for request in endpoint.requests[1:]:
+    for request in endpoint.requests[asked - 1 :]:
         assert json.dumps(request["input"]).count(written) == 1
     assert {"role": "assistant", "content": before} in endpoint.requests[-1]["input"]
 

@@ -6,6 +6,7 @@ import json
 import pytest
 
 from tests.contract.test_voice_endpoint import endpoint as voice_endpoint
+from tests.doubles import LOOKUP, answer_lookup
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
 from tests.integration.test_turn_timing import clock as clock
 from tests.unit.test_admission import admission_case as admission_case
@@ -265,7 +266,7 @@ def model_inputs(requests) -> str:
 
 
 async def test_text_history_and_its_stored_document_hold_no_instructions_or_configuration(
-    text_execution_case, admission_case, runtime_revision_v2
+    text_execution_case, admission_case, runtime_revision_v2, monkeypatch
 ):
     from types import SimpleNamespace
 
@@ -286,12 +287,14 @@ async def test_text_history_and_its_stored_document_hold_no_instructions_or_conf
         policy=ConversationPolicy(slot=slot, snapshot=cache.pin(), admission=service),
         text_adapter=adapter,
         utc_now=clock.utc_now,
+        capability_client=object(),
     )
+    answer_lookup(monkeypatch, {"status": "Order A-100 is shipped."})
     # Routing's sorted destinations: a-entry, b-entry (handover_1), Goodbye; b-entry's: b-peer
     # (handover_0), Goodbye, Routing.
     controls["wire_actions"] = [
         ("handover_1", {}),
-        ("report_progress", {"state": "completed", "message": "Order A-100 is shipped."}),
+        (LOOKUP, {"inputs": {}}),
     ]
     await controller.submit_text("text-1", "My order is A-100.")
     await controller.process_next(emit=emit)
@@ -299,7 +302,7 @@ async def test_text_history_and_its_stored_document_hold_no_instructions_or_conf
     await controller.submit_text("text-2", "Can a colleague check it?")
     await controller.process_next(emit=emit)
     assert controller.policy.active_agent_id == "b-peer"
-    assert {"tool_call", "tool_result", "progress", "handover"} <= {
+    assert {"tool_call", "tool_result", "handover"} <= {
         entry.kind for entry in controller.history.entries
     }
     history = ContainerDouble(partition_field="ownerKey")
@@ -376,7 +379,6 @@ def plant(controls, monkeypatch, *handovers):
     Returns the inputs that the tool receives.
     """
     from caller_runtime.adapters.capability_client import ConversationCapabilityClient
-    from tests.integration.test_turn_timing import LOOKUP
 
     received = []
 

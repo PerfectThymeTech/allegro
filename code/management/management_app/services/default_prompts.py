@@ -41,6 +41,11 @@ NO_PROGRESS_RULE: Final = (
     "- There are no progress updates in voice calls: never report progress, even if another "
     "instruction asks for it."
 )
+# The same for the text platform rules: the application shows what is going on (feature 660).
+NO_PROGRESS_TEXT_RULE: Final = (
+    "- There are no progress updates in text conversations: never report progress, even if another "
+    "instruction asks for it. Say in your answer what you need and what failed."
+)
 
 WELCOME_PROMPT: Final = """You are the Welcome agent. You are the first agent the user meets.
 
@@ -214,8 +219,10 @@ def layers(
         "addition": agent.get(prefix + "Addition"),
     }
     texts = {name: part if isinstance(part, str) else "" for name, part in parts.items()}
-    if mode == "speech" and any("report_progress" in text for text in texts.values()):
-        texts["platformRules"] += "\n" + NO_PROGRESS_RULE
+    if any("report_progress" in text for text in texts.values()):
+        texts["platformRules"] += "\n" + (
+            NO_PROGRESS_RULE if mode == "speech" else NO_PROGRESS_TEXT_RULE
+        )
     texts["platformRules"] = with_agent_rule(texts["platformRules"])
     return texts
 
@@ -227,5 +234,7 @@ def compose(settings: Mapping[str, Any] | None, agent: Mapping[str, Any], mode: 
 
 def composed_size(instructions: str) -> int:
     """The bytes of composed instructions that count towards `COMPOSED_LIMIT`: the fixed line about
-    being an AI comes on top, so a text at the limit stays valid."""
-    return len(without_agent_rule(instructions).encode("utf-8"))
+    being an AI and the line about progress reports in text come on top, so a text at the limit
+    stays valid."""
+    counted = without_agent_rule(instructions).replace("\n" + NO_PROGRESS_TEXT_RULE, "", 1)
+    return len(counted.encode("utf-8"))

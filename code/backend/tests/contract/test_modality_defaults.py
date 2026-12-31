@@ -59,6 +59,7 @@ def test_runtime_copies_are_byte_equal_to_the_management_defaults():
         "HANDOVER_RULES",
         "ANNOUNCE_RULE",
         "NO_PROGRESS_RULE",
+        "NO_PROGRESS_TEXT_RULE",
     ):
         assert getattr(modality_defaults, name).encode("utf-8") == management[name].encode(
             "utf-8"
@@ -163,7 +164,7 @@ ASKS = "Call `report_progress` before each tool."
 
 @pytest.mark.parametrize("place", ["PlatformRules", "GlobalPrompt", "prompt", "Addition", None])
 @pytest.mark.parametrize("mode", ["speech", "text"])
-def test_a_stored_text_that_asks_for_reports_is_answered_in_voice_only(mode, place):
+def test_a_stored_text_that_asks_for_reports_is_answered_once_for_its_channel(mode, place):
     prefix = "voice" if mode == "speech" else "text"
     settings = {prefix + "PlatformRules": "Stored rules", "announceAgentChanges": True}
     agent = {"prompt": "Synthetic prompt"}
@@ -175,13 +176,15 @@ def test_a_stored_text_that_asks_for_reports_is_answered_in_voice_only(mode, pla
         settings[prefix + place] = ASKS
     composed = compose_instructions({"conversationSettings": settings}, agent, mode)
     rules = settings[prefix + "PlatformRules"] + "\n" + modality_defaults.ANNOUNCE_RULE
-    if mode == "speech" and place is not None:
-        rules += "\n" + modality_defaults.NO_PROGRESS_RULE
+    if place is not None:
+        rules += "\n" + (
+            modality_defaults.NO_PROGRESS_RULE
+            if mode == "speech"
+            else modality_defaults.NO_PROGRESS_TEXT_RULE
+        )
     rules += "\n" + ai_introduction.AGENT_RULE
     assert composed.startswith(rules + "\n\n")
-    assert composed.count(modality_defaults.NO_PROGRESS_RULE) == rules.count(
-        modality_defaults.NO_PROGRESS_RULE
-    )
+    assert composed.count("There are no progress updates in") == int(place is not None)
 
 
 # The voice rules as shipped before feature 582, which a published version can still store.

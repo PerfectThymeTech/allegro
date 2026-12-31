@@ -39,6 +39,11 @@ NO_PROGRESS_RULE: Final = (
     "- There are no progress updates in voice calls: never report progress, even if another "
     "instruction asks for it."
 )
+# The same for the text platform rules: the application shows what is going on (feature 660).
+NO_PROGRESS_TEXT_RULE: Final = (
+    "- There are no progress updates in text conversations: never report progress, even if another "
+    "instruction asks for it. Say in your answer what you need and what failed."
+)
 
 VOICE_INSTRUCTIONS: Final = (
     """You are the voice of this service. You talk with callers in \
