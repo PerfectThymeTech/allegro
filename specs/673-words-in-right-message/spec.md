@@ -24,7 +24,7 @@ said it. Stored conversations stay as they are.
   },
   "impact": {
     "internalOnly": {"value": "no", "fact": "Editors, testers and judges read the corrected messages."},
-    "intentChanged": {"value": "yes", "fact": "Feature 363 accepted that words at the edge of an interrupted part are a few words off; issue 673 asks for the right message there too."},
+    "intentChanged": {"value": "yes", "fact": "Feature 363 left a new agent's words in the message before when the agent goes on without a pause; issue 673 asks for the right agent there too."},
     "interaction": {"value": "no", "fact": "No page, control or fixed text changes; only the words inside the messages of new calls do."},
     "interface": {"value": "no", "fact": "No endpoint, event or field is added or changed; the times of the words are already sent."},
     "data": {"value": "no", "fact": "A stored message keeps its form, and stored conversations aren't changed."},
@@ -42,7 +42,7 @@ said it. Stored conversations stay as they are.
 **Created**: 2026-12-31
 **Status**: Draft
 **Input**: "Simulated voice calls show the first words of an answer in the message before"
-Acceptance scenarios: the next sentence of the same agent, a change of the agent, the caller's side, an interruption, words that were never heard, and the end of a call
+Acceptance scenarios: the next sentence of the same agent, a change of the agent, the caller's side, an interruption, and words that were never heard
 
 ## What was observed
 
@@ -67,7 +67,7 @@ before, because it closed only after they had arrived.
 
 Answers of @marvinbuss in [the comment on P673-1](https://github.com/PerfectThymeTech/allegro/pull/677#issuecomment-8255393658):
 
-- Q: What happens to words whose sound was never heard, because the agent was interrupted or the call ended? → A: They are left out. The piece of text during which the sound stopped stays whole, so a message can end a word or so too late (Q1: A; FR-004).
+- Q: What happens to words whose sound was never heard, because the agent was interrupted or the call ended? → A: A phrase whose sound never started is left out. A phrase that broke off stays whole, so the words of that message can be a few off, as today, and the end of a call is nothing special (Q1: A, made smaller by @marvinbuss [with the approval](https://github.com/PerfectThymeTech/allegro/pull/677#issuecomment-8255990424); FR-004).
 - Q: When another agent goes on with a pause of less than 0.3 seconds, does its text start a new message? → A: Yes, where the new agent's words start. This replaces agent decision Q20 of feature 363 for this case, and the time of the change is only as exact as the times of the words (Q2: A; FR-002, FR-005).
 - Q: May a message still end in the middle of a sentence when the voice itself is silent there for a second or longer? → A: Yes. The rule of one second stays, and such a real pause doesn't count against the third criterion of the issue (Q3: A; FR-001, SC-002).
 - Q: When is the new recorded run checked, and who starts it? → A: After the merge. @marvinbuss starts it in `int` after the next deployment and notes the result in issue 673. The automated tests are enough to merge (Q4: A; SC-002).
@@ -114,20 +114,18 @@ look wrong.
 
 ### User Story 3 - Interruptions and unheard words (Priority: P2)
 
-As an editor or tester, I want no words in a message that nobody heard there, so that I and the
-judges see what really happened.
+As an editor or tester, I want no sentence that nobody heard in a later message or under another
+agent, so that I and the judges see what really happened.
 
-**Independent Test**: Interrupt an answer whose next words have already arrived, and end a call
-before the sound of the last words.
+**Independent Test**: Interrupt an answer whose next phrase has already arrived.
 
 **Acceptance Scenarios**:
 
 1. **Given** an agent is interrupted, **When** words of its answer had arrived early, **Then** they
    don't appear in a later message or under another agent.
 2. **Given** words whose sound never came, **When** a later answer starts, **Then** they don't join it.
-3. **Given** the sound stops in the middle of a sentence, because the caller interrupts or the call
-   ends, **When** the message is stored, **Then** it ends with the piece of text during which the
-   sound stopped, and the words after it are left out.
+3. **Given** the caller interrupts in the middle of a phrase, **When** the message is stored,
+   **Then** it has that whole phrase, and none of the phrases whose sound never started.
 
 ### Edge Cases
 
@@ -152,9 +150,9 @@ before the sound of the last words.
   only exceptions are those of decisions Q5 and Q6.
 - **FR-003 Both sides**: FR-001 MUST hold for Allegro and for the simulated caller.
 - **FR-004 Interruptions and unheard words**: Words that arrived for a sound that never came MUST NOT
-  join a later message or another agent. When the sound of a message breaks off, because of an
-  interruption or the end of the call, the words after the piece of text during which it stopped MUST
-  NOT be stored.
+  join a later message or another agent. After an interruption, the phrases that still wait for their
+  sound MUST be forgotten. The phrase that broke off stays whole, so the words of that message can be a
+  few off, as today. The end of a call isn't treated specially.
 - **FR-005 Times stay**: The start and stop of a message and of each stretch of speech MUST still
   come from the sound, except where a new agent goes on without a pause of 0.3 seconds: there the times
   of the words decide. The number of words before each stretch MUST fit the corrected messages.

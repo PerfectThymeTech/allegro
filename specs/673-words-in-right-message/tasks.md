@@ -30,13 +30,13 @@ check comes from [quickstart.md](quickstart.md).
 
 ## Phase 3: User Story 3 - Interruptions and unheard words (P2)
 
-**Goal**: A message that breaks off has only the words that were heard.
+**Goal**: A phrase whose sound never started appears nowhere.
 
-**Independent test**: An interrupted call and a call that ends in the middle of a sentence.
+**Independent test**: An interrupted call whose next phrase has already arrived.
 
-- [ ] T004 [US3] Leave out the words after the sound broke off, in `code/management/management_app/services/voice_conversation.py` (FR-004)
-  First add tests to `code/management/tests/unit/test_voice_conversation_phrases.py`, with calls through the stand-in: the caller interrupts an answer whose next words have already arrived, so the message ends with the piece during which the sound stopped, and the rest appears neither later nor under another agent, and the caller isn't told it afterwards (Q7); the call reaches its limit in the middle of a sentence, for both sides; a message that ends by itself keeps every word although its sound was shorter than the times say. Then build part 5 of the plan, with `Message.text` of `data-model.md`, and replace both sentences about interrupted parts in `docs/architecture.md`: "the words can be a few off" and "clearly more words than were heard" (FR-008).
-  Check: the commands of T002 pass; the new cases for an interruption and the end of a call fail without the change.
+- [X] T004 [US3] After an interruption, forget the phrases that still wait for their sound, in `code/management/management_app/services/voice_conversation.py` (FR-004)
+  First add tests to `code/management/tests/unit/test_voice_conversation_phrases.py`, with a table and one call through the stand-in: the caller interrupts an answer whose next phrase has already arrived, so that phrase appears neither in this message nor later nor under another agent, and the caller isn't told it afterwards (Q7); the phrase that broke off stays whole; phrases that arrive after the sound stopped are kept, and so is one that waits when the caller speaks only after the message. Then build part 5 of the plan, with `Message.text` of `data-model.md`. Adapt the spec, the plan, this list and both sentences about interrupted parts in `docs/architecture.md` in the same step: "the words can be a few off" stays true, and "clearly more words than were heard" becomes the rest of one phrase (FR-008).
+  Check: the commands of T002 pass; the new cases in which a phrase is forgotten fail without the change.
 
 ## Dependencies and execution order
 

@@ -60,14 +60,14 @@ at least by 0.1 seconds.
 
 **5. Unheard words (FR-004, Q1).**
 
-- When the sound of a message breaks off, the pieces that start after its last sound are removed
-  from the end of the message. That happens when the caller interrupts, and when the call ends less
-  than 0.3 seconds after the last sound. After an interruption, phrases that arrived before the
-  sound stopped are forgotten.
+- When a message closes that the caller interrupted, the waiting phrases that arrived before its
+  sound stopped are forgotten. They join neither this message nor a later one or another agent. The
+  caller interrupted if it began to speak before the last sound of the message. If a new agent goes
+  on without a pause instead, its words are heard, so nothing is forgotten.
+- No single pieces are removed from a message that broke off, and the end of a call isn't treated
+  specially. So the words of such a message can be a few off, as today.
 - When the simulated caller decides to interrupt, it is told the words of the phrase that is being
   said, as today, so a few of them may not be heard yet. It isn't told phrases that still wait (Q7).
-- A message that ends by itself is never shortened: losing words that were heard is worse than a
-  word too many.
 - Waiting words that find no sound within one second are dropped, as today. The second counts from
   the newest of them, and again from the end of a message.
 
@@ -82,6 +82,8 @@ Stored messages aren't touched (FR-006): only `Speaker` changes, which runs duri
   sound, not from a recording. The recorded run in `int` shows whether they fit (SC-002).
 - A second sentence of the first agent after the change was announced stands under the new agent if
   there is a pause before it (Q6).
+- A phrase that breaks off stays whole, so an interrupted message can show words that weren't heard,
+  up to the end of that phrase.
 - If a jump of the clock comes together with a real pause, words can still be off by a phrase in
   one message. The next pause puts them right again.
 
@@ -108,7 +110,7 @@ Checked before and after the design; no violations.
 
 ```text
 code/management/management_app/adapters/caller_voice_client.py    # times of the words
-code/management/management_app/services/voice_conversation.py     # Speaker, interruption, end
+code/management/management_app/services/voice_conversation.py     # Speaker, interruption
 code/management/tests/unit/test_voice_conversation_words.py       # regression, never edited later
 code/management/tests/unit/test_voice_conversation_phrases.py     # tables of the other cases
 code/management/tests/unit/test_voice_conversation.py             # helper gives words a time

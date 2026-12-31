@@ -12,6 +12,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from itertools import cycle, starmap
+from math import inf
 from typing import Any, Final, Literal, Protocol
 
 from management_app.adapters.backend_errors import BackendRefusal
@@ -222,8 +223,18 @@ class Speaker:
         self._next: Phrase | None = None
         self._closed = now
 
-    def step(self, now: float, turn: int, found: list[tuple[str, Any]], pcm: bytes) -> Part | None:
-        """Take 20 ms; the part that is complete now, if any."""
+    def step(
+        self,
+        now: float,
+        turn: int,
+        found: list[tuple[str, Any]],
+        pcm: bytes,
+        spoke_at: float = inf,
+    ) -> Part | None:
+        """Take 20 ms; the part that is complete now, if any.
+
+        `spoke_at` is when the other side began its last turn.
+        """
         if turn and self._after_greeting:
             found, self._after_greeting = [("agent", self._after_greeting), *found], None
         if self.part is None and self._waiting:
@@ -242,7 +253,10 @@ class Speaker:
                 self._following = value
         loud, done = audible(pcm), None
         quiet = now - self.stopped + STEP_SECONDS / 2
+        interrupted = self.part is not None and self.part.turn < turn and self.stopped > spoke_at
         if self.part is not None and not loud and quiet >= SILENCE_SECONDS:
+            if interrupted:
+                self.forget(self.stopped)
             done = self.end(now)
         elif (
             self.part is not None
@@ -250,6 +264,8 @@ class Speaker:
             and self._following
             and (quiet >= HANDOVER_SECONDS or self._next_starts(now))
         ):
+            if interrupted and quiet >= HANDOVER_SECONDS:
+                self.forget(self.stopped)
             # What waits is said by the next agent.
             done = self._close(now)
         if loud:
@@ -271,9 +287,11 @@ class Speaker:
             self._heard = len(self.part.words)
         return done
 
-    def forget(self) -> None:
-        """Its words that wait for their sound won't be heard."""
-        self._waiting, self._next = [], None
+    def forget(self, until: float = inf) -> None:
+        """Its words that arrived up to then and wait for their sound won't be heard."""
+        until += STEP_SECONDS / 2
+        self._waiting = [phrase for phrase in self._waiting if phrase.arrived > until]
+        self._next = None
 
     def end(self, now: float) -> Part | None:
         """The part that is over, with the words that its sound still had."""
@@ -524,7 +542,7 @@ class VoiceCall:
             self._spoke_at = self._caller.part.started
             if not self._speaking.leaving:
                 self._said.add(turn)
-        part = self._agent.step(now, self._turn, answer, sound)
+        part = self._agent.step(now, self._turn, answer, sound, self._spoke_at)
         self._talk.agent = self._agent.agent
         if self._agent.part is not None:
             self._answered = self._agent.part.turn

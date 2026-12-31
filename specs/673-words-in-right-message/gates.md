@@ -2,16 +2,16 @@
 feature: 673-words-in-right-message
 issue: 673
 awaiting: agent
-clarify: passed
+clarify: pending
 clarify_rounds: 1
-plan: done
-tasks: done
-analyze: passed
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 2
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: in-progress
+approval: pending
+approved_by:
+implement: pending
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -64,3 +64,6 @@ as a person's answer or approval.
 - 2026-12-31 — T002 done: the tests of the task pass, 454 in all, the new ones ten times in a row, and the repository check passes
 - 2026-12-31 — regression {"requirement":"specs/363-voice-callers/spec.md#FR-009","test":"code/management/tests/unit/test_voice_conversation_words.py::test_words_of_the_next_sentence_start_the_next_message","revision":"snapshot:0a1d17a273b451e1dbbdcb035da9fec792fb066d86effa2f6df6b6ccfaf9da72","expected":"Every word of a simulated voice call stands in the message in which it is heard, under the agent that said it, on both sides of the call.","actual":"Every word of a simulated voice call stands in the message in which it is heard, under the agent that said it, on both sides of the call.","result":"pass"}
 - 2026-12-31 — T003 done: the four cases for a change without a pause failed before the change, the tests of the task pass, 461 in all, and the repository check passes
+- 2026-12-31 — design gates reopened: the reduction of T004 that marvinbuss described in his approval is now written into the spec, the plan and the tasks, in the same step as the code: https://github.com/PerfectThymeTech/allegro/pull/677#issuecomment-8255990424
+- 2026-12-31 — regression {"requirement":"specs/363-voice-callers/spec.md#FR-009","test":"code/management/tests/unit/test_voice_conversation_words.py::test_words_of_the_next_sentence_start_the_next_message","revision":"snapshot:509f9ac102b5d81f85ddde84279d1e2029e400eb03116a7af186576ee217b57a","expected":"Every word of a simulated voice call stands in the message in which it is heard, under the agent that said it, on both sides of the call.","actual":"Every word of a simulated voice call stands in the message in which it is heard, under the agent that said it, on both sides of the call.","result":"pass"}
+- 2026-12-31 — T004 done: five new cases failed before the change, the tests of the task pass, 467 in all, the timed ones ten times in a row, and the repository check and the documentation check pass

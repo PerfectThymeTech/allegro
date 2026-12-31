@@ -32,11 +32,12 @@ voice model, and the repository has no recorded example of its words and their t
 
 ## Which words were heard
 
-- **Decision**: pieces that start later than the sound lasted since their phrase began are unheard.
-  They are removed only where the sound broke off.
-- **Rationale**: this needs only lengths, so jumps between phrases don't matter.
-- **Alternatives considered**: shortening every message this way (after a jump inside a sentence,
-  words that were heard would be lost).
+- **Decision**: a phrase whose sound never started is unheard. After an interruption the phrases that
+  still wait are forgotten. A phrase that broke off stays whole.
+- **Rationale**: this needs no exact match of single words to the sound. A few words too many at the
+  edge of an interrupted message were accepted before, and still are.
+- **Alternatives considered**: removing the single pieces that start after the last sound, also at the
+  end of a call. The approval dropped this as more than the issue needs.
 
 ## The prototype
 
@@ -49,7 +50,8 @@ A copy of `code/management` outside the repository, with the design in it:
 - Thirty made-up cases gave the right messages: words 0.2 to 0.8 seconds early, a change known before
   or after the words, a change without a pause, jumps of the clock forward and back, words after
   their sound, three sentences far ahead, a pause inside a sentence, and the end of a call. One
-  showed the limit of decision Q6.
+  showed the limit of decision Q6. The prototype also removed single pieces from messages that broke
+  off, which the approved design no longer does.
 
 ## What stays unknown
 

@@ -5,6 +5,7 @@ import asyncio
 import pytest
 
 from management_app.adapters.caller_voice_client import Words
+from management_app.services.voice_conversation import Speaker
 from tests.integration.test_evaluation_runs import play
 from tests.unit.test_voice_conversation import call, parts_of, played
 from tests.voice_double import LOUD, QUIET, Voices
@@ -240,6 +241,99 @@ DUE = said("It is due.", 1.6, 2.2)
 )
 def test_a_new_agent_starts_a_message_with_its_first_words(script, parts):
     assert parts_of(script) == parts
+
+
+GOOD = said("Good.", 9.0, 9.4)
+
+
+@pytest.mark.parametrize(
+    ("script", "caller_speaks_at", "parts"),
+    [
+        pytest.param(
+            [(30, LOUD, [CHECK, INVOICE]), (55, QUIET, []), (20, LOUD, [GOOD])],
+            0.4,
+            [("one", 0, 30, "I'll check."), ("one", 85, 105, "Good.")],
+            id="a later message",
+        ),
+        pytest.param(
+            [(30, LOUD, [CHECK, INVOICE]), (20, QUIET, []), (20, LOUD, [TO_TWO, GOOD])],
+            0.4,
+            [("one", 0, 30, "I'll check."), ("two", 50, 70, "Good.")],
+            id="another agent",
+        ),
+        pytest.param(
+            [(45, LOUD, [CHECK, INVOICE]), (55, QUIET, []), (20, LOUD, [GOOD])],
+            0.4,
+            [("one", 0, 45, "I'll check."), ("one", 100, 120, "Good.")],
+            id="the message that broke off",
+        ),
+        pytest.param(
+            [(20, LOUD, [CHECK, INVOICE]), (5, QUIET, []), (50, QUIET, [GOOD]), (20, LOUD, [])],
+            0.3,
+            [("one", 0, 20, "I'll check."), ("one", 75, 95, "Good.")],
+            id="words that arrive after the sound stopped are kept",
+        ),
+        pytest.param(
+            [(30, LOUD, [CHECK, INVOICE]), (55, QUIET, []), (30, LOUD, [])],
+            0.9,
+            [("one", 0, 30, "I'll check."), ("one", 85, 115, "Invoice thirty,")],
+            id="a caller who speaks after the message doesn't interrupt it",
+        ),
+    ],
+)
+def test_an_interruption_forgets_the_phrases_that_still_wait(script, caller_speaks_at, parts):
+    speaker, step, found = Speaker("agent", "one", 0.0), 0, []
+    for steps, pcm, arrived in [*script, (60, QUIET, [])]:
+        for _ in range(steps):
+            now = step * 0.02
+            turn = 2 if now >= caller_speaks_at else 1
+            spoke_at = caller_speaks_at if turn == 2 else 0.0
+            if part := speaker.step(now, turn, arrived, pcm, spoke_at):
+                found.append(part)
+            step, arrived = step + 1, []
+    assert [
+        (part.agent, round(part.started * 50), round(part.stopped * 50), part.text)
+        for part in found
+    ] == parts
+
+
+def test_the_caller_is_not_told_what_it_interrupted_before_it_was_heard():
+    async def scenario():
+        async def answer(allegro):
+            start, heard = round(asyncio.get_running_loop().time() * 1000), allegro.heard
+            for text, begins, ends in [
+                ("I'll check that.", 0, 4000),
+                ("Forty is due.", 5000, 6000),
+            ]:
+                allegro.put(
+                    "transcript.delta",
+                    speaker="assistant",
+                    fragment=text,
+                    start_ms=start + begins,
+                    end_ms=start + ends,
+                )
+            while allegro.heard <= heard + 10:
+                await allegro.say("", 0.02)
+            allegro.interrupted()
+
+        async def other_agent(allegro):
+            allegro.put("agent.changed", agentId="agent-billing", communityId=None)
+            await allegro.say("Go ahead.")
+
+        voices = Voices([("go_on", "More"), ("go_on", "Wait")], [answer, other_agent])
+        kept, _ = await call(voices, turns=2, setting="Often")
+        assert [message[1:4] for message in kept][1:] == [
+            ("caller", None, "More"),
+            ("agent", "agent-cards", "I'll check that."),
+            ("caller", None, "Wait"),
+            ("agent", "agent-billing", "Go ahead."),
+        ]
+        assert [turn["heard"] for turn in voices.asked][1:] == [
+            ["I'll check that."],
+            ["Go ahead."],
+        ]
+
+    play(scenario)
 
 
 def test_a_stretch_counts_only_the_words_before_its_own():
