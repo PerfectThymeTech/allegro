@@ -58,6 +58,7 @@ from caller_runtime.domain.judging import JudgeRefused
 from caller_runtime.observability import Telemetry, slot_failure
 from caller_runtime.services.admission import AdmissionError
 from caller_runtime.services.conversation import ConversationExecutor
+from caller_runtime.services.judging import asked_twice
 from caller_runtime.services.speech_parts import PART_BYTES, split_reply
 
 PATH = "/v1/evaluation/caller-voice"
@@ -223,6 +224,7 @@ def create_router(
             playback = PlaybackQueue(PLAYBACK_QUEUE_BYTES)
             asked: asyncio.Queue[CallerTurn] = asyncio.Queue(maxsize=1)
             answering = False
+            requests = 0
             # IDs of turns: the last one, the last with words for the voice, and all dropped ones.
             last: str | None = None
             given: str | None = None
@@ -258,6 +260,13 @@ def create_router(
                     async with asyncio.timeout(until - time.monotonic()):
                         await heard.wait()
 
+            async def ask(instructions: str, document: str) -> str:
+                nonlocal requests
+                if requests >= MAX_MODEL_REQUESTS:
+                    raise PermissionError("work_step_limit")
+                requests += 1
+                return await model.answer(instructions, document, words_format())
+
             async def answer() -> None:
                 """Write and say the caller's words, one turn at a time."""
                 nonlocal answering, turns, given, waiting, words_at
@@ -265,15 +274,15 @@ def create_router(
                 silent_in_a_row = 0
                 while True:
                     turn = await asked.get()
-                    if turns >= MAX_MODEL_REQUESTS:
-                        raise PermissionError("work_step_limit")
                     turns += 1
                     if not heard.is_set():  # Only now, because late sound still counts.
                         conversation.unsaid()
                         heard.set()
+                    # Built once, because it adds what the caller heard to the conversation.
+                    question = conversation.question(turn)
                     try:
-                        words = check_words(
-                            await model.answer(*conversation.question(turn), words_format())
+                        words = await asked_twice(
+                            partial(ask, *question), check_words, when_busy=True
                         )
                     except JudgeRefused:
                         raise PermissionError("caller_failed") from None

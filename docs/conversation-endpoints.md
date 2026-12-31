@@ -1471,7 +1471,11 @@ refusals with [judging](#judge-a-test-conversation); together, at most two reque
 - **Data, not orders.** The caller's description goes to the model as instructions. The conversation
   goes apart from it, as one JSON document that the fixed instructions call data. The model has no tools.
 - **Answer**: `message`, `next` and `model`. `next` is `go_on` (a message of 1 to 1,000 characters),
-  `goal_reached` or `gave_up` (the message can be empty). Anything else is `unusable_answer`.
+  `goal_reached` or `gave_up` (the message can be empty). Anything else can't be used.
+- **Asked once more.** After an answer that can't be used, the model gets the same question once more,
+  at once and only if a slot is still free. Both requests together have 30 seconds. `unusable_answer`
+  means that the second answer can't be used either, or that the time is over. After any other refusal,
+  the runtime doesn't ask again.
 - Nothing is stored. The log has the code and the duration.
 
 ## Write a simulated caller from a conversation
@@ -1596,9 +1600,13 @@ sequenceDiagram
 - **Data, not orders.** What Allegro said goes to the text model only as one JSON document that the
   fixed instructions call data. Success criteria, background and limits are never sent.
 - **End.** The call ends with `stop`, 10 seconds after the last message of the app, or shortly before 10
-  minutes have passed (`time_limit`). It has no limit of silence. An answer of the text model that
-  can't be used is `upstream_unavailable` with the reason `caller_failed`. A call has at most 200
-  requests to the text model.
+  minutes have passed (`time_limit`). It has no limit of silence. A call has at most 200 requests to
+  the text model, second ones included. One more isn't sent, and the call ends with
+  `limit_exceeded` and the reason `work_limit`.
+- **Asked once more.** The text model gets the same question once more after an answer that can't be
+  used, and after one second also when it is busy or can't be reached. Both requests together have
+  30 seconds. A conversation that is too long isn't asked again. If there is still no answer that can
+  be used, the call ends with `upstream_unavailable` and the reason `caller_failed`.
 - **Close without `ended`.** After `stop` or at the time limit, `ended` has one second. If it can't be
   sent in that time, the app gets only the close with 1000. After its own `stop`, the app reads nothing
   more, so nothing changes for it. At the time limit, it takes the call for a broken one
