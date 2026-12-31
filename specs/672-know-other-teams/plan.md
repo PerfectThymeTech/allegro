@@ -55,7 +55,8 @@ All paths of the runtime are below `code/backend/src/caller_runtime/`.
    Routing has one line for each community that it names today, in the same order: the name, the routing
    description, then "Agents:" with the name and description of each enabled agent. An agent without a description
    has only its name. The first pair of lengths in this table that keeps the whole text within 1,000 characters is
-   used for all communities. The last one is today's text.
+   used for all communities. The last one is today's text, which also ends at 1,000 characters if the names are longer
+   (Q9).
 
    | Step | Routing description | Description of each agent |
    | --- | --- | --- |
@@ -66,24 +67,25 @@ All paths of the runtime are below `code/backend/src/caller_runtime/`.
    | 5 | 50 | Agents left out |
    | 6 | Left out | Agents left out |
 
-2. **Connected communities** (FR-001). The handover to the entry agent of a connected community keeps its routing
-   description as today. The same "Agents:" text follows with 100 or 50 characters for each agent, if it fits.
-3. **"Not sure"** (FR-002). The choice `not_sure` comes after the communities in the closed list of the handover to
-   Routing. The description of this argument, in `handoff_schema` in `services/conversation_agents.py`, says: "One of
-   the communities, in the order in which they are described. Choose not_sure for a request that you can't handle if
-   you aren't sure which of them can." It belongs there because the IDs in the list aren't the names in the text. The
-   list never holds the same value twice, also if a community has the ID `not_sure`.
+2. **Connected communities** (FR-001, FR-003). The handover to the entry agent of a connected community gets the same
+   line from the same code, with this one community. Its routing description is therefore cut at 200 characters.
+3. **"Not sure"** (FR-002). A new flag of `Destination` says that the choice is offered. `community_choices` still
+   holds only communities, so the examples in `code/contracts/handover_vectors.py`, which Agent Studio checks too,
+   stay as they are. `handoff_schema` puts `not_sure` after the communities in the closed list. The description of
+   this argument, in `handoff_schema` in `services/conversation_agents.py`, says: "One of the communities, in the
+   order in which they are described. Choose not_sure for a request that you can't handle if you aren't sure which of
+   them can." It belongs there because the IDs in the list aren't the names in the text. If a community has the ID
+   `not_sure`, the flag isn't set (Q8).
 4. **Routing after "not sure"** (FR-002, FR-006), in `services/conversation_policy.py`. The conversation keeps its
    community while Routing is active. From it, one helper works out the communities that the agent could have named;
    `destinations` uses the same helper. Routing may hand over only to agents of these communities, and not to
    Goodbye, as after a named community. The limit ends where that one ends (Q4). The record of the handover has no
    target community.
 5. **A request that would be too large** (FR-004), in `_handoffs` in `services/conversation.py`. A destination with
-   new text also keeps today's version, without `not_sure` and without the description of the argument. If the
-   request doesn't fit, all destinations use today's version first. Only then are optional ones left out, from the
-   end, as today. Each of these steps makes the request smaller, so the existing search still finds the first that
-   fits. The existing event `test.routing.offer` reports this with the value 0 for `agents_left_out`: only the new
-   text was left out. `observability.py` allows this value.
+   new text also keeps today's version, without `not_sure` and without the description of the argument. The request
+   is tried with the new texts first. If it doesn't fit, all destinations use today's version, and everything goes on
+   as today, with the same search for the optional ones to leave out. The existing event `test.routing.offer` reports
+   this with the value 0 for `agents_left_out`: only the new text was left out. `observability.py` allows this value.
 6. **Agent Studio** (FR-007), in `code/management/management_app/pages/studio_inspector/instructions.py`: the words of
    the note.
 7. **Documentation** (FR-007): `docs/configuration-guide.md`, `docs/conversation-endpoints.md`,
@@ -92,8 +94,8 @@ All paths of the runtime are below `code/backend/src/caller_runtime/`.
 
 ### Existing tests that change
 
-- `code/backend/tests/unit/test_handover_rules.py`: the choices for Routing also hold `not_sure`, and the texts for
-  Routing and connected communities get the new parts. The limit of 1,000 characters stays.
+- `code/backend/tests/unit/test_handover_rules.py`: the texts for Routing and connected communities get the new parts.
+  The choices and the limit of 1,000 characters stay.
 - `code/backend/tests/unit/test_conversation.py`: doubles that find a handover by its whole text look for the new one,
   and the tests of a request that is too large expect today's text before a handover is left out.
 - `code/backend/tests/unit/test_observability.py`: 0 is a valid value of `agents_left_out`.
@@ -116,6 +118,7 @@ Accessible use: The note stays the description of the field for screen readers. 
   the agent can't handle. The step limit and the sentence about a request that was passed on (#659) end a loop.
 - **Cost**: at most about 300 more tokens for the handover to Routing in each request of an ordinary agent, about 160
   in R16. Each connected community adds the text about its agents, within its 1,000 characters.
+- **Connected communities**: an agent reads at most 200 characters of their routing description, today up to 1,000.
 - **Rollout**: no migration, setting or new publish. Merging activates nothing, because `int` runs pinned image tags.
   SC-004 is recorded after the deployment ([quickstart.md](quickstart.md), step 4).
 - **Recovery**: deploy the previous version. Nothing stored has to be repaired ([data-model.md](data-model.md)).
@@ -127,7 +130,7 @@ Checks: Each task runs its named tests and `uv run --project code/tools --locked
 | Requirement | Proof |
 | --- | --- |
 | FR-001, FR-005, SC-001, SC-002 | New `code/backend/tests/integration/test_know_other_teams.py`: 4 agents, text and voice |
-| FR-002, FR-005, FR-006 | New `code/backend/tests/integration/test_unsure_handover.py`: the choice, the limits of Routing, a question in between, a stored conversation, a revision with its own rules, the record. `test_handover_rules.py`: the choices |
+| FR-002, FR-005, FR-006 | New `code/backend/tests/integration/test_unsure_handover.py`: the choice, the limits of Routing, a question in between, a stored conversation, a revision with its own rules, the record. `test_handover_rules.py`: when the choice is offered |
 | FR-003, SC-001, SC-003 | `test_handover_rules.py`: each pair of lengths, 500 characters with R16, many communities. `code/backend/tests/load/test_handover_capacity.py`: the largest configuration |
 | FR-004 | `code/backend/tests/unit/test_conversation.py` and `test_observability.py` |
 | FR-007 | `code/management/tests/browser/test_studio_inspector.py` for the note; review of the four documents |

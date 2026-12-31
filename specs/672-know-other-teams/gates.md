@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -55,3 +55,11 @@ as a person's answer or approval.
 - 2026-12-31 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-31 — plan done: standard track with research, data model and quickstart; no contract, because no interface of the service changes
 - 2026-12-31 — tasks done: 4 tasks, the first one reproduces the fault
+- 2026-12-31 — analyze pass 1: an independent review agent reported 5 findings and a remark about design step 5. It rated F1 CRITICAL and F2, F3 and F4 HIGH. The implementing agent rates F2, F3 and F4 MEDIUM after checking the code: F2 needs a community ID that Agent Studio never creates, F3 is how the text ends today, and F4 is a place in the code and no conflict between requirements
+- 2026-12-31 — analyze F1: agent decision Q6 is withdrawn. It could leave the agents of a connected team out, but the answer to Q3 asks for the same text. The answer is now followed as written
+- 2026-12-31 — agent decision Q8 (F2, MEDIUM): not sure isn't offered if a community has the same ID — the stored value then always has one meaning, also for the previous version
+- 2026-12-31 — agent decision Q9 (F3, MEDIUM): if the names alone are longer than 1,000 characters, the text ends there as today — the answer to Q2 sets this limit, and every community can still be chosen
+- 2026-12-31 — agent decision Q10 (F4, MEDIUM): not sure is a flag next to the list of communities, not an entry in it — the examples shared with Agent Studio then stay as they are
+- 2026-12-31 — agent decision Q11 (F5, MEDIUM): the quickstart gets a manual check of an unsure agent with the stored platform rules — tests can't show what the real model chooses
+- 2026-12-31 — gates reopened from clarify, because the spec changed. A fresh clarify scan found no remaining questions
+- 2026-12-31 — clarify, plan and tasks closed again with the corrected design

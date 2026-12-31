@@ -75,10 +75,14 @@ Diagram decision: not required
   (agent decision Q4)
 - Q: What happens to "not sure" if the request would be too large? → A: The handover is sent exactly as today, so
   without this choice as well. (agent decision Q5)
-- Q: Is the description of a connected team shortened too? → A: No, it stays as long as today. Only the text about
-  its agents is added, as far as it fits. (agent decision Q6)
+- Q: Is the description of a connected team shortened too? → A: Yes, like that of every other team. Q3 asks for the
+  same text, so the earlier agent decision Q6, which kept the description at its full length, is withdrawn.
 - Q: Does the shipped platform rule that asks an agent to name a community change? → A: No. Published revisions
   have their own copy, so the handover itself has to say what "not sure" is for. (agent decision Q7)
+- Q: What if a community has the ID that stands for "not sure"? → A: Then "not sure" isn't offered, so the ID always
+  means this community. Agent Studio never creates such an ID. (agent decision Q8)
+- Q: What if the names alone are longer than 1,000 characters? → A: The limit holds, and the text ends there, as
+  today. Every community can still be chosen. (agent decision Q9)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -144,7 +148,10 @@ A configuration with many communities and long descriptions still runs, with all
 - The request is still too large without the new text: then handovers are left out as today.
 - A handover to a named community is already running: Routing keeps its limits as today.
 - Only one other community can be reached through Routing: "not sure" then has the same effect as its name.
-- A community is directly connected: its handover also says what its agents do. "Not sure" doesn't cover it.
+- A community is directly connected: its handover also says what its agents do, in the same way. "Not sure" doesn't
+  cover it.
+- A community has the ID that stands for "not sure": "not sure" isn't offered (Q8).
+- The names alone are longer than the limit: the text ends at the limit, as today (Q9).
 - A text conversation is continued later while Routing still has a "not sure" request: the limit still holds,
   with the communities of the revision that is then used.
 - The revision was published before this change: the new text appears without a new publish.
@@ -161,6 +168,7 @@ A configuration with many communities and long descriptions still runs, with all
   only among these communities, for as long as it is limited after a named community today.
 - **FR-003**: The text of a handover MUST have at most 1,000 characters. Every community that is named today MUST
   still be named. What the agents do MUST be shortened first, then what the communities do, equally for all.
+  The text for a connected community MUST follow the same rules.
   With the communities of R16 the text MUST have at most 500 characters.
 - **FR-004**: If a request to the model would be too large, the new text and the choice "not sure" MUST be left out
   before any handover, and today's text MUST be used instead. The log MUST say so.

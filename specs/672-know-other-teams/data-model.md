@@ -8,8 +8,8 @@ Published configurations don't change. One stored field can hold one new value.
 
 | Handover | Text | Choices | Today's version, kept for a large request |
 | --- | --- | --- | --- |
-| Ordinary agent to Routing | Design step 1 | The communities as today, then `not_sure` | Names only, without `not_sure` |
-| Ordinary agent to a connected community | Routing description, then its agents | None | Routing description only |
+| Ordinary agent to Routing | Design step 1 | The communities as today, and a flag for `not_sure` | Names only, without `not_sure` |
+| Ordinary agent to a connected community | Design step 1, with this community only | None | The whole routing description |
 | All others | As today | None | None, because nothing changes |
 
 ## The running transfer through Routing
@@ -28,7 +28,7 @@ end it (Q4).
 **The communities that the agent could have named**: enabled and routable, with a usable entry agent, not the own
 community and not connected to it. They are worked out from the community in which the conversation still is.
 
-Integrity: A stored `not_sure` counts only while Routing is active and at least one such community exists in the revision in use. Otherwise it is ignored, like the ID of a community that no longer exists. The value fits the existing rules of the field. If a community has the ID `not_sure`, the list holds it once and it means "not sure".
+Integrity: A stored `not_sure` counts only while Routing is active and at least one such community exists in the revision in use. Otherwise it is ignored, like the ID of a community that no longer exists. The value fits the existing rules of the field. If a community has the ID `not_sure`, "not sure" isn't offered, and the value always means this community (Q8). Agent Studio creates IDs that start with `community-`, so only an imported configuration can have it.
 
 Transition: No migration. Stored conversations without the new value work as before. If the previous version of the runtime reads `not_sure`, it finds no such community and ignores it, so Routing can then choose freely as at the start of a conversation.
 

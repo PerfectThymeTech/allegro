@@ -34,4 +34,11 @@ in text:
 1. Reach Technical Support with a question about a broken device.
 2. Ask "Could you tell me where my order 4711 is?".
 
-Expected: Order Status answers in both. Record the result in the pull request or the release record.
+Expected: Order Status answers in both.
+
+Then check an unsure agent in text, with the platform rules that the revision has stored. At Technical Support, ask
+"I have a question about something else, can you help?". Expected: the agent asks what it is about or hands over to
+Routing, and doesn't say that it can't help. If it hands over without knowing the team, the recorded handover to
+Routing has no community.
+
+Record the results in the pull request or the release record.
