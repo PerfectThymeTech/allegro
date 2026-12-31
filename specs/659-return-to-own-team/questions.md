@@ -2,7 +2,7 @@
 feature: 659-return-to-own-team
 gate: analyze
 round: 1
-status: open
+status: answered
 presentation_id: R659-A1
 ---
 

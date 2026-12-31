@@ -32,3 +32,4 @@
 ## Notes
 
 - Q1 and Q2 of the first clarify round are integrated in FR-004, FR-005 and FR-010.
+- Checked again after the answers to Q4 to Q8: FR-001 and FR-010 changed, and FR-010 has no rule about the time.

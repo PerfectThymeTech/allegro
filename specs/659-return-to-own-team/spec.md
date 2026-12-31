@@ -68,9 +68,18 @@ Diagram decision: not required
   can't do and what it can. (@marvinbuss, [answer](https://github.com/PerfectThymeTech/allegro/pull/661#issuecomment-8241086938))
 - Q: Should the entry agent also reach agents of its own community to which no arrow leads? (Q2) → A:
   Option A. No, only the way back is new. (@marvinbuss, [answer](https://github.com/PerfectThymeTech/allegro/pull/661#issuecomment-8241086938))
-- Q: How is the answer kept possible when the time for a request, not its steps, runs out in a loop? (Q3) → A:
-  Once a request has come back to an agent that already had it, the last part of its time is kept for the
-  answer. Other requests keep their full time. (agent decision Q3)
+- Q: What happens when the time for a request, not its steps, runs out in a loop? (Q5, replaces the agent
+  decision Q3) → A: Option C, without any rule about the time. The step limit ends a loop before the time does.
+  A very slow model or tool is a different fault and keeps its own message. The gap is a known limit.
+  (@marvinbuss, [answer](https://github.com/PerfectThymeTech/allegro/pull/661#issuecomment-8241477969))
+- Q: What gives way if the way back makes a very large request exceed the input limit? (Q6) → A: Option A. The
+  way back is left out as a whole, with its sentence, and the log says so. The text about a request that was
+  passed on is one fixed sentence. (@marvinbuss, [answer](https://github.com/PerfectThymeTech/allegro/pull/661#issuecomment-8241477969))
+- Q: What happens to an unfinished transfer when Routing has to answer in the last step? (Q7) → A: Option A. It
+  ends with that answer. If Routing asks a question earlier, the transfer goes on as today.
+  (@marvinbuss, [answer](https://github.com/PerfectThymeTech/allegro/pull/661#issuecomment-8241477969))
+- Q: When is the wider access reviewed? (Q4) → A: Option A. The review is deferred until before the change is
+  activated in `int`, as for #587. (@marvinbuss, [answer](https://github.com/PerfectThymeTech/allegro/pull/661#issuecomment-8241477969))
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -104,7 +113,7 @@ A caller asks for something that no agent of the community can do, and is told s
 
 1. **Given** the entry agent got the request from a colleague and can't help, and no other agent fits,
    **When** it replies, **Then** it says so.
-2. **Given** two agents keep handing over the same request, in text or voice, **When** the existing limit
+2. **Given** two agents keep handing over the same request, in text or voice, **When** the step limit
    is reached, **Then** the agent that has the request says what it can't do and what it can. The caller
    hears no error, and the conversation stays usable.
 
@@ -134,16 +143,19 @@ An editor sees that an agent can always return to the entry agent of its communi
 - An arrow to the entry agent exists: it is offered once.
 - The revision was published before this change, such as R16: the way back works without a new publish.
 - One request has parts for two agents: a handover back for the second part is still possible, as long as
-  steps and time are left for an answer.
-- The model or a tool fails, or the model doesn't answer in the time kept for it: the caller gets today's
-  message, because passing on isn't the cause.
+  steps are left for an answer.
+- The model or a tool fails or is so slow that the time runs out: the caller gets today's message.
+- A request to the model would be too large with the way back: it is left out of this request.
+- Routing has to answer in the last step of a request, during a transfer: the transfer ends, so the caller's
+  next question can reach every community.
 
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
 
 - **FR-001**: An ordinary agent MUST always be offered the entry agent of its own community, without an
-  arrow, in text and in voice, unless it is that entry agent.
+  arrow, in text and in voice, unless it is that entry agent. It MAY be left out only where the request to
+  the model would otherwise be too large, and this MUST be logged.
 - **FR-002**: The entry agent MUST be offered only once, also when an arrow leads to it. It MUST NOT be
   offered when it or the community is disabled, or when it isn't a valid entry agent of the community.
 - **FR-003**: This MUST also hold in communities that aren't routable and in revisions that were
@@ -154,9 +166,9 @@ An editor sees that an agent can always return to the entry agent of its communi
   back to an agent that couldn't help with it, but to say that it can't help. Another part of the request
   MAY still go back. This MUST work without a change by an editor.
 - **FR-010**: The existing limits of steps and time for one request MUST apply to the way back, with the same
-  values. A caller MUST NOT get an error because agents passed the request on: before such a limit ends the
-  work, the agent that has the request MUST answer and say what it can't do and what it can. For the time limit
-  this applies once a request has come back to an agent that already had it.
+  values. If agents pass a request on until the step limit, the caller MUST NOT get an error: the agent that has
+  the request MUST answer and say what it can't do and what it can. If this is Routing during a transfer, the
+  transfer MUST end with that answer.
 - **FR-006**: Every handover over the way back MUST pass the same checks as any other handover, and it
   MUST be recorded in the same way.
 - **FR-007**: The Handovers tab MUST show exactly the handovers that callers are offered, including the
@@ -171,7 +183,7 @@ An editor sees that an agent can always return to the entry agent of its communi
 
 - **SC-001**: With the communities and arrows of R16, a request for the entry agent reaches it from Order
   Status and from Device Repair, in text and in voice: 4 of 4 cases.
-- **SC-002**: A forced loop between two agents ends within the existing limits in text and in voice. The caller
+- **SC-002**: A forced loop between two agents ends at the step limit in text and in voice. The caller
   gets an answer and no error in every case, and the next request in the same conversation is answered.
 - **SC-003**: For every shared example configuration, the Handovers tab and the calls list the same handovers.
 - **SC-004**: Before release, the conversation from the issue is repeated in Test Lab in text and voice, and
