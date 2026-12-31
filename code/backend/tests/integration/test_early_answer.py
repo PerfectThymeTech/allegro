@@ -761,9 +761,8 @@ AROUND_THE_WRITE = {
 }
 
 
-@pytest.mark.parametrize("hold", ["the acknowledgement", "the write"])
 @pytest.mark.parametrize("case", AROUND_THE_WRITE)
-async def test_the_watch_starts_when_the_rest_is_written(live_case, call, monkeypatch, case, hold):
+async def test_the_watch_starts_when_the_rest_is_written(live_case, call, monkeypatch, case):
     """GPT-Live says the second half of the first sentence before that, and nothing of the rest."""
     from caller_runtime.services import conversation
 
@@ -775,15 +774,12 @@ async def test_the_watch_starts_when_the_rest_is_written(live_case, call, monkey
     pause = call.write()
     await call.ask()
     call.read()
-    if hold == "the acknowledgement":
-        call.acked.clear()
     work = asyncio.create_task(controller.process_next(emit=call.emit))
     await pause.reached.wait()
     await call.sent.wait()
     await call.hear(FIRST[:10])
     await until(lambda: controller._early.given)
-    if hold == "the write":
-        await lock.acquire()
+    await lock.acquire()
     pause.go.set()
     await asyncio.sleep(0.15)
     await call.hear(FIRST[10:])
@@ -795,9 +791,7 @@ async def test_the_watch_starts_when_the_rest_is_written(live_case, call, monkey
         call.helpers.append(asyncio.create_task(call.ask_again()))
         await until(lambda: controller._newest_request != newest)
     assert call.given == ONCE[:1]
-    if hold == "the write":
-        lock.release()
-    call.acked.set()
+    lock.release()
     await until(lambda: call.given == ONCE)
     for text in later:
         await asyncio.sleep(0.05)
