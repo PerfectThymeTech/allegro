@@ -82,15 +82,18 @@ body as follows:
 | FR-001 | path/to/file.ts:42 | path/to/test.ts:10 | ✅ |
 
 ### Findings
-1. **BLOCKING / MAJOR / MINOR**: <finding> (<file:line>, <FR/T id>). Fix: <concrete fix>.
+1. **BLOCKING / MAJOR**: <finding> (<file:line>, <FR/T id>). Fix: <concrete fix>.
+
+### Notes
+- <MINOR finding in one sentence> (<file:line>).
 
 ### Next step
 <For example: "The SDD review triage applies, rejects, or escalates each finding in its next round. Answer any escalated thread with `triage: apply` or `triage: reject <reason>`.">
 ```
 
-Put every finding that needs a code change in an inline comment on the
-affected line, not only in the review body. The review triage processes
-review threads. gh-aw removes HTML comments from what you publish and adds
+Put every BLOCKING or MAJOR finding in an inline comment on the affected line,
+because the review triage processes threads. If there are only notes, the verdict
+is *Conforms with notes*. gh-aw removes HTML comments from what you publish and adds
 its own footer to the review, including
 `<!-- gh-aw-agentic-workflow: ..., workflow_id: sdd-spec-review, ... -->`.
 That footer and the review's commit are how a later run recognizes that this

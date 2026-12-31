@@ -120,6 +120,21 @@ jobs:
           specify extension list
           specify preset list
 
+      # `integration upgrade` recorded the skills as composed with the preset
+      # that was installed before, so a skill that changed has an old hash.
+      - name: Record the final hashes
+        run: |
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+
+          manifest = Path(".specify/integrations/copilot.manifest.json")
+          data = json.loads(manifest.read_text(encoding="utf-8"))
+          for file in data["files"]:
+              data["files"][file] = hashlib.sha256(Path(file).read_bytes()).hexdigest()
+          manifest.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+          PY
+
       - name: Verify generated skills
         run: |
           set -euo pipefail

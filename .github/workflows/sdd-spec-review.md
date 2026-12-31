@@ -21,6 +21,9 @@ on:
         description: The last reviewed commit, set by the triage sweep for a follow-up review
         required: false
         type: string
+  # Skips the pre-activation job for every other label, so it takes no runner.
+  # `names` covers only the activation job here, because of the `if` below.
+  labels: [sdd:re-review]
   roles: [admin, maintainer, write]
   # Runs dispatched by the triage sweep carry gh-aw's `aw_context` with the
   # person it acts for, and gh-aw checks that person's role.
@@ -34,7 +37,7 @@ on:
       # own fork guard covers only `pull_request` events, and fork pull
       # requests never run the agents (CONTRIBUTING.md). A failed lookup fails
       # this step, which also stops the run.
-      if: vars.AGENTIC_WORKFLOWS == 'on' && (github.event_name != 'pull_request' || github.event.action != 'labeled' || github.event.label.name == 'sdd:re-review') && steps.check_membership.outputs.is_team_member == 'true'
+      if: vars.AGENTIC_WORKFLOWS == 'on' && steps.check_membership.outputs.is_team_member == 'true'
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       with:
         script: |
@@ -354,10 +357,8 @@ in the reviewer instructions:
   the code. Only what the reply leaves as it is on purpose is settled (*Later
   reviews*). Any other problem that was already there at the last review is no
   finding, also when an earlier review missed it.
-- List anything else you notice under `### Notes` after the findings, however
-  serious it is: one sentence each, with file and line. Notes get no inline
-  comment and don't count in the verdict or the label. The person who merges
-  decides about them.
+- List anything else you notice under `### Notes`, without an inline comment,
+  however serious it is. The person who merges decides about it.
 - In the requirement table, list only requirements that the earlier findings or
   the changes concern.
 - Below the heading, write: "Follow-up review of the changes since `<short
@@ -396,8 +397,7 @@ in the reviewer instructions:
 2. Submit exactly one pull request review in the format the reviewer
    instructions define. Add an inline comment
    (`create_pull_request_review_comment`) on the affected line for every
-   finding that needs a change, because the SDD review triage processes
-   review threads. In the review's text, name the file and line of such a
+   BLOCKING or MAJOR finding. In the review's text, name the file and line of such a
    finding, but never link its new comment: leave out `temporary_id` and
    `#aw_...` links, because gh-aw can't resolve them. If an open thread already
    covers a finding, link that thread in the finding instead.
@@ -410,7 +410,7 @@ in the reviewer instructions:
    BLOCKING: the verdict line in the body and the label below say whether changes are needed. (GitHub refuses `REQUEST_CHANGES`
    from this workflow when the repository limits code reviews.) The inline
    comments are submitted with that review.
-3. Labels: add exactly one of `sdd:spec-conformant` or
+3. Labels: add exactly one of `sdd:spec-conformant` (also with notes) or
    `sdd:spec-changes-requested`, remove the other if present, and remove
    `sdd:re-review` if present.
 4. If the pull request has the `sdd:exempt` label, check only that it doesn't

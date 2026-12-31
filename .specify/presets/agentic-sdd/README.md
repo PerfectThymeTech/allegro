@@ -52,8 +52,6 @@ specify preset add --dev tooling/speckit/presets/agentic-sdd --priority 5
 After editing files here, reinstall: `specify preset remove agentic-sdd`, then
 run the add command again. Alternatively, run the sync workflow.
 
-After sync, compare the SHA-256 of each changed skill with its entry in
-`.specify/integrations/copilot.manifest.json`. Use the committed bytes, for
-example `git show HEAD:.github/skills/speckit-implement/SKILL.md | sha256sum`
-in Bash. Spec Kit 1.4.7 can record the previous composition's digest before
-the preset update, making the new skill look locally modified.
+The workflow also records the SHA-256 of the final skills in
+`.specify/integrations/copilot.manifest.json`. Leave committing the generated
+files to it: it never commits a corrected hash alone.

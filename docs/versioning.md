@@ -46,11 +46,13 @@
 > [2.9.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.9.0)
 > on 2026-12-30 (diffed from `v2.8.0`), to
 > [2.9.1](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.9.1)
-> on 2026-12-30 (diffed from `v2.9.0`), and to
+> on 2026-12-30 (diffed from `v2.9.0`), to
 > [2.10.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.10.0)
-> on 2026-12-30 (diffed from `v2.9.1`).
-> `tooling/TEMPLATE_VERSION` is `2.10.0`, so the next upgrade diffs from the
-> `v2.10.0` tag as step 2 describes. "This repository uses …" in the upgrade
+> on 2026-12-30 (diffed from `v2.9.1`), and to
+> [2.11.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.11.0)
+> on 2026-12-31 (diffed from `v2.10.0`).
+> `tooling/TEMPLATE_VERSION` is `2.11.0`, so the next upgrade diffs from the
+> `v2.11.0` tag as step 2 describes. "This repository uses …" in the upgrade
 > notes below means the template's repository; Allegro's choices for
 > `SDD_INTAKE_ASSIGN`, `SDD_AUTO_CONTINUE` and `SDD_TRIAGE` are the repository
 > variables that `tooling/repo/setup-repo.sh` sets. Allegro's own
@@ -109,7 +111,7 @@ changes in GitHub even if all workflow runs passed.
    # The template's tags go to their own namespace, so they never clash with yours.
    git fetch --no-tags template '+refs/tags/*:refs/template/tags/*'
    from="refs/template/tags/v$(cat tooling/TEMPLATE_VERSION)"
-   to=refs/template/tags/v2.10.0
+   to=refs/template/tags/v2.11.0
    paths=(.github tooling docs .specify REVIEW.md ':(exclude).specify/assessments')
    # Changed and new files. Conflicts make this command fail; that's expected.
    git diff --no-renames --diff-filter=d "$from" "$to" -- "${paths[@]}" | git apply --3way
@@ -166,6 +168,58 @@ changes in GitHub even if all workflow runs passed.
 ## Upgrade notes
 
 Upgrading across several releases? Follow every section from your version on.
+
+### 2.10.0 to 2.11.0
+
+A minor release. `Harness checks` are skipped if a pull request changes none of the files that
+they read, and the merge queue waits up to 180 minutes for the checks. Review triage waits less
+for runners and frees a pull request that a cancelled round left blocked. The spec-conformance
+review blocks only for findings with a real effect.
+
+Follow the [upgrade steps](#upgrade-a-repository-created-from-the-template), including
+`gh aw compile`. You need no new secret or label.
+
+**In the upgrade pull request, if you adapted one of these files:**
+
+1. **`ci.yml`.** Take over these changes together: `HARNESS_FILES` at the top, the `if` and
+   the two `sparse-checkout` lines of `harness`, and in `changes` the output `harness`,
+   `DEFAULT_BRANCH` and the script. The harness tests look for them.
+2. **Your own steps in `harness`, and your own tests in `tooling/tests`.** They see only the
+   files in `HARNESS_FILES`. Add what else they read. A test of yours that expects `harness`
+   to run on every change needs a change, too.
+3. **`sdd-review-triage.md` or `review-triager.agent.md`.** Take over the changed reason for a
+   skipped check, and in `sdd-review-triage.md` also `"shellcheck:*"` under `bash` and the
+   part of the `finish` job that reruns `SDD gates`.
+4. **`sdd-spec-review.md`.** Take over `labels: [sdd:re-review]` under `on:`. The label
+   condition of the step with the ID `same_repo` is gone. The rest of its condition stays.
+   The instructions about notes, threads and labels belong together with `REVIEW.md` (6).
+5. **`sdd-gates.yml`.** Take over the two lines with `triage_running`. Without them, gates that
+   failed on a triage round can stay red after the round until the next sweep. Also take over
+   the step with the ID `other`, the output `red`, and the `if` and the last step of the
+   `start` job: the changed `finish` job (3) relies on them.
+6. **`REVIEW.md` or `spec-reviewer.agent.md`.** Take over the changes of both. In
+   `REVIEW.md`, these are the section *How serious a finding is* and the last sentence of
+   *How review comments are handled*.
+7. **Spec Kit files.** The commands for plan and analyze changed. They need the same care as
+   in [step 3 of 2.4.0 to 2.5.0](#240-to-250).
+
+**A repository administrator, once:** set the queue's new limit. Run
+`tooling/repo/setup-repo.sh owner/repo`, or change **Status check timeout** of the merge queue
+under Settings → Rules → Rulesets to 180. Without this, the queue keeps your present limit and
+everything else still works. If you raised the value in your own `main.json`, that difference
+from the template can go.
+
+**After the upgrade is merged:** you don't have to update open pull requests. Read the notes in
+a spec-conformance review before you merge: they block nothing.
+
+**Not seen in real use yet:**
+
+- A pull request that skips only `Harness checks` and goes through a merge queue. A skip in a
+  real run and the queue's rules are tested separately.
+- The spec-conformance reviewer with the new rules. On paper, 12 of 24 earlier findings would
+  still get a thread, and 2 of the 8 useful ones would become notes.
+- The sweep that frees a pull request after a cancelled triage round, started by GitHub
+  itself. It worked when it was started by hand.
 
 ### 2.9.1 to 2.10.0
 

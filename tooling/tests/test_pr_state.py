@@ -432,7 +432,7 @@ class ConflictNoticeTest(CheckoutTestCase):
         path, body = posted[0]
         self.assertEqual(path, "repos/o/r/issues/7/comments")
         self.assertTrue(body.startswith("🔔 @carol @alice @bob: this pull request conflicts with `main`"))
-        self.assertIn("`@copilot merge main into this branch and resolve the conflicts`", body)
+        self.assertIn("`@copilot merge main and resolve the conflicts. ", body)
         self.assertIn(f"<!-- sdd-notify:conflict head={'a' * 40} -->", body)
         # allegro#320 got six notices for a branch that kept conflicting: a push isn't a new conflict.
         announced = {"id": 42, "user": BOT, "created_at": "2026-12-07T12:00:00Z", "body": body}
@@ -489,7 +489,7 @@ class ConflictNoticeTest(CheckoutTestCase):
         posted, _ = self.run_conflict({7: [pull(ref="feature", body="No issue")]}, argv=["--number", "7"])
         body = posted[0][1]
         self.assertTrue(body.startswith("🔔 @alice @bob:"), "no issue: the author is the requester")
-        self.assertIn("`@copilot merge main into this branch and resolve the conflicts`", body)
+        self.assertIn("`@copilot merge main and resolve the conflicts. ", body)
         self.assertIn("Or resolve them yourself", body)
 
     def test_closing_issue(self):
@@ -830,7 +830,7 @@ class QueueNoticeTest(NoticeTestCase):
                                         "[`Runtime tests`](https://github.com/o/r/runs/215) failed "
                                         "([run](https://github.com/o/r/actions/runs/2))."), body)
         self.assertIn("select **Merge when ready** again", body)
-        self.assertIn("`@copilot merge main into this branch and fix the check \"Runtime tests\"", body)
+        self.assertIn("`@copilot merge main and fix the check \"Runtime tests\"", body)
         self.assertIn("A question", body)
         self.assertEqual(self.edits, [("DELETE", None)], "one comment stays")
 

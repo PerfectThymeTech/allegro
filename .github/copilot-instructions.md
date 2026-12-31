@@ -327,7 +327,8 @@ a repair.
 Review comments are normally handled by the **SDD review triage** agentic
 workflow, which follows `.github/agents/review-triager.agent.md`. It applies,
 rejects, or escalates each thread. When a person asks you to address review
-comments yourself, follow the same rubric and reply format, and also:
+comments yourself, work directly on this branch, don't open another pull
+request, follow the same rubric and reply format, and also:
 
 1. Fix the code, or explain in a reply why a comment doesn't apply. First look
    for the same mistake in the rest of the pull request's own change, fix all

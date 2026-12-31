@@ -330,7 +330,7 @@ that is already on the head, read the code to confirm that it settles the
 finding. Then a passing `Harness checks` or `Project checks` of the pull
 request for that head is enough proof: cite its link and the short head SHA.
 It tests the merge with the base branch, and that counts. So does either one
-skipped when only `specs/` changed since the last green commit.
+skipped in a green run: its files were already tested.
 Never ask for a separate run on the branch when the pull request has one for its head. A
 placeholder job or `SDD gates` is no such check. For a new fix, test the
 final patch and tie the reply and resolution to its successful push: a

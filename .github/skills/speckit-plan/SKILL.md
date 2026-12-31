@@ -38,7 +38,10 @@ not the current missing list. These rules override core output lists:
   For high risk also include `Impact:`, `Rollout:`, `Success and failure checks:`
   and `Recovery:` (rollback or recovery) in the plan.
 
-For every track retain the Constitution Check before and after design.
+For every track retain the Constitution Check before and after design. A
+principle that sets its own level, review or proof gets its own line there: the
+result, and what is due before approval and before the merge. The track doesn't
+replace it.
 Justify language, framework, hosting, storage and rejected alternatives.
 Name test and lint tools and applicable CI commands. Use each requested
 label at the start of a separate line with substantive text after the colon;
