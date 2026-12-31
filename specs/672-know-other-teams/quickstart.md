@@ -36,9 +36,12 @@ in text:
 
 Expected: Order Status answers in both.
 
-Then check an unsure agent in text, with the platform rules that the revision has stored. At Technical Support, ask
-"I have a question about something else, can you help?". Expected: the agent asks what it is about or hands over to
-Routing, and doesn't say that it can't help. If it hands over without knowing the team, the recorded handover to
-Routing has no community.
+Then check an unsure agent in the same round, in text and with the platform rules that the revision has stored (Q14).
+At Technical Support, ask for something that fits no team clearly, for example "I have a question about something
+else, can you help?". Use at most three tries, each with another request.
+
+Expected: in at least one try, the record of the conversation has a handover to Routing without a target community. An
+agent that only asks a question back doesn't count. If no try has it, open a new issue. The acceptance of this issue
+stays the call "E2E 09".
 
 Record the results in the pull request or the release record.

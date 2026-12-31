@@ -32,7 +32,7 @@ the caller gets the answer from Order Status in the same conversation.
     "intentChanged": {"value": "yes", "fact": "The contract of feature 007 describes Routing to an agent only by the names of the communities. Agent descriptions were meant for colleagues and Routing only."},
     "interaction": {"value": "yes", "fact": "Callers who change the topic get another agent. The note under the handover description in Agent Studio names more readers."},
     "interface": {"value": "no", "fact": "No request, answer or event that a client sees changes. The choice not sure exists only between the service and the model, and it isn't recorded as a community."},
-    "data": {"value": "yes", "fact": "A stored text conversation keeps an unfinished handover through Routing. This existing field can now also say not sure. Nothing else is stored, and published revisions stay as they are."},
+    "data": {"value": "yes", "fact": "A stored text conversation keeps an unfinished handover through Routing. This existing field can now also hold the own community, which means not sure. Nothing else is stored, and published revisions stay as they are."},
     "access": {"value": "no", "fact": "Which agents and tools a caller can reach from an agent, directly or through Routing, stays the same."},
     "security": {"value": "no", "fact": "Every handover is still checked against the published configuration, and the receiving agent still has only its own tools."},
     "privacy": {"value": "no", "fact": "Descriptions are written by editors and hold no caller data. No new data is collected, shown or kept."},
@@ -65,9 +65,9 @@ Diagram decision: not required
   more choice, "not sure", next to the names of the teams. Routing then chooses among these teams only.
   (@marvinbuss, [answer](https://github.com/PerfectThymeTech/allegro/pull/676#issuecomment-8255357579))
 - Q: How long may the text about the other teams be, and what gives way first? (Q2) → A: Option A, at most 1,000
-  characters. All teams stay named. What their agents do is shortened first, then what the teams do, equally for
-  all. In R16 the whole text stays well below the limit, because every character is sent with each request. The
-  change stays small: a fixed length for the descriptions of the agents is fine. (@marvinbuss, [answer](https://github.com/PerfectThymeTech/allegro/pull/676#issuecomment-8255357579))
+  characters. All teams stay named (corrected by Q12). What their agents do is shortened first, then what the teams
+  do, equally for all. In R16 the whole text stays well below the limit, because every character is sent with each
+  request. The change stays small: a fixed length for the descriptions of the agents is fine. (@marvinbuss, [answer](https://github.com/PerfectThymeTech/allegro/pull/676#issuecomment-8255357579))
 - Q: Should an agent also learn what the agents of a directly connected team do? (Q3) → A: Option A. Connected
   teams get the same text with the same limit. (@marvinbuss, [answer](https://github.com/PerfectThymeTech/allegro/pull/676#issuecomment-8255357579))
 - Q: How long is Routing limited to these teams after "not sure"? → A: As after a named team today: until it hands
@@ -79,10 +79,16 @@ Diagram decision: not required
   same text, so the earlier agent decision Q6, which kept the description at its full length, is withdrawn.
 - Q: Does the shipped platform rule that asks an agent to name a community change? → A: No. Published revisions
   have their own copy, so the handover itself has to say what "not sure" is for. (agent decision Q7)
-- Q: What if a community has the ID that stands for "not sure"? → A: Then "not sure" isn't offered, so the ID always
-  means this community. Agent Studio never creates such an ID. (agent decision Q8)
-- Q: What if the names alone are longer than 1,000 characters? → A: The limit holds, and the text ends there, as
-  today. Every community can still be chosen. (agent decision Q9)
+- Q: What if the names alone are longer than 1,000 characters? (Q12) → A: Option B. The text ends at 1,000
+  characters, as today. An agent can still choose a community that isn't named, or "not sure". This corrects the
+  answer to Q2. (@marvinbuss, [answer](https://github.com/PerfectThymeTech/allegro/pull/676#issuecomment-8255982823))
+- Q: How does a stored text conversation keep "not sure" apart from a team? (Q13) → A: Option A. It stores the
+  agent's own community, which an agent can never name. The model's choice is "not sure" with a space, which no ID
+  can have. (@marvinbuss, [answer](https://github.com/PerfectThymeTech/allegro/pull/676#issuecomment-8255982823))
+- Q: When does the manual check of an unsure agent count as passed? (Q14) → A: Option A. Only if a handover to
+  Routing without a community is recorded, in at most three tries, together with "E2E 09" in the next recorded round
+  in `int`. If none is recorded, a new issue follows. "E2E 09" stays the acceptance of this issue. (@marvinbuss,
+  [answer](https://github.com/PerfectThymeTech/allegro/pull/676#issuecomment-8255982823))
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -150,8 +156,8 @@ A configuration with many communities and long descriptions still runs, with all
 - Only one other community can be reached through Routing: "not sure" then has the same effect as its name.
 - A community is directly connected: its handover also says what its agents do, in the same way. "Not sure" doesn't
   cover it.
-- A community has the ID that stands for "not sure": "not sure" isn't offered (Q8).
-- The names alone are longer than the limit: the text ends at the limit, as today (Q9).
+- The names alone are longer than the limit: the text ends at the limit, as today, so the last communities aren't
+  named. They can still be chosen (Q12).
 - A text conversation is continued later while Routing still has a "not sure" request: the limit still holds,
   with the communities of the revision that is then used.
 - The revision was published before this change: the new text appears without a new publish.
@@ -167,7 +173,8 @@ A configuration with many communities and long descriptions still runs, with all
   it is for a request that the agent can't handle if it isn't sure which of them can. Routing MUST then choose
   only among these communities, for as long as it is limited after a named community today.
 - **FR-003**: The text of a handover MUST have at most 1,000 characters. Every community that is named today MUST
-  still be named. What the agents do MUST be shortened first, then what the communities do, equally for all.
+  still be named. If the names alone are longer, the text MUST end at the limit, as today. What the agents do MUST
+  be shortened first, then what the communities do, equally for all.
   The text for a connected community MUST follow the same rules.
   With the communities of R16 the text MUST have at most 500 characters.
 - **FR-004**: If a request to the model would be too large, the new text and the choice "not sure" MUST be left out

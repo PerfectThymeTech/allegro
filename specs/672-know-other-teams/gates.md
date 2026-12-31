@@ -1,7 +1,7 @@
 ---
 feature: 672-know-other-teams
 issue: 672
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -65,3 +65,12 @@ as a person's answer or approval.
 - 2026-12-31 — clarify, plan and tasks closed again with the corrected design
 - 2026-12-31 — analyze pass 2 at the design commit 063bf4eb: the same review agent confirmed that F1, F4 and the remark about design step 5 are fixed, and raised no objection to MEDIUM for F2 and F4
 - 2026-12-31 — analyze pass 2: 3 finding(s) posted as questions. F2, F3 and F5 came back after their first fix, so a person decides them. The review agent rates F3 CRITICAL, because agent decision Q9 may contradict the answer to Q2
+- 2026-12-31 — scope compared on resume: the issue is unchanged, main has nothing new that is needed, and no product code exists. The answers to Q12 to Q14 change the spec and the plan, not the impacts
+- 2026-12-31 — analyze pass 2: Q12 B, Q13 A and Q14 A answered by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/676#issuecomment-8255982823, for the design commit 063bf4eb. The questions are at https://github.com/PerfectThymeTech/allegro/blob/6634e1dbbfdf0a60ef8788f3384b327ef63850e0/specs/672-know-other-teams/questions.md
+- 2026-12-31 — Q12 (F3): the text ends at 1,000 characters as today. This corrects the answer to Q2 and confirms agent decision Q9, which it replaces
+- 2026-12-31 — Q13 (F2): the own community is stored as the sign for not sure. This replaces agent decision Q8
+- 2026-12-31 — Q14 (F5): the manual check counts only with a recorded handover to Routing without a community, in at most three tries, in the next recorded round in int. This replaces agent decision Q11
+- 2026-12-31 — directions with these answers: check the design once more, settle wording, MEDIUM and LOW findings without asking, then ask for approval. Record Project checks as pending with the number of its run and don't wait for it
+- 2026-12-31 — gates reopened from clarify, because the spec changed
+- 2026-12-31 — clarify passed again; a fresh scan of the changed spec found no remaining questions
+- 2026-12-31 — plan and tasks done again with these answers; still 4 tasks, and text-history.md is one more document in T004

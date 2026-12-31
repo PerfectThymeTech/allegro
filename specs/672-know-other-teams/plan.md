@@ -19,7 +19,7 @@ Rationale: The list of handovers is worked out from the published configuration 
 **Language and frameworks**: Python, with FastAPI and the OpenAI Agents SDK in the runtime and Reflex in Agent
 Studio, in the locked versions. No new dependency.
 
-**Storage and hosting**: no new field, table or Azure resource. One existing field can hold one new value
+**Storage and hosting**: no new field, table or Azure resource. One existing field gets one new meaning
 ([data-model.md](data-model.md)).
 
 **Testing**: pytest for both applications, Playwright for the note, Ruff and the type checks of `ci.py check`.
@@ -38,7 +38,7 @@ roughly 120 tokens for each request of an ordinary agent, and "not sure" adds ab
 | Principle | Result |
 | --- | --- |
 | II Security | Each handover is still checked against the published configuration. After "not sure", Routing is limited to the communities that the agent could have named. |
-| III Documentation | The editor guide, the endpoint description and two runbooks change with the code. |
+| III Documentation | The editor guide, the endpoint description and three runbooks change with the code. |
 | V Python and Reflex | No new language, framework or blocking call. |
 | VI Real-time calls | The limits of steps, time and input stay. |
 | VII Monitoring | An existing event also reports that only the new text was left out. |
@@ -56,7 +56,7 @@ All paths of the runtime are below `code/backend/src/caller_runtime/`.
    description, then "Agents:" with the name and description of each enabled agent. An agent without a description
    has only its name. The first pair of lengths in this table that keeps the whole text within 1,000 characters is
    used for all communities. The last one is today's text, which also ends at 1,000 characters if the names are longer
-   (Q9).
+   (Q12).
 
    | Step | Routing description | Description of each agent |
    | --- | --- | --- |
@@ -71,26 +71,27 @@ All paths of the runtime are below `code/backend/src/caller_runtime/`.
    line from the same code, with this one community. Its routing description is therefore cut at 200 characters.
 3. **"Not sure"** (FR-002). A new flag of `Destination` says that the choice is offered. `community_choices` still
    holds only communities, so the examples in `code/contracts/handover_vectors.py`, which Agent Studio checks too,
-   stay as they are. `handoff_schema` puts `not_sure` after the communities in the closed list. The description of
-   this argument, in `handoff_schema` in `services/conversation_agents.py`, says: "One of the communities, in the
-   order in which they are described. Choose not_sure for a request that you can't handle if you aren't sure which of
-   them can." It belongs there because the IDs in the list aren't the names in the text. If a community has the ID
-   `not_sure`, the flag isn't set (Q8).
+   stay as they are. `handoff_schema` puts `not sure` after the communities in the closed list. The space keeps it
+   apart from every community, because no ID can have one (Q13). The description of this argument, in `handoff_schema`
+   in `services/conversation_agents.py`, says: "One of the communities, in the order in which they are described.
+   Choose "not sure" for a request that you can't handle if you aren't sure which of them can." It belongs there because the IDs in the list aren't the names in the text.
 4. **Routing after "not sure"** (FR-002, FR-006), in `services/conversation_policy.py`. The conversation keeps its
-   community while Routing is active. From it, one helper works out the communities that the agent could have named;
-   `destinations` uses the same helper. Routing may hand over only to agents of these communities, and not to
+   community while Routing is active. After `not sure`, the policy keeps this own community as the running transfer. An
+   agent can never name it, so it can only mean "not sure" (Q13). From it, one helper works out the communities that
+   the agent could have named; `destinations` uses the same helper. Routing may hand over only to agents of these communities, and not to
    Goodbye, as after a named community. The limit ends where that one ends (Q4). The record of the handover has no
-   target community.
+   target community, also if it is refused, because `not sure` isn't an ID. A handover to Routing without any choice is
+   still refused.
 5. **A request that would be too large** (FR-004), in `_handoffs` in `services/conversation.py`. A destination with
-   new text also keeps today's version, without `not_sure` and without the description of the argument. The request
+   new text also keeps today's version, without `not sure` and without the description of the argument. The request
    is tried with the new texts first. If it doesn't fit, all destinations use today's version, and everything goes on
    as today, with the same search for the optional ones to leave out. The existing event `test.routing.offer` reports
    this with the value 0 for `agents_left_out`: only the new text was left out. `observability.py` allows this value.
 6. **Agent Studio** (FR-007), in `code/management/management_app/pages/studio_inspector/instructions.py`: the words of
    the note.
 7. **Documentation** (FR-007): `docs/configuration-guide.md`, `docs/conversation-endpoints.md`,
-   `docs/runbooks/communities.md` and `docs/runbooks/monitoring.md`. The guide advises putting the topics of an agent
-   first in its description, because other communities get only the beginning.
+   `docs/runbooks/communities.md`, `docs/runbooks/monitoring.md` and `docs/runbooks/text-history.md`. The guide advises
+   putting the topics of an agent first in its description, because other communities get only the beginning.
 
 ### Existing tests that change
 
@@ -121,7 +122,8 @@ Accessible use: The note stays the description of the field for screen readers. 
 - **Connected communities**: an agent reads at most 200 characters of their routing description, today up to 1,000.
 - **Rollout**: no migration, setting or new publish. Merging activates nothing, because `int` runs pinned image tags.
   SC-004 is recorded after the deployment ([quickstart.md](quickstart.md), step 4).
-- **Recovery**: deploy the previous version. Nothing stored has to be repaired ([data-model.md](data-model.md)).
+- **Recovery**: deploy the previous version. Nothing stored has to be repaired. A text conversation that waits at
+  Routing after "not sure" at that moment goes back to its own community once ([data-model.md](data-model.md)).
 
 ## Checks
 
@@ -133,12 +135,15 @@ Checks: Each task runs its named tests and `uv run --project code/tools --locked
 | FR-002, FR-005, FR-006 | New `code/backend/tests/integration/test_unsure_handover.py`: the choice, the limits of Routing, a question in between, a stored conversation, a revision with its own rules, the record. `test_handover_rules.py`: when the choice is offered |
 | FR-003, SC-001, SC-003 | `test_handover_rules.py`: each pair of lengths, 500 characters with R16, many communities. `code/backend/tests/load/test_handover_capacity.py`: the largest configuration |
 | FR-004 | `code/backend/tests/unit/test_conversation.py` and `test_observability.py` |
-| FR-007 | `code/management/tests/browser/test_studio_inspector.py` for the note; review of the four documents |
+| FR-007 | `code/management/tests/browser/test_studio_inspector.py` for the note; review of the five documents |
 | SC-004 | Recorded call after the deployment, [quickstart.md](quickstart.md) step 4 |
 
 ## Known limits
 
-- Tests can't prove that the real model chooses well. The recorded call covers the case of the issue.
+- Tests can't prove that the real model chooses well. The recorded call covers the case of the issue, and a manual
+  check covers "not sure" ([quickstart.md](quickstart.md), step 4).
+- If the names alone are longer than 1,000 characters, the last communities aren't named (Q12). With the longest
+  allowed names of 128 characters, 7 are named in full. With names of about 20 characters it is more than 40.
 - A topic that an agent's description names only after its first 100 characters doesn't reach other communities. With
   many communities, only the descriptions of the communities or their names are left.
 - An agent that isn't an entry agent now has two ways out if it isn't sure: its own entry agent (#659) and Routing.
