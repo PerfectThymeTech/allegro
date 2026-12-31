@@ -726,6 +726,28 @@ def test_an_expiry_that_the_work_on_a_request_notices_first_closes_as_expired(
     assert (code, [error["reason"] for error in errors]) == (4401, ["session_expired"])
 
 
+def test_failed_work_is_no_expiry_when_the_idle_time_was_renewed(endpoint, monkeypatch):
+    from caller_runtime.services.conversation import ConversationExecutor
+
+    async def executing(self, item, emit):
+        # The conversation still knows the idle limit from its start or its last handover.
+        slot = self.policy.slot
+        endpoint.clock.advance(slot.idle_seconds - 1)
+        await self._renew_idle(slot.generation)
+        endpoint.clock.advance(2)
+        assert slot.idle_expires_at < endpoint.clock.utc_now() < slot.expires_at
+        raise RuntimeError("capability_unavailable")
+
+    monkeypatch.setattr(ConversationExecutor, "_execute", executing)
+    with endpoint.connect() as socket:
+        ask_for_work(endpoint, socket)
+        errors, code = refusal(socket)
+    assert (code, [error["reason"] for error in errors]) == (
+        4502,
+        ["runtime_unavailable", "model_unavailable"],
+    )
+
+
 def test_the_first_cause_stays_when_failed_work_ends_the_call_before_the_session_expires(
     endpoint, monkeypatch
 ):
