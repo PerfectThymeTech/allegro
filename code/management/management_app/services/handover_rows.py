@@ -3,7 +3,8 @@
 `handover_rows` lists for one agent of a graph every handover it has, in the order the tab shows.
 A row with `offered` is a handover that the call runtime offers callers (`destinations` in
 `caller_runtime/services/handover_rules.py`); `code/contracts/handover_vectors.py` compares both.
-Any other row says in `blocked` why callers don't get it.
+Any other row says in `blocked` why callers don't get it. An agent can always return to the entry
+agent of its own community (feature 659): without an arrow that is a fixed row.
 """
 
 from collections.abc import Iterable, Mapping
@@ -64,6 +65,23 @@ def _community_row(
     )
 
 
+def _peer_row(target: Mapping[str, Any], own: str, reason: str, **fields: Any) -> Document:
+    blocked = ""
+    if target["enabled"] is not True:
+        blocked = "This agent is disabled"
+    elif target["communityId"] != own:
+        blocked = "This agent is in another community"
+    return _row(
+        "peer",
+        _name(target, target["agentId"]),
+        reason,
+        blocked,
+        agentId=target["agentId"],
+        communityId=target["communityId"],
+        **fields,
+    )
+
+
 def _closed(
     rows: list[Document], source: Mapping[str, Any], communities: Mapping[str, Document]
 ) -> list[Document]:
@@ -104,27 +122,21 @@ def handover_rows(graph: Mapping[str, Any], agent_id: str) -> list[Document]:
         return _closed([*_by_name(routed), goodbye], source, communities)
 
     own = source["communityId"]
+    entry_id = communities[own]["entryAgentId"] if own in communities else agent_id
     peers = []
     for edge in graph["relationships"]:
         target = agents.get(edge["targetAgentId"])
         if edge["sourceAgentId"] != agent_id or target is None:
             continue
-        blocked = ""
-        if target["enabled"] is not True:
-            blocked = "This agent is disabled"
-        elif target["communityId"] != own:
-            blocked = "This agent is in another community"
-        peers.append(
-            _row(
-                "peer",
-                _name(target, target["agentId"]),
-                "Same community",
-                blocked,
-                agentId=target["agentId"],
-                communityId=target["communityId"],
-                itemId=edge["relationshipId"],
-            )
-        )
+        peers.append(_peer_row(target, own, "Same community", itemId=edge["relationshipId"]))
+    if entry_id not in (agent_id, *(row["agentId"] for row in peers)):
+        entry = agents.get(entry_id)
+        reason = "Entry agent of this community"
+        if entry is None or entry["role"] != "ordinary":
+            missing = "The entry agent is missing"
+            peers.append(_row("peer", "Entry agent", reason, missing, communityId=own))
+        else:
+            peers.append(_peer_row(entry, own, reason))
     connections = {
         edge["targetCommunityId"]: edge["connectionId"]
         for edge in graph["communityConnections"]

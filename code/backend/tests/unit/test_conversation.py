@@ -913,6 +913,71 @@ def test_handovers_that_do_not_fit_into_the_model_request_are_left_out_from_the_
     telemetry.close()
 
 
+def test_the_way_back_is_left_out_only_when_the_model_request_would_be_too_large(
+    text_execution_case,
+):
+    """Feature 659: the event names it also when the agent before left out the same number."""
+    from caller_runtime.adapters.foundry_text import request_size
+    from caller_runtime.observability import Telemetry
+    from caller_runtime.services.handover_rules import WAY_BACK
+
+    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+    controls["telemetry"] = telemetry = Telemetry("caller-runtime", "local")
+    seen = []
+    checked = adapter._settings
+
+    def settings(instructions, inputs, model_settings, tools, handoffs, *rest):
+        seen.append(request_size(instructions, inputs, tools, handoffs))
+        return checked(instructions, inputs, model_settings, tools, handoffs, *rest)
+
+    adapter._settings = settings
+
+    async def scenario():
+        controller = await setup()
+        policy = controller.policy
+        asked = 0
+
+        async def ask(limit):
+            nonlocal asked
+            asked += 1
+            controller.history.clear()
+            controller.introduced = False
+            controller.max_input_tokens = adapter.max_input_tokens = limit
+            await controller.submit_text(f"text-{asked}", "Synthetic question")
+            await controller.process_next(emit=emit)
+            assert messages[-1]["type"] == "text.completed", messages[-1]
+            return [tool["description"] for tool in requests[-1]["tools"]]
+
+        def left_out():
+            offers = [event for event in telemetry.events if event["event"] == "test.routing.offer"]
+            return [event["value"] for event in offers]
+
+        # The first agent leaves out one further agent.
+        today = policy.offered()
+        policy.offered = lambda: [*today, *further_agents(1)]
+        await ask(131072)
+        assert "Further agent 0" not in await ask(seen[-1] - 1)
+        assert left_out() == ["1"]
+        del policy.offered
+
+        controller.max_input_tokens = adapter.max_input_tokens = 131072
+        controls["wire_actions"] = [(handoff_to(requests[-1], "b-peer"), {})]
+        everything = await ask(131072)
+        assert policy.active_agent_id == "b-peer"
+        assert everything[-1] == "b-entry" + WAY_BACK
+        # Without the handover before it, the request is smaller.
+        assert await ask(131072) == everything
+        exact = seen[-1]
+        assert await ask(exact) == everything and left_out() == ["1"]
+        assert await ask(exact - 1) == everything[:-1]
+        assert left_out() == ["1", "1"]
+        assert "b-entry" not in json.dumps(telemetry.events[-1])
+        await adapter.close()
+
+    asyncio.run(scenario())
+    telemetry.close()
+
+
 def test_long_instructions_leave_less_room_for_further_agents(text_execution_case, monkeypatch):
     from caller_runtime.services import conversation_agents
 

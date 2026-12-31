@@ -308,8 +308,8 @@ class ConversationExecutor:
         # The language a voice conversation starts in (feature 606); text always starts in English.
         self.language = language
         self.max_input_tokens = max_input_tokens
-        # How many agents the last offer to Routing left out, for its event (feature 587).
-        self._agents_left_out = 0
+        # How many agents the last offer to each agent left out, for its event (features 587, 659).
+        self._agents_left_out: dict[str, int] = {}
         # The reachable set the last delegation update described (R5).
         self._update_destinations: tuple[str, ...] | None = None
         self._update_watches: set[asyncio.Task[None]] = set()
@@ -1428,8 +1428,8 @@ class ConversationExecutor:
 
         # Without any optional one the request is the smallest possible, whether it fits or not.
         left_out = bisect.bisect_left(range(optional), True, key=fits)
-        if optional and left_out != self._agents_left_out:
-            self._agents_left_out = left_out
+        if optional and left_out != self._agents_left_out.get(source.active_agent_id, 0):
+            self._agents_left_out[source.active_agent_id] = left_out
             if left_out:
                 self._event(
                     "test.routing.offer",

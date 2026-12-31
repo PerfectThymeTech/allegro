@@ -177,6 +177,30 @@ def test_only_routing_says_that_it_reaches_every_agent_of_its_communities(studio
     )
 
 
+def test_the_way_back_to_the_entry_agent_is_a_locked_row(studio: Page):
+    node(studio, "a-agent-peer").click()
+    handovers = open_tab(studio, "Handovers")
+    rows = handovers.get_by_role("list", name="Handovers", exact=True).get_by_role("listitem")
+    expect(rows.locator("strong")).to_have_text(["Alpha entry", "gamma", "Routing", "Goodbye"])
+    way_back = rows.first
+    expect(way_back).to_contain_text("Entry agent of this community · can't be removed")
+    expect(way_back.get_by_text("Locked", exact=True)).to_be_visible()
+    # A locked row has nothing that takes the focus; the row of a connection has its button.
+    focusable = "a[href], button, input, select, textarea, [tabindex]:not([tabindex='-1'])"
+    expect(way_back.locator(focusable)).to_have_count(0)
+    expect(rows.nth(1).locator(focusable)).to_have_count(1)
+    studio.set_viewport_size({"width": 320, "height": 800})
+    expect(way_back).to_be_visible()
+    way_back.scroll_into_view_if_needed()
+    assert way_back.evaluate(
+        """e => {
+            const box = e.getBoundingClientRect();
+            return e.scrollWidth <= e.clientWidth && box.left >= 0 && box.right <= innerWidth;
+        }"""
+    )
+    check_axe(studio)
+
+
 def test_handovers_are_added_and_removed_and_the_focus_follows(studio: Page):
     node(studio, "a-agent-alpha").click()
     handovers = open_tab(studio, "Handovers")
@@ -712,7 +736,7 @@ def test_a_failed_history_stays_in_its_tab_and_can_be_retried(studio: Page, insp
     try:
         node(studio, "a-agent-peer").click()
         expect(last_published(studio)).to_have_text("Last published: unavailable")
-        expect(open_tab(studio, "Handovers").get_by_role("listitem")).to_have_count(3)
+        expect(open_tab(studio, "Handovers").get_by_role("listitem")).to_have_count(4)
         history = open_tab(studio, "History")
         expect(history.get_by_role("alert")).to_contain_text("History unavailable")
     finally:
@@ -862,11 +886,15 @@ def _keyboard_handovers(page: Page, handovers: Locator) -> None:
         expect(targets).to_have_count(0)
         expect(rows.filter(has_text=name).first).to_be_focused()
 
-    expect(rows).to_have_count(3)
+    # The way back to the entry agent is a locked row, until an arrow leads there.
+    expect(rows).to_have_count(4)
+    expect(rows.first).to_contain_text("Locked")
     add_target("alpha", "Alpha entry")
+    expect(rows).to_have_count(4)
     keyboard_reach(page, handovers.get_by_role("button", name="Remove handover to Alpha entry"))
     keys.press("Enter")
-    expect(rows).to_have_count(3)
+    expect(rows).to_have_count(4)
+    expect(rows.first).to_contain_text("Locked")
     expect(rows.first).to_be_focused()
 
     keyboard_reach(page, opener)
@@ -887,8 +915,8 @@ def _keyboard_handovers(page: Page, handovers: Locator) -> None:
     check_axe(page)
     keyboard_reach(page, dialog.get_by_role("button", name="Remove handover", exact=True))
     keys.press("Enter")
-    expect(rows).to_have_count(2)
-    expect(rows.first).to_be_focused()
+    expect(rows).to_have_count(3)
+    expect(rows.nth(1)).to_be_focused()
     add_target("gamma", "gamma")
 
 
