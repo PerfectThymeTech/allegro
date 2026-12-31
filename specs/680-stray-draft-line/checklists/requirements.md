@@ -31,4 +31,4 @@
 
 ## Notes
 
-- The open items wait for Q1 (FR-005).
+- Q1 (FR-005) is answered, and SC-001 is measured from the header (Q2).

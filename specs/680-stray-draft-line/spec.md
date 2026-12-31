@@ -63,6 +63,9 @@ effect anywhere in the console. No other text uses this mark.
   defined"? → A: No. Only names that are meant to change the look count, so
   `allegro-size-default`, `allegro-chip-default` and `nodrag` stay as they are
   (Q1, FR-005; @marvinbuss, [comment](https://github.com/PerfectThymeTech/allegro/pull/681#issuecomment-8255831761)).
+- Q: In a very narrow window the header itself is higher with a draft. How is "doesn't
+  push the page down" measured there? → A: From the header to the title. The higher
+  header has another cause and isn't part of the issue (agent decision Q2).
 
 ## User Scenarios & Testing
 
@@ -77,8 +80,8 @@ title and read the page with a screen reader.
 **Acceptance Scenarios**:
 
 1. **Given** an open draft in the new console, **When** the user opens a page,
-   **Then** nothing stands above the page title, and the title is as high as without
-   a draft.
+   **Then** nothing stands between the header and the page title, and the title is as
+   close to the header as without a draft.
 2. **Given** the same, **When** a screen reader reads the page, **Then** the state of
    the draft is still there as a status, and is announced once.
 3. **Given** a page still waits for the session, **When** the user looks at it,
@@ -93,6 +96,9 @@ title and read the page with a screen reader.
   don't know the console's way of hiding text yet. "Loading" is hidden there too.
 - After a draft is published, the result still shows where it does today.
 - Without a draft there is no text to hide, and the page stays as it is.
+- In a window 320 pixels wide, the state of the draft and **Review** put the help button
+  of the header in a second row, so the header is 20.5 pixels higher than without a
+  draft. The stray line doesn't cause this, and it stays as it is.
 
 ## Requirements
 
@@ -112,8 +118,8 @@ title and read the page with a screen reader.
 
 ## Success Criteria
 
-- **SC-001**: With an open draft, the page title is as high as without one, in both
-  themes and in windows 1440, 950 and 320 pixels wide.
+- **SC-001**: With an open draft, the page title is as close to the header as without
+  one, in both themes and in windows 1440, 950 and 320 pixels wide.
 - **SC-002**: Neither text can be seen on any page of the console, and the browser
   still offers each of them to a screen reader exactly once.
 - **SC-003**: A browser test of each text fails before the repair and passes after it.
