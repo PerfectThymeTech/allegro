@@ -6,9 +6,10 @@ enabled, routable community and Goodbye, and then, as optional ones, the other e
 these communities, also without a link (feature 587); an ordinary agent reaches its colleagues along
 relationships, the entry agents of connected communities, Routing for a routable community that is
 neither its own nor connected, and Goodbye, and then, as an optional one, the entry agent of its own
-community, also without a relationship (feature 659); Welcome and Goodbye reach no one. The list
-grants nothing on its own: `ConversationPolicy.handover` rechecks every choice against the same
-rules.
+community, also without a relationship (feature 659); Welcome and Goodbye reach no one. The texts
+for Routing and for connected communities say what these communities and their agents do (feature
+672). The list grants nothing on its own: `ConversationPolicy.handover` rechecks every choice
+against the same rules.
 """
 
 from dataclasses import dataclass, replace
@@ -24,6 +25,15 @@ FALLBACK = " Choose this agent when no other agent of this community fits better
 # Ends an entry agent's description at the other agents of its community (feature 659).
 WAY_BACK = (
     " Also choose this agent for a request that you can't handle and that fits no other handover."
+)
+# How much an agent is told about other communities: the characters of the routing description and
+# of each agent's description, or None for no agents. The first pair that keeps the limit counts.
+TOLD_CHARS: tuple[tuple[int, int | None], ...] = (
+    (200, 100),
+    (200, 50),
+    (200, None),
+    (100, None),
+    (50, None),
 )
 
 
@@ -43,6 +53,8 @@ class Destination:
     optional: bool = False
     # Set for the agents that Routing chooses from.
     community_name: str = ""
+    # The description without what other communities do, for a request that is too large (672).
+    brief: str | None = None
 
 
 def _key(name: str, identifier: str) -> tuple[str, str]:
@@ -56,6 +68,32 @@ def _own_text(agent: dict[str, Any]) -> str:
 
 def _way_back(entry_agent: dict[str, Any]) -> str:
     return _own_text(entry_agent)[: DESCRIPTION_CHARS - len(WAY_BACK)] + WAY_BACK
+
+
+def _what_they_do(
+    graph: dict[str, Any], communities: list[dict[str, Any]], brief: str, start: str = ""
+) -> str:
+    """One line for each of these communities: what it and its enabled agents do (feature 672).
+    `brief` if not even the shortest lines keep the limit."""
+    agents = sorted(graph["agents"], key=lambda agent: _key(agent["name"], agent["agentId"]))
+
+    def line(community: dict[str, Any], routing_chars: int, agent_chars: int | None) -> str:
+        routing = " ".join(community["routingDescription"].split())[:routing_chars].rstrip()
+        text = f"{community['name']}: {routing}"
+        if agent_chars is None:
+            return text
+        told = []
+        for agent in agents:
+            if agent["communityId"] == community["communityId"] and agent["enabled"] is True:
+                does = " ".join((agent.get("description") or "").split())[:agent_chars].rstrip()
+                told.append(f"{agent['name']}: {does}" if does else agent["name"])
+        return f"{text.rstrip('.')}. Agents: {'; '.join(told)}"
+
+    for chars in TOLD_CHARS:
+        text = start + "\n".join(line(community, *chars) for community in communities)
+        if len(text) <= DESCRIPTION_CHARS:
+            return text
+    return brief
 
 
 def _entry(graph: dict[str, Any], community: dict[str, Any]) -> dict[str, Any] | None:
@@ -89,6 +127,8 @@ def destinations(snapshot: RevisionSnapshot, agent_id: str) -> list[Destination]
         and (entry := _entry(graph, community)) is not None
     }
     found: list[tuple[HandoverPath, dict[str, Any], str | None, str, tuple[str, ...]]] = []
+    # The shorter text of the handovers that say what other communities do, by agent.
+    briefs: dict[str, str] = {}
     goodbye = by_role["goodbye"]
     # The entry agent that an ordinary agent can return to; an entry agent has none.
     back: dict[str, Any] | None = None
@@ -123,9 +163,9 @@ def destinations(snapshot: RevisionSnapshot, agent_id: str) -> list[Destination]
             connected.add(community["communityId"])
             entry = _entry(graph, community)
             if entry is not None and community["communityId"] != own:
-                found.append(
-                    ("direct", entry, community["communityId"], community["routingDescription"], ())
-                )
+                brief = briefs[entry["agentId"]] = community["routingDescription"]
+                text = _what_they_do(graph, [community], brief)
+                found.append(("direct", entry, community["communityId"], text, ()))
         others = sorted(
             (
                 community
@@ -137,8 +177,10 @@ def destinations(snapshot: RevisionSnapshot, agent_id: str) -> list[Destination]
         if others:
             names = ", ".join(community["name"] for community in others)
             choices = tuple(community["communityId"] for community in others)
-            reach = "Routing can reach: " + names
-            found.append(("routing", by_role["routing"], None, reach, choices))
+            routing = by_role["routing"]
+            brief = briefs[routing["agentId"]] = "Routing can reach: " + names
+            text = _what_they_do(graph, others, brief, "Routing can reach:\n")
+            found.append(("routing", routing, None, text, choices))
         found.append(("lifecycle", goodbye, None, GOODBYE_DESCRIPTION, ()))
     found.sort(key=lambda row: _key(row[1]["name"], row[1]["agentId"]))
     first = len(found)
@@ -171,6 +213,9 @@ def destinations(snapshot: RevisionSnapshot, agent_id: str) -> list[Destination]
                 communities[community_id]["name"]
                 if source["role"] == "routing" and community_id is not None
                 else ""
+            ),
+            brief=(
+                briefs[agent["agentId"]][:DESCRIPTION_CHARS] if agent["agentId"] in briefs else None
             ),
         )
         for index, (path, agent, community_id, description, choices) in enumerate(found)

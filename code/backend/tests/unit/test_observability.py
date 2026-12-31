@@ -1172,9 +1172,11 @@ def test_the_offer_of_routing_holds_only_the_number_of_agents_left_out():
     try:
         offer()
         offer(200)
+        # Only the text about other communities was left out (feature 672).
+        offer(0)
         assert telemetry.events[0]["reason_code"] == "limited"
-        assert [event["value"] for event in telemetry.events] == ["3", "200"]
-        for value in (0, 201, 2.0):
+        assert [event["value"] for event in telemetry.events] == ["3", "200", "0"]
+        for value in (-1, 201, 2.0):
             with pytest.raises(ValueError, match="unsafe_test_measurement"):
                 offer(value)
         with pytest.raises(ValueError, match="unsafe_test_measurement"):
@@ -1182,6 +1184,6 @@ def test_the_offer_of_routing_holds_only_the_number_of_agents_left_out():
         for fields in ({"agent": "billing"}, {"community": "Billing"}):
             with pytest.raises(ValueError, match="unsafe_test_field"):
                 offer(fields=fields)
-        assert len(telemetry.events) == 2
+        assert len(telemetry.events) == 3
     finally:
         telemetry.close()

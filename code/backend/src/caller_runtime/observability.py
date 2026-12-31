@@ -588,7 +588,7 @@ class Telemetry:
                 or measurement.endswith("_tokens")
                 and type(value) is not int
                 or measurement == "agents_left_out"
-                and (type(value) is not int or not 1 <= value <= 200)
+                and (type(value) is not int or not 0 <= value <= 200)
             ):
                 raise ValueError("unsafe_test_measurement")
         elif value is not None:
