@@ -11,12 +11,14 @@ from tests.conftest import configuration_graph_document
 
 pytestmark = pytest.mark.browser
 
+DRAFT_LINE_USER = "draft-line"
+
 
 @pytest.fixture(scope="module")
 def review_host(editor_host_factory):
     with editor_host_factory(
         graph=configuration_graph_document(),
-        identities=USERS,
+        identities=(*USERS, DRAFT_LINE_USER),
         mode="local",
         shell_v2=DISPLAY,
         synthetic_drafts=True,
@@ -198,5 +200,38 @@ def test_channels_reloads_a_stale_draft_and_discards_it(browser: Browser, review
         stale.get_by_role("button", name="Confirm discard").click()
         expect(stale.get_by_test_id("saved-changes")).to_have_count(0)
         expect(slider).to_have_value(before)
+    finally:
+        context.close()
+
+
+def title_distance(page, width):
+    """The space between the header and the page title in a window of this width."""
+    page.set_viewport_size({"width": width, "height": 900})
+    header = page.locator(".caller-topbar").bounding_box()
+    return page.locator("h1").bounding_box()["y"] - header["y"] - header["height"]
+
+
+def test_the_draft_state_shows_only_in_the_header(browser: Browser, review_host):
+    context, page = signed_in(browser, review_host, user=DRAFT_LINE_USER, target="/channels")
+    try:
+        expect(page.get_by_role("slider", name="Idle timeout")).to_be_enabled()
+        expect(page.locator("#draft-pill")).to_have_count(0)
+        before = {width: title_distance(page, width) for width in (1440, 950, 320)}
+        page.set_viewport_size({"width": 1440, "height": 900})
+        save(page, 53)
+        label = page.locator("#draft-pill").get_attribute("aria-label")
+        assert re.fullmatch(r"Draft R\d+ · 1 change", label)
+        status = page.get_by_role("status").filter(has_text=label)
+        for theme in ("light", "dark"):
+            if theme == "dark":
+                page.set_viewport_size({"width": 1440, "height": 900})
+                page.get_by_test_id("theme-toggle").click()
+            expect_theme(page, theme)
+            for width, distance in before.items():
+                after = title_distance(page, width)
+                expect(status).to_have_count(1)
+                box = status.get_by_text(label, exact=True).bounding_box()
+                assert box["width"] <= 1 and box["height"] <= 1, (theme, width, box)
+                assert after == pytest.approx(distance, abs=0.5), (theme, width)
     finally:
         context.close()

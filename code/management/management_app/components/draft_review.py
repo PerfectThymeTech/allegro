@@ -79,7 +79,7 @@ def draft_status(page: str) -> rx.Component:
                 rx.cond(
                     state.revision != "",
                     rx.el.span(
-                        "Draft " + state.revision + state.count_label, class_name="rx-sr-only"
+                        "Draft " + state.revision + state.count_label, class_name="allegro-sr-only"
                     ),
                 ),
                 rx.el.h2(

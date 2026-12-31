@@ -44,6 +44,15 @@ _RANGE_CSS = "\n".join(
     )
 )
 
+SR_ONLY_CSS = """.allegro-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}"""
+
 CONTROL_CSS = f"""
 .allegro-control {{
   box-sizing: border-box;
@@ -132,14 +141,7 @@ CONTROL_CSS = f"""
 .allegro-text-button .allegro-spin {{ position: absolute; }}
 .allegro-spin {{ display: inline-flex; animation: allegro-spin 1s linear infinite; }}
 @keyframes allegro-spin {{ to {{ transform: rotate(1turn); }} }}
-.allegro-sr-only {{
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}}
+{SR_ONLY_CSS}
 .allegro-tooltip {{
   background: {var("fg")};
   color: {var("bg")};
