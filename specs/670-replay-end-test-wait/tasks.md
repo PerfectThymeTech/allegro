@@ -14,7 +14,7 @@ Run the commands from the repository root. Record observed results in the ledger
 
 **Independent test**: Run both with the confirmation held back.
 
-- [ ] T001 [US1] Reproduce `FR-001` with `code/management/tests/browser/test_test_lab_replay.py::test_keyboard_compares_with_another_version_and_goes_on_writing`; expected failure: the focus is on the conversation, not on "Compare with…"; fix task T002
+- [X] T001 [US1] Reproduce `FR-001` with `code/management/tests/browser/test_test_lab_replay.py::test_keyboard_compares_with_another_version_and_goes_on_writing`; expected failure: the focus is on the conversation, not on "Compare with…"; fix task T002
   Steps 1 to 3 of the plan: add the helper and use it in the stand-ins of the keyboard test and the voice test, with `release` still after the focus check. No other check changes.
   Check: `<pytest> -k "keyboard_compares or voice_session_on"` fails in all four cases, each on the focus check after "Back to session" (SC-001). From T001 until T002 these are the only failures allowed.
 - [ ] T002 [US1] Fix `FR-001`: call `release` right after "Replay finished." in both tests in `<file>`, steps 2 and 3 of the plan (FR-001, FR-003, FR-004); rerun `code/management/tests/browser/test_test_lab_replay.py::test_keyboard_compares_with_another_version_and_goes_on_writing`

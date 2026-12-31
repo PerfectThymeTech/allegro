@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -57,3 +57,4 @@ as a person's answer or approval.
 - 2026-12-31 — approved for implementation by marvinbuss at ee43bdb6, with the agent decisions Q2 to Q4: https://github.com/PerfectThymeTech/allegro/pull/671#issuecomment-8253145315
 - 2026-12-31 — marvinbuss asked for 10 rounds of the keyboard test from the start, because the held confirmation is the proof; SC-002 allows 10. Also: record Project checks as pending with the number of its run, do not wait for it, and keep the pull request a draft until converge is done
 - 2026-12-31 — scope compared before T001: the issue, the approved design and the branch agree. The differences from the issue are the voice test and 10 rounds instead of 20, both decided by the maintainer. main has one new backend change without a conflict and with the same agent rules, so it is not merged
+- 2026-12-31 — T001: with the confirmation held back, all four cases fail as planned, each on the focus check after Back to session: the three variants of the keyboard test and the voice test, in 140 seconds. The button is still disabled then, and gets no focus when it is enabled later. This proves the cause (SC-001). The quick check passes with 1712 tests. Scope compared, unchanged

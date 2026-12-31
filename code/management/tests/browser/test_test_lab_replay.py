@@ -21,10 +21,41 @@ from tests.browser.test_test_lab import (  # noqa: F401
     voice_clock,
     voice_page,
 )
-from tests.browser.test_theme import tab_to
+from tests.browser.test_theme import tab_to, wait_until
 from tests.conftest import configuration_graph_document
 
 pytestmark = pytest.mark.browser
+
+
+class HeldEnd:
+    """Holds the confirmed end of a replay, the second session, until the test releases it."""
+
+    def __init__(self):
+        self.sockets, self.held, self.closed = [], [], []
+
+    def watch(self, socket, server):
+        """Add a session and keep the service's own close from overtaking the held message."""
+        self.sockets.append(socket)
+
+        def close(code, reason):
+            self.closed.append(socket)
+            server.close()
+
+        socket.on_close(close)
+        server.on_close(lambda code, reason: None)
+
+    def holds(self, socket, event):
+        if self.sockets.index(socket) != 1 or event["type"] != "ended":
+            return False
+        self.held.append(json.dumps(event))
+        return True
+
+    def release(self, page):
+        """Wait until the page has handled the end: it closes the connection in the same task."""
+        wait_until(page, lambda: self.held)
+        assert self.sockets[1] not in self.closed
+        self.sockets[1].send(self.held.pop())
+        wait_until(page, lambda: self.sockets[1] in self.closed)
 
 
 def steps(*agents, tools=(), **changes):
@@ -319,11 +350,12 @@ def test_keyboard_compares_with_another_version_and_goes_on_writing(
 ):
     page, (earlier, live) = voice_page, two_revisions
     old, new = (f"R{version['revisionNumber']}" for version in (earlier, live))
-    sockets, held, waiting = [], [], [True]
+    sockets, held, waiting, end = [], [], [True], HeldEnd()
 
     def relay(socket):
         sockets.append(socket)
         number, server = len(sockets), socket.connect_to_server()
+        end.watch(socket, server)
         answers, completed = [], []
         socket.on_message(server.send)
 
@@ -343,7 +375,7 @@ def test_keyboard_compares_with_another_version_and_goes_on_writing(
                 number == 2 and waiting and completed[1:] and event["type"] == "text.delta"
             ):
                 held.append(event)
-            else:
+            elif not end.holds(socket, event):
                 socket.send(json.dumps(event))
 
         server.on_message(receive)
@@ -401,6 +433,7 @@ def test_keyboard_compares_with_another_version_and_goes_on_writing(
     tab_to(page, back)
     page.keyboard.press("Enter")
     expect(compare).to_be_focused()
+    end.release(page)
     expect(header).to_be_enabled()
     say(page, "Third")
     expect(page.locator("#test-messages")).to_contain_text("First")
@@ -418,10 +451,11 @@ def test_keyboard_compares_with_another_version_and_goes_on_writing(
 def test_a_voice_session_on_a_draft_is_replayed_as_the_understood_words(
     browser, editor_host_factory
 ):
-    sent = []
+    sent, end = [], HeldEnd()
 
     def relay(socket):
         server, added = socket.connect_to_server(), []
+        end.watch(socket, server)
 
         def forward(message):
             if isinstance(message, str):
@@ -433,6 +467,8 @@ def test_a_voice_session_on_a_draft_is_replayed_as_the_understood_words(
                 return socket.send(message)
             event = json.loads(message)
             event["sequence"] += len(added)
+            if end.holds(socket, event):
+                return
             socket.send(json.dumps(event))
             if event["type"] == "ready" and event.get("mode") == "speech":
                 added.append(1)
@@ -481,6 +517,7 @@ def test_a_voice_session_on_a_draft_is_replayed_as_the_understood_words(
             assert "I moved" in [message.get("text") for message in sent]
             page.get_by_role("button", name="Back to session").press("Enter")
             expect(text).to_be_focused()
+            end.release(page)
             save(editing, 49)
             # The page looks again by itself every 15 seconds.
             expect(text).to_be_disabled(timeout=30000)
