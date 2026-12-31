@@ -201,6 +201,25 @@ def test_the_way_back_to_the_entry_agent_is_a_locked_row(studio: Page):
     check_axe(studio)
 
 
+@pytest.mark.parametrize(
+    ("agent", "more"),
+    [
+        (
+            "a-agent-alpha",
+            " Routing and other communities also read the community's routing description.",
+        ),
+        ("a-agent-peer", ""),
+    ],
+)
+def test_the_handover_description_says_who_reads_it(studio: Page, agent: str, more: str):
+    node(studio, agent).click()
+    instructions = open_tab(studio, "Instructions")
+    expect(instructions.locator("#prompt-stack-description-readers")).to_have_text(
+        "Read by colleagues and by agents of other communities to decide on a handover. "
+        "Other communities read only the beginning." + more
+    )
+
+
 def test_handovers_are_added_and_removed_and_the_focus_follows(studio: Page):
     node(studio, "a-agent-alpha").click()
     handovers = open_tab(studio, "Handovers")

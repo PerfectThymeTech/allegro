@@ -690,9 +690,10 @@ open it.
   agent passed the request on, or that the agent must answer now (see
   [Handovers](#handovers-schema-230)). It doesn't count toward the 36 KiB.
 - **Try in Test Lab** opens the Test page. It needs the tester role and tests the published version.
-- **Handover description** isn't part of the instructions. Colleagues in the same community and
-  Routing read it to decide on a handover. For an entry agent, Routing and other communities read the
-  community's routing description instead. Pre-defined agents have no such field.
+- **Handover description** isn't part of the instructions. Colleagues, Routing and the agents of
+  other communities read it to decide on a handover. Other communities read only the beginning. For an
+  entry agent, Routing reads the community's routing description instead, and other communities read
+  both. Pre-defined agents have no such field.
 
 The **Standard system** bar below the canvas shows what applies to every agent: the voice model with
 the voice, and the sizes of the shared texts for text. Each part opens its section in Channels. If
@@ -995,7 +996,8 @@ the whole conversation (feature 007). The published graph decides who may hand o
   and hands the request to the best-fitting one; if none fits better, the community's entry agent
   gets it;
 - an agent reaches any other routable community through Routing, which hands the request to the
-  best-fitting agent of that community;
+  best-fitting agent of that community. If the agent can't handle a request and isn't sure which
+  community can, it says so, and Routing chooses among these communities;
 - every working agent can end the conversation through Goodbye.
 
 > **For editors:** Routing can hand a caller directly to every enabled agent of a community that it
@@ -1013,14 +1015,18 @@ agent that has the request must answer. It then says what it can't do and what i
 
 | Field | Where | Default | Used by |
 |-------|-------|---------|---------|
-| Agent `description` | Agent settings panel, "Description (used to choose handover destinations)" | none | Routing and the colleagues that may hand over to this agent; without a description they see its name |
+| Agent `description` | Agent settings panel, "Description (used to choose handover destinations)" | none | Routing, the colleagues that may hand over to this agent and the agents of other communities that can reach its community; without a description they see its name |
 | `announceAgentChanges` | Settings, Handovers, "Announce agent changes" | off | Every working agent, in both modalities |
 
 - **Description.** At most 1 KiB of UTF-8; a longer one is refused with
   `configuration_text_too_large` at `agents[N].description`. Describe what the agent handles,
-  not how. A community connection and Routing's choice of an entry agent use the community's
-  routing description. When Routing chooses between agents, it also sees the name of each agent's
-  community, so agents of two communities can have the same name.
+  not how. Routing's choice of an entry agent uses the community's routing description. When Routing
+  chooses between agents, it also sees the name of each agent's community, so agents of two communities can have the same name.
+- **What other communities read.** An agent is told about each community that it can reach directly
+  or through Routing: at most the first 200 characters of the routing description, and the name and at
+  most the first 100 characters of the description of each enabled agent. With many communities or
+  agents it is less, down to the names of the communities. So put the topics at the beginning of both
+  descriptions, for example "Invoices, payments, orders and deliveries".
 - **Announce agent changes** is off by default, and handovers are quiet: "When off, agents hand
   over to each other without saying so." Agents still say who is helping when the user asks.
   When on, the line "After a handover, the receiving agent says briefly who is now helping."
