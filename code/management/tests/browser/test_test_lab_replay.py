@@ -448,6 +448,39 @@ def test_keyboard_compares_with_another_version_and_goes_on_writing(
     expect(compare).to_be_hidden()
 
 
+@pytest.mark.parametrize("voice_page", ["lab-revision-light"], indirect=True)
+def test_going_back_before_the_replay_has_ended_focuses_the_conversation(
+    two_revisions,  # noqa: F811
+    voice_page,  # noqa: F811
+):
+    page, end = voice_page, HeldEnd()
+
+    def relay(socket):
+        server = socket.connect_to_server()
+        end.watch(socket, server)
+        socket.on_message(server.send)
+        server.on_message(
+            lambda message: end.holds(socket, json.loads(message)) or socket.send(message)
+        )
+
+    page.route_web_socket(re.compile("/v1/console/sessions"), relay)
+    page.reload(wait_until="networkidle")
+    say(page, "First")
+    compare = page.get_by_role("button", name="Compare with…")
+    compare.press("Enter")
+    page.get_by_role("alertdialog").get_by_role("button", name="Start replay").press("Enter")
+    expect(page.locator("#test-comparison-status")).to_have_text("Replay finished.")
+    wait_until(page, lambda: end.held)
+    page.get_by_role("button", name="Back to session").press("Enter")
+    messages = page.locator("#test-messages")
+    expect(messages).to_be_focused()
+    expect(compare).to_be_disabled()
+    expect(compare).to_have_accessible_description("The last replay is still ending.")
+    end.release(page)
+    expect(compare).to_be_enabled()
+    expect(messages).to_be_focused()
+
+
 def test_a_voice_session_on_a_draft_is_replayed_as_the_understood_words(
     browser, editor_host_factory
 ):

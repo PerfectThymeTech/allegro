@@ -27,7 +27,7 @@ Run the commands from the repository root. Record observed results in the ledger
 
 **Independent test**: Hold the confirmation, go back and check the focus.
 
-- [ ] T003 [US2] Add `test_going_back_before_the_replay_has_ended_focuses_the_conversation` to `<file>` and name both orders in `docs/testing.md`, steps 4 and 5 of the plan (FR-002, FR-004, FR-005)
+- [X] T003 [US2] Add `test_going_back_before_the_replay_has_ended_focuses_the_conversation` to `<file>` and name both orders in `docs/testing.md`, steps 4 and 5 of the plan (FR-002, FR-004, FR-005)
   See the test fail once with a temporary change of `close()` in `code/management/management_app/components/lab_replay_js.py` that leaves out the move of the focus to the conversation (SC-003). Undo the change before the commit.
   Check: `<pytest>` passes for the whole file, `uv run --project code/tools --locked python code/tools/scripts/verify_docs.py` passes, and `git diff --stat origin/main...HEAD -- code/management/management_app` prints nothing (SC-004).
 
