@@ -1577,7 +1577,9 @@ In both themes:
 Import the Console v2 factories from `management_app.components`. Mount
 `shared_control_styles()` once on the page, including when a select or tooltip renders in a
 portal. The frame already includes these styles for the Community and Agent, Settings and
-Status pages, which use Retry. The [fixture gallery](testing.md#shared-controls-gallery) demonstrates the controls;
+Status pages, which use Retry. Dashboard and Test of the old console load only the rule that
+hides text meant for screen readers (`SR_ONLY_CSS`): they use none of the shared controls, but
+every page announces "Loading" while it waits for the session. The [fixture gallery](testing.md#shared-controls-gallery) demonstrates the controls;
 existing pages adopt them in their own redesigns except for the shared data-area Retry button.
 
 The page owner supplies names, unique field IDs, current values and handlers. Use `Choice`

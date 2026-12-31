@@ -23,7 +23,7 @@ from reflex_base.constants import MemoizationDisposition, MemoizationMode
 from reflex_base.utils.imports import ImportDict, ImportVar
 
 from management_app.components.brand import brand_mark
-from management_app.components.control_styles import control_styles
+from management_app.components.control_styles import SR_ONLY_CSS, control_styles
 from management_app.components.controls import count_badge_classes
 from management_app.components.icons import IconName
 from management_app.components.icons import icon as design_icon
@@ -809,7 +809,7 @@ def _loading() -> rx.Component:
         rx.Component,
         rx.center(
             rx.spinner(size="3"),
-            rx.el.span("Loading", class_name="rx-sr-only"),
+            rx.el.span("Loading", class_name="allegro-sr-only"),
             role="status",
             aria_label="Loading",
             min_height="100vh",
@@ -865,7 +865,7 @@ def frame(
             rx.el.style(FRAME_CSS + (SHELL_CSS if registry.v2 else "")),
             control_styles()
             if registry.v2 or page in {"communities", "settings", "status"}
-            else None,
+            else rx.el.style(SR_ONLY_CSS),
             SessionProbe.create(page=page, title_stem=current.title if registry.v2 else ""),
             gate("loading", _loading()),
             gate("anonymous", login_view(current.route, personal=personal)),
