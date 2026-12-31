@@ -1,13 +1,13 @@
 ---
 feature: 672-know-other-teams
 issue: 672
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -63,3 +63,5 @@ as a person's answer or approval.
 - 2026-12-31 — agent decision Q11 (F5, MEDIUM): the quickstart gets a manual check of an unsure agent with the stored platform rules — tests can't show what the real model chooses
 - 2026-12-31 — gates reopened from clarify, because the spec changed. A fresh clarify scan found no remaining questions
 - 2026-12-31 — clarify, plan and tasks closed again with the corrected design
+- 2026-12-31 — analyze pass 2 at the design commit 063bf4eb: the same review agent confirmed that F1, F4 and the remark about design step 5 are fixed, and raised no objection to MEDIUM for F2 and F4
+- 2026-12-31 — analyze pass 2: 3 finding(s) posted as questions. F2, F3 and F5 came back after their first fix, so a person decides them. The review agent rates F3 CRITICAL, because agent decision Q9 may contradict the answer to Q2
