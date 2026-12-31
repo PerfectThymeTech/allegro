@@ -73,3 +73,5 @@ as a person's answer or approval.
 - 2026-12-31 — resumed: T003; compared issue 666, contract 003, the design approved at 4900a5fb and the full diff against the default branch: scope and impacts unchanged, no gate reopens; the default branch has nothing new
 - 2026-12-31 — T003 done: the repository check passes on the final code with 1712 passed and 12 skipped, and the docs check passes
 - 2026-12-31 — T003 wording: failed work closes today with two error messages, runtime_unavailable and then model_unavailable, both with 4502. The task names only the second one. The first cause test expects both, so it proves that nothing changed there
+- 2026-12-31 — Scope before T004: the issue, the approved design and the diff agree; the task only runs the unchanged test of the issue
+- 2026-12-31 — T004 done: the unchanged test of the issue passed 50 of 50 times in a row while all four processor cores were busy; the full diff makes no waiting time longer, in the runtime or in a test

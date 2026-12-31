@@ -35,7 +35,7 @@ other endings keep their reason.
 
 **Independent test**: 50 runs in a row on a busy machine.
 
-- [ ] T004 [US3] Run `code/backend/tests/integration/test_conversation.py::test_owned_socket_rejects_expired_session_even_for_heartbeat` 50 times in a row on a busy machine, unchanged (SC-002, FR-005)
+- [X] T004 [US3] Run `code/backend/tests/integration/test_conversation.py::test_owned_socket_rejects_expired_session_even_for_heartbeat` 50 times in a row on a busy machine, unchanged (SC-002, FR-005)
   Run step 3 of `specs/666-expired-voice-session-reason/quickstart.md` and log the result with `gates.py log`. Compare the full diff: no waiting time in the runtime or in a test got longer. If a run fails, name the part that noticed the expiry first and correct it before this task is done.
   Check: step 3 of the quickstart prints `50 of 50 passed in a row`.
 
