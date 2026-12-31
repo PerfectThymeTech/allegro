@@ -2,13 +2,13 @@
 feature: 660-text-status-lines
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P660C1
 ---
 
 # Open questions: clarify round 1
 
-The agent paused because these decisions need a human. **Presentation ID: P660C1**
+All three questions are answered. **Presentation ID: P660C1**
 
 - **On the pull request**, add one comment that starts with `@copilot`, for
   example: `@copilot P660C1 Q1: yes, Q2: yes, Q3: A`.
@@ -41,6 +41,8 @@ Why it matters: names need no translation. The application doesn't know the lang
 Depends on: none. Covers: [FR-006](spec.md#functional-requirements).
 Scope, premises and consequences: Text tests in Test Lab. The issue asks for cues in the language of the conversation or without language. A finished turn already shows its handovers and tools. Testers who are not editors keep seeing Agent and Tool in place of the names. C would leave out what the issue asks for.
 
+**Answer:** A, by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/662#issuecomment-8241148052) on 2026-12-31. The dots start as soon as the message is sent, and a handover is visible while it happens.
+
 ## Q2: Cues in other text clients
 
 **Question:** What do text clients other than Test Lab, such as a website chat, learn about a running tool? (FR-007 and FR-012)
@@ -58,6 +60,8 @@ Why it matters: callers use those clients. Feature 007 decided that handovers ar
 
 Depends on: none. Covers: [FR-007](spec.md#functional-requirements) and [FR-012](spec.md#functional-requirements).
 Scope, premises and consequences: The text channel and its guide. The channel already tells every client which agent is active. Voice tests already have such a signal on request. A and C keep handovers quiet for callers. B changes that decision of feature 007.
+
+**Answer:** A, by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/662#issuecomment-8241148052) on 2026-12-31.
 
 ## Q3: Reports by agents
 
@@ -77,10 +81,12 @@ Why it matters: the tool also reports that an agent waits for the user, that wor
 Depends on: none. Covers: [FR-002](spec.md#functional-requirements) and [FR-003](spec.md#functional-requirements).
 Scope, premises and consequences: All agents in text conversations, also in versions that are already published. Voice has worked this way since issue 582. Reports in stored conversations stay readable. New text conversations store no more reports. When a long conversation is condensed, a question that an agent asks in its answer still counts as a question.
 
+**Answer:** A, by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/662#issuecomment-8241148052) on 2026-12-31. An agent still says in its answer that it needs something or that something failed.
+
 ## Blocked
 
 None.
 
 ## Settled
 
-None.
+Q1, Q2 and Q3, with the answers above.

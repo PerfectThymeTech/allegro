@@ -34,7 +34,7 @@ tool is running. No cue repeats what the answer says a moment later.
     "internalOnly": {"value": "no", "fact": "People in a text conversation get answers sooner and see other cues while they wait."},
     "intentChanged": {"value": "yes", "fact": "Feature 006 requires progress reports of the agents in text and forbids updates of the system itself. The issue reverses both for text."},
     "interaction": {"value": "yes", "fact": "Test Lab shows a cue of the application while a text answer is on its way, in place of the status lines of agents."},
-    "interface": {"value": "yes", "fact": "The progress messages of agents on the text channel change, and a client can learn when a tool runs."},
+    "interface": {"value": "yes", "fact": "The text channel no longer sends progress messages of agents, and a client can ask for a signal when a tool starts and ends."},
     "data": {"value": "no", "fact": "No stored field or format changes. Stored texts of agents and status entries in stored conversations stay as they are and stay readable."},
     "access": {"value": "no", "fact": "Sign-in, roles and permissions are untouched, and names stay limited to the roles that may see them today."},
     "security": {"value": "no", "fact": "Permits, connections and checks stay the same, and agents get no new ability."},
@@ -57,9 +57,18 @@ tool is running. No cue repeats what the answer says a moment later.
 
 - FR-018, FR-019, FR-021, FR-040 and SC-004 of
   [specs/006-modality-aware-agents](../006-modality-aware-agents/spec.md): the application shows its
-  own cues in place of the progress reports of agents. How far this goes is question Q3.
+  own cues, and agents in text no longer report progress. They say what they need, and what failed, in
+  their answers.
 - FR-008 and SC-003 of [specs/582-quiet-voice-waits](../582-quiet-voice-waits/spec.md), which left
   text as it was.
+
+## Clarifications
+
+### Session 2026-12-31
+
+- Q: While someone waits for a text answer in Test Lab, does the cue use only moving dots and names, or also short sentences? → A: Dots, then the name of the agent and of the tool, and seconds after 3 seconds. No sentences. The dots start as soon as the message is sent, and a handover from one agent to the next is visible while it happens, not only when the turn is finished (Q1 A, [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/662#issuecomment-8241148052); FR-005, FR-006, FR-009).
+- Q: What do text clients other than Test Lab, such as a website chat, learn about a running tool? → A: A client can ask for a signal when a tool starts and ends. The guide advises a neutral cue for callers, without names of agents or tools (Q2 A, [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/662#issuecomment-8241148052); FR-007, FR-012, FR-014).
+- Q: Do agents in text lose progress reports completely, as in voice? → A: Completely, for every published version. An agent still says in its answer that it needs something or that something failed. A stored text that still asks for reports gets one added sentence that turns this off (Q3 A, [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/662#issuecomment-8241148052); FR-002, FR-003, FR-004).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -80,12 +89,14 @@ the requests to the model.
 2. **Given** agents without tools, **When** a turn has no handover, **Then** the model gets
    exactly one request.
 3. **Given** a published version whose texts still ask for progress reports, **When** someone
-   writes in text, **Then** the conversation works, and no status line makes an answer later.
+   writes in text, **Then** the conversation works, and no agent writes a status line.
+4. **Given** an agent needs an order number or a tool failed, **When** it answers, **Then** the answer
+   itself says so.
 
 ### User Story 2 - See what is going on while waiting (Priority: P2)
 
-A tester sends a message in Test Lab and sees at once that an agent is working on it. When another
-agent takes over or a tool runs, the cue says so. It goes away when the answer begins.
+A tester sends a message in Test Lab and sees at once that an agent is working on it. A handover to
+another agent and a running tool are visible while they happen. It goes away when the answer begins.
 
 **Why this priority**: Without the lines, a wait of several seconds would look like a fault.
 
@@ -93,9 +104,10 @@ agent takes over or a tool runs, the cue says so. It goes away when the answer b
 
 **Acceptance Scenarios**:
 
-1. **Given** a text test, **When** the tester sends a message, **Then** a cue shows at once that an
-   agent is working.
-2. **Given** a cue is shown, **When** another agent takes over, **Then** the cue shows that agent.
+1. **Given** a text test, or no test yet, **When** the tester sends a message, **Then** the dots show at
+   once, also while the test still starts.
+2. **Given** a cue is shown, **When** another agent takes over, **Then** the cue shows from which
+   agent to which one at that moment, before the answer begins.
 3. **Given** a tool runs, **When** it takes longer, **Then** the cue shows the tool until it is done
    or fails.
 4. **Given** a cue is shown, **When** the first words of the answer appear, **Then** the cue is gone,
@@ -123,7 +135,7 @@ for reduced motion gets the same information without movement.
 
 - **Several messages in a row**: the cue belongs to the oldest message without an answer and starts
   again for the next one.
-- **Several handovers**: the cue shows only the newest agent.
+- **Several handovers**: the cue shows only the newest one.
 - **Several tools at the same time**: the cue shows the one that started last and is still running.
 - **Handover that is refused**: the cue keeps the present agent.
 - **Words before a handover or a tool**: they are part of the answer, as today. The cue comes back
@@ -140,19 +152,23 @@ for reduced motion gets the same information without movement.
 
 - **FR-001 No extra request**: A cue MUST NOT cause a request to the model and MUST NOT delay the
   answer.
-- **FR-002 Reports by agents**: A report of an agent MUST NOT make an answer later.
-  [NEEDS CLARIFICATION: whether agents in text lose every kind of report, in every version, Q3]
-- **FR-003 Default rules**: The default text rules MUST NOT ask for reports that make an answer
-  later. The rules in the runtime and in the management application MUST stay the same.
+- **FR-002 Reports by agents**: Agents in text MUST NOT be able to report progress, in any version.
+- **FR-003 Default rules**: The default text rules MUST NOT ask for progress reports. They MUST ask the
+  agent to say in its answer what it needs from the user, and what failed. The rules in the runtime and
+  in the management application MUST stay the same.
 - **FR-004 Stored texts**: A stored text of an agent that still asks for reports MUST NOT break a
-  conversation, a publication or the start of the application. Nothing stored is rewritten.
-- **FR-005 Cues of the application**: While a text answer is on its way, Test Lab MUST show that an
-  agent is working, which agent took over and which tool is running, from what the application knows.
-- **FR-006 Words**: A cue MUST be in the language of the conversation or need no language. A short
-  wait without a tool MUST NOT get a sentence. [NEEDS CLARIFICATION: names only or sentences, Q1]
+  conversation, a publication or the start of the application. In text, such an agent gets one added
+  sentence that turns reports off and asks for the same in the answer. Nothing stored is rewritten.
+- **FR-005 Cues of the application**: Test Lab MUST show moving dots as soon as a message is sent, also
+  while the test still starts. A handover and a running tool MUST be visible while they happen, not
+  only when the turn is finished.
+- **FR-006 Words**: A cue MUST consist only of dots, names and seconds, without sentences. After a
+  handover it names the agent before and the agent after. While a tool runs it names the agent and the
+  tool. After 3 seconds it adds the whole seconds since the message was sent or, if an earlier message
+  was still being answered, since that answer ended.
 - **FR-007 Names**: In Test Lab, the names of agents and tools MUST follow the existing rule: editors
-  see them, other testers see "Agent" and "Tool". [NEEDS CLARIFICATION: what callers in other
-  clients learn about agents and tools, Q2]
+  see them, other testers see "Agent" and "Tool". For callers in other clients, the guide MUST advise
+  a neutral cue without names.
 - **FR-008 Tool**: The cue for a tool MUST show from its start until it is done or fails.
 - **FR-009 Temporary**: The cue MUST go away with the first words of the answer, with a failure and
   with the end of the conversation. It MUST NOT stay as a row, be stored, reach an agent or be logged.
@@ -160,8 +176,9 @@ for reduced motion gets the same information without movement.
   alone. With reduced motion, nothing in it moves.
 - **FR-011 Screen reader**: "Checking" MUST be announced once per message, politely. Names, tools and
   seconds MUST NOT be announced.
-- **FR-012 Other clients**: A client that ignores the cues MUST get the same answers as before. What a
-  client learns about a running tool follows Q2.
+- **FR-012 Other clients**: A client that ignores the cues MUST get the same answers as before. A
+  client MUST be able to ask for a signal when a tool starts and when it ends. Without asking, it gets
+  no new kind of message.
 - **FR-013 Voice unchanged**: Voice calls and voice tests MUST behave as before. Voice and text MUST
   keep using the same agents.
 - **FR-014 Documentation**: The maintained documentation MUST describe what someone sees in a text
@@ -175,18 +192,18 @@ for reduced motion gets the same information without movement.
 ### Visual design
 
 Visual decision: one temporary line at the end of the conversation, where the answer will appear:
-three dots that move calmly, then the name of the agent after a handover, then the tool while one
-runs, then the seconds. The answer takes its place.
+three dots that move calmly, then the handover from one agent to the next, or the agent and its tool
+while one runs, then the seconds. The answer takes its place.
 
 ```text
   You       Can you check order 4711 for me?
 
   ● ● ●                                      right after sending
-  ● ● ●  Orders                              after a handover
+  ● ● ●  Welcome → Orders                    after a handover, before the answer
   ● ● ●  Orders · Order lookup  4 s          while a tool runs
 ```
 
-The names in this sketch follow the recommended answer to Q1. Not chosen: rows that stay (each
+The handover reads like the one in the finished turn. Not chosen: rows that stay (each
 finished turn already shows its handovers and tools) and a cue in the page header (far from where
 the reader looks).
 
@@ -201,7 +218,7 @@ Diagram decision: required. A small state diagram shows what starts, changes and
 - **SC-002**: In an automated test with a slow tool, the cue shows the tool until it is done, and in
   a second one until it fails.
 - **SC-003**: One browser test goes through sending, handover, tool, answer and failure and finds the
-  right cue each time. No row of a cue is left in the conversation.
+  right cue each time, with the dots right after sending and the handover before the answer. No row of a cue is left in the conversation.
 - **SC-004**: After the deployment to `int`, the two conversations of the issue are repeated with the
   same agents. The three turns with a handover take less than 5.9, 5.3 and 9.3 seconds, and no
   request is made only for a status line.

@@ -1,9 +1,9 @@
 ---
 feature: 660-text-status-lines
 issue: 660
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,5 @@ as a person's answer or approval.
 
 - 2026-12-31 — agent decision (visual): one temporary line with calm dots, the agent and the tool where the answer will appear — it is where the reader looks and leaves no row behind
 - 2026-12-31 — clarify round 1: 3 question(s) posted
+- 2026-12-31 — clarify round 1: 3 answered, 0 deferred, by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/662
+- 2026-12-31 — scope reassessed on resume: issue, linked authority and artifacts are unchanged, no code exists yet, and the answers stay within the recorded impacts
