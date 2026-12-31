@@ -1523,7 +1523,7 @@ LONG_SPOKEN_REPLY = "This spoken sentence carries one part of a long answer to t
 
 
 @pytest.mark.parametrize(
-    "scenario_name", ["acknowledged", "unacknowledged", "interrupted", "spent"]
+    "scenario_name", ["acknowledged", "one by one", "unacknowledged", "interrupted", "spent"]
 )
 def test_long_speech_reply_is_delivered_in_paced_parts(
     live_case, text_execution_case, monkeypatch, scenario_name
@@ -1540,6 +1540,8 @@ def test_long_speech_reply_is_delivered_in_paced_parts(
     controls["reply"] = LONG_SPOKEN_REPLY
     if scenario_name == "unacknowledged":
         monkeypatch.setattr(conversation, "PART_ACK_SECONDS", 0.05)
+    elif scenario_name == "one by one":
+        monkeypatch.setattr(conversation, "PART_ACK_SECONDS", 30.0)
     original_send = socket.send
 
     async def send(raw):
@@ -1590,11 +1592,31 @@ def test_long_speech_reply_is_delivered_in_paced_parts(
         await controller.submit_delegation(segment, event, task_text="Synthetic correlated task")
         work = asyncio.create_task(controller.process_next(emit=emit))
         if scenario_name == "interrupted":
+            # The rest starts without the confirmation; its second piece waits for one.
             for _ in range(1000):
-                if [e for e in socket.sent if e["type"] == "session.commentary.append"]:
+                given = [e for e in socket.sent if e["type"] == "session.commentary.append"]
+                if len(given) == 2:
                     break
                 await asyncio.sleep(0.01)
             controller.interrupt_speech()
+        elif scenario_name == "one by one":
+            # The rest starts without a confirmation, and each further piece needs its own.
+            for count in range(2, 7):
+                for _ in range(1000):
+                    given = [e for e in socket.sent if e["type"] == "session.commentary.append"]
+                    if len(given) >= count:
+                        break
+                    await asyncio.sleep(0.01)
+                await asyncio.sleep(0.05)
+                given = [e for e in socket.sent if e["type"] == "session.commentary.append"]
+                assert len(given) == count
+                if "event_id" not in given[-1]:
+                    break
+                confirmation = {
+                    "type": "session.commentary.appended",
+                    "client_event_id": given[-1]["event_id"],
+                }
+                await socket.events.put(json.dumps(confirmation))
         await asyncio.wait_for(work, 10)
         reader.cancel()
         await asyncio.wait({reader})
@@ -1606,7 +1628,7 @@ def test_long_speech_reply_is_delivered_in_paced_parts(
         assert all(e["delegation_id"] == "delegation-long" for e in spoken + notes)
         assert all(len(e["content"].encode("utf-8")) <= 500 for e in spoken + notes)
         assert WORK_FAILED_LINE not in json.dumps(spoken)
-        if scenario_name in {"acknowledged", "unacknowledged"}:
+        if scenario_name in {"acknowledged", "one by one", "unacknowledged"}:
             begun = "I'm your digital assistant \u2013 "
             cut = len(LONG_SPOKEN_REPLY) // 30
             assert spoken[0]["content"] == FIRST_NOTE + begun + LONG_SPOKEN_REPLY[:cut]
@@ -1615,7 +1637,7 @@ def test_long_speech_reply_is_delivered_in_paced_parts(
             assert len(spoken) >= 5 and not notes
             assert all("event_id" in e for e in spoken[:-1]) and "event_id" not in spoken[-1]
         elif scenario_name == "interrupted":
-            assert len(spoken) == 1 and 1 <= len(notes) <= 3
+            assert len(spoken) == 2 and 1 <= len(notes) <= 3
             assert notes[0]["content"].startswith("The rest of the earlier answer was not spoken: ")
         else:
             assert len(spoken) == 2 and not notes

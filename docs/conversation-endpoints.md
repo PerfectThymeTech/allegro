@@ -465,7 +465,8 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
   starts with what is there; the caller's turn is marked `[rest not transcribed]` and the
   delegation as untranscribed.
 - **Spoken parts.** A spoken reply is sent in parts of at most 500 bytes, each after the
-  previous part's `.appended` acknowledgement or 2 seconds. When the caller speaks (late words of
+  previous part's `.appended` acknowledgement or 2 seconds. Only the rest after a first sentence
+  starts without that wait (see below). When the caller speaks (late words of
   the request itself don't count) or a new delegation arrives, the parts not yet sent are dropped
   and summarized in one quiet note (at most 1,500 bytes, at most three parts). A sound of a caller
   who only listens, such as "okay" or "mm-hmm", drops nothing: one or two words from the
@@ -476,7 +477,10 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
 - **The first sentence at once.** As soon as the first sentence of an answer is complete, the
   runtime gives it to GPT-Live while the agent writes the rest (feature 587). It starts with its
   own fixed text: this is the beginning of the answer and more follows. The rest comes in one go
-  when the agent has finished, with a fixed text that says it continues the answer. An answer
+  when the agent has finished, with a fixed text that says it continues the answer. It waits only
+  for GPT-Live's first word, which keeps the order, and not for the acknowledgement of the first
+  sentence (issue 675): that one only says that GPT-Live got the text, and it can come late. So
+  GPT-Live usually has the rest while it still says the first sentence. An answer
   without a second sentence, or whose first sentence still waits for GPT-Live's own words when the
   agent has finished, is given as a whole, as above. No sentence that was heard is given again;
   only a first part or a rest that nobody heard is sent once more (see below).
@@ -496,7 +500,8 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
     newer request or the end of the call. A rest that stays unheard is recorded as
     `not_delivered`; the first sentence stays in the history as heard. GPT-Live has begun the rest
     when it says more words than the first sentence has, or the first words of the rest, or when it
-    speaks again after a pause of 0.5 seconds. In doubt the rest counts as heard, so that nothing
+    speaks again after the end of a sentence and a pause of 0.5 seconds. A pause inside a sentence
+    is a breath and doesn't count (issue 675). In doubt the rest counts as heard, so that nothing
     is said twice. When another request already waits as the rest is sent, the runtime doesn't
     watch: that request starts at once.
   - **A failure, the work budget or the end of the call.** Nothing more of the answer is sent. What
