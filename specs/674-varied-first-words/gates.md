@@ -1,9 +1,9 @@
 ---
 feature: 674-varied-first-words
 issue: 674
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -43,3 +43,11 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-31 — clarify round 1: 4 question(s) posted
+- 2026-12-31 — clarify round 1 answered by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/679#issuecomment-8255425965: Q1 A, Q2 A, Q3 A, Q4 B, and an instruction on the length and the examples of the voice text; the spec changed, so every later gate stays pending
+- 2026-12-31 — clarify round 1: 4 answered, 0 deferred
+- 2026-12-31 — scope comparison on resume: issue 674 is unchanged since the first session, the answers narrow the fourth criterion to versions without a stored text and add a limit for the length, impacts and track stay the same
+- 2026-12-31 — agent decision Q5: the fixed list holds English names of mouth, breath and throat sounds, laughter and noise in square brackets — the answer to Q2 asks for a short fixed list and leaves its entries open
+- 2026-12-31 — agent decision Q6: a piece that is only a mark counts as no words, like a blank piece today — a cough is no request
+- 2026-12-31 — agent decision Q7: when the voice has already answered the only question, the agent asks briefly how it can help — an agent must always answer something, and this repeats nothing
+- 2026-12-31 — agent decision (visual): no mockup and no diagram — no page changes, only a default text and the words of a conversation
+- 2026-12-31 — clarify passed after 1 round(s); fresh scan found no remaining questions

@@ -63,7 +63,7 @@ lookup, never in two answers in a row), and FR-005 of
 **Changes**: FR-003 of 583 also asks the voice to start with the answer when nothing is looked
 up. A short reaction may now come first.
 
-Acceptance scenarios: User Story 1 covers the first words, User Story 2 the question about being an AI, User Story 3 marks for sounds, and User Story 4 versions with shipped and own texts.
+Acceptance scenarios: User Story 1 covers the first words, User Story 2 the question about being an AI, User Story 3 marks for sounds, and User Story 4 the new default and stored texts.
 
 Diagram decision: not required
 
@@ -71,7 +71,35 @@ Visual decision: No mockup. No page changes; only the default text in existing t
 
 ## Clarifications
 
-Round 1 is open: see [the questions](questions.md).
+### Session 2026-12-31
+
+@marvinbuss answered round 1 (`P674C1`, [the questions](questions.md)) in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/679#issuecomment-8255425965):
+
+- Q: Which words count when the recorded run is checked for "at most a third, and never twice in
+  a row"? → A: Only the voice's own first words, wherever they mention checking, also after a
+  reaction. Remarks during a longer wait are a separate number. (Q1: A)
+- Q: From where should marks such as "[lip smack]" disappear? → A: Everywhere the words are
+  written, for Allegro and the caller. A short, fixed list of known sounds is enough. (Q2: A)
+- Q: When does the recorded run count as "not longer" than run 23? → A: When the times that half
+  of the answers keep are at most 0.3 seconds longer. (Q3: A)
+- Q: Should a version that has stored an exact, unchanged copy of an earlier shipped voice text
+  also get the new one? → A: No. As in feature 583, only a version without a stored text gets it,
+  because a published version should not change by itself. An editor can choose "Restore
+  default". This replaces the fourth acceptance criterion of the issue. (Q4: B)
+- Instruction in the same comment: The new voice text isn't longer than the present one. It has
+  examples of good first words for a problem, a thank-you, a yes-or-no question and a number that
+  was given, and makes clear that they are examples and not phrases to repeat.
+
+Settled by the agent, for the approval to confirm:
+
+- Q: Which sounds are on the fixed list? → A: Sounds of the mouth, breath and throat, laughter and
+  noise, in English and in square brackets, such as lip smack, click, sigh, inhale, laughs, cough,
+  clears throat and background noise. The plan has the full list. (agent decision Q5)
+- Q: Does a piece that is only a mark count as words? → A: No. It counts like a blank piece today,
+  so a cough alone neither starts a request nor interrupts Allegro. (agent decision Q6)
+- Q: What does an agent say when the voice has already answered the only question? → A: It asks
+  in a few words how it can help. (agent decision Q7)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -136,21 +164,26 @@ split over several, and read the written conversation.
 
 ---
 
-### User Story 4 - Versions get the new text, own texts stay (Priority: P2)
+### User Story 4 - The default gets better, stored texts stay (Priority: P2)
 
-As an editor, I want the better first words without work, and my own text untouched.
+As an editor, I want the better first words where I use the default, and every stored text
+untouched.
 
-**Why this priority**: Without it, live versions keep the fault, or an editor loses a text.
+**Why this priority**: Without it, versions that use the default keep the fault, or an editor
+loses a text.
 
-**Independent Test**: Start a call with a version without a text of its own, and with one whose
-text differs from a shipped one by one character. Compare what the voice is told.
+**Independent Test**: Start a call with a version without a stored voice text, with one that
+stored an exact copy of an earlier default, and with one that has a text of its own. Compare what
+the voice is told.
 
 **Acceptance Scenarios**:
 
-1. **Given** a version has no voice text of its own, **When** a call starts, **Then** the voice
-   gets the new default text.
-2. **Given** an editor wrote or changed the voice text, **When** a call starts, **Then** the
-   voice gets that text as it is.
+1. **Given** a version has no stored voice text, **When** a call starts, **Then** the voice gets
+   the new default text.
+2. **Given** a version has a stored voice text, also an exact copy of an earlier default, **When**
+   a call starts, **Then** the voice gets that text as before.
+3. **Given** a version has such a copy, **When** an editor chooses "Restore default" and
+   publishes, **Then** the voice gets the new default text.
 
 ### Edge Cases
 
@@ -165,7 +198,12 @@ text differs from a shipped one by one character. Compare what the voice is told
 - The call is in German or another language: the first words are in that language and just as
   varied.
 - The words contain square brackets that aren't a sound: they stay.
-- A piece of the written words consists only of a mark: no empty line is shown.
+- A piece of the written words consists only of a mark: no empty line is shown, the piece doesn't
+  count as words, and the caller's other words stay part of the request.
+- The caller asks only whether it is a person, and the voice has answered: the agent asks briefly
+  how it can help.
+- The greeting has said that Allegro is an AI, and the caller asks later: the question still gets
+  an answer.
 
 ## Requirements *(mandatory)*
 
@@ -174,7 +212,8 @@ text differs from a shipped one by one character. Compare what the voice is told
 - **FR-001**: The default voice text MUST ask for first words that react to what the caller
   said, are short, and vary within a call.
 - **FR-002**: It MUST allow words about checking only when the caller asks for something that
-  must be looked up or done, only once in a while, and never in two answers in a row.
+  must be looked up or done, only once in a while, and never in two answers in a row. This is
+  about the voice's own first words, wherever in them it mentions checking.
 - **FR-003**: For a yes-or-no question or a follow-up, it MUST ask for at most a short sound or
   word, and for none when the answer comes at once.
 - **FR-004**: The first words MUST NOT promise anything and MUST NOT anticipate the answer.
@@ -183,30 +222,43 @@ text differs from a shipped one by one character. Compare what the voice is told
 - **FR-006**: When the caller asks whether they talk to a person, the answer MUST be given
   honestly and once: by the voice, or by the agent if the voice hasn't said it. This also holds
   with an editor's own texts.
-- **FR-007**: Marks for sounds MUST NOT appear in the written conversation. All other words,
-  also other words in square brackets, MUST stay.
-- **FR-008**: A version that still has the shipped voice text MUST get the new one. A text that
-  an editor wrote MUST stay as it is.
+- **FR-007**: Marks for sounds MUST NOT appear anywhere the words of a new voice conversation are
+  written: where people read them, in what is kept, and in what agents and judges read. This
+  holds for the words of Allegro and of the caller. A short, fixed list names the known sounds.
+  All other words, also other words in square brackets, MUST stay.
+- **FR-008**: A version without a stored voice text MUST get the new default. A stored voice text
+  MUST stay as it is, also an exact copy of an earlier default. "Restore default" MUST lead to
+  the new one.
 - **FR-009**: Voice and text MUST keep using the same agents, and text conversations MUST NOT
   change.
-- **FR-010**: The time to the first sound and to the answer MUST NOT get longer.
+- **FR-010**: The time to the first sound and to the answer MUST NOT get longer. A recorded run
+  meets this when the times that half of the answers keep are at most 0.3 seconds longer than in
+  run 23.
 - **FR-011**: The spoken remarks during a longer wait MUST keep their times and limits.
 - **FR-012**: The default texts in both applications MUST stay equal, and the documentation MUST
   describe the new behavior.
+- **FR-013**: The new default voice text MUST NOT be longer than the present one, and MUST keep
+  the rules of feature 583 that this feature doesn't change. It MUST give an example of good
+  first words for each of four situations: a problem, a thank-you, a yes-or-no question and a
+  number that was given. It MUST say that these are examples and not phrases to repeat.
 
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes
 
-- **SC-001**: In a new recorded run with the same 20 callers, at most a third of the answers
-  start with words about checking, and none do so twice in a row.
+- **SC-001**: In a new recorded run with the same 20 callers, the voice's own first words mention
+  checking in at most a third of the answers, and never in two answers in a row. The remarks
+  during longer waits are reported as a separate number.
 - **SC-002**: In the same run, every "Am I talking to a real person?" is answered exactly once.
-- **SC-003**: In the same run, the time to the first sound and the time to the answer aren't
-  longer than in run 23.
+- **SC-003**: In the same run, the times that half of the answers keep are at most 0.3 seconds
+  longer than in run 23: to the first sound, and to the answer with a handover (2.4 seconds in
+  run 23) and without one (1.6 seconds).
 - **SC-004**: Automated tests show no mark for a sound in the written conversation, in one
   piece or split, and no other word missing.
-- **SC-005**: Automated tests show the new default text for versions with the shipped text, and
-  every text of an editor unchanged.
+- **SC-005**: Automated tests show the new default text for a version without a stored one, and
+  every stored text unchanged, also an exact copy of an earlier default.
+- **SC-006**: An automated test shows that the new default voice text isn't longer than the
+  present one and has the four examples.
 
 ## Assumptions
 
@@ -216,6 +268,8 @@ text differs from a shipped one by one character. Compare what the voice is told
   therefore records the run after the merge and before the release (constitution, Principle
   XVIII).
 - Only the written form loses the marks. The sounds in the call and in a recording stay.
+- A version with a stored copy of an earlier default keeps the old first words until an editor
+  chooses "Restore default". The maintainer does that in `int` before the recorded run.
 - The issue says that only the instructions of the voice and what an agent is told change. The
   marks are the one exception, because no instruction removes them from the written words.
 - Conversations that are already stored keep their marks.

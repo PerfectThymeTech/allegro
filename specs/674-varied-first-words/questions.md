@@ -2,13 +2,18 @@
 feature: 674-varied-first-words
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P674C1
 ---
 
 # Open questions: clarify round 1
 
 Presentation ID: **P674C1**
+
+**Answered** by @marvinbuss in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/679#issuecomment-8255425965):
+Q1: A, Q2: A, Q3: A, Q4: B. The answers and the instructions that came with them are in the
+[spec](spec.md#clarifications). The round as it was asked follows.
 
 Four decisions need a person. Answer all or some of them in one comment on the pull request:
 

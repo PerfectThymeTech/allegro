@@ -31,4 +31,4 @@
 
 ## Notes
 
-All items pass after the first check. Clarify round 1 can still change FR-007, FR-008, SC-001 and SC-003.
+All items pass, also with the answers of clarify round 1.
