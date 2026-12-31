@@ -1052,6 +1052,7 @@ class GuardedConfigurationRepository(CosmosConfigurationRepository):
         if_match: str,
         marker_tag: str,
         consume: Callable[[Document], list[BatchOperation]],
+        actor_name: str = "",
         note: str = "",
         approved: bool = False,
         quality_refusal: str | None = NEEDS_DRAFT,
@@ -1062,7 +1063,9 @@ class GuardedConfigurationRepository(CosmosConfigurationRepository):
         approval = self._approval.set(approved)
         quality = self._quality.set(quality_refusal)
         try:
-            return await self.publish(graph, if_match=if_match, actor_id=actor_id, note=note)
+            return await self.publish(
+                graph, if_match=if_match, actor_id=actor_id, actor_name=actor_name, note=note
+            )
         finally:
             self._quality.reset(quality)
             self._approval.reset(approval)

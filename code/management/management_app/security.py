@@ -115,7 +115,8 @@ class Principal:
     tenant_id: str
     expires_at: int
     roles: tuple[str, ...]
-    # Never logged. An evaluation item or draft keeps the name of who saved it for its readers.
+    # Never logged. An evaluation item or draft keeps the name of who saved it for its readers,
+    # and a published revision the name of who published it.
     display_name: str = field(default="", repr=False)
     account: str = field(default="", repr=False)
 
@@ -763,7 +764,8 @@ class DraftScope:
     tenant_id: str
     actor_id: str
     session_digest: str = field(repr=False)
-    # Stored with the draft for its readers. Never printed, and never part of an access decision.
+    # Stored with the draft, and with the revision that its owner publishes, for their readers.
+    # Never printed, and never part of an access decision.
     author: str = field(default="", repr=False, compare=False)
 
 

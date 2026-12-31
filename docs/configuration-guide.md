@@ -1207,7 +1207,8 @@ everywhere else, editors publish each change directly as described above.
    the same editor in the same environment to resume from either page. Unsaved typing does not follow you. Every editor of the
    environment can read your saved draft, including its prompts, but only you
    can change, discard, replace or publish it. Your sign-in name is stored with
-   the draft, shown to those editors and deleted with the draft. Each change of
+   the draft, shown to those editors and deleted with the draft. When you publish,
+   the revision keeps your name for good. Each change of
    the draft's content restarts its lifetime. Reading it, testing it or asking for
    approval doesn't. After its lifetime the draft is deleted.
 2. Check the changed items. Editing a target again updates its entry; saving

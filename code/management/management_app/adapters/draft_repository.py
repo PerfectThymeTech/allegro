@@ -633,6 +633,7 @@ class DraftRepository:
             publication = await self.writer.publish_reviewed(
                 view.graph,
                 actor_id=view.scope.actor_id,
+                actor_name=view.scope.author,
                 if_match=view.live[1],
                 marker_tag=view.marker_tag,
                 consume=consume,

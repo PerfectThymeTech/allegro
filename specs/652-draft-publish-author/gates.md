@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -61,3 +61,7 @@ as a person's answer or approval.
 - 2026-12-30 — scope compared before T002: the issue, the answers and the approved design are unchanged, and the diff has only the failing test and the feature files; nothing to reopen
 - 2026-12-31 — reproduction {"requirement":"specs/138-releases-history/spec.md#FR-002","test":"code/management/tests/integration/test_draft_review.py::test_a_published_draft_names_its_publisher","revision":"snapshot:2bec6692eda8150411087d8f2146b04f0af8d3dae10db0e89c0cf378b66d87f1","expected":"A revision published from a draft shows the name of the person who published it on Releases, in the history of each changed agent and in Last published.","actual":"With the complete tests and without the fix, the revision and the changed agent still have an empty name after a draft is published, so the pages show that the author is not recorded.","result":"fail"}
 - 2026-12-31 — a new test failed once in many runs with a conflict: the shared test helper hides an error of the list of drafts, which gives up after 100 ms of real time; an existing test fails the same way without the fix; the new tests now take the ID of the draft from the store
+- 2026-12-31 — regression {"requirement":"specs/138-releases-history/spec.md#FR-002","test":"code/management/tests/integration/test_draft_review.py::test_a_published_draft_names_its_publisher","revision":"snapshot:65bededd8b7b2299df05b0416f30dcf5fae37f99b2f190b4434910cf9651f49d","expected":"A revision published from a draft shows the name of the person who published it on Releases, in the history of each changed agent and in Last published.","actual":"A revision published from a draft shows the name of the person who published it on Releases, in the history of each changed agent and in Last published.","result":"pass"}
+- 2026-12-31 — T002: the four test files of the quickstart pass with 291 tests, the new tests passed 10 more runs, and the quick check passes with 1672 tests and 12 skipped; the tests are unchanged since the reproduction
+- 2026-12-31 — scope comparison after T002: the diff has two arguments, two comments, the tests and the three documents of the plan; issue 652 and the approved spec, plan and tasks are unchanged, and no field, permission, setting or cost is new
+- 2026-12-31 — implementation complete
