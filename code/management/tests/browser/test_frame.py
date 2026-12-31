@@ -156,6 +156,35 @@ def test_without_session_every_route_shows_only_login(browser: Browser, frame_ho
     context.close()
 
 
+@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize(
+    ("host", "routes"),
+    [("frame_host", tuple(PAGES)), ("candidate_host", ("/", "/channels", "/studio"))],
+    ids=["old", "new"],
+)
+def test_loading_is_only_announced(browser: Browser, request, host, routes, theme):
+    origin = request.getfixturevalue(host)["ui"]
+    context = browser.new_context(ignore_https_errors=True, color_scheme=theme)
+    held = []
+    # Without an answer about the session, every page stays in its loading state.
+    context.route(re.compile(r"/auth/session(\?|$)"), lambda route: held.append(route))
+    try:
+        for route in routes:
+            page = context.new_page()
+            page.goto(origin + route, wait_until="domcontentloaded")
+            status = page.get_by_role("status", name="Loading", exact=True)
+            for width in (1440, 320):
+                page.set_viewport_size({"width": width, "height": 900})
+                expect(status).to_have_count(1)
+                expect(page.locator("html")).to_have_class(re.compile(rf"(^|\s){theme}(\s|$)"))
+                box = status.get_by_text("Loading", exact=True).bounding_box()
+                assert box["width"] <= 1 and box["height"] <= 1, (route, width, box)
+            page.close()
+        assert held
+    finally:
+        context.close()
+
+
 def test_deep_link_returns_to_the_requested_page_after_sign_in(browser: Browser, frame_host):
     context = browser.new_context(ignore_https_errors=True)
     answer_identity_provider(context, frame_host, "frame-two:editor+tester")

@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -59,3 +59,5 @@ as a person's answer or approval.
 - 2026-12-31 — approved for implementation by marvinbuss: spec, plan and tasks at commit f8ed6f9f with agent decision Q2 and the visual decision, https://github.com/PerfectThymeTech/allegro/pull/681#issuecomment-8256348022
 - 2026-12-31 — directions with the approval: record Project checks as pending with the number of its run and don't wait for it; the pull request stays a draft until converge is done
 - 2026-12-31 — scope before T001: issue 680, linked spec 129, the design approved at f8ed6f9f and the diff agree; the task only adds two browser tests, so no gate reopens
+- 2026-12-31 — reproduction {"requirement":"specs/129-per-user-drafts/spec.md#FR-006","test":"code/management/tests/browser/test_drafts.py::test_the_draft_state_shows_only_in_the_header","revision":"snapshot:e887594dc83ffea8444278fb873465eb7bd3315896d7f96df41a67b5bd5174a5","expected":"With an open draft, only the header shows its state; the line above the page title takes no visible space and stays available to a screen reader. The word Loading is hidden in the same way.","actual":"In the light theme and a window 1440 pixels wide, the state of the draft above the page title takes 139.6 by 17 pixels instead of at most 1 by 1.","result":"fail"}
+- 2026-12-31 — T001 done: the test of the draft and the four cases for Loading, old and new console in both themes, all failed because the text is larger than 1 by 1 pixel; Loading takes 57 by 24 pixels; the quick check passed
