@@ -8,31 +8,22 @@ run `uv run --project code/tools --locked python code/tools/scripts/ci.py check`
 documents change, `uv run --project code/tools --locked python code/tools/scripts/verify_docs.py`.
 Both pass, except that T001 leaves its own test failing until T002.
 
-## Phase 1: User Story 1 - The first words fit what I said (P1)
+## Phase 1: User Stories 1 and 4 - The first words fit what I said, stored texts stay (P1)
 
 **Goal**: The default voice text asks for a short reaction and allows words about checking only
-before a lookup.
+before a lookup. Only a version without a stored voice text gets it.
 
-**Independent test**: The regression of T001.
+**Independent test**: The regression of T001, and the existing test of stored texts named in T002.
 
 - [ ] T001 [US1] Reproduce `FR-003` of feature 583 (FR-001, FR-002, FR-003, FR-004, FR-013) with `code/management/tests/unit/test_default_voice_rules.py::test_the_voice_reacts_first_and_mentions_checking_only_before_a_lookup`; expected failure: the default voice text has no rule to react first; fix task T002
   The test looks in `VOICE_INSTRUCTIONS` for the new rules of [research.md](research.md#the-new-voice-text): react first or start with the answer, the four examples with "not phrases to repeat", mention checking only before a lookup and never in two answers in a row, and never promise or guess a result. It also checks that "Sure, one second." is gone.
   Check: `uv run --directory code/management --no-sync python -m pytest -q tests/unit/test_default_voice_rules.py -k reacts_first` fails because the rule to react first is missing.
 - [ ] T002 [US1] Fix `FR-003` of feature 583 (FR-001, FR-002, FR-003, FR-004, FR-008, FR-012, FR-013) in `code/management/management_app/services/default_prompts.py` and `code/backend/src/caller_runtime/services/modality_defaults.py`; rerun `code/management/tests/unit/test_default_voice_rules.py::test_the_voice_reacts_first_and_mentions_checking_only_before_a_lookup`
   Put the new text into both copies. In the same commit: keep the replaced text as `code/backend/tests/fixtures/shipped_voice_texts/2026-12-30.txt` and append the hash of the new one to `SHIPPED_VOICE_HASHES`; add a test to `code/backend/tests/contract/test_modality_defaults.py` that the new text isn't longer than this fixture; in `test_the_voice_answers_first_and_promises_nothing_early`, keep only the part about `VOICE_PLATFORM_RULES`; and update *Answers* in `docs/configuration-guide.md`. Don't change the test of T001.
+  For User Story 4, no application code changes. The existing `test_only_a_shipped_voice_text_gets_the_words_for_the_model` in `code/backend/tests/integration/test_live_composition.py` starts a call without a stored text, with every earlier default and with an editor's texts. It takes the new fixture by itself and must pass unchanged. "Restore default" removes the stored text, so a restored version is the first of these cases.
   Check: the T001 command passes, and so do `uv run --directory code/management --no-sync python -m pytest -q tests/unit/test_default_voice_rules.py tests/unit/test_default_prompts.py` and `uv run --directory code/backend --no-sync python -m pytest -q tests/contract/test_modality_defaults.py tests/integration/test_live_composition.py tests/unit/test_agent_composition.py`.
 
-## Phase 2: User Story 4 - The default gets better, stored texts stay (P2)
-
-**Goal**: Only a version without a stored voice text gets the new default.
-
-**Independent test**: The test of T003.
-
-- [ ] T003 [US4] Prove which voice text a call gets (FR-008) in `code/backend/tests/integration/test_live_composition.py`
-  Add a test with a version without a stored text, one with an exact copy of the text of 2026-12-30, and one with an editor's text. It compares the start of `live_instructions` with the new default, the copy and the editor's text. No application code changes, because this is today's behavior. "Restore default" removes the stored text. `code/management/tests/browser/test_channels_page.py` already covers this control, which is the same for every text, so the first case also stands for a restored version.
-  Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/integration/test_live_composition.py` passes. The first case would fail with the text from before T002.
-
-## Phase 3: User Story 2 - One honest answer about being an AI (P2)
+## Phase 2: User Story 2 - One honest answer about being an AI (P2)
 
 **Goal**: Words that the voice has already spoken count as said.
 
@@ -42,7 +33,7 @@ before a lookup.
   First write the tests and see them fail: in `code/backend/tests/contract/test_voice_endpoint.py`, each agent step of a call has `ALREADY_SAID` once, before `PASSED_ON` after a handover, and the goodbye doesn't have it; in `code/backend/tests/unit/test_conversation.py`, a text conversation doesn't have it; in `code/backend/tests/unit/test_agent_composition.py`, instructions at the size limit still fit with the note, alone and together with each other note; in `code/backend/tests/unit/test_ai_introduction.py`, `voice_rule` has the new sentence with and without own words. Then add the note as the last entry of `REQUEST_NOTES`, add it in `_request_note` for calls, and add the sentence to `voice_rule`. Adapt other tests only where they pin the exact instructions of a call. In the same commit, describe it in *Honest answers* in `docs/configuration-guide.md` and next to *Never again* in `docs/conversation-endpoints.md`.
   Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/unit/test_agent_composition.py tests/unit/test_ai_introduction.py tests/unit/test_conversation.py tests/unit/test_configuration_cache.py tests/integration/test_live_composition.py tests/contract/test_voice_endpoint.py tests/contract/test_text_endpoint.py` passes.
 
-## Phase 4: User Story 3 - A clean written conversation (P3)
+## Phase 3: User Story 3 - A clean written conversation (P3)
 
 **Goal**: No mark for a known sound is shown, kept or read by a model.
 
@@ -54,8 +45,8 @@ before a lookup.
 
 ## Dependencies and execution order
 
-T001, T002, T003, T004, T005, in this order. T001 and T002 are pushed together. T003 needs the
-fixture of T002. T004 and T005 don't depend on the others, but they change the same
+T001, T002, T004, T005, in this order. There is no T003: the analysis merged it into T002.
+T001 and T002 are pushed together. T004 and T005 don't depend on the others, but they change the same
 tests and documents, so no task runs in parallel. `Project checks` must be green before the
 merge.
 

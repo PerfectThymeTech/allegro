@@ -31,7 +31,7 @@ The exact texts, their lengths and the list of sounds are in the [research](rese
 
 - Two rules of `VOICE_INSTRUCTIONS` change: the one that asks for the answer first, and the one
   about acknowledgements. The rule about promises now also forbids to guess a result.
-- To make room, a few other sentences get shorter without losing a rule. The new text has 2194
+- To make room, a few other sentences get shorter without losing a rule. The new text has 2191
   bytes, the present one 2198.
 - Unchanged: the rules for language, numbers, listening and interruptions, and the words that
   start work in the backend, which the runtime adapts to the voice model.
@@ -40,7 +40,9 @@ The exact texts, their lengths and the list of sounds are in the [research](rese
 - Both applications hold the same copy. The replaced text becomes a fixture and its hash stays
   in the list of shipped texts, so versions that stored it keep working as today.
 - A version without a stored text gets the default when a call starts, and a stored text stays
-  as today. So the answer to Q4 needs no code.
+  as today. So the answer to Q4 needs no code. An existing
+  test (`test_only_a_shipped_voice_text_gets_the_words_for_the_model`) covers all these cases and
+  takes the new fixture by itself.
 
 ### Words that count as said (FR-005, FR-006, FR-009)
 

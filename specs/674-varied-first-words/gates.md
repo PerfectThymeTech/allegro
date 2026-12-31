@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -53,3 +53,6 @@ as a person's answer or approval.
 - 2026-12-31 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-31 — plan created or updated
 - 2026-12-31 — tasks created or updated
+- 2026-12-31 — analyze pass 1: 2 findings, A1 MEDIUM a planned test repeated an existing one, A2 LOW the voice text did not say that a short sound is the most for a yes-or-no question
+- 2026-12-31 — agent decision Q8: T003 is merged into T002, because an existing test already covers versions without a stored text, with earlier defaults and with own texts
+- 2026-12-31 — agent decision Q9: the example for a yes-or-no or follow-up question says only, and the example for a number is shorter to keep the length — FR-003 asks for at most a short word
