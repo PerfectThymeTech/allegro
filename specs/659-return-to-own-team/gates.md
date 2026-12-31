@@ -1,13 +1,13 @@
 ---
 feature: 659-return-to-own-team
 issue: 659
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -52,3 +52,4 @@ as a person's answer or approval.
 - 2026-12-31 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-31 — plan created or updated
 - 2026-12-31 — tasks created or updated
+- 2026-12-31 — analyze pass 1 on commit 08be6312: 6 findings (1 critical, 2 high, 2 medium, 1 low), posted as questions Q4 to Q8 with the ID R659-A1. An independent review agent without a part in the design read it. It found the access checks sound and reported four of the six findings. The record of clarify round 1 is in questions.md at commit 08be6312
