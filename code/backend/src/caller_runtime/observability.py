@@ -238,6 +238,7 @@ TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool] | type[float] | typ
         "handover": bool,
         "early": bool,
         "written_seconds": float,
+        "rest_wait_seconds": float,
         "pause_seconds": float,
     },
     "test.model.request": {

@@ -1,6 +1,8 @@
 """GPT-Live gets the rest of an answer while it still says the first sentence (issue 675)."""
 
 import asyncio
+import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -64,4 +66,51 @@ async def test_a_breath_inside_the_first_sentence_does_not_hide_a_lost_rest(
     assert call.given == AGAIN and call.results() == SPOKEN
     delivery = [(event["outcome"], event["reason_code"]) for event in call.events("test.delivery")]
     assert delivery == [("success", "caller_spoke")]
+    await call.finish(before)
+
+
+@pytest.mark.parametrize("heard", ["at the first attempt", "at the second attempt"])
+async def test_the_log_shows_the_wait_and_the_pause_before_the_rest(
+    live_case, call, monkeypatch, heard
+):
+    """Issue 675 (FR-008, FR-009): a breath inside the first sentence doesn't end the turn."""
+    from caller_runtime.services import conversation
+
+    monkeypatch.setattr(conversation, "ANSWER_START_SECONDS", 0.3)
+    before = asyncio.all_tasks()
+    await call.open(live_case)
+    pause, timing = call.write(), call.controller.timing
+    await call.ask()
+    clock = SimpleNamespace(now=time.monotonic())
+    timing.clock = lambda: clock.now
+
+    def sound(after):
+        clock.now += after
+        timing.audio_sent(timing.audio_received())
+
+    call.read()
+    work = asyncio.create_task(call.controller.process_next(emit=call.emit))
+    await pause.reached.wait()
+    await call.sent.wait()
+    pause.go.set()
+    await until(lambda: timing._turn.written is not None)
+    sound(0.75)
+    await call.hear(FIRST[:10])
+    await until(lambda: call.given == ONCE)
+    sound(0.3)
+    await call.hear(FIRST[10:])
+    if heard == "at the second attempt":
+        await call.hear("Okay.", "input")
+        await until(lambda: call.given == AGAIN)
+    sound(1.5)
+    sound(0.02)
+    assert not call.events("test.turn")
+    await call.hear(REST)
+    await asyncio.wait_for(work, 4)
+    assert not call.events("test.turn")
+    sound(0.02)
+    (logged,) = call.events("test.turn")
+    assert (logged["reason_code"], logged["early"]) == ("completed", "true")
+    assert (logged["rest_wait_seconds"], logged["pause_seconds"]) == ("0.75", "1.5")
+    assert call.results() == SPOKEN
     await call.finish(before)

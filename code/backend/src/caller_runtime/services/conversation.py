@@ -2186,6 +2186,7 @@ class ConversationExecutor:
             if self._nearly_spent(item.receipt.work):
                 return None
             await asyncio.sleep(0.05)
+        self.timing.rest_begun(item.receipt.task_id)
         return None
 
     async def _give(
@@ -2267,6 +2268,7 @@ class ConversationExecutor:
                     lost=again,
                 ):
                     return
+                self.timing.rest_begun(task_id)
             elif speech.given:
                 if index > 0:
                     await self._part_taken(speech, work)

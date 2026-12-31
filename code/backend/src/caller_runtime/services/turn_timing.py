@@ -97,9 +97,12 @@ class Turn:
     allowed: float = 0.0
     # Voice: when the agent had finished the answer.
     written: float | None = None
-    # Voice: the first sentence went out before that; the rest did too; the silence before it.
+    # Voice: the first sentence went out before that; the rest went out, how long it had waited
+    # since it was written, and its words were heard; the longest silence before that.
     early: bool = False
     rest: bool = False
+    rest_wait: float | None = None
+    begun: bool = False
     pause: float | None = None
     # Text: the first text of the step in progress.
     reply: float | None = None
@@ -330,7 +333,16 @@ class TurnTiming:
             if self._other_line == "after_pause":
                 self._other_line = None
         elif turn.early and not early:
+            if not turn.rest and turn.written is not None:
+                turn.rest_wait = self.clock() - turn.written
             turn.rest = True
+
+    def rest_begun(self, task_id: str) -> None:
+        """Words of the rest were heard. They can arrive before their sound, so the turn ends with
+        the next one."""
+        turn = self._current(task_id)
+        if turn is not None and turn.rest:
+            turn.begun = True
 
     def other_line(self) -> None:
         """The voice service gets a line that answers nothing: greeting, remark or update."""
@@ -352,8 +364,10 @@ class TurnTiming:
             self._other_line = None
         elif turn is not None:
             if turn.rest and (turn.first is not None or turn.playing is not None):
-                if paused and turn.pause is None:
-                    turn.pause = silence
+                if paused:
+                    # A shorter one can be a breath inside the first sentence.
+                    turn.pause = max(turn.pause or 0.0, silence)
+                if turn.begun:
                     self._answered(turn)
             elif turn.handed_over is not None and turn.first is None:
                 if paused:
@@ -378,7 +392,7 @@ class TurnTiming:
                 speech.sent = self.clock()
         if turn is not None and turn.first == received:
             turn.ended = self.clock()
-            if not turn.early or turn.pause is not None:
+            if not turn.early or turn.begun:
                 self._answered(turn)
 
     def _answered(self, turn: Turn) -> bool:
@@ -522,6 +536,8 @@ class TurnTiming:
             fields["early"] = turn.early
             if turn.written is not None:
                 fields["written_seconds"] = seconds(at(turn.written))
+            if turn.rest_wait is not None:
+                fields["rest_wait_seconds"] = seconds(round(turn.rest_wait * 1000))
             if turn.pause is not None:
                 fields["pause_seconds"] = seconds(round(turn.pause * 1000))
         self._log(
