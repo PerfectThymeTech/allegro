@@ -9,7 +9,10 @@ from functools import partial
 import pytest
 
 from caller_runtime.domain.ai_introduction import AGENT_RULE, answer_request
+from caller_runtime.domain.configuration import PASSED_ON
 from caller_runtime.services import modality_defaults
+from caller_runtime.services.conversation import HandoverRefused, StepActions
+from caller_runtime.services.delegation import MAX_WORK_STEPS
 from caller_runtime.services.speech_parts import ANSWER_NOTE, FIRST_NOTE, REST_NOTE
 from tests.doubles import model_capped, model_reply, model_stream
 from tests.unit.test_admission import admission_case as admission_case
@@ -1027,7 +1030,8 @@ def test_text_executor_applies_an_sdk_handoff_and_the_destination_sees_everythin
             + AGENT_RULE
             + "\n\nSynthetic prompt for b-peer"
         )
-        assert requests[1]["instructions"] == expected + "\n\n" + answer_request()
+        expected += "\n\n" + answer_request() + "\n\n" + PASSED_ON
+        assert requests[1]["instructions"] == expected
         # No reset and no context filter: the destination continues with the full input (FR-007).
         target = requests[1]["input"]
         assert "Synthetic original source-only detail" in json.dumps(target)
@@ -1168,9 +1172,30 @@ def test_a3_after_a_transfer_through_routing_billing_sees_the_earlier_billing_ex
         assert controller.policy.active_agent_id == "b-entry"
         received = json.dumps(requests[-1]["input"])
         assert "Synthetic billing question" in received and "Synthetic alpha question" in received
-        assert requests[-1]["instructions"].endswith("Synthetic prompt for b-entry")
+        prompt = "Synthetic prompt for b-entry\n\n" + PASSED_ON
+        assert requests[-1]["instructions"].endswith(prompt)
         paths = [e.handover.path for e in controller.history.entries if e.kind == "handover"]
         assert paths == ["routing", "routing", "direct"]
+        await adapter.close()
+
+    asyncio.run(scenario())
+
+
+def test_a_handover_past_the_step_limit_is_still_refused(text_execution_case):
+    """No agent is offered one there any more (feature 659); the check stays as a safety net."""
+    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+
+    async def scenario():
+        controller = await setup()
+        await controller.submit_text("text-limit", "Synthetic question")
+        item = controller.queue.take(now=controller.utc_now())
+        item.steps = MAX_WORK_STEPS
+        destination = controller.policy.offered()[0]
+        source = controller.policy.slot
+        with pytest.raises(HandoverRefused) as refused:
+            await controller._apply_handoff(destination, item, source, StepActions(), "{}")
+        assert refused.value.record.reason == "refused_step_limit"
+        assert controller.policy.active_agent_id == source.active_agent_id
         await adapter.close()
 
     asyncio.run(scenario())
@@ -3167,8 +3192,10 @@ def test_a_voice_test_shows_the_agent_and_the_tool_only_in_the_console(
         # Routing hands over to b-entry, which uses the same tool twice and then answers.
         if len(requests) == 1:
             return handoff_to(body, "Synthetic beta routing"), {}
+        if len(requests) >= 4:
+            return None
         tool = next(t["name"] for t in body["tools"] if t["name"].startswith("public_"))
-        return (tool, {"inputs": {}}) if len(requests) < 4 else None
+        return tool, {"inputs": {}}
 
     monkeypatch.setattr(ConversationPolicy, "capability", capability)
     controls["route"] = route

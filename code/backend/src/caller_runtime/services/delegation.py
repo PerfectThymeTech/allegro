@@ -26,6 +26,8 @@ from caller_runtime.domain.conversation import (
 
 # Model steps of one work item, handovers and tool calls included.
 MAX_WORK_STEPS = 8
+# From this step on a handover would leave the next agent no step to answer (feature 659).
+ANSWER_STEP = MAX_WORK_STEPS - 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +59,8 @@ class WorkItem:
     offset_ms: float | None = None
     # Voice: the caller's transcript had not caught up when the transcription wait ended.
     untranscribed: bool = False
+    # An ordinary agent handed the request over (feature 659).
+    passed_on: bool = False
 
     def __post_init__(self) -> None:
         self.generation, self.agent_epoch = self.receipt.generation, self.receipt.agent_epoch
@@ -64,6 +68,10 @@ class WorkItem:
     @property
     def clarification_required(self) -> bool:
         return self.text is None
+
+    @property
+    def answer_now(self) -> bool:
+        return self.steps >= ANSWER_STEP
 
     def step(self, now: datetime) -> None:
         self.receipt.work.require(now)
