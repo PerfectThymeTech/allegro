@@ -11,8 +11,8 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-31
@@ -74,3 +74,6 @@ as a person's answer or approval.
 - 2026-12-31 — T006 checked: 187 management tests, the 31 end-to-end tests and the quick check pass on the tree with T004 to T006. The new end-to-end test fails when the console does not ask. The stand-in for the tool also needs a stand-in for its review, because no destination is approved in live yet. No new impact, scope unchanged
 - 2026-12-31 — regression {"requirement":"specs/007-shared-conversation-history/contracts/handover.md#quiet-handovers-fr-026-fr-027","test":"code/backend/tests/unit/test_conversation.py::test_a_text_turn_asks_the_model_only_for_handovers_and_the_answer","revision":"snapshot:c086f64c743f013570ac980a030fece503f53f794f3b402276a8a0a3cb5ca15c","expected":"In a text turn with a handover between agents without tools, the model gets only the requests for the handover and for the answer. The application itself shows that an agent is working, which agent took over and which tool is running, and no status line makes the answer later.","actual":"In a text turn with a handover between agents without tools, the model gets only the requests for the handover and for the answer. The application itself shows that an agent is working, which agent took over and which tool is running, and no status line makes the answer later.","result":"pass"}
 - 2026-12-31 — paused after T006: session time budget
+- 2026-12-31 — resumed: final scope check and converge
+- 2026-12-31 — final scope comparison: issue 660 and its comments, the approved design at 02c45fa5 and the full diff to main match. Only the ticks in the tasks, the ledger and the question file differ from the approved documents. No new impact, scope unchanged
+- 2026-12-31 — implementation complete
