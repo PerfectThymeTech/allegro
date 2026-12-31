@@ -264,8 +264,12 @@ def compose_instructions(
         str(agent["prompt"]),
         agent.get(prefix + "Addition") or "",
     ]
-    if mode == "speech" and any("report_progress" in part for part in parts):
-        parts[0] += "\n" + modality_defaults.NO_PROGRESS_RULE
+    if any("report_progress" in part for part in parts):
+        parts[0] += "\n" + (
+            modality_defaults.NO_PROGRESS_RULE
+            if mode == "speech"
+            else modality_defaults.NO_PROGRESS_TEXT_RULE
+        )
     parts[0] = with_agent_rule(parts[0])
     return "\n\n".join(part for part in parts if part.strip())
 
@@ -274,8 +278,9 @@ def instructions_fit(instructions: str) -> bool:
     """Whether composed instructions are within the limit. The line about progress reports, the
     fixed line and the request about being an AI come on top, so a published version at the limit
     still works. The name of the language that a call starts in doesn't count either."""
-    added = "\n" + modality_defaults.NO_PROGRESS_RULE
-    published = without_agent_rule(without_answer_request(instructions)).replace(added, "", 1)
+    published = without_agent_rule(without_answer_request(instructions))
+    for added in (modality_defaults.NO_PROGRESS_RULE, modality_defaults.NO_PROGRESS_TEXT_RULE):
+        published = published.replace("\n" + added, "", 1)
     published = re.sub(r"Start in [A-Z][a-z]+\.", "Start in .", published, count=1)
     return len(published.encode()) <= COMPOSED_LIMIT
 

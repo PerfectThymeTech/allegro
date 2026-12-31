@@ -1,6 +1,7 @@
 """Deterministic Cosmos container double and server-sent-event reader shared by the tests."""
 
 import copy
+import hashlib
 import json
 from dataclasses import dataclass, field
 
@@ -210,3 +211,17 @@ def live_closed(start: dict, session_id: str, seconds: float) -> str:
             "event_id": "event_closed",
         }
     )
+
+
+# How the model calls the action `public-lookup` of the tool `beta-tool`, which b-entry may use.
+LOOKUP = "public_" + hashlib.sha256(b"beta-tool:public-lookup").hexdigest()[:32]
+
+
+def answer_lookup(monkeypatch, result):
+    """Let every tool call of an agent return `result` without a network."""
+    from caller_runtime.services.conversation_policy import ConversationPolicy
+
+    async def capability(self, *args, **kwargs):
+        return result
+
+    monkeypatch.setattr(ConversationPolicy, "capability", capability)

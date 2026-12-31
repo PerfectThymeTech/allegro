@@ -159,24 +159,31 @@ def level_bars(name: str) -> rx.Component:
     )
 
 
-def typing_dots(status: str) -> rx.Component:
-    """Show three decorative dots that settle at full opacity beside the typing status."""
-    dots = rx.el.span(
-        rx.el.style(_DOT_CSS),
-        *(
-            rx.el.span(
-                width=var("sp-6"),
-                height=var("sp-6"),
-                background=var("text-ink"),
-                border_radius=var("r-pill"),
-                style={"--delay": f"{index * 200}ms"},
-            )
-            for index in range(3)
+def dots() -> rx.Component:
+    """Show three decorative dots that settle at full opacity after three rounds."""
+    return cast(
+        rx.Component,
+        rx.el.span(
+            rx.el.style(_DOT_CSS),
+            *(
+                rx.el.span(
+                    width=var("sp-6"),
+                    height=var("sp-6"),
+                    background=var("text-ink"),
+                    border_radius=var("r-pill"),
+                    style={"--delay": f"{index * 200}ms"},
+                )
+                for index in range(3)
+            ),
+            class_name="allegro-typing",
+            aria_hidden="true",
+            display="flex",
+            flex_shrink="0",
+            gap=f"{var('v-4')} {var('sp-4')}",
         ),
-        class_name="allegro-typing",
-        aria_hidden="true",
-        display="flex",
-        flex_shrink="0",
-        gap=f"{var('v-4')} {var('sp-4')}",
     )
-    return _row(status, dots)
+
+
+def typing_dots(status: str) -> rx.Component:
+    """Show the three dots beside the typing status."""
+    return _row(status, dots())

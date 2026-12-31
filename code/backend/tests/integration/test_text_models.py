@@ -199,7 +199,6 @@ async def test_a_published_change_reaches_only_new_conversations(talk, mode):
         fast_model=fast,
         mode=mode,
         capabilities=lambda _: [],
-        policy_tools=lambda _: [],
     )
     assert {agent.model for agent in agents.values()} == {strong}
     await talk.end()

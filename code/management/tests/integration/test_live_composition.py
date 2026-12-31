@@ -1285,7 +1285,7 @@ def test_only_the_v2_shell_asks_for_turn_timing(monkeypatch):
     for shell, settings in (
         ({}, None),
         (legacy, None),
-        (INT_SHELL, {"turnTiming": True}),
+        (INT_SHELL, {"turnTiming": True, "toolStatus": True}),
         (legacy, None),  # switched back
     ):
         options.clear()
@@ -1303,8 +1303,8 @@ def test_only_the_v2_shell_asks_for_turn_timing(monkeypatch):
         )
         run_relay(client, socket, permit)
         start = json.loads(sent[0])
-        # Only a voice test also asks when a request starts and ends.
-        voice = settings and settings | {"requestStatus": True}
+        # A text test asks when a tool runs, a voice test when a request starts and ends.
+        voice = settings and {"turnTiming": True, "requestStatus": True}
         assert start.get("settings") == voice and ("settings" in start) is bool(voice)
 
 

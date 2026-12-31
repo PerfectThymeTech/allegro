@@ -16,14 +16,6 @@ LANGUAGE_RULE: Final = (
     "at the start, two or more clear words. Names, numbers, accents and single words never count."
 )
 
-PROGRESS_RULES: Final = """Progress updates:
-- Call `report_progress` with still_working before any tool, MCP or external call, with a short \
-sentence about what you are doing.
-- Call `report_progress` with completed or failed only after the outcome is known, and with \
-cancellation_confirmed when the user cancelled and the cancellation is confirmed.
-- Call `report_progress` with waiting_for_input when you ask the user for something you need.
-- Keep each update to one plain sentence of at most 200 characters."""
-
 HANDOVER_RULES: Final = """Handover rules:
 - Before answering, check whether the request belongs to you. If a listed handover destination \
 fits better, hand over without telling the user.
@@ -40,6 +32,11 @@ ANNOUNCE_RULE: Final = "- After a handover, the receiving agent says briefly who
 NO_PROGRESS_RULE: Final = (
     "- There are no progress updates in voice calls: never report progress, even if another "
     "instruction asks for it."
+)
+# The same for the text platform rules: the application shows what is going on (feature 660).
+NO_PROGRESS_TEXT_RULE: Final = (
+    "- There are no progress updates in text conversations: never report progress, even if another "
+    "instruction asks for it. Say in your answer what you need and what failed."
 )
 
 WELCOME_PROMPT: Final = """You are the Welcome agent. You are the first agent the user meets.
@@ -159,9 +156,11 @@ code blocks and links.
 introductions.
 - """
     + LANGUAGE_RULE
-    + "\n\n"
-    + PROGRESS_RULES
-    + "\n\n"
+    + """
+- If you need something from the user, ask for it in your answer and end with that question. If \
+something failed, say so in your answer.
+
+"""
     + HANDOVER_RULES
 )
 
@@ -214,8 +213,10 @@ def layers(
         "addition": agent.get(prefix + "Addition"),
     }
     texts = {name: part if isinstance(part, str) else "" for name, part in parts.items()}
-    if mode == "speech" and any("report_progress" in text for text in texts.values()):
-        texts["platformRules"] += "\n" + NO_PROGRESS_RULE
+    if any("report_progress" in text for text in texts.values()):
+        texts["platformRules"] += "\n" + (
+            NO_PROGRESS_RULE if mode == "speech" else NO_PROGRESS_TEXT_RULE
+        )
     texts["platformRules"] = with_agent_rule(texts["platformRules"])
     return texts
 
@@ -227,5 +228,7 @@ def compose(settings: Mapping[str, Any] | None, agent: Mapping[str, Any], mode: 
 
 def composed_size(instructions: str) -> int:
     """The bytes of composed instructions that count towards `COMPOSED_LIMIT`: the fixed line about
-    being an AI comes on top, so a text at the limit stays valid."""
-    return len(without_agent_rule(instructions).encode("utf-8"))
+    being an AI and the line about progress reports in text come on top, so a text at the limit
+    stays valid."""
+    counted = without_agent_rule(instructions).replace("\n" + NO_PROGRESS_TEXT_RULE, "", 1)
+    return len(counted.encode("utf-8"))

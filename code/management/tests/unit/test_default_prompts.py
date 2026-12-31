@@ -84,14 +84,13 @@ def test_voice_rules_forbid_markup_and_text_rules_allow_formatting():
         assert word in text
 
 
-def test_only_the_text_platform_rules_carry_the_progress_rules():
-    assert default_prompts.PROGRESS_RULES + "\n\n" in default_prompts.TEXT_PLATFORM_RULES
-    assert "progress" not in default_prompts.VOICE_PLATFORM_RULES.lower()
-    progress = default_prompts.PROGRESS_RULES
-    # FR-021: still_working before any call; FR-022: final states only once known; waiting.
-    assert "report_progress` with still_working before any tool, MCP or external call" in progress
-    assert "completed or failed only after the outcome is known" in progress
-    assert "waiting_for_input when you ask the user" in progress
+def test_no_platform_rules_ask_for_progress_reports():
+    for rules in (default_prompts.VOICE_PLATFORM_RULES, default_prompts.TEXT_PLATFORM_RULES):
+        assert "progress" not in rules.lower()
+    # Feature 660, FR-003: the answer itself says what the agent needs and what failed.
+    text = default_prompts.TEXT_PLATFORM_RULES
+    assert "ask for it in your answer and end with that question" in text
+    assert "If something failed, say so in your answer." in text
 
 
 # Copied verbatim from specs/007-shared-conversation-history/contracts/handover.md.
@@ -112,14 +111,26 @@ def test_both_platform_rules_end_with_the_handover_rules():
         assert getattr(default_prompts, name).endswith("\n\n" + HANDOVER_RULES), name
 
 
-def test_a_voice_text_that_asks_for_reports_adds_a_line_to_the_platform_rules():
-    asks = "Rules\n" + default_prompts.PROGRESS_RULES
+def test_a_text_that_asks_for_reports_adds_the_line_of_its_channel_to_the_platform_rules():
+    asks = "Rules\nCall `report_progress` first."
     settings = {"voicePlatformRules": asks, "textPlatformRules": asks}
+    settings |= {"voiceGlobalPrompt": "", "textGlobalPrompt": ""}
     voice = default_prompts.layers(settings, {"prompt": "Own"}, "speech")
     assert voice["platformRules"] == f"{asks}\n{default_prompts.NO_PROGRESS_RULE}\n{AGENT_RULE}"
     assert voice["prompt"] == "Own"
     text = default_prompts.layers(settings, {"prompt": "Own"}, "text")
-    assert text["platformRules"] == f"{asks}\n{AGENT_RULE}"
+    line = default_prompts.NO_PROGRESS_TEXT_RULE
+    assert text["platformRules"] == f"{asks}\n{line}\n{AGENT_RULE}"
+    assert text["prompt"] == "Own"
+    # A text at the limit can still be published in text. In voice the line has always counted.
+    counted = {
+        mode: default_prompts.composed_size(
+            default_prompts.compose(settings, {"prompt": "Own"}, mode)
+        )
+        - len(f"{asks}\n\nOwn".encode())
+        for mode in ("speech", "text")
+    }
+    assert counted == {"speech": len("\n" + default_prompts.NO_PROGRESS_RULE), "text": 0}
 
 
 def test_the_composed_size_counts_the_announce_rule_only_when_enabled():
