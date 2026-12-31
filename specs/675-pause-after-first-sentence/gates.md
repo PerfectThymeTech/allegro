@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 4
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -89,3 +89,5 @@ as a person's answer or approval.
 - 2026-12-31 — plan and 3 tasks rechecked against the changed sentence: T001 already names the same limit and the same two cases, nothing else depends on the old sentence, and both are unchanged
 - 2026-12-31 — analyze pass 4 on commit 611c4d90: no finding; every requirement and measurable criterion has its task or the recorded run, and the plan, the log contract and the constitution fit
 - 2026-12-31 — analyze passed after 4 pass(es)
+- 2026-12-31 — approved for implementation by @marvinbuss: the design at commit 611c4d90 with the agent decisions Q4 to Q7, in https://github.com/PerfectThymeTech/allegro/pull/678#issuecomment-8257232302; the comment approves the changed sentence in advance if its check finds nothing new, and pass 4 found nothing
+- 2026-12-31 — by the same comment: Project checks is recorded as pending with the number of its run and not waited for
