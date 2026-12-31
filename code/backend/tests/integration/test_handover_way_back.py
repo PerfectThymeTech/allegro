@@ -12,6 +12,7 @@ import pytest
 
 from caller_runtime.services.delegation import DelegationQueue
 from tests.contract.test_text_endpoint import FIRST_REPLY, REPLY
+from tests.doubles import LOOKUP
 from tests.integration import test_handover_paths as paths
 from tests.integration.test_handover_boundaries import (
     MODES,
@@ -123,14 +124,21 @@ def names(request):
     return sorted(tool["name"] for tool in request.get("tools", []))
 
 
+@pytest.fixture
+def order_lookup(arrows_of_r16, monkeypatch):
+    """Order Status has a tool."""
+    monkeypatch.setattr(paths, "TOOL_USERS", ("bill-2",))
+
+
 @MODES
 async def test_a_loop_ends_with_an_answer_instead_of_an_error(
-    mode, admission_case, live_case, text_execution_case, runtime_revision_v2
+    mode, order_lookup, admission_case, live_case, text_execution_case, runtime_revision_v2
 ):
     revision = runtime_revision_v2()
     setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
     session = await start(mode, admission_case, live_case, text_execution_case)
     controller = session.controller
+    controller.capability_client = object()
     # Steps: Routing (1) and its handoff (2), Order Status (3, 4), Billing Desk (5, 6) and Order
     # Status again (7), which has no handover left.
     controls["wire_actions"] = [
@@ -143,7 +151,7 @@ async def test_a_loop_ends_with_an_answer_instead_of_an_error(
     assert applied(controller)[1:] == [(*TO_ENTRY, "peer"), (*TO_COLLEAGUE, "peer")]
     assert SENTENCE not in routing["instructions"] + first["instructions"]
     assert note(second) == SENTENCE
-    assert names(last) == []
+    assert LOOKUP in names(first) and names(last) == []
     assert SENTENCE not in last["instructions"]
     assert note(last).startswith("Answer the caller now")
     assert "Say what you can't do and what you can." in note(last)
@@ -198,19 +206,26 @@ def starting_at(monkeypatch, steps):
 @MODES
 @pytest.mark.parametrize("step", [6, 7, 8])
 async def test_a_request_that_nobody_handed_on_keeps_its_tools_in_the_last_steps(
-    mode, step, monkeypatch, admission_case, live_case, text_execution_case, runtime_revision_v2
+    mode,
+    step,
+    order_lookup,
+    monkeypatch,
+    admission_case,
+    live_case,
+    text_execution_case,
+    runtime_revision_v2,
 ):
     revision = runtime_revision_v2()
     setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
     session = await start(mode, admission_case, live_case, text_execution_case)
+    session.controller.capability_client = object()
     controls["wire_actions"] = [(hand(revision, "routing", "bill-2"), {})]
     await ask(session, text_execution_case, "Where is order 4711?")
     starting_at(monkeypatch, step - 1)
     await ask(session, text_execution_case, "And my invoice?")
-    before, request = streamed(requests)[-2:]
+    request = streamed(requests)[-1]
     assert bool(handover_tools(request)) is (step == 6)
-    kept = set(names(before)) - set(handover_tools(before))
-    assert (kept or mode == "speech") and set(names(request)) - set(handover_tools(request)) == kept
+    assert set(names(request)) - set(handover_tools(request)) == {LOOKUP}
     assert note(request).startswith("Answer the caller now") is (step > 6)
     assert "Say what you can't do" not in request["instructions"]
     assert session.controller.history.entries[-1].content == REPLY
