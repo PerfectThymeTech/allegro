@@ -56,3 +56,4 @@ as a person's answer or approval.
 - 2026-12-31 — plan changed for Q5, so tasks, analyze and approval were reset; issue, contract 003 and scope are unchanged; T003 rewritten to match step 2 of the plan
 - 2026-12-31 — analyze pass 3 on commit 4900a5fb: 0 findings, F3 resolved by Q5 A; all callers of the changed relay methods were checked
 - 2026-12-31 — analyze passed after 3 pass(es); waiting for approval, asked as Q6
+- 2026-12-31 — resumed for the comment with Q5 A, which was already integrated; compared issue 666, contract 003, the design and the full diff: scope unchanged; pull request 662 on the default branch leaves the planned places as they are; Q6 is still open, waiting for a person
