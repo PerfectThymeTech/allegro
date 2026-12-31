@@ -24,7 +24,7 @@ check comes from [quickstart.md](quickstart.md).
 
 **Independent test**: The table of T003.
 
-- [ ] T003 [US2] Start a new message at the new agent's first word when there is no pause of 0.3 seconds, in `code/management/management_app/services/voice_conversation.py` (FR-002, FR-005)
+- [X] T003 [US2] Start a new message at the new agent's first word when there is no pause of 0.3 seconds, in `code/management/management_app/services/voice_conversation.py` (FR-002, FR-005)
   First add a table to `code/management/tests/unit/test_voice_conversation_phrases.py`: the new agent goes on after 0.1 seconds, at once, and with a gap that only the times of the words show; "Okay. Let me check that." of the first agent stays whole although the change was announced early; without a complete sentence before them the words stay with the first agent (Q5); a second sentence of the first agent after a pause stands under the new agent (Q6). Each case checks the agent, the words and the times. Then build the rest of part 4 of the plan, and add it to `docs/architecture.md` (FR-008).
   Check: the commands of T002 pass; the new cases for a change without a pause fail without the change.
 
