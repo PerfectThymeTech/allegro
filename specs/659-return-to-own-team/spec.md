@@ -1,0 +1,169 @@
+# Feature Specification: An agent can return to its own team
+
+**Feature Branch**: `copilot/fix-agent-return-to-team-issue`
+
+**Issue**: #659
+
+**Created**: 2026-12-31
+
+**Status**: Draft
+
+**Input**: [An agent can't return to its own team, so callers are told to contact billing support](https://github.com/PerfectThymeTech/allegro/issues/659)
+
+**Observed**: In `int`, with revision R16 in a text conversation, Order Status answers a question about
+an order. The caller then asks about an invoice. Order Status tells the caller to contact billing
+support, although Billing Desk is the entry agent of the same community.
+
+**Expected**: Order Status hands over to Billing Desk, and the caller gets an answer in the same
+conversation. No editor has to draw an arrow for this.
+
+```sdd-scope
+{
+  "repair": true,
+  "expected": "After an answer from an agent that isn't the entry agent of its community, a question on another topic reaches the entry agent of that community, in text and in voice, without an arrow.",
+  "source": {
+    "kind": "contract",
+    "revision": "commit:cec3b28d5abb2c361cf2a81a458b760bdc7bec11",
+    "reference": "specs/007-shared-conversation-history/contracts/handover.md#shipped-handover-rules",
+    "authority": "Merged handover contract of feature 007: before answering, an agent checks whether the request belongs to it and hands over when another destination fits better."
+  },
+  "impact": {
+    "internalOnly": {"value": "no", "fact": "Callers reach an agent that they can't reach today, and editors see a new row in the Handovers tab."},
+    "intentChanged": {"value": "yes", "fact": "FR-008 of feature 007 lets an agent hand over within its community only along an arrow, and FR-010 of feature 587 kept that. The way back to the entry agent now needs no arrow."},
+    "interaction": {"value": "yes", "fact": "The Handovers tab of an agent shows a locked row for the entry agent of its community."},
+    "interface": {"value": "no", "fact": "No request, answer, event or stored field is added or changed. The new handover uses the existing kind for colleagues."},
+    "data": {"value": "no", "fact": "Nothing new is stored. The way back follows from the published community and its entry agent."},
+    "access": {"value": "yes", "fact": "An agent can hand over to the entry agent of its community, and so to its tools, also where an editor drew no arrow. A missing arrow no longer prevents this."},
+    "security": {"value": "no", "fact": "Every handover is still checked against the published configuration, and the receiving agent still has only its own tools."},
+    "privacy": {"value": "no", "fact": "Every agent of a conversation already sees the whole shared history. No new data is collected, shown or kept."},
+    "breaking": {"value": "no", "fact": "Published revisions stay valid and unchanged. Existing handovers stay offered."},
+    "destructive": {"value": "no", "fact": "Nothing is deleted."},
+    "irreversible": {"value": "no", "fact": "Reverting the change removes the way back. No stored data has to be repaired."}
+  }
+}
+```
+
+**Restores**: [FR-023 of `specs/007-shared-conversation-history`](../007-shared-conversation-history/spec.md)
+(a request reaches the agent that should handle it).
+
+**Changes**: [FR-008 of `specs/007-shared-conversation-history`](../007-shared-conversation-history/spec.md)
+(within a community only along an arrow) and
+[FR-010 of `specs/587-answer-sooner-voice`](../587-answer-sooner-voice/spec.md)
+(other agents keep their handovers), only for the way back to the entry agent.
+
+Acceptance scenarios: new cases for the way back in Billing and in the technical community, in text and voice, for a loop, for the exceptions and for the Handovers tab, listed below.
+
+Visual decision: one locked row in the Handovers tab, listed with the colleagues above connected communities, Routing and Goodbye. It names the entry agent and says that it is the entry agent of the community and can't be removed. If an arrow leads there, only the arrow's row is shown. The graph stays as it is.
+
+Diagram decision: not required
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - Change the topic within one community (Priority: P1)
+
+A caller asks about an order and then about an invoice, and gets both answers.
+
+**Why this priority**: It is the reported fault. Callers are sent elsewhere for help that this service offers.
+
+**Independent Test**: Use the communities and arrows of R16, let Order Status answer, then ask about an invoice.
+
+**Acceptance Scenarios**:
+
+1. **Given** Order Status answered and no arrow leads from it to Billing Desk, **When** the caller asks
+   about an invoice in text, **Then** Order Status can hand over to Billing Desk, and Billing Desk answers.
+2. **Given** the same in a voice call, **When** the caller asks about an invoice, **Then** the same happens.
+3. **Given** Device Repair answered and no arrow leads from it to Tech Desk, **When** the caller asks
+   something for Tech Desk, in text or voice, **Then** Tech Desk gets the request.
+
+---
+
+### User Story 2 - No passing back and forth (Priority: P1)
+
+A caller asks for something that no agent of the community can do, and is told so.
+
+**Why this priority**: The way back makes a loop between two agents possible where there was none.
+
+**Independent Test**: Let two agents of a community hand the same request to each other again and again.
+
+**Acceptance Scenarios**:
+
+1. **Given** the entry agent got the request from a colleague and can't help, and no other agent fits,
+   **When** it replies, **Then** it says so.
+2. **Given** two agents keep handing over the same request, **When** the existing limit is reached,
+   **Then** the next handover is refused, the work ends and the conversation stays usable.
+
+---
+
+### User Story 3 - See the way back in Agent Studio (Priority: P2)
+
+An editor sees that an agent can always return to the entry agent of its community.
+
+**Why this priority**: Without it, the tab would hide a handover that callers get.
+
+**Independent Test**: Open the Handovers tab of an agent without an arrow to its entry agent.
+
+**Acceptance Scenarios**:
+
+1. **Given** no arrow leads to the entry agent, **When** an editor opens the tab, **Then** a locked row
+   names the entry agent and says why it is there.
+2. **Given** an arrow leads there, **When** the editor opens the tab, **Then** the entry agent is listed
+   once, with the arrow that can be removed. After removing it, the locked row is shown.
+
+### Edge Cases
+
+- The agent is the entry agent itself: it gets no way back to itself.
+- The entry agent is disabled, missing or in another community: it isn't offered, and the row says why.
+- The agent or its community is disabled: nothing is offered, as today.
+- The community isn't routable: the way back is offered too, because Routing isn't involved.
+- An arrow to the entry agent exists: it is offered once.
+- The revision was published before this change, such as R16: the way back works without a new publish.
+- One request has parts for two agents: a handover back for the second part is still possible.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+- **FR-001**: An ordinary agent MUST always be offered the entry agent of its own community, without an
+  arrow, in text and in voice, unless it is that entry agent.
+- **FR-002**: The entry agent MUST be offered only once, also when an arrow leads to it. It MUST NOT be
+  offered when it or the community is disabled, or when it isn't a valid entry agent of the community.
+- **FR-003**: This MUST also hold in communities that aren't routable and in revisions that were
+  published earlier, without a new publish.
+- **FR-004**: The entry agent MUST answer the request or hand it on. If it can't help and no agent that it
+  can reach fits, it MUST say so.
+  [NEEDS CLARIFICATION: Q2, which agents of its community the entry agent can reach]
+- **FR-005**: Two agents MUST NOT pass a request back and forth without end. The existing limits of steps
+  and time for one request MUST apply to the way back.
+  [NEEDS CLARIFICATION: Q1, what stops a loop before these limits]
+- **FR-006**: Every handover over the way back MUST pass the same checks as any other handover, and it
+  MUST be recorded in the same way.
+- **FR-007**: The Handovers tab MUST show exactly the handovers that callers are offered, including the
+  way back, as the visual decision describes.
+- **FR-008**: The documentation for editors and operators MUST say that an agent can always return to the
+  entry agent of its community, and that a missing arrow doesn't prevent this.
+- **FR-009**: All other handovers MUST stay unchanged.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: With the communities and arrows of R16, a request for the entry agent reaches it from Order
+  Status and from Device Repair, in text and in voice: 4 of 4 cases.
+- **SC-002**: A forced loop between two agents ends at the existing limit in text and in voice, and the
+  next request in the same conversation is answered.
+- **SC-003**: For every shared example configuration, the Handovers tab and the calls list the same handovers.
+- **SC-004**: Before release, the conversation from the issue is repeated in Test Lab in text and voice, and
+  the result is recorded. The caller isn't told to contact billing support.
+
+## Out of scope
+
+- New arrows in existing configurations, and changes to the graph view.
+- Changes to the limits of steps and time.
+- Handovers to other communities, and what Routing reaches.
+
+## Assumptions
+
+- R16 isn't in the repository. Its communities and arrows are taken from the issue: Billing Desk and Tech
+  Desk are the entry agents, and no arrow leads back to them.
+- Tests decide whether the handover is offered, allowed and carried out. Whether the real model chooses it
+  is checked in Test Lab, because no evaluation suite exists yet.
