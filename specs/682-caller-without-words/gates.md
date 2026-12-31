@@ -1,9 +1,9 @@
 ---
 feature: 682-caller-without-words
 issue: 682
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,6 @@ as a person's answer or approval.
 
 - 2026-12-31 — agent decision (visual): no new visual and no diagram; the pages stay as they are
 - 2026-12-31 — clarify round 1: 3 question(s) posted
+- 2026-12-31 — resumed: the issue, the linked specs, the design and the full diff were compared; the scope and the evidence track are unchanged
+- 2026-12-31 — clarify round 1: 3 answered, 0 deferred, by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/685#issuecomment-8256340504
+- 2026-12-31 — clarify passed after 1 round: a fresh scan found nothing left to ask

@@ -2,7 +2,7 @@
 feature: 682-caller-without-words
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P682-C1
 ---
 
@@ -79,7 +79,12 @@ None.
 
 ## Settled
 
-None.
+All three answers are from @marvinbuss in [one comment](https://github.com/PerfectThymeTech/allegro/pull/685#issuecomment-8256340504) and apply to revision
+`588446ea5b1462e7dd63a40d4c06d34078725ebf`.
+
+- Q1: A, every failure except a conversation that is too long; one second of waiting if the model is busy or can't be reached. Covers: [FR-002](spec.md#functional-requirements).
+- Q2: A, once more in the runtime, no change in the console. Covers: [FR-006](spec.md#functional-requirements).
+- Q3: A, 30 seconds together. Covers: [FR-004](spec.md#functional-requirements).
 
 ## Presentation record
 

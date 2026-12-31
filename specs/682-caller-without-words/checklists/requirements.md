@@ -14,7 +14,7 @@
 ## Requirement Completeness
 
 - [x] No [NEEDS CLARIFICATION] markers remain
-- [ ] Requirements are testable and unambiguous
+- [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
 - [x] All acceptance scenarios are defined
@@ -24,13 +24,13 @@
 
 ## Feature Readiness
 
-- [ ] All functional requirements have clear acceptance criteria
+- [x] All functional requirements have clear acceptance criteria
 - [x] User scenarios cover primary flows
 - [x] Feature meets measurable outcomes defined in Success Criteria
 - [x] No implementation details leak into specification
 
 ## Notes
 
-- The two open items wait for clarify round 1: which reasons get a second request
-  (FR-002), text conversations (FR-006), and the time for both requests (FR-004).
+- Clarify round 1 settled which reasons get a second request (FR-002), text conversations
+  (FR-006), and the time for both requests (FR-004).
 - The log event and two file names are in the spec because the issue names them.

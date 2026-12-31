@@ -86,6 +86,7 @@ one whose answers can't be used twice in a row.
 1. **Given** an answer that can't be used, **When** the second answer for the same turn is fine, **Then** the caller says it, and the call goes on.
 2. **Given** two answers in a row that can't be used for the same turn, **When** the second one arrives, **Then** the call ends as failed, as today.
 3. **Given** a second request, **When** it is sent, **Then** it has the same conversation as the first, and what Allegro said is in it only once.
+4. **Given** a text conversation, **When** one answer can't be used or goes on without words and the second is fine, **Then** the conversation goes on; after two such answers it ends as an error, as today.
 
 ---
 
@@ -112,6 +113,16 @@ one whose answers can't be used twice in a row.
 - The conversation is too long for the model: a second request can't help, so the call
   ends at once with this reason.
 
+## Clarifications
+
+### Session 2026-12-31
+
+Answers of @marvinbuss in [the pull request](https://github.com/PerfectThymeTech/allegro/pull/685#issuecomment-8256340504):
+
+- Q1: Which failures of the caller's model get the one second request in a voice call? → A: Every failure except a conversation that is too long. If the model is busy or can't be reached, the second request waits one second.
+- Q2: What should happen in a text conversation when the answer can't be used, also when it goes on without words? → A: The runtime asks the model once more. After a second such answer the conversation ends as an error, as today. No change in the console.
+- Q3: How long may both requests of one turn take together? → A: 30 seconds together. A request that uses up all of the time gets no second one.
+
 ## Requirements
 
 ### Functional Requirements
@@ -120,16 +131,23 @@ one whose answers can't be used twice in a row.
   spoken, it waits. The call goes on by the rules for a caller that chose to wait.
 - **FR-002 Asked once more**: When an answer of the caller's model can't be used for
   another reason, the model is asked once more for the same turn, with the same
-  conversation. A turn has at most two requests. Which reasons this includes is open (Q1).
+  conversation. This includes an answer that is incomplete, not readable or too late, a
+  refused request, and a model that is busy or can't be reached. In the last two cases, the
+  second request waits one second. A conversation that is too long for the model gets no
+  second request. A turn has at most two requests.
 - **FR-003 Then it ends**: When the second answer can't be used either, the call ends as
   failed, with the same message to the console as today.
 - **FR-004 Limits stay**: Second requests count toward the limit of 200 requests in a
-  call. How long both requests may take together is open (Q3).
+  call. Both requests of a turn and the second between them take at most 30 seconds
+  together, as one request today. If the first request uses up this time, there is no second
+  one, and the call ends with this reason.
 - **FR-005 Reason in the log**: When the caller's model ended the call, the event
   `evaluation.caller_voice` keeps its result `failed` and also names the fixed code of the
   last refusal. It never has text of the conversation. All other calls have no such code.
-- **FR-006 Text conversations**: A text conversation can end in the same way. What changes
-  there is open (Q2).
+- **FR-006 Text conversations**: When an answer of a text caller's model can't be used,
+  also because it goes on without words, the runtime asks the model once more within the same
+  30 seconds. After a second such answer, the conversation ends as an error, as today. A
+  busy or unreachable model stays as it is: the console already waits and asks again.
 - **FR-007 Documentation**: The maintained documentation describes the wait, the second
   request and the reason in the log.
 
@@ -141,7 +159,9 @@ one whose answers can't be used twice in a row.
   Allegro said reaches the model once in each request.
 - **SC-003**: With two such answers in a row, the call ends as today, and every such log
   entry has a code from the fixed list.
-- **SC-004**: Known test text appears in no log entry.
+- **SC-004**: With a text caller whose answer can't be used once, the conversation gets its
+  next message in the same request of the console.
+- **SC-005**: Known test text appears in no log entry.
 
 ## Assumptions
 
