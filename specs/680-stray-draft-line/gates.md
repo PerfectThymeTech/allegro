@@ -2,11 +2,11 @@
 feature: 680-stray-draft-line
 issue: 680
 awaiting: agent
-clarify: pending
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
+plan: done
+tasks: done
+analyze: in-progress
 analyze_passes: 0
 accepted_risks: 0
 approval: pending
@@ -51,3 +51,6 @@ as a person's answer or approval.
 - 2026-12-31 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-31 — clarify reopened: a second discarded design trial showed that SC-001 could not hold at 320 pixels, because the header itself is 20.5 pixels higher there with a draft
 - 2026-12-31 — agent decision Q2: the distance from the header to the title is measured, and the higher header at 320 pixels stays as it is — the stray line does not cause it and the issue does not ask for it
+- 2026-12-31 — clarify passed again: a fresh scan after agent decision Q2 found no remaining questions
+- 2026-12-31 — plan created or updated
+- 2026-12-31 — tasks created or updated
