@@ -16,7 +16,7 @@ to Q1.
 
 **Independent test**: With a missing published voice, a text conversation and a call start.
 
-- [ ] T001 [US2] Reproduce the refused conversations against FR-007 of `specs/606-voice-per-language/spec.md` with the failing test `code/backend/tests/integration/test_named_revision.py::test_a_missing_general_voice_stops_no_conversation`; expected failure: every start is refused because the runtime doesn't load the published version; fix task T002
+- [X] T001 [US2] Reproduce the refused conversations against FR-007 of `specs/606-voice-per-language/spec.md` with the failing test `code/backend/tests/integration/test_named_revision.py::test_a_missing_general_voice_stops_no_conversation`; expected failure: every start is refused because the runtime doesn't load the published version; fix task T002
   One test with three cases on the live version, each with the general voice `gone`: a text conversation; a call expected in German with an offered German voice, which must request that voice; and a call without one, which must request the default voice. `gone` must never be in what is sent to the voice model. Only this test is pushed, so that the failure can be seen.
   Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/integration/test_named_revision.py` fails in these three cases only. Record it with `gates.py log`.
 - [ ] T002 [US2] Fix the start of conversations so that FR-007 of `specs/606-voice-per-language/spec.md` holds again and the default voice replaces a missing general one (FR-007 to FR-009 of this feature) in `code/backend/src/caller_runtime/domain/configuration.py` and `domain/voices.py`; rerun `code/backend/tests/integration/test_named_revision.py::test_a_missing_general_voice_stops_no_conversation`

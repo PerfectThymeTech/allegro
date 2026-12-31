@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -66,3 +66,4 @@ as a person's answer or approval.
 - 2026-12-31 — approved for implementation by @marvinbuss at 51ef12ac with the agent decisions of Q9: https://github.com/PerfectThymeTech/allegro/pull/657#issuecomment-8238841785
 - 2026-12-31 — approval direction: Project checks is recorded as pending with the number of its run, without waiting. The pull request stays a draft until converge is done
 - 2026-12-31 — scope compared on resume: the issue, the cited requirements, the approved design and the diff are unchanged, and no code has changed
+- 2026-12-31 — reproduction {"requirement":"specs/606-voice-per-language/spec.md#FR-007","test":"code/backend/tests/integration/test_named_revision.py::test_a_missing_general_voice_stops_no_conversation","revision":"snapshot:a9b9a96bdd077a18312bd55bb715e8ad609e498420486fcf9a069411e7f7f71b","expected":"With a published voice that is no longer offered, the settings open, Channels names the voice and lets the editor choose another one, and calls start with the default voice","actual":"The runtime refuses the published version, so a text conversation, a call with a voice for its language and a call without one do not start","result":"fail"}
