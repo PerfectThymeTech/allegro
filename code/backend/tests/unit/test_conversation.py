@@ -3181,6 +3181,112 @@ def test_a_voice_test_shows_the_agent_and_the_tool_only_in_the_console(
     asyncio.run(scenario())
 
 
+def expiring_customer_system(service, clock, noticed_by):
+    """The real client for customer systems; the session expires while its call is running."""
+    from types import SimpleNamespace
+
+    import httpx
+
+    from caller_runtime.adapters.capability_client import ConversationCapabilityClient
+
+    class Credentials:
+        async def get_token(self, scope):
+            if noticed_by == "call":
+                clock.advance(121)
+            return SimpleNamespace(
+                token="synthetic-token", expires_on=clock.utc_now().timestamp() + 900
+            )
+
+    async def dispatch(request):
+        assert noticed_by == "timeout"
+        clock.advance(121)
+        raise httpx.ReadTimeout("synthetic-timeout")
+
+    return ConversationCapabilityClient(
+        endpoint="https://management.fixture.example",
+        approved_hosts=frozenset({"management.fixture.example"}),
+        audience="11111111-2222-4333-8444-555555555555",
+        credential=Credentials(),
+        admission=service,
+        utc_now=clock.utc_now,
+        transport=httpx.MockTransport(dispatch),
+    )
+
+
+@pytest.mark.parametrize("noticed_by", ["call", "timeout"])
+def test_an_expiry_during_a_call_to_a_customer_system_keeps_its_reason_in_voice(
+    live_case, text_execution_case, noticed_by
+):
+    from caller_runtime.services.admission import AdmissionError
+    from caller_runtime.services.conversation import ConversationExecutor
+    from caller_runtime.services.conversation_policy import ConversationPolicy
+
+    service, repository, clock, socket, opened = live_case
+    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+
+    def route(body):
+        if len(requests) == 1:
+            return handoff_to(body, "Synthetic beta routing"), {}
+        return LOOKUP, {"inputs": {}}
+
+    controls["route"] = route
+
+    async def scenario():
+        original, segment = await opened()
+        slot = await service.check_output(original.session_id, original.owner_epoch, generation=1)
+        controller = ConversationExecutor(
+            policy=ConversationPolicy(
+                slot=slot, snapshot=service.configuration.pin(), admission=service
+            ),
+            text_adapter=adapter,
+            utc_now=clock.utc_now,
+            capability_client=expiring_customer_system(service, clock, noticed_by),
+        )
+        event = segment.protocol.accept(
+            json.dumps(
+                {
+                    "type": "session.delegation.created",
+                    "delegation": {
+                        "id": "delegation-expiry",
+                        "type": "delegation",
+                        "target": "client",
+                    },
+                    "offset_ms": 10,
+                }
+            )
+        )
+        await controller.submit_delegation(segment, event, task_text="Synthetic clear request")
+        with pytest.raises(AdmissionError) as failure:
+            await controller.process_next(emit=emit)
+        assert failure.value.code == "session_expired" and clock.seconds == 121
+        assert not [message for message in messages if message["type"] == "error"]
+        await segment.close()
+        await controller.close()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("noticed_by", ["call", "timeout"])
+def test_an_expiry_during_a_call_to_a_customer_system_ends_a_text_conversation_as_before(
+    admission_case, text_execution_case, noticed_by
+):
+    service, repository, container, clock, permit, cache = admission_case
+    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+    controls["wire_actions"] = [(LOOKUP, {"inputs": {}})]
+
+    async def scenario():
+        controller = await setup()
+        controller.capability_client = expiring_customer_system(service, clock, noticed_by)
+        await controller.submit_text("text-expiry", "Synthetic clear request")
+        assert await controller.process_next(emit=emit)
+        assert clock.seconds == 121
+        assert (messages[-1]["type"], messages[-1]["code"]) == ("error", "work_unavailable")
+        assert not await controller.process_next(emit=emit)
+        await controller.close()
+
+    asyncio.run(scenario())
+
+
 def test_status_lines_are_short_few_and_only_for_voice(text_execution_case, monkeypatch):
     from caller_runtime.services.conversation import ProgressState
     from caller_runtime.services.conversation_policy import ConversationPolicy

@@ -24,6 +24,7 @@ from tests.contract.test_recording_media import window
 from tests.contract.test_voice_endpoint import (
     WORKLOAD,
     authority_slots,
+    expire_in_relay,
     general_commentary,
     provider_event,
     refusal,
@@ -592,6 +593,37 @@ def test_every_failure_frees_the_place(endpoint, asked, cause, monkeypatch):
             until(socket, "error")
     released(endpoint)
     assert logged(endpoint) == ("failure", "disconnected" if cause == "lost" else "failed")
+
+
+@pytest.mark.parametrize("method", ["next_event", "send_audio", "append_context"])
+def test_an_expiry_that_the_voice_relay_notices_first_closes_as_expired(
+    endpoint, asked, method, monkeypatch
+):
+    from caller_runtime.adapters.gpt_live import GptLiveSession
+
+    begin, _ = expire_in_relay(endpoint, monkeypatch, method)
+    relayed, passed_on = getattr(GptLiveSession, method), []
+
+    async def noted(self, *arguments, **options):
+        try:
+            return await relayed(self, *arguments, **options)
+        except Exception as error:
+            passed_on.append(error.args[0])
+            raise
+
+    monkeypatch.setattr(GptLiveSession, method, noted)
+    with connect(endpoint) as socket:
+        ready = opened(endpoint, socket)
+        if method == "append_context":
+            turn(socket, ready)
+        begin()
+        error = until(socket, "error")
+        with pytest.raises(WebSocketDisconnect) as failure:
+            until(socket, "ended")
+    # The close code alone is sometimes right by chance: another task can notice the expiry too.
+    assert passed_on[0] == "session_expired"
+    assert (failure.value.code, error["reason"]) == (4401, "session_expired")
+    released(endpoint)
 
 
 @pytest.mark.parametrize("result", ["stopped", "time_limit"])

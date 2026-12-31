@@ -446,6 +446,14 @@ class TestAdmissionService:
             ):
                 raise AdmissionError("work_deadline_exceeded")
 
+    def expired(self, slot: TestSlot) -> bool:
+        """Whether the session is over because it expired; an end marked before that comes first."""
+        try:
+            self._business(slot, self._now(), None, media=True)
+        except AdmissionError as error:
+            return error.code == "session_expired"
+        return False
+
     async def _change(
         self,
         session_id: str,

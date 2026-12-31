@@ -1061,6 +1061,14 @@ class ConversationExecutor:
         if self.listening is not None:
             self.listening.renewed(slot.idle_expires_at)
 
+    def _renewed_slot(self) -> TestSlot:
+        """The slot with the idle limit of its last renewal, which `policy.slot` doesn't get."""
+        slot = self.policy.slot
+        if self.listening is None:
+            return slot
+        newest = max(slot.idle_expires_at, self.listening.idle_deadline)
+        return slot.model_copy(update={"idle_expires_at": newest})
+
     @property
     def working(self) -> bool:
         """A delegation is accepted or running. A given answer whose rest is only watched isn't."""
@@ -2560,6 +2568,13 @@ class ConversationExecutor:
                         error=type(error).__name__,
                         code=code,
                     )
+                if (
+                    ending
+                    and self.policy.slot.mode == "speech"
+                    and self.policy.admission.expired(self._renewed_slot())
+                ):
+                    # The voice endpoint closes the call with this reason.
+                    raise AdmissionError("session_expired") from None
                 if self._closing_started or self.context_limit:
                     return True
                 await self._work_error(

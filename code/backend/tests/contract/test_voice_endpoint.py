@@ -178,7 +178,12 @@ def refusal(socket):
             if event["type"] == "error":
                 errors.append(event)
             else:
-                assert event["type"] in {"audio.credit", "agent.changed"}
+                assert event["type"] in {
+                    "audio.credit",
+                    "transcript.delta",
+                    "agent.changed",
+                    "progress",
+                }
     return errors, failure.value.code
 
 
@@ -553,6 +558,220 @@ def test_a_stop_during_running_work_is_not_reported_as_failed_work(endpoint, mon
         assert (message["type"], message.get("cleanupStatus")) == ("ended", "complete")
     events = endpoint.client.app.state.telemetry.events
     assert "test.work" not in {event["event"] for event in events}
+
+
+def expire_in_relay(endpoint, monkeypatch, method):
+    """Let the voice relay notice the expiry first, in its next call of `method`.
+
+    Returns `begin`, which starts that call, and an event for the moved clock. Nothing else runs
+    between the moved clock and the relay's own check of the session.
+    """
+    from caller_runtime.adapters.gpt_live import GptLiveSession
+
+    relayed, started, expired = getattr(GptLiveSession, method), asyncio.Event(), threading.Event()
+
+    async def expiring(self, *arguments, **options):
+        await started.wait()
+        if not expired.is_set():
+            endpoint.clock.advance(121)
+            expired.set()
+        return await relayed(self, *arguments, **options)
+
+    monkeypatch.setattr(GptLiveSession, method, expiring)
+    return partial(endpoint.client.portal.call, started.set), expired
+
+
+@pytest.mark.parametrize("ping", [False, True], ids=["only_waits", "ping"])
+def test_an_expiry_that_the_voice_relay_notices_first_closes_as_expired(
+    endpoint, monkeypatch, ping
+):
+    begin, expired = expire_in_relay(endpoint, monkeypatch, "next_event")
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1))
+        ready = socket.receive_json()
+        assert ready["type"] == "ready"
+        wait_for_failed_greeting(endpoint)
+        begin()
+        if ping:
+            wait_for(expired.is_set)
+            socket.send_json(
+                {"type": "ping", "sequence": 1, "sessionId": ready["sessionId"], "nonce": "late"}
+            )
+        # A `pong` would fail in `refusal`: a `ping` doesn't keep an expired session alive.
+        errors, code = refusal(socket)
+    assert (code, [error["reason"] for error in errors]) == (4401, ["session_expired"])
+
+
+def test_an_expiry_that_the_relay_of_sound_notices_first_closes_as_expired(endpoint, monkeypatch):
+    begin, _ = expire_in_relay(endpoint, monkeypatch, "send_audio")
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1))
+        ready = socket.receive_json()
+        assert ready["type"] == "ready"
+        wait_for_failed_greeting(endpoint)
+        socket.send_bytes(struct.pack(">BII", 1, ready["generation"], 1) + b"\x05\0" * 480)
+        begin()
+        errors, code = refusal(socket)
+    assert (code, [error["reason"] for error in errors]) == (4401, ["session_expired"])
+
+
+@pytest.mark.parametrize(
+    ("cause", "expected"),
+    [
+        ("lost_authority", (4403, ["session_terminal"])),
+        ("closed_voice_model", (4502, ["model_unavailable"])),
+    ],
+)
+def test_the_first_cause_stays_when_the_session_expires_before_the_connection_closes(
+    endpoint, monkeypatch, cause, expected
+):
+    from caller_runtime.services.admission import TestAdmissionService
+    from caller_runtime.services.conversation_policy import SpeechSegments
+
+    lost, fail = asyncio.Event(), SpeechSegments._fail
+
+    async def watch(self, session_id, owner_epoch, *, stopped, observed):
+        await lost.wait()
+        self.fence_local(session_id)
+        endpoint.clock.advance(121)
+
+    async def failing(self):
+        await fail(self)
+        endpoint.clock.advance(121)
+
+    monkeypatch.setattr(TestAdmissionService, "watch", watch)
+    monkeypatch.setattr(SpeechSegments, "_fail", failing)
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1))
+        assert socket.receive_json()["type"] == "ready"
+        wait_for_failed_greeting(endpoint)
+        if cause == "lost_authority":
+            endpoint.client.portal.call(lost.set)
+        else:
+            closed = {
+                "type": "session.closed",
+                "reason": "connection_lost",
+                "usage": {"seconds": 1},
+            }
+            provider_event(endpoint, closed)
+        errors, code = refusal(socket)
+    assert endpoint.clock.seconds >= 121
+    assert (code, [error["reason"] for error in errors]) == expected
+
+
+def ask_for_work(endpoint, socket):
+    """Start the voice call and let GPT-Live hand over one request."""
+    socket.send_json(endpoint.message(1))
+    ready = socket.receive_json()
+    assert ready["type"] == "ready"
+    wait_for_failed_greeting(endpoint)
+    endpoint.controls["prepare"] = False
+    provider = endpoint.provider_sockets[0]
+    socket.send_bytes(struct.pack(">BII", 1, ready["generation"], 1) + b"\x05\0" * 480)
+    wait_for(lambda: any(e["type"] == "session.input_audio.append" for e in provider.sent))
+    provider_event(
+        endpoint,
+        {
+            "type": "session.input_transcript.delta",
+            "delta": "Synthetic caller request",
+            "start_ms": 20,
+            "end_ms": 60,
+            "event_id": "event_input",
+        },
+    )
+    provider_event(
+        endpoint,
+        {
+            "type": "session.delegation.created",
+            "delegation": {"id": "delegation-1", "type": "delegation", "target": "client"},
+            "offset_ms": 60,
+        },
+    )
+
+
+@pytest.mark.parametrize("noticed_by", [1, 2, 3, "timeout"])
+def test_an_expiry_that_the_work_on_a_request_notices_first_closes_as_expired(
+    endpoint, monkeypatch, noticed_by
+):
+    """The work runs into the expiry in its first, second or third check, or in a timeout."""
+    from caller_runtime.adapters.capability_client import CapabilityTimeout
+    from caller_runtime.services.admission import TestAdmissionService
+    from caller_runtime.services.conversation import ConversationExecutor
+
+    execute, business = ConversationExecutor._execute, TestAdmissionService._business
+    working, checks = set(), []
+
+    async def executing(self, item, emit):
+        if noticed_by == "timeout":
+            endpoint.clock.advance(121)
+            raise CapabilityTimeout("capability_unavailable")
+        working.add(asyncio.current_task())
+        await execute(self, item, emit)
+
+    def checking(self, slot, now, work, *, media=False):
+        if asyncio.current_task() in working:
+            checks.append(work)
+            if len(checks) == noticed_by:
+                # Nothing else runs between the moved clock and this check.
+                endpoint.clock.advance(121)
+                now = self._now()
+        business(self, slot, now, work, media=media)
+
+    monkeypatch.setattr(ConversationExecutor, "_execute", executing)
+    monkeypatch.setattr(TestAdmissionService, "_business", checking)
+    with endpoint.connect() as socket:
+        ask_for_work(endpoint, socket)
+        errors, code = refusal(socket)
+    assert endpoint.clock.seconds >= 121
+    assert (code, [error["reason"] for error in errors]) == (4401, ["session_expired"])
+
+
+def test_failed_work_is_no_expiry_when_the_idle_time_was_renewed(endpoint, monkeypatch):
+    from caller_runtime.services.conversation import ConversationExecutor
+
+    async def executing(self, item, emit):
+        # The conversation still knows the idle limit from its start or its last handover.
+        slot = self.policy.slot
+        endpoint.clock.advance(slot.idle_seconds - 1)
+        await self._renew_idle(slot.generation)
+        endpoint.clock.advance(2)
+        assert slot.idle_expires_at < endpoint.clock.utc_now() < slot.expires_at
+        raise RuntimeError("capability_unavailable")
+
+    monkeypatch.setattr(ConversationExecutor, "_execute", executing)
+    with endpoint.connect() as socket:
+        ask_for_work(endpoint, socket)
+        errors, code = refusal(socket)
+    assert (code, [error["reason"] for error in errors]) == (
+        4502,
+        ["runtime_unavailable", "model_unavailable"],
+    )
+
+
+def test_the_first_cause_stays_when_failed_work_ends_the_call_before_the_session_expires(
+    endpoint, monkeypatch
+):
+    from caller_runtime.services.conversation import ConversationExecutor
+
+    work_error = ConversationExecutor._work_error
+
+    async def executing(self, item, emit):
+        raise RuntimeError("capability_unavailable")
+
+    async def reporting(self, *arguments, **options):
+        endpoint.clock.advance(121)
+        await work_error(self, *arguments, **options)
+
+    monkeypatch.setattr(ConversationExecutor, "_execute", executing)
+    monkeypatch.setattr(ConversationExecutor, "_work_error", reporting)
+    with endpoint.connect() as socket:
+        ask_for_work(endpoint, socket)
+        errors, code = refusal(socket)
+    assert endpoint.clock.seconds >= 121
+    assert (code, [error["reason"] for error in errors]) == (
+        4502,
+        ["runtime_unavailable", "model_unavailable"],
+    )
 
 
 @pytest.mark.parametrize("stop_first", [False, True])
