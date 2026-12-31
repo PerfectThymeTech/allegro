@@ -2,11 +2,13 @@
 feature: 655-native-checks-skip
 gate: analyze
 round: 2
-status: open
+status: answered
 presentation_id: P655-2
 ---
 
 # Implementation approval
+
+**Answered** by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/658#issuecomment-8238868674): Q8: A, approve.
 
 ## Q8: Implementation approval
 

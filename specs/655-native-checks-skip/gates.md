@@ -1,7 +1,7 @@
 ---
 feature: 655-native-checks-skip
 issue: 655
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -60,3 +60,6 @@ as a person's answer or approval.
 - 2026-12-31 — plan and tasks checked again against the corrected spec; still 5 tasks
 - 2026-12-31 — analyze pass 2: no findings, also in the second look of the independent review
 - 2026-12-31 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-31 — resumed with the approval; issue, its comment, linked rule, approved design and diff compared: nothing changed since the approval question
+- 2026-12-31 — Q8: approved for implementation by marvinbuss, also as owner of the pipeline and its security: https://github.com/PerfectThymeTech/allegro/pull/658#issuecomment-8238868674
+- 2026-12-31 — marvinbuss asked to record Project checks as pending with the number of its run, not to wait for it, and to keep the pull request a draft until converge is done
