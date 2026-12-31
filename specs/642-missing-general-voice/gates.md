@@ -1,13 +1,13 @@
 ---
 feature: 642-missing-general-voice
 issue: 642
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -60,3 +60,6 @@ as a person's answer or approval.
 - 2026-12-31 — agent decision Q7 (I2, LOW): the tasks name the fields as the data model does — one name for each field
 - 2026-12-31 — analyze pass 2 at 4bca8d25: 1 finding, LOW, no size limit exceeded; settled as an agent decision
 - 2026-12-31 — agent decision Q8 (O1, LOW): the dependencies also say that T002 comes before T005 — its test through both applications needs the fixed runtime
+- 2026-12-31 — analyze pass 3 at 51ef12ac: no findings, no size limit exceeded
+- 2026-12-31 — clarify answers Q1 and Q2 came from https://github.com/PerfectThymeTech/allegro/pull/657#issuecomment-8238477970
+- 2026-12-31 — analyze passed after 3 pass(es); waiting for approval

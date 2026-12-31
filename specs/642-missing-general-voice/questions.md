@@ -1,60 +1,39 @@
 ---
 feature: 642-missing-general-voice
-gate: clarify
-round: 1
-status: answered
-presentation_id: P642C1
+gate: analyze
+round: 3
+status: open
 ---
 
-# Open questions: clarify round 1
+# Implementation approval
 
-Answer both in one pull request comment, for example: `@copilot P642C1 Q1: A, Q2: A`. `yes` accepts a
-recommendation. An omitted question stays open.
+## Q9: Implementation approval
 
-## Ready
+**Question:** Do you approve the spec, plan, and tasks at `51ef12ac` for implementation? Approving also confirms these agent decisions: a notice directly above the voice cards names the missing voice and the voice used instead (as for the voice of a language); Q3: a draft with a missing voice can still be saved with other changes and tested with the default voice (only publishing is refused, as you answered in Q2); Q4: your answer to Q2 also covers an expected language that has left the list (such a draft couldn't be opened otherwise); Q5: the tasks also correct the sentences of the configuration guide that become wrong (the constitution asks for it); Q6: one more test runs a missing voice through both applications, one tests such a draft on Channels, and T007 also changes the test application (the spec promises these cases); Q7: the tasks name the fields as the data model does (one name for each field); Q8: T002 comes before T005 (its test needs the fixed runtime).
 
-## Q1: Calls with a missing voice
+**Recommended:** A, approve. Seven tasks, and the runtime comes first. With a voice that is offered, calls start exactly as today.
 
-**Question:** Should this bug fix also change the runtime, so that calls use the default voice when the published voice is no longer offered? (FR-007)
+What to read first: the [plan](plan.md), sections *Runtime*, *Console: what is accepted* and *Release
+and rollback*. The [spec](spec.md) and the [tasks](tasks.md) hold the rest.
 
-Why it matters: The issue says that the runtime already does this. It doesn't: a temporary test showed that it refuses the whole published version. After such an update, neither calls nor text conversations would start.
+- **Your case is tested first.** I tried the first test in a temporary copy. Today a text
+  conversation, a call with a voice for its language and a call without one are all refused. With the
+  planned change all three start. No product code has changed in this pull request yet.
+- **One suggestion of the issue is solved differently.** Channels doesn't read the status before the
+  draft. A saved draft opens without the voice list instead, so it also opens while the runtime can't
+  be reached. The other half stays: every successful read of the status is remembered.
+- **Release order matters.** Both applications need this fix before, or in the same release as, the
+  first removal of a voice.
 
-**Recommended:** Option A: The issue expects calls to go on. It is a small change, and the console and the runtime are updated together.
+Why it matters: implementation starts automatically once you approve.
 
-| Option | Description |
-| --- | --- |
-| A | Yes, in this pull request. The runtime accepts the version, and calls use the default voice. |
-| B | No, change only the console here. A separate issue covers the runtime, and until then no conversation starts with a missing voice. |
-
-Depends on: none. Covers: [FR-007 to FR-009](spec.md#functional-requirements).
-Scope, premises and consequences: today the runtime only falls back for the voice of a single language (#634). With A, a missing voice is never sent to the voice model.
-
-## Q2: Saved draft with a missing voice
-
-**Question:** What should happen when a saved draft has a new voice that was never published, and that voice isn't in the list or the list can't be read? (FR-010)
-
-Why it matters: Today such a draft can't be opened. Channels shows "Settings unavailable", so the editor can't choose another voice there. It is the same dead end as in the issue, but the issue doesn't mention it.
-
-**Recommended:** Option A: The editor loses nothing and can repair the draft, and a voice that isn't offered still can't be published.
+Approval doesn't authorize a merge.
 
 | Option | Description |
 | --- | --- |
-| A | Open the draft and refuse only publishing. If the list has lost the voice, Channels names it. If the list can't be read, the draft is shown read-only. |
-| B | Open the draft with the published voice instead of the missing one, and say so. |
-| C | Keep refusing the draft. Only the case after a restart is fixed, by reading the list first. |
+| A | Approve: comment `@copilot approve` on the pull request. |
+| B | Request changes: comment `@copilot Q9: B` and describe them, or name an agent decision to overturn. |
 
-Depends on: none. Covers: [FR-010 and the second edge case](spec.md#edge-cases).
-Scope, premises and consequences: it applies to the general voice and to voices for single languages. The issue's own case, an offered voice after a restart, is fixed with every option.
-
-## Answers
-
-By @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/657#issuecomment-8238477970) on 2026-12-30, for `P642C1`:
-
-- Q1: A. The runtime is the more important half, and its case is tested first.
-- Q2: A.
-
-## Presentation
-
-```json
-{"gate": "clarify", "revision": "commit:eb5e5bc0f375f125ec00f270da66e74bdc160071", "presentation_id": "P642C1", "ready_ids": ["Q1", "Q2"], "prior_ids": []}
-```
+The answers to Q1 and Q2 are in
+[@marvinbuss's comment](https://github.com/PerfectThymeTech/allegro/pull/657#issuecomment-8238477970)
+and in the clarifications of the [spec](spec.md).
