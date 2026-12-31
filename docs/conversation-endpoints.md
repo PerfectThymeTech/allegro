@@ -109,7 +109,9 @@ sequenceDiagram
   retained context is at most 256 KiB. Voice audio frames are at most 1,920 bytes of PCM and flow
   under credits. Violations fail with `limit_exceeded`.
 - **Errors.** One vocabulary of eight public codes, each with a fixed `reason` from a closed list.
-  Details (store errors, provider bodies, verification details) are never returned.
+  Details (store errors, provider bodies, verification details) are never returned. A voice session
+  that ended because it expired closes with `session_expired`, whichever part of the runtime notices
+  the expiry first.
 
 | Code | HTTP | WebSocket close | Reasons |
 |------|------|-----------------|---------|

@@ -2560,6 +2560,13 @@ class ConversationExecutor:
                         error=type(error).__name__,
                         code=code,
                     )
+                if (
+                    ending
+                    and self.policy.slot.mode == "speech"
+                    and self.policy.admission.expired(self.policy.slot)
+                ):
+                    # The voice endpoint closes the call with this reason.
+                    raise AdmissionError("session_expired") from None
                 if self._closing_started or self.context_limit:
                     return True
                 await self._work_error(
