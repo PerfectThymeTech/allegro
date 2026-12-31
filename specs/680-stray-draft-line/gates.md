@@ -1,0 +1,47 @@
+---
+feature: 680-stray-draft-line
+issue: 680
+awaiting: agent
+clarify: in-progress
+clarify_rounds: 0
+plan: pending
+tasks: pending
+analyze: pending
+analyze_passes: 0
+accepted_risks: 0
+approval: pending
+approved_by:
+implement: pending
+converge: pending
+converge_passes: 0
+converge_gap_passes: 0
+updated: 2026-12-31
+---
+
+# Gate ledger: 680-stray-draft-line
+
+This file records the human-gated loops for this feature. Agents update the
+front matter with `.specify/extensions/agentic/scripts/python/gates.py`, and
+the `SDD gates` CI check reads it before merge. Mark a gate as passed only
+after its requirements are met. *Who decided* in `REVIEW.md` says what counts
+as a person's answer or approval.
+
+| Key | Meaning |
+| --- | --- |
+| `awaiting` | Who must act next: `human` (open questions), `agent`, or `none` |
+| `clarify` | `passed` only when a fresh clarify scan finds **no** remaining questions |
+| `analyze` | `passed` only when a fresh analyze pass reports **no** unresolved findings |
+| `accepted_risks` | LOW/MEDIUM analyze findings that the human explicitly accepted (listed below) |
+| `approval` | The human approved the plan and tasks for implementation |
+| `converge` | `/speckit-converge` reported `Converged` |
+| `converge_gap_passes` | Nonconverging passes since the last explicit answer to the converge gate, across sessions |
+
+## Accepted risks
+
+<!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
+
+## History
+
+- 2026-12-31 — agent decision (visual): nothing is added, the two stray texts go away, because the header already shows the state of the draft
+- 2026-12-31 — reproduction in the browser: with a draft open the line was visible in all 18 combinations of three pages, two themes and three window widths, and the title stood 24 pixels too low; the word Loading was visible on all 5 pages checked in the new and in the old console
+- 2026-12-31 — design trial, discarded: with the usual way of hiding text alone, Loading stayed visible on Dashboard and Test of the old console, because these two pages do not have that style; with the style added there, both texts were hidden everywhere and stayed available to a screen reader
