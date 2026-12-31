@@ -10,7 +10,7 @@ uv run --directory code/backend --no-sync python -m pytest -q \
   tests/unit/test_agent_composition.py tests/unit/test_configuration_cache.py \
   tests/contract/test_text_endpoint.py tests/contract/test_modality_defaults.py \
   tests/integration/test_handover_boundaries.py tests/integration/test_record_privacy.py \
-  tests/integration/test_content_privacy.py
+  tests/integration/test_content_privacy.py tests/integration/test_tool_status.py
 uv run --directory code/management --no-sync python -m pytest -q \
   tests/unit/test_default_prompts.py tests/unit/test_tool_status.py tests/unit/test_backend_connection.py \
   tests/integration/test_live_composition.py tests/browser/test_lab_text_cue.py \

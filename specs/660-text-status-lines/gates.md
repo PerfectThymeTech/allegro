@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -48,3 +48,4 @@ as a person's answer or approval.
 - 2026-12-31 — scope reassessed on resume: issue, linked authority and artifacts are unchanged, no code exists yet, and the answers stay within the recorded impacts
 - 2026-12-31 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-31 — plan created or updated
+- 2026-12-31 — tasks created or updated
