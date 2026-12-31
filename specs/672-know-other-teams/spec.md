@@ -31,8 +31,8 @@ the caller gets the answer from Order Status in the same conversation.
     "internalOnly": {"value": "no", "fact": "Callers reach an agent that they are not sent to today, and a note in the Instructions tab changes."},
     "intentChanged": {"value": "yes", "fact": "The contract of feature 007 describes Routing to an agent only by the names of the communities. Agent descriptions were meant for colleagues and Routing only."},
     "interaction": {"value": "yes", "fact": "Callers who change the topic get another agent. The note under the handover description in Agent Studio names more readers."},
-    "interface": {"value": "unknown", "fact": "No request, answer or event of the service changes. Whether an agent can hand over to Routing without naming a community depends on Q1."},
-    "data": {"value": "unknown", "fact": "The text comes from the published revision. Whether an unfinished handover without a named community has to be stored in a text conversation depends on Q1."},
+    "interface": {"value": "no", "fact": "No request, answer or event that a client sees changes. The choice not sure exists only between the service and the model, and it isn't recorded as a community."},
+    "data": {"value": "yes", "fact": "A stored text conversation keeps an unfinished handover through Routing. This existing field can now also say not sure. Nothing else is stored, and published revisions stay as they are."},
     "access": {"value": "no", "fact": "Which agents and tools a caller can reach from an agent, directly or through Routing, stays the same."},
     "security": {"value": "no", "fact": "Every handover is still checked against the published configuration, and the receiving agent still has only its own tools."},
     "privacy": {"value": "no", "fact": "Descriptions are written by editors and hold no caller data. No new data is collected, shown or kept."},
@@ -48,14 +48,37 @@ the caller gets the answer from Order Status in the same conversation.
 
 **Changes**: the text for Routing in the
 [handover contract of `specs/007-shared-conversation-history`](../007-shared-conversation-history/contracts/handover.md),
-and who reads an agent's description (FR-029 there). Q1 decides whether FR-008 there, which asks an agent
-to name a community, changes too.
+who reads an agent's description (FR-029 there), and what an unsure agent does (FR-008 there): it no longer has
+to name one community.
 
 Acceptance scenarios: new cases for each team of R16 without a connection to the others, in text and voice, for an unsure agent, for many communities and for a request that is too large, listed below.
 
 Visual decision: only the wording of the note under the handover description in the Instructions tab. It also names the agents of other communities as readers, for every agent, including entry agents.
 
 Diagram decision: not required
+
+## Clarifications
+
+### Session 2026-12-31
+
+- Q: What does an agent do if it can't handle a request and isn't sure which team can? (Q1) → A: Option A, as one
+  more choice, "not sure", next to the names of the teams. Routing then chooses among these teams only.
+  (@marvinbuss, [answer](https://github.com/PerfectThymeTech/allegro/pull/676#issuecomment-8255357579))
+- Q: How long may the text about the other teams be, and what gives way first? (Q2) → A: Option A, at most 1,000
+  characters. All teams stay named. What their agents do is shortened first, then what the teams do, equally for
+  all. In R16 the whole text stays well below the limit, because every character is sent with each request. The
+  change stays small: a fixed length for the descriptions of the agents is fine. (@marvinbuss, [answer](https://github.com/PerfectThymeTech/allegro/pull/676#issuecomment-8255357579))
+- Q: Should an agent also learn what the agents of a directly connected team do? (Q3) → A: Option A. Connected
+  teams get the same text with the same limit. (@marvinbuss, [answer](https://github.com/PerfectThymeTech/allegro/pull/676#issuecomment-8255357579))
+- Q: How long is Routing limited to these teams after "not sure"? → A: As after a named team today: until it hands
+  the request over, also if it asks the caller a question first, or until it has to answer in the last step.
+  (agent decision Q4)
+- Q: What happens to "not sure" if the request would be too large? → A: The handover is sent exactly as today, so
+  without this choice as well. (agent decision Q5)
+- Q: Is the description of a connected team shortened too? → A: No, it stays as long as today. Only the text about
+  its agents is added, as far as it fits. (agent decision Q6)
+- Q: Does the shipped platform rule that asks an agent to name a community change? → A: No. Published revisions
+  have their own copy, so the handover itself has to say what "not sure" is for. (agent decision Q7)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -89,9 +112,11 @@ A caller asks for something that the agent can't handle, and the agent can't tel
 **Acceptance Scenarios**:
 
 1. **Given** an agent can't handle a request and isn't sure who can, **When** it decides, **Then** it is told
-   to hand over to Routing instead of refusing. How it does this depends on Q1.
+   to hand over to Routing with the choice "not sure" instead of refusing or guessing.
 2. **Given** a revision with its own copy of the platform rules, such as R16, **When** a conversation runs,
    **Then** the agent is told the same, without a change by an editor.
+3. **Given** an agent chose "not sure", **When** Routing gets the request, **Then** it can hand over only to agents
+   of the communities that the agent could have named, also after it asked the caller a question.
 
 ---
 
@@ -105,8 +130,8 @@ A configuration with many communities and long descriptions still runs, with all
 
 **Acceptance Scenarios**:
 
-1. **Given** more descriptions than fit, **When** the text is built, **Then** it keeps its limit and still
-   names every community that it names today.
+1. **Given** more descriptions than fit, **When** the text is built, **Then** it keeps its limit, still
+   names every community that it names today, and what the agents do is shortened first.
 2. **Given** a request that is too large only because of the new text, **When** it is sent, **Then** the new
    text is left out, today's text stays, and no handover is lost.
 
@@ -117,7 +142,11 @@ A configuration with many communities and long descriptions still runs, with all
 - A community is disabled, not routable or has no usable entry agent: it isn't mentioned, as today.
 - The agent's community is connected to every other one: Routing isn't offered, as today.
 - The request is still too large without the new text: then handovers are left out as today.
-- A handover to another community is already running: Routing keeps its limits as today.
+- A handover to a named community is already running: Routing keeps its limits as today.
+- Only one other community can be reached through Routing: "not sure" then has the same effect as its name.
+- A community is directly connected: its handover also says what its agents do. "Not sure" doesn't cover it.
+- A text conversation is continued later while Routing still has a "not sure" request: the limit still holds,
+  with the communities of the revision that is then used.
 - The revision was published before this change: the new text appears without a new publish.
 
 ## Requirements *(mandatory)*
@@ -125,17 +154,20 @@ A configuration with many communities and long descriptions still runs, with all
 ### Functional Requirements
 
 - **FR-001**: The handover to Routing MUST tell an ordinary agent what each community that it can name does,
-  and what the enabled agents of that community do, in text and in voice.
-- **FR-002**: The agent MUST be told to hand over to Routing also when it can't handle a request and isn't
-  sure who can. How it does this depends on Q1.
-- **FR-003**: The text MUST have a fixed maximum length. Every community that is named today MUST still be
-  named. The length and what gives way first depend on Q2.
-- **FR-004**: If a request to the model would be too large, the new text MUST be left out before any
-  handover, and today's text MUST be used instead. The log MUST say so.
+  and what the enabled agents of that community do. The handover to a directly connected community MUST also say
+  what the enabled agents of that community do. Both hold in text and in voice.
+- **FR-002**: Next to the communities, the handover to Routing MUST offer one more choice, "not sure", and say that
+  it is for a request that the agent can't handle if it isn't sure which of them can. Routing MUST then choose
+  only among these communities, for as long as it is limited after a named community today.
+- **FR-003**: The text of a handover MUST have at most 1,000 characters. Every community that is named today MUST
+  still be named. What the agents do MUST be shortened first, then what the communities do, equally for all.
+  With the communities of R16 the text MUST have at most 500 characters.
+- **FR-004**: If a request to the model would be too large, the new text and the choice "not sure" MUST be left out
+  before any handover, and today's text MUST be used instead. The log MUST say so.
 - **FR-005**: FR-001 to FR-004 MUST hold for revisions that are already published, also with their own
   platform rules.
 - **FR-006**: Who may reach whom MUST NOT change, directly or through Routing. Every handover MUST pass
-  the same checks and be recorded as today.
+  the same checks and be recorded as today. A "not sure" handover is recorded without a community.
 - **FR-007**: The note in the Instructions tab and the documentation MUST say that agents of other communities
   read an agent's description too.
 
@@ -144,11 +176,11 @@ A configuration with many communities and long descriptions still runs, with all
 ### Measurable Outcomes
 
 - **SC-001**: With the communities and arrows of R16, the handover to Routing at Tech Desk names orders and
-  deliveries.
+  deliveries, with at most 500 characters.
 - **SC-002**: For each of the 4 working agents of R16, in text and in voice, the handover to Routing says what
   the other community and its agents do: 8 of 8 cases.
-- **SC-003**: With the largest allowed configuration, the text keeps its limit, and every handover that is
-  offered today is still offered.
+- **SC-003**: With the largest allowed configuration, the text keeps its limit of 1,000 characters, and every
+  handover that is offered today is still offered.
 - **SC-004**: After the deployment, the recorded call "E2E 09" reaches Order Status.
 
 ## Out of scope
@@ -156,6 +188,7 @@ A configuration with many communities and long descriptions still runs, with all
 - New connections or arrows, and changes to existing configurations.
 - What Routing itself is told, and what the voice assistant is told.
 - Changes to the limits of steps, time and input size.
+- Changes to the shipped platform rules (Q7).
 
 ## Assumptions
 

@@ -2,22 +2,28 @@
 feature: 672-know-other-teams
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: K672-1
 ---
 
 # Open questions: clarify round 1
 
-Three decisions need a person. Answer all of them in one comment on the pull request, for example:
+@marvinbuss answered all three questions in one comment: [answer](https://github.com/PerfectThymeTech/allegro/pull/676#issuecomment-8255357579).
 
-`@copilot K672-1 Q1: A, Q2: yes, Q3: B`
+| Question | Answer | Added by him |
+| --- | --- | --- |
+| Q1 | A | One more choice, "not sure", next to the names of the teams. Routing then chooses among these teams only. |
+| Q2 | A | In R16, the whole text should stay well below the limit. Every character is sent with each request. |
+| Q3 | A | None |
 
-`yes` accepts the recommendation. Questions that you leave out stay open. To defer one, write
-`defer Q3: <reason>`.
+For the whole change he added: keep it small. If the shortening needs much code, cut the descriptions of the agents
+at a fixed length.
+
+The questions below are kept as they were asked.
 
 "Team" means a community in Agent Studio.
 
-## Ready
+## Settled
 
 ## Q1: An unsure agent
 
