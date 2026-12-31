@@ -1274,8 +1274,9 @@ the existing codes, or `503 status_unavailable`. The full body is in the
 A published revision may carry `conversationSettings` (schema 2.1.0): `voice`, `maxOutputTokens`
 and `idleTimeoutSeconds`. The runtime applies them when a session is admitted and keeps them for
 that session's life, so a later publication changes only new sessions. An absent value means the
-environment default; `maxOutputTokens` is capped at `CALLER_MAX_OUTPUT_TOKENS`. A revision with a
-voice outside the catalog or a value outside the limits is refused when the runtime installs it.
+environment default; `maxOutputTokens` is capped at `CALLER_MAX_OUTPUT_TOKENS`. A revision with
+a value outside the limits is refused when the runtime installs it, but one whose voice left the
+catalog still loads.
 
 Schema 2.6.0 adds two optional values for voice calls: `expectedLanguage`, the name of a language in
 the voice catalog such as `German`, and `languageVoices`, one voice for single languages such as
@@ -1283,12 +1284,13 @@ the voice catalog such as `German`, and `languageVoices`, one voice for single l
 
 1. the voice that was picked for this call,
 2. the voice in `languageVoices` for the language of the call, while the catalog has it,
-3. `voice`, otherwise the environment default.
+3. `voice`, while the catalog has it,
+4. the environment default.
 
 The language of a call is `expectedLanguage`, or English without it. If the caller speaks another
-language, the voice stays and speaks that language. The runtime checks only the form of both values:
-a voice or a language that left the catalog doesn't keep a version from loading, and the call then
-uses the voice that is used otherwise.
+language, the voice stays and speaks that language. The runtime checks only the form of `voice`
+and of these two values: a voice or a language that left the catalog doesn't keep a version from
+loading, and a call goes on with the next voice of the list. Text conversations use no voice.
 
 ## Observability
 

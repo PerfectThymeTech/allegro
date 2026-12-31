@@ -66,6 +66,15 @@ GERMAN = {"expectedLanguage": "German", "languageVoices": {"German": "nuri"}}
             None,
             ("Klingon", "alloy"),
         ),
+        ({"voice": "gone"}, None, ("English", "alloy")),
+        (GERMAN | {"voice": "gone"}, None, ("German", "nuri")),
+        (GERMAN | {"voice": "gone", "expectedLanguage": "French"}, None, ("French", "alloy")),
+        (
+            {"voice": "gone", "expectedLanguage": "German", "languageVoices": {"German": "lost"}},
+            None,
+            ("German", "alloy"),
+        ),
+        ({"voice": "gone"}, "ripple", ("English", "ripple")),
     ],
     ids=[
         "no choice",
@@ -76,6 +85,11 @@ GERMAN = {"expectedLanguage": "German", "languageVoices": {"German": "nuri"}}
         "a picked voice",
         "a voice that left the catalog",
         "a language that left the catalog",
+        "a general voice that left the catalog",
+        "a language voice instead of a missing general one",
+        "a language without a voice and a missing general one",
+        "both voices left the catalog",
+        "a picked voice instead of a missing general one",
     ],
 )
 def test_a_call_starts_with_the_voice_of_its_language(settings, picked, expected):
