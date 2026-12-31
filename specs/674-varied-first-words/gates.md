@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -72,3 +72,6 @@ as a person's answer or approval.
 - 2026-12-31 — resumed: T005
 - 2026-12-31 — Scope compared on resume: the issue text, the approved spec, plan and tasks and the full diff agree. The only differences from the plan are the two already logged for T005. Impacts and the track stay the same, and no gate reopens.
 - 2026-12-31 — T005 done on the code of 40e84af0: its complete named check passed with 724 tests, the quick check passed with 1712 tests and 12 skipped in its last part, and the documentation check passed with 177 diagrams after Chromium was prepared
+- 2026-12-31 — regression {"requirement":"specs/583-natural-voice-texts/spec.md#FR-003","test":"code/management/tests/unit/test_default_voice_rules.py::test_the_voice_reacts_first_and_mentions_checking_only_before_a_lookup","revision":"snapshot:e6709994f3b90a302ced9d92e560c7e37ac8e63bb5b32a1d0b39cbd7f1c812bc","expected":"The first words of an answer react to what the caller said, short and varied. Words about checking come only before a lookup, in at most a third of the answers and never twice in a row. The question whether Allegro is an AI is answered once, and the written conversation has no marks for sounds.","actual":"The first words of an answer react to what the caller said, short and varied. Words about checking come only before a lookup, in at most a third of the answers and never twice in a row. The question whether Allegro is an AI is answered once, and the written conversation has no marks for sounds.","result":"pass"}
+- 2026-12-31 — scope compared before the end of the implementation: issue 674, the approved design and the full diff agree; no new impact, no new follow-up task and no gate reopens
+- 2026-12-31 — implementation complete
