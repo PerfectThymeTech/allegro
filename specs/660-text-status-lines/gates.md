@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -63,3 +63,4 @@ as a person's answer or approval.
 - 2026-12-31 — approved for implementation by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/662, spec, plan and tasks at 02c45fa5 with the agent decisions Q4 to Q8 and the points in Q9
 - 2026-12-31 — directions with the approval: note Project checks as pending with the number of its run and don't wait for it; the pull request stays a draft until converge is done; the manual check in int comes after the next deployment, not before the merge
 - 2026-12-31 — scope reassessed on resume: issue, linked authority and approved design are unchanged, the diff has only feature documents, and T001 stays within the recorded impacts
+- 2026-12-31 — reproduction {"requirement":"specs/007-shared-conversation-history/contracts/handover.md#quiet-handovers-fr-026-fr-027","test":"code/backend/tests/unit/test_conversation.py::test_a_text_turn_asks_the_model_only_for_handovers_and_the_answer","revision":"snapshot:9802d50eafde649549352e578e0e241195981ed0c4043e127e902ab341da7dc4","expected":"In a text turn with a handover between agents without tools, the model gets only the requests for the handover and for the answer. The application itself shows that an agent is working, which agent took over and which tool is running, and no status line makes the answer later.","actual":"A turn with one handover makes 4 requests to the model instead of 2, a turn without a handover makes 2 instead of 1, and a turn with two handovers makes 6 instead of 3, because each agent first writes a status line.","result":"fail"}

@@ -11,7 +11,7 @@ import pytest
 from caller_runtime.domain.ai_introduction import AGENT_RULE, answer_request
 from caller_runtime.services import modality_defaults
 from caller_runtime.services.speech_parts import ANSWER_NOTE, FIRST_NOTE, REST_NOTE
-from tests.doubles import model_capped, model_reply, model_stream
+from tests.doubles import LOOKUP, answer_lookup, model_capped, model_reply, model_stream
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
 from tests.unit.test_admission import live_case as live_case
@@ -1052,16 +1052,16 @@ def test_a_refused_handoff_is_recorded_and_the_requesting_agent_hears_why(
 
 
 def test_a1_a6_a_colleague_sees_earlier_facts_and_tool_results_without_a_new_call(
-    text_execution_case,
+    text_execution_case, monkeypatch
 ):
+    answer_lookup(monkeypatch, {"status": "Order A-100 is shipped."})
     setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
 
     async def scenario():
         controller = await setup()
+        controller.capability_client = object()
         # b-entry's sorted destinations: b-peer (handover_0), Goodbye, Routing.
-        controls["wire_actions"] = [
-            ("report_progress", {"state": "completed", "message": "Order A-100 is shipped."})
-        ]
+        controls["wire_actions"] = [(LOOKUP, {"inputs": {}})]
         await controller.submit_text("text-a1", "My order number is A-100.")
         await controller.process_next(emit=emit)
         controls["wire_actions"] = [("handover_0", {})]
@@ -1073,8 +1073,8 @@ def test_a1_a6_a_colleague_sees_earlier_facts_and_tool_results_without_a_new_cal
         assert "My order number is A-100." in json.dumps(received)
         # A6: the earlier tool call and its result are there too, so no new call is needed.
         calls = [item["name"] for item in received if item.get("type") == "function_call"]
-        assert calls == ["report_progress", "handover_0"]
-        assert "Status (completed): Order A-100 is shipped." in json.dumps(received)
+        assert calls == [LOOKUP, "handover_0"]
+        assert "Order A-100 is shipped." in json.dumps(received)
         assert len(requests) == 4
         await adapter.close()
 
@@ -1137,6 +1137,72 @@ def test_a_chain_routing_entry_colleague_stays_within_the_step_limit(text_execut
         assert all("Synthetic chain request" in json.dumps(r["input"]) for r in requests)
         assert [i["output"] for i in requests[2]["input"] if "output" in i] == ["applied"] * 2
         await adapter.close()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("path", "asked"),
+    [
+        # Routing answers, hands over to b-entry, or b-entry hands on to b-peer.
+        ([], 1),
+        (["Synthetic beta routing"], 2),
+        (["Synthetic beta routing", "b-peer"], 3),
+    ],
+)
+def test_a_text_turn_asks_the_model_only_for_handovers_and_the_answer(
+    text_execution_case, path, asked
+):
+    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+    status = {"state": "still_working", "message": "I'm looking into order 4711."}
+    ahead = list(path)
+
+    def route(body):
+        # An agent that can write a status line does so before it hands over or answers.
+        names = [tool["name"] for tool in body["tools"]]
+        if "report_progress" in names and body["input"][-1].get("output") != '"reported"':
+            return "report_progress", status
+        return (handoff_to(body, ahead.pop(0)), {}) if ahead else None
+
+    controls["route"] = route
+    controls["initial_flow"] = True
+
+    async def scenario():
+        controller = await setup()
+        await controller.submit_text("text-order", "Can you check order 4711 for me?")
+        assert await controller.process_next(emit=emit)
+        assert messages[-1]["type"] == "text.completed" and not ahead
+        assert len(requests) == asked
+        assert not [message for message in messages if message["type"] == "progress"]
+        kinds = [entry.kind for entry in controller.history.entries]
+        assert kinds == ["user_text", *["handover"] * len(path), "agent_answer"]
+        await adapter.close()
+
+    asyncio.run(scenario())
+
+
+def test_a_text_agent_that_still_reports_progress_loses_only_that_message(text_execution_case):
+    from caller_runtime.observability import Telemetry
+
+    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+    controls["telemetry"] = telemetry = Telemetry("caller-runtime", "local")
+    words = "I'm looking into order 4711."
+    controls["wire_actions"] = [
+        ("report_progress", {"state": "still_working", "message": words}),
+    ]
+
+    async def scenario():
+        controller = await setup()
+        await controller.submit_text("text-report", "Synthetic order request")
+        assert await controller.process_next(emit=emit)
+        assert [message["type"] for message in messages] == ["error"] and len(requests) == 1
+        failures = [e for e in telemetry.events if e["event"] == "test.work.failure"]
+        assert [event["error_code"] for event in failures] == ["progress_unavailable"]
+        await controller.submit_text("text-next", "Synthetic next request")
+        assert await controller.process_next(emit=emit)
+        assert messages[-1]["type"] == "text.completed" and len(requests) == 2
+        assert words not in json.dumps([messages, telemetry.events])
+        await controller.close()
 
     asyncio.run(scenario())
 
@@ -2790,147 +2856,6 @@ def test_voice_history_condensed_control_carries_no_fields():
         server_control(valid | {"text": "Synthetic condensed account"})
 
 
-def progress_actions(*pairs):
-    return [("report_progress", {"state": state, "message": message}) for state, message in pairs]
-
-
-def tool_outputs(request):
-    return [
-        item["output"]
-        for item in request["input"]
-        if isinstance(item, dict) and item.get("type") == "function_call_output"
-    ]
-
-
-def test_report_progress_validates_streams_and_lets_the_agent_continue(
-    text_execution_case, admission_case
-):
-    from caller_runtime.observability import Telemetry
-
-    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
-    controls["telemetry"] = telemetry = Telemetry("caller-runtime", "local")
-    controls["wire_actions"] = progress_actions(
-        ("still_working", "Checking the order status."),
-        ("bogus", "Not a state."),
-        ("completed", ""),
-        ("completed", "x" * 201),
-        ("still_working", "Still checking."),
-        ("waiting_for_input", "Which order do you mean?"),
-        ("completed", "Your order was updated."),
-    )
-
-    async def scenario():
-        controller = await setup()
-        await controller.submit_text("text-progress", "Synthetic order request")
-        assert await controller.process_next(emit=emit)
-        progress = [message for message in messages if message["type"] == "progress"]
-        assert [(p["messageId"], p["state"], p["text"]) for p in progress] == [
-            ("text-progress", "still_working", "Checking the order status."),
-            ("text-progress", "waiting_for_input", "Which order do you mean?"),
-            ("text-progress", "completed", "Your order was updated."),
-        ]
-        # Every call answers the model, which then continues; the turn still completes.
-        assert [tool_outputs(request)[-1] for request in requests[1:]] == [
-            '"reported"',
-            '"refused"',
-            '"refused"',
-            '"refused"',
-            '"reported"',
-            '"reported"',
-            '"reported"',
-        ]
-        assert messages[-1]["type"] == "text.completed"
-        tools = [tool["name"] for tool in requests[0]["tools"]]
-        assert "report_progress" in tools
-        schema = next(t for t in requests[0]["tools"] if t["name"] == "report_progress")
-        assert schema["parameters"]["properties"]["state"]["enum"] == [
-            "still_working",
-            "waiting_for_input",
-            "completed",
-            "failed",
-            "cancellation_confirmed",
-        ]
-        # Final and waiting states enter history before the answer; still_working does not.
-        entries = controller.history.entries
-        assert [e.items()[0]["content"] for e in entries if e.kind == "progress"] == [
-            "Status (waiting_for_input): Which order do you mean?",
-            "Status (completed): Your order was updated.",
-        ]
-        assert entries[-1].kind == "agent_answer"
-        assert (
-            entries[-1].content
-            == "I'm your digital assistant \u2013 Synthetic shared streamed reply"
-        )
-        reasons = [
-            (event["outcome"], event["reason_code"])
-            for event in telemetry.events
-            if event["event"] == "test.progress"
-        ]
-        assert reasons == [
-            ("success", "still_working"),
-            ("failure", "rate_limited"),
-            ("success", "waiting_for_input"),
-            ("success", "completed"),
-        ]
-        assert "Checking the order" not in json.dumps(telemetry.events)
-        await controller.close()
-
-    asyncio.run(scenario())
-
-
-def test_progress_rate_limit_repeats_still_working_after_ten_seconds_and_drops_stale(
-    text_execution_case, admission_case
-):
-    from types import SimpleNamespace
-
-    from caller_runtime.domain.conversation import WorkBudget
-    from caller_runtime.observability import Telemetry
-    from caller_runtime.services.conversation import ProgressState
-
-    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
-    service, repository, container, clock, permit, cache = admission_case
-    controls["telemetry"] = telemetry = Telemetry("caller-runtime", "local")
-
-    async def scenario():
-        controller = await setup()
-        work = WorkBudget(clock.utc_now(), clock.utc_now() + timedelta(seconds=60))
-        item = SimpleNamespace(
-            generation=controller.policy.slot.generation,
-            receipt=SimpleNamespace(task_id="text-rate", work=work, delegation_id=None),
-        )
-        controller._current_item = item
-        state = ProgressState()
-
-        async def report(name, text="Working on it."):
-            await controller._report_progress(item, state, name, text, emit)
-
-        await report("still_working")
-        await report("still_working")
-        clock.advance(10)
-        await report("still_working")
-        await report("completed")
-        await report("completed")
-        controller._current_item = None
-        await report("failed")
-        assert [m["state"] for m in messages if m["type"] == "progress"] == [
-            "still_working",
-            "still_working",
-            "completed",
-        ]
-        reasons = [e["reason_code"] for e in telemetry.events if e["event"] == "test.progress"]
-        assert reasons == [
-            "still_working",
-            "rate_limited",
-            "still_working",
-            "completed",
-            "rate_limited",
-            "stale",
-        ]
-        await controller.close()
-
-    asyncio.run(scenario())
-
-
 @pytest.mark.parametrize(("setting", "sent"), [(None, True), (True, True), (False, False)])
 def test_quiet_handover_follows_the_published_switch(
     live_case, text_execution_case, monkeypatch, setting, sent
@@ -3270,14 +3195,13 @@ def test_status_lines_keep_the_whole_name_of_the_tool(live_case, text_execution_
     asyncio.run(scenario())
 
 
-def test_the_model_request_accepts_the_added_texts_on_top_of_the_limit(
-    text_execution_case,
-):
+@pytest.mark.parametrize("line", ["NO_PROGRESS_RULE", "NO_PROGRESS_TEXT_RULE"])
+def test_the_model_request_accepts_the_added_texts_on_top_of_the_limit(text_execution_case, line):
     from agents import ModelSettings
 
     from caller_runtime.domain.ai_introduction import answer_request
-    from caller_runtime.services.modality_defaults import NO_PROGRESS_RULE
 
+    line = getattr(modality_defaults, line)
     adapter = text_execution_case[-1]
     # Only the limit of the instructions counts here, not the one of the whole request.
     adapter.max_input_tokens = 128 * 1024
@@ -3289,10 +3213,10 @@ def test_the_model_request_accepts_the_added_texts_on_top_of_the_limit(
         await text_execution_case[0]()
         full = "x" * 36 * 1024
         check(full)
-        check("rules\n" + NO_PROGRESS_RULE + full[5:])
+        check("rules\n" + line + full[5:])
         asked = "\n\n" + answer_request()
         check(full + asked)
-        for text in (full + "x", "rules\n" + NO_PROGRESS_RULE + full, full + "x" + asked):
+        for text in (full + "x", "rules\n" + line + full, full + "x" + asked):
             with pytest.raises(PermissionError, match="model_context_limit"):
                 check(text)
 
@@ -3622,7 +3546,6 @@ def test_configured_agent_registry_reuses_pinned_publication_and_reviewed_tools(
         model=model,
         mode="text",
         capabilities=capabilities,
-        policy_tools=lambda _agent: [],
     )
     configured = snapshot.for_runtime()["agents"]
     assert set(agents) == {agent["agentId"] for agent in configured}
@@ -3637,9 +3560,7 @@ def test_configured_agent_registry_reuses_pinned_publication_and_reviewed_tools(
         assert sdk.model_settings.retry.max_retries == 0
         assert len(sdk.tools) == (1 if agent["capabilityAssignments"] else 0)
     assert selected == [agent["agentId"] for agent in configured if agent["role"] == "ordinary"]
-    speech = build_agents(
-        snapshot, model=model, mode="speech", capabilities=capabilities, policy_tools=lambda _: []
-    )
+    speech = build_agents(snapshot, model=model, mode="speech", capabilities=capabilities)
     for agent in configured:
         assert speech[agent["agentId"]].instructions == (
             VOICE_PLATFORM_RULES + "\n" + AGENT_RULE + "\n\n" + agent["prompt"]
@@ -3686,7 +3607,6 @@ def test_agent_registry_rejects_hosted_or_over_budget_tools_without_provider_wor
             model=Mock(spec=Model),
             mode="text",
             capabilities=lambda _agent: tools,
-            policy_tools=lambda _agent: [],
         )
     assert json.dumps(snapshot.for_runtime(), sort_keys=True) == before
 
