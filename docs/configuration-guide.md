@@ -780,8 +780,8 @@ published.
 
 Management validation refuses a voice outside the runtime catalog (rule `conversation_voice`),
 unless it is the published one, and values outside the limits (rule `conversation_limit`). Until the
-runtime status has been read, only the published voice is accepted. The runtime refuses a revision with values outside the limits, but
-not because of its voice: calls then use another one.
+runtime status has been read, only the published voice is accepted. The runtime refuses a revision
+with values outside the limits, but not because of its voice: calls then use another one.
 
 ### Creating the voice samples
 

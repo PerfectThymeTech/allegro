@@ -1247,3 +1247,34 @@ def test_a_draft_keeps_a_choice_that_is_no_longer_offered_until_it_is_published(
         blockers, asked = request()
         assert blockers == [] and asked.status_code == 200
     harness.verify()
+
+
+@pytest.mark.parametrize(
+    "voices", [None, {"marin": "English"}], ids=["unknown list", "list that lost it"]
+)
+@pytest.mark.parametrize(
+    ("chosen", "field"),
+    [(chosen, field) for chosen, _new, field in VOICE_CHOICES],
+    ids=["voice", "own", "expected"],
+)
+def test_the_publish_command_refuses_a_choice_that_only_the_draft_has(
+    draft_api, validator, chosen, field, voices
+):
+    client, access, _sink = draft_api
+    path, auth = "/draft/v1", headers(access)
+    offer(validator, OFFERED)
+    view = client.get(path, headers=auth).json()
+    body = command(view, conversationSettings=chosen)
+    assert client.put(path, headers=auth, json=body).status_code == 200
+    before = copy.deepcopy(access.authority.container.items["active"])
+
+    offer(validator, voices)
+    review = client.get(path + "/review", headers=auth).json()
+    refused = publish(client, auth, review)
+    assert refused.status_code == 422
+    assert "conversation_voice" in refused.text and field in refused.text
+    assert access.authority.container.items["active"] == before
+
+    offer(validator, OFFERED)
+    review = client.get(path + "/review", headers=auth).json()
+    assert publish(client, auth, review).status_code == 200

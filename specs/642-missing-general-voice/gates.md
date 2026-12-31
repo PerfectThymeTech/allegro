@@ -12,9 +12,9 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: in-progress
-converge: pending
-converge_passes: 0
-converge_gap_passes: 0
+converge: in-progress
+converge_passes: 1
+converge_gap_passes: 1
 updated: 2026-12-31
 ---
 
@@ -74,3 +74,7 @@ as a person's answer or approval.
 - 2026-12-31 — paused after T006: session time budget
 - 2026-12-31 — resumed: T007; issue and approved design unchanged, the branch merges without conflicts
 - 2026-12-31 — T007 done: the new test failed first because the check did not know the voice list after Test Lab had read it, and passes now. The check for a speech model in evaluation runs reads the status too, so it goes through the same wrapper and its method in the status client went away. Scope is unchanged.
+- 2026-12-31 — regression {"requirement": "specs/606-voice-per-language/spec.md#FR-007", "test": "code/backend/tests/integration/test_named_revision.py::test_a_missing_general_voice_stops_no_conversation", "revision": "commit:d5623fe0eddf8711d51a9f5c9d24fc3aa241edb8", "expected": "With a published voice that is no longer offered, the settings open, Channels names the voice and lets the editor choose another one, and calls start with the default voice", "actual": "With a published voice that is no longer offered, the settings open, Channels names the voice and lets the editor choose another one, and calls start with the default voice", "result": "pass"}
+- 2026-12-31 — implementation complete: all 7 tasks done
+- 2026-12-31 — converge pass 1 at d5623fe0: 1 gap, HIGH, next repair. US3/AC4, no test proves that the server refuses to publish a draft whose voice, own voice or expected language is not offered. A change that let publishing accept the choices of the draft passed 523 tests. The code itself refuses it. All other keys match; the backend tests, the management tests of the tasks and the journey through both applications pass. T006 is reopened. Scope compared with the issue and the approved design: unchanged
+- 2026-12-31 — T006 repaired after converge pass 1: a new table sends the publish command for a missing voice, own voice and expected language, each with an unknown list and with a list that lost it. It passes on the unchanged code and fails in all rows when publishing accepts the choices of the draft. One line of the guide was wrapped
