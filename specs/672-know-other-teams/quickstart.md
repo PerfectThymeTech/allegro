@@ -41,8 +41,12 @@ Then check an unsure agent in the same round, in text and with the platform rule
 At Technical Support, ask for something that fits no team clearly, for example "I have a question about something
 else, can you help?". Use at most three tries, each with another request.
 
-Expected: in at least one try, the record of the conversation has a handover to Routing without a target community. An
-agent that only asks a question back doesn't count. If no try has it, open a new issue. The acceptance of this issue
+Expected: in at least one try, the agent hands over to Routing instead of refusing or only asking a question back, and
+Routing then finds a team or asks what it is about. If no try does, open a new issue. The acceptance of this issue
 stays the call "E2E 09".
+
+The record shows every handover to Routing without a target community, also if the agent named one. So this check can't
+tell "not sure" from a named community. What the model is offered, and which communities Routing may then reach, is
+proven by `test_unsure_handover.py` in step 1.
 
 Record the results in the pull request or the release record.

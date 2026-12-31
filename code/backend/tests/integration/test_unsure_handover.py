@@ -323,7 +323,13 @@ def snapshot_of(document):
     ],
 )
 async def test_a_restored_transfer_follows_the_current_revision(
-    change, reached, admission_case, live_case, text_execution_case, runtime_revision_v2
+    change,
+    reached,
+    admission_case,
+    live_case,
+    text_execution_case,
+    runtime_revision_v2,
+    monkeypatch,
 ):
     clock = admission_case[3]
     setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
@@ -346,6 +352,10 @@ async def test_a_restored_transfer_follows_the_current_revision(
         assert all(policy.enabled(item) for item in policy.offered())
     else:
         assert policy.pending_destination == "tech"
-        allowed = {item.agent_id for item in policy.offered() if policy.enabled(item)}
+        offered = policy.offered()
+        with monkeypatch.context() as patched:
+            # The configuration isn't read again for each agent: there can be 200.
+            patched.setattr(RevisionSnapshot, "for_runtime", lambda self: pytest.fail("read again"))
+            allowed = {item.agent_id for item in offered if policy.enabled(item)}
         assert allowed == reached
     await finish(session, adapter)

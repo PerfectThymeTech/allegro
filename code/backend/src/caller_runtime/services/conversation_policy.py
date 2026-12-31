@@ -74,6 +74,8 @@ class ConversationPolicy:
         }
         self._lock = asyncio.Lock()
         self._pending_destination: str | None = None
+        # What Routing chooses from after `NOT_SURE`, worked out once: it is asked for each agent.
+        self._unsure_choices: dict[str, tuple[str, ...]] = {}
         self.observer: Observer | None = None
         self.correlation_id = uuid4().hex
 
@@ -137,7 +139,9 @@ class ConversationPolicy:
         """What Routing chooses from after `NOT_SURE`; None in any other transfer."""
         if pending is None or pending != self.active_community_id:
             return None
-        return choices_through_routing(self.snapshot, pending)
+        if pending not in self._unsure_choices:
+            self._unsure_choices[pending] = choices_through_routing(self.snapshot, pending)
+        return self._unsure_choices[pending]
 
     def offered(self) -> list[Destination]:
         """The handovers the active agent may request now, in their published order."""
