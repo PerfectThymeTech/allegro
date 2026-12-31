@@ -2,12 +2,12 @@
 feature: 670-replay-end-test-wait
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval
 
-Answer in one comment on the pull request: `@copilot approve`, or `@copilot Q5: B` with your changes.
+**Answered** by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/671#issuecomment-8253145315): Q5: A, approve, with 10 rounds for the keyboard test from the start.
 
 ## Q5: Implementation approval
 
