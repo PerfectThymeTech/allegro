@@ -45,7 +45,7 @@ Both stories are in one task, because the shared examples compare the runtime wi
 
 ## Phase 3: Documentation
 
-- [ ] T004 Describe the way back in `docs/configuration-guide.md`, `docs/conversation-endpoints.md`, `docs/management-frontend.md`, `docs/runbooks/communities.md` and `docs/runbooks/monitoring.md` (FR-008; design step 6)
+- [X] T004 Describe the way back in `docs/configuration-guide.md`, `docs/conversation-endpoints.md`, `docs/management-frontend.md`, `docs/runbooks/communities.md` and `docs/runbooks/monitoring.md` (FR-008; design step 6)
   - The guide: the locked row, the rule under *Handovers*, and in the notice for editors that a missing arrow doesn't keep an agent from its entry agent, and that disabling the entry agent does. *Prompt stack* says that the runtime adds a short text when a request was passed on, which the tab doesn't show.
   - The endpoint description: the `peer` row of the table, the place of the way back in the list and when it is left out, the sentence about a request that was passed on, what happens at the step limit, and that a slow model or tool still gives today's message. The console description: the new row.
   - The runbooks: what an agent is offered, that a loop now shows as repeated `applied` handovers and not as `refused_step_limit`, and that `test.routing.offer` also counts a way back that was left out.

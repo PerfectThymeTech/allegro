@@ -8,7 +8,8 @@ routes redirect there. The graph and the Tools section share one organization-wi
 Publish action. See the current [configuration guide](../configuration-guide.md#community-and-agent-page).
 
 1. Draw a link from the source to the destination to add one directed connection. Reverse
-    permission needs a separate link. Moving nodes changes this browser's view only.
+    permission needs a separate link, except to the entry agent of the community: its agents can
+    always return there. Moving nodes changes this browser's view only.
 2. Publish the complete draft after reading the confirmation. The returned revision/ETag
     acknowledges its submitted generation; edits made during the request remain Unsaved. No
     stale success message confirms newer work.
