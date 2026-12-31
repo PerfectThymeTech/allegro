@@ -26,7 +26,7 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py e2e
 | The default text rules don't mention the tool. Runtime and console have the same text | FR-003 |
 | A version with old rules at the size limit loads, can be published and answers in text and voice | FR-004, SC-005 |
 | The dots show right after Send, also before the test is ready | FR-005, SC-003 |
-| "Welcome → Orders" shows before the first words of the answer | FR-005, FR-006, SC-003 |
+| "Routing → Orders" shows before the first words of the answer | FR-005, FR-006, SC-003 |
 | No seconds at 3.0 s, then "3 s", and counting on through handovers and tools | FR-006 |
 | A slow tool shows until it is done, and in a second test until it fails | FR-008, SC-002 |
 | After an answer, a failure and the end of the test: no cue and no row of one | FR-009, SC-003 |

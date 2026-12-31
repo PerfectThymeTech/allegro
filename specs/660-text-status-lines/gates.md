@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: pending
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -49,3 +49,12 @@ as a person's answer or approval.
 - 2026-12-31 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-31 — plan created or updated
 - 2026-12-31 — tasks created or updated
+- 2026-12-31 — analyze pass 1: 4 LOW findings, all settled as agent decisions
+- 2026-12-31 — agent decision Q4 (F1, LOW): T003 names the voice test data that uses the old section and takes it from the fixture — the voice test keeps what it expects
+- 2026-12-31 — agent decision Q5 (F2, LOW): a browser test shows that a voice test has no text cue — voice must stay as it is
+- 2026-12-31 — agent decision Q6 (F3, LOW): the comparison of a replay shows no cue and keeps its own words for waiting — it already says that an answer is awaited
+- 2026-12-31 — agent decision Q7 (F4, LOW): the automatic move from Welcome to Routing shows like a handover and is left out of the count in SC-001 — it needs no request to the model
+- 2026-12-31 — spec and plan changed by the fixes of analyze pass 1; clarify, plan and tasks are checked again
+- 2026-12-31 — agent decision Q8 (clarify rescan): the move from Welcome to Routing comes right after the greeting and shows only if a message already waits — this is when the runtime makes the move, and it corrects the wording of Q7
+- 2026-12-31 — clarify rescan after the fixes of analyze pass 1: nothing left to ask
+- 2026-12-31 — plan and tasks updated and checked again after the fixes of analyze pass 1

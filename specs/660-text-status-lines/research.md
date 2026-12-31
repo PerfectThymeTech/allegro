@@ -41,7 +41,7 @@
 ## The handover while it happens
 
 - **Decision**: use `agent.changed`, which the runtime already sends when a handover is applied.
-- **Rationale**: it arrives before the next agent starts, also when Welcome passes the first message on. A
+- **Rationale**: it arrives before the next agent starts, also when Welcome hands over to Routing after the greeting. A
   refused handover sends nothing, as the spec wants.
 - **Alternatives**: a new event for handovers: the same information twice.
 

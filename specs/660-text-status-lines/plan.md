@@ -99,13 +99,16 @@ table of known events in `components/live_audio_js.py` with a hook that does not
 Agents and tools use the page's names (`label`, `tool`), so the existing rule for who sees names applies.
 They also follow a later loading of the names.
 
+A voice test shows no text cue. The comparison of a replay runs its own connection without the cue. It accepts
+the event, does nothing with it and keeps its words "Waiting for the answer…".
+
 **Place**: the cue is the last child of the conversation, so it scrolls with it. The page's code for rows
 takes the last child as the new row, so `renderThread` takes the cue out before it changes rows and puts it
 back after. The cue isn't counted as a row, and it isn't part of the saved turns.
 
 ## Page
 
-Flow: Send → **dots** → another agent takes over → **dots, Welcome → Orders** → a tool starts → **dots, Orders · Order lookup**, after more than 3 seconds with **4 s** and counting → the tool ends → **dots, Welcome → Orders 6 s** → the first words of the answer replace the cue.
+Flow: Send → **dots** → another agent takes over → **dots, Routing → Orders** → a tool starts → **dots, Orders · Order lookup**, after more than 3 seconds with **4 s** and counting → the tool ends → **dots, Routing → Orders 6 s** → the first words of the answer replace the cue.
 
 Layout: One line below the last message, on the side of the agents. Dots, names and seconds from left to right. Long names are cut with "…" and the seconds stay visible, also at 320 px. The seconds have equal widths. The cue uses the page's colors for quiet text, whose contrast is checked in both themes.
 

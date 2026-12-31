@@ -69,6 +69,7 @@ tool is running. No cue repeats what the answer says a moment later.
 - Q: While someone waits for a text answer in Test Lab, does the cue use only moving dots and names, or also short sentences? → A: Dots, then the name of the agent and of the tool, and seconds after 3 seconds. No sentences. The dots start as soon as the message is sent, and a handover from one agent to the next is visible while it happens, not only when the turn is finished (Q1 A, [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/662#issuecomment-8241148052); FR-005, FR-006, FR-009).
 - Q: What do text clients other than Test Lab, such as a website chat, learn about a running tool? → A: A client can ask for a signal when a tool starts and ends. The guide advises a neutral cue for callers, without names of agents or tools (Q2 A, [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/662#issuecomment-8241148052); FR-007, FR-012, FR-014).
 - Q: Do agents in text lose progress reports completely, as in voice? → A: Completely, for every published version. An agent still says in its answer that it needs something or that something failed. A stored text that still asks for reports gets one added sentence that turns this off (Q3 A, [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/662#issuecomment-8241148052); FR-002, FR-003, FR-004).
+- Q: How do the comparison of a replay and the automatic move from Welcome to Routing fit in? → A: The comparison keeps its own words and shows no cue (agent decision Q6). The automatic move comes right after the greeting. It shows like a handover only if a message already waits (agent decision Q8). It needs no request to the model and doesn't count in SC-001 (agent decision Q7).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -137,6 +138,8 @@ for reduced motion gets the same information without movement.
   again for the next one.
 - **Several handovers**: the cue shows only the newest one.
 - **Several tools at the same time**: the cue shows the one that started last and is still running.
+- **Message before the end of the greeting**: Welcome hands over to Routing by itself after the greeting.
+  If a message already waits then, the cue shows this like a handover. Otherwise nothing shows.
 - **Handover that is refused**: the cue keeps the present agent.
 - **Words before a handover or a tool**: they are part of the answer, as today. The cue comes back
   when a tool starts or another agent takes over after them.
@@ -199,7 +202,7 @@ the agent and its tool while one runs, then the seconds. The answer takes its pl
   You       Can you check order 4711 for me?
 
   ● ● ●                                      right after sending
-  ● ● ●  Welcome → Orders                    after a handover, before the answer
+  ● ● ●  Routing → Orders                    after a handover, before the answer
   ● ● ●  Orders · Order lookup  4 s          while a tool runs
 ```
 
@@ -214,7 +217,8 @@ Diagram decision: required. A small state diagram shows what starts, changes and
 ### Measurable Outcomes
 
 - **SC-001**: In automated tests of text turns between agents without tools, the number of requests
-  to the model is always the number of handovers plus one.
+  to the model is always the number of handovers plus one. The automatic move from Welcome to Routing
+  after the greeting needs no request and doesn't count.
 - **SC-002**: In an automated test with a slow tool, the cue shows the tool until it is done, and in
   a second one until it fails.
 - **SC-003**: One browser test goes through sending, handover, tool, answer and failure and finds the
@@ -232,7 +236,8 @@ Diagram decision: required. A small state diagram shows what starts, changes and
 - Where nothing else is said, the cue follows the voice status of #585: it appears at once, shows
   whole seconds after 3 seconds, and its dots move for less than 5 seconds.
 - The cue also shows while the first greeting is awaited. What Welcome says is out of scope.
-- The new cue is for Test Lab. The previous test page gets nothing new.
+- The new cue is for the conversation in Test Lab. The previous test page gets nothing new. The
+  comparison of a replay keeps its own words "Waiting for the answer…".
 - The chips and the trace of a finished turn stay as they are. They keep the record of handovers
   and tools.
 - People repeat the two conversations of SC-004 after the merge, because the change must be in `int`
