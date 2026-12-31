@@ -1,7 +1,7 @@
 ---
 feature: 666-expired-voice-session-reason
 issue: 666
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -57,3 +57,5 @@ as a person's answer or approval.
 - 2026-12-31 — analyze pass 3 on commit 4900a5fb: 0 findings, F3 resolved by Q5 A; all callers of the changed relay methods were checked
 - 2026-12-31 — analyze passed after 3 pass(es); waiting for approval, asked as Q6
 - 2026-12-31 — resumed for the comment with Q5 A, which was already integrated; compared issue 666, contract 003, the design and the full diff: scope unchanged; pull request 662 on the default branch leaves the planned places as they are; Q6 is still open, waiting for a person
+- 2026-12-31 — approved for implementation by marvinbuss: spec, plan and tasks at commit 4900a5fb with the agent decisions Q3 and Q4, https://github.com/PerfectThymeTech/allegro/pull/667#issuecomment-8244826688
+- 2026-12-31 — resumed: T001; compared issue 666, contract 003, the approved design and the full diff: scope unchanged; the default branch with pull request 662 is merged first, as the approval asks

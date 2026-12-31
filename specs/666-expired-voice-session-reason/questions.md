@@ -2,7 +2,7 @@
 feature: 666-expired-voice-session-reason
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
 # Open questions: approval
