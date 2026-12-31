@@ -1,7 +1,7 @@
 ---
 feature: 654-silent-voice-callers
 issue: 654
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,13 +9,13 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # Gate ledger: 654-silent-voice-callers
@@ -57,3 +57,6 @@ as a person's answer or approval.
 - 2026-12-30 — agent decision Q7 (A1, LOW): T003 also runs the unit tests of the public reasons and the log fields — both lists change there, and a mistake then shows before the push
 - 2026-12-30 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-30 — approval requested; the answers Q1 to Q4 are in https://github.com/PerfectThymeTech/allegro/pull/656#issuecomment-8238414108
+- 2026-12-31 — approved for implementation by marvinbuss, with the agent decisions Q5 to Q7, for the design at afdead6f: https://github.com/PerfectThymeTech/allegro/pull/656#issuecomment-8238705626
+- 2026-12-31 — the approver asks to record Project checks as pending with the number of its run and not to wait for it, and to keep the pull request a draft until converge is done
+- 2026-12-31 — scope compared before T001: the issue, its comments and the approved design are unchanged, and main has nothing new for this feature

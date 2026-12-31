@@ -2,7 +2,7 @@
 feature: 654-silent-voice-callers
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Approval: analyze round 2
