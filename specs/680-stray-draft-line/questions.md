@@ -2,7 +2,7 @@
 feature: 680-stray-draft-line
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval
@@ -26,6 +26,10 @@ one for each text, then the repair with its documentation. Two things to know fi
   it's better as its own issue.
 
 The trial was discarded and isn't on this branch. Approval doesn't authorize a merge.
+
+**Answer:** A, approved by @marvinbuss in
+[one comment](https://github.com/PerfectThymeTech/allegro/pull/681#issuecomment-8256348022),
+which also confirms Q2 and the visual decision.
 
 | Option | Description |
 | --- | --- |

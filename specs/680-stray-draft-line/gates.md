@@ -1,7 +1,7 @@
 ---
 feature: 680-stray-draft-line
 issue: 680
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 1
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -56,3 +56,6 @@ as a person's answer or approval.
 - 2026-12-31 — tasks created or updated
 - 2026-12-31 — second design trial, discarded: without the repair both planned tests failed because the texts take visible space; with it both passed in both themes, the title stayed 36 pixels below the header at all three widths, and all other tests of the two browser files passed; three unit tests failed for a missing prepared frontend, the same as without the trial
 - 2026-12-31 — analyze passed after 1 pass(es) with no findings; waiting for approval, asked as Q3
+- 2026-12-31 — approved for implementation by marvinbuss: spec, plan and tasks at commit f8ed6f9f with agent decision Q2 and the visual decision, https://github.com/PerfectThymeTech/allegro/pull/681#issuecomment-8256348022
+- 2026-12-31 — directions with the approval: record Project checks as pending with the number of its run and don't wait for it; the pull request stays a draft until converge is done
+- 2026-12-31 — scope before T001: issue 680, linked spec 129, the design approved at f8ed6f9f and the diff agree; the task only adds two browser tests, so no gate reopens
