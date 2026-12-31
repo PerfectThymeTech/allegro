@@ -663,6 +663,83 @@ def test_channels_names_a_missing_voice_until_another_choice(monkeypatch) -> Non
     asyncio.run(scenario())
 
 
+def test_channels_names_the_missing_general_voice_and_the_voice_that_calls_use(monkeypatch) -> None:
+    stored = {
+        "voice": "vesper",
+        "expectedLanguage": "German",
+        "languageVoices": {"English": "brise"},
+    }
+    status = mock_settings_load(monkeypatch, stored)
+    runtime, status["status"] = status["status"], None
+    state = SettingsState(_reflex_internal_init=True)
+    missing = (
+        "The voice vesper is no longer offered. Calls that would use it start with Marin instead. "
+        "Choose another voice."
+    )
+
+    def english() -> str:
+        return next(row["notice"] for row in state.language_rows if row["language"] == "English")
+
+    async def scenario() -> None:
+        # A catalog that can't be read doesn't say that a voice is gone.
+        await drain(SettingsState.enter_channels.fn(state))
+        assert state.read_only and state.voice_notice == "" and english() == ""
+        status["status"] = runtime | {"supportedVoices": VOICES[:2]}
+        await drain(SettingsState.enter_channels.fn(state))
+        assert state.voice_notice == missing and state.voice_name == "vesper"
+        # Where the voice of a language is missing too, calls use the default one as well.
+        assert english().endswith("Calls that start in English use Marin instead.")
+        assert state.language_notice.endswith("with the voice Marin.")
+        assert not state.dirty and not any(state.changed.values())
+
+        SettingsState.set_voice.fn(state, "quartz")
+        assert state.voice_notice == "" and state.voice_name == "Quartz"
+        assert english().endswith("Calls that start in English use Quartz instead.")
+        SettingsState.set_voice.fn(state, "")
+        assert state.voice_notice == ""
+
+    asyncio.run(scenario())
+
+
+def test_a_draft_with_the_missing_published_voice_has_the_notice(monkeypatch) -> None:
+    mock_settings_load(monkeypatch, {"voice": "vesper"})
+    state = SettingsState(_reflex_internal_init=True)
+
+    async def scenario() -> None:
+        await drain(SettingsState.enter_channels.fn(state))
+        SettingsState.set_max_tokens.fn(state, "512")
+        await drain(SettingsState.enter_channels.fn(state))
+        assert state.dirty and state.voice_notice.startswith("The voice vesper is no longer")
+
+    asyncio.run(scenario())
+
+
+def test_a_missing_published_voice_does_not_stop_another_change(monkeypatch) -> None:
+    mock_settings_load(monkeypatch, {"voice": "vesper"})
+    sent = []
+
+    class Services:
+        async def request(self, *_args, **options):
+            sent.append(options["graph"]["conversationSettings"])
+            return httpx.Response(422, json={"errors": []})
+
+    monkeypatch.setattr(SettingsState, "_services", lambda _state: Services())
+    state = SettingsState(_reflex_internal_init=True)
+
+    async def scenario() -> None:
+        await drain(SettingsState.enter_channels.fn(state))
+        SettingsState.set_max_tokens.fn(state, "512")
+        await drain(SettingsState.publish.fn(state))
+        assert "voice" not in state.field_errors
+        assert sent[0]["voice"] == "vesper" and sent[0]["maxOutputTokens"] == 512
+        # Another voice that isn't offered is still stopped before it is sent.
+        SettingsState.set_voice.fn(state, "brise")
+        await drain(SettingsState.publish.fn(state))
+        assert state.field_errors["voice"] and len(sent) == 1
+
+    asyncio.run(scenario())
+
+
 def test_the_default_language_has_no_notice_when_the_catalog_lacks_it(monkeypatch) -> None:
     status = mock_settings_load(monkeypatch, {})
     status["status"] = status["status"] | {"supportedVoices": VOICES[2:]}

@@ -1941,7 +1941,10 @@ Below the voices, the card "Languages" has the list "Expected language" and one 
 language of the catalog. A row offers only the voices made for its language and "Same as
 otherwise", which stores nothing. A chosen voice gets the same play button as on its card. While the
 catalog can't be read, nothing can be published: the lists are disabled and name the stored choices
-by their ids. `services/voice_choice.py` holds the rule for the voice of a language, the same as the
+by their ids. When the catalog no longer has the chosen voice, a notice above the cards names it and
+the default voice that calls use instead, until another voice is chosen (`voice_notice` in
+`SettingsState`). Other changes can still be published. The notices of the languages and the bar in
+Studio then name the default voice too. `services/voice_choice.py` holds the rule for the voice of a language, the same as the
 runtime's.
 
 ## Test Page Endings

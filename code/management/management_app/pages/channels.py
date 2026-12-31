@@ -270,6 +270,7 @@ def _voices() -> rx.Component:
                 ),
                 style=ROW,
             ),
+            _missing(STATE.voice_notice),
             rx.cond(
                 ~STATE.read_only,
                 rx.el.div(
@@ -303,7 +304,7 @@ def _select(label: Any, value: Any, on_change: Any, *options: Any) -> rx.Compone
 
 
 def _missing(message: Any) -> rx.Component:
-    """What calls do instead of a choice that the catalog no longer has, below its control."""
+    """What calls do instead of a choice that the catalog no longer has, next to its control."""
     return cast(
         rx.Component,
         rx.cond(message != "", rx.el.div(inline_notice("warning", message), flex="1 0 100%")),
