@@ -69,3 +69,6 @@ as a person's answer or approval.
 - 2026-12-31 — the pushed commit of T004 has no Refs line, because the push made the commit itself; history is not rewritten
 - 2026-12-31 — T005 is written but not ticked: its new tests failed before the wiring and pass now, ten times for those over a connection, and so do the other named files and one of the five variants of the voice endpoint tests; the complete named check, the quick check and the documentation check are still due
 - 2026-12-31 — paused after T004: session time budget
+- 2026-12-31 — resumed: T005
+- 2026-12-31 — Scope compared on resume: the issue text, the approved spec, plan and tasks and the full diff agree. The only differences from the plan are the two already logged for T005. Impacts and the track stay the same, and no gate reopens.
+- 2026-12-31 — T005 done on the code of 40e84af0: its complete named check passed with 724 tests, the quick check passed with 1712 tests and 12 skipped in its last part, and the documentation check passed with 177 diagrams after Chromium was prepared
