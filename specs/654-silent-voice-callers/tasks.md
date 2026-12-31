@@ -11,7 +11,7 @@ here. Each check comes from [quickstart.md](quickstart.md).
 
 **Independent test**: The regression of T001.
 
-- [ ] T001 [US1] Reproduce `specs/363-voice-callers/spec.md#FR-003` with `code/backend/tests/contract/test_caller_voice_endpoint.py::test_a_voice_that_only_speaks_when_asked_says_every_turn`; expected failure: no sound of the caller arrives, because its words were only sent as guidance; fix task T002
+- [X] T001 [US1] Reproduce `specs/363-voice-callers/spec.md#FR-003` with `code/backend/tests/contract/test_caller_voice_endpoint.py::test_a_voice_that_only_speaks_when_asked_says_every_turn`; expected failure: no sound of the caller arrives, because its words were only sent as guidance; fix task T002
   The stand-in for the voice confirms `session.instructions.append` and stays silent, as the real one does. It makes sound for `session.commentary.append`. The caller has two turns and is heard in both (FR-001, SC-001). The wait for the sound has a short limit, so the test fails and doesn't hang.
   Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/contract/test_caller_voice_endpoint.py -k only_speaks_when_asked` fails because no sound arrives. The other tests of the file pass.
 - [ ] T002 [US1] Fix `specs/363-voice-callers/spec.md#FR-003` in `code/backend/src/caller_runtime/api/caller_voice.py`; rerun `code/backend/tests/contract/test_caller_voice_endpoint.py::test_a_voice_that_only_speaks_when_asked_says_every_turn`

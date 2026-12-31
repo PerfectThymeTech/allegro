@@ -6,6 +6,7 @@ The composed runtime runs against the doubles of the voice endpoint's tests.
 import asyncio
 import base64
 import hashlib
+import itertools
 import json
 import logging
 import struct
@@ -48,6 +49,7 @@ CALLER = {
 }
 WORDS = "Private words of the caller."
 READ = "Read the following exactly, without an introduction or explanation: <say> "
+LOUD = b"\0\x10" * 480
 
 
 @pytest.fixture
@@ -114,6 +116,42 @@ def until(socket, kind):
 def given(provider):
     """What the voice was told to read, part by part."""
     return [e["content"] for e in provider.sent if e["type"] == "session.instructions.append"]
+
+
+def answers(provider, *starts):
+    """The voice confirms all it gets. Only what asks it to speak starts sound, after `starts`."""
+    send, starts = provider.send, iter(starts)
+    sound = {"type": "session.output_audio.delta", "delta": base64.b64encode(LOUD).decode()}
+
+    async def sent(raw):
+        await send(raw)
+        event = json.loads(raw)
+        if event["type"] in ("session.instructions.append", "session.commentary.append"):
+            confirmed = {"type": f"{event['type']}ed", "client_event_id": event["event_id"]}
+            await provider.events.put(json.dumps(confirmed))
+        if event["type"] == "session.commentary.append":
+            if (start := next(starts, None)) is not None:
+                later = asyncio.get_running_loop().call_later
+                later(start, provider.events.put_nowait, json.dumps(sound))
+
+    provider.send = sent
+
+
+def heard(socket, ready, numbers, within=3.0):
+    """Whether sound of the caller arrives in time; the pings keep a silent call from hanging."""
+    deadline = time.monotonic() + within
+    while time.monotonic() < deadline:
+        send(socket, ready, next(numbers), "ping", nonce="sound")
+        while True:
+            frame = socket.receive()
+            if frame["type"] == "websocket.close":
+                raise WebSocketDisconnect(frame["code"], frame["reason"])
+            if frame.get("bytes"):
+                return True
+            if json.loads(frame["text"])["type"] == "pong":
+                break
+        time.sleep(0.02)
+    return False
 
 
 def goodbye(endpoint, sending):
@@ -196,6 +234,18 @@ def test_a_caller_speaks_the_words_of_the_model_with_its_own_voice(endpoint, ask
     noted = str(events) + caplog.text + "".join(span.to_json() for span in telemetry.spans)
     sound = (repr(pcm[:12])[2:-1], pcm[:12].hex(), base64.b64encode(pcm[:12]).decode())
     assert not [private for private in ("Private", *sound) if private in noted]
+
+
+def test_a_voice_that_only_speaks_when_asked_says_every_turn(endpoint, asked):
+    numbers = itertools.count(1)
+    with connect(endpoint) as socket:
+        ready = opened(endpoint, socket)
+        answers(endpoint.provider_sockets[0], 0, 0)
+        for number in ("first", "second"):
+            turn(socket, ready, next(numbers))
+            assert heard(socket, ready, numbers), f"no sound of the caller in the {number} turn"
+        send(socket, ready, next(numbers), "stop")
+        until(socket, "ended")
 
 
 def test_long_words_are_read_in_parts_one_after_the_other(endpoint, asked):
