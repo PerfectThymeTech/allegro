@@ -2,16 +2,16 @@
 feature: 673-words-in-right-message
 issue: 673
 awaiting: agent
-clarify: pending
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
-analyze_passes: 2
+plan: done
+tasks: done
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -67,3 +67,6 @@ as a person's answer or approval.
 - 2026-12-31 — design gates reopened: the reduction of T004 that marvinbuss described in his approval is now written into the spec, the plan and the tasks, in the same step as the code: https://github.com/PerfectThymeTech/allegro/pull/677#issuecomment-8255990424
 - 2026-12-31 — regression {"requirement":"specs/363-voice-callers/spec.md#FR-009","test":"code/management/tests/unit/test_voice_conversation_words.py::test_words_of_the_next_sentence_start_the_next_message","revision":"snapshot:509f9ac102b5d81f85ddde84279d1e2029e400eb03116a7af186576ee217b57a","expected":"Every word of a simulated voice call stands in the message in which it is heard, under the agent that said it, on both sides of the call.","actual":"Every word of a simulated voice call stands in the message in which it is heard, under the agent that said it, on both sides of the call.","result":"pass"}
 - 2026-12-31 — T004 done: five new cases failed before the change, the tests of the task pass, 467 in all, the timed ones ten times in a row, and the repository check and the documentation check pass
+- 2026-12-31 — fresh clarify scan and analyze pass 3 on the reduced design: no question and no finding; the spec, the plan, the tasks and the documents say the same
+- 2026-12-31 — approval of marvinbuss recorded again, not given a second time: his comment approved the design with exactly this reduction and said that it needs no new question: https://github.com/PerfectThymeTech/allegro/pull/677#issuecomment-8255990424
+- 2026-12-31 — scope compared after T004 with the issue, feature 363, the approved design and the full diff: smaller than approved at first, no new impact, the track stays standard

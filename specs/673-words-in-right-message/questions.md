@@ -39,7 +39,7 @@ the plan and the tasks are adapted in the same step as T004, without a new quest
 
 ## Settled
 
-- Q1: unheard words are left out; the piece of text during which the sound stopped stays whole ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/677#issuecomment-8255393658)).
+- Q1: a phrase whose sound never started is left out; a phrase that broke off stays whole ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/677#issuecomment-8255990424), instead of his first answer).
 - Q2: a new agent's words start a new message, also without a pause ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/677#issuecomment-8255393658)).
 - Q3: the rule of one second stays, and a real pause in a sentence doesn't count against the third criterion ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/677#issuecomment-8255393658)).
 - Q4: @marvinbuss starts the recorded run in `int` after the merge and the next deployment; the automated tests are enough to merge ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/677#issuecomment-8255393658)).
