@@ -1,7 +1,7 @@
 ---
 feature: 675-pause-after-first-sentence
 issue: 675
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -81,3 +81,4 @@ as a person's answer or approval.
 - 2026-12-31 — scope compared before the end of T003: the staged diff adds one log field, the longest silence as the pause, their tests and the runbook, as in parts 4 and 5 of the approved plan, and issue and design are unchanged
 - 2026-12-31 — regression {"requirement":"specs/587-answer-sooner-voice/spec.md#FR-005","test":"code/backend/tests/integration/test_early_answer.py::test_the_rest_does_not_wait_for_the_confirmation","revision":"snapshot:8e14c9ab60737c010debb0560b009ed7de268adfeb40368dcda8b0824af11ff6","expected":"In 90 percent of the early answers with a pause, the rest follows the first sentence after at most 0.6 seconds, and the time to the answer is not longer than in quality run 23.","actual":"the rest reached the voice within one second of the first word, once and in order, with a late and with a missing confirmation","result":"pass"}
 - 2026-12-31 — T003 done: its tests failed before the change and pass after it, 240 tests of the named files pass, the scripted calls in test_early_answer_rest.py passed 10 times under load, and the quick check and the docs check passed
+- 2026-12-31 — T001 to T003 are done, but the implementation gate reports a missing passing regression: it accepts only the exact expected outcome of the spec, which is a result of the recorded run after the merge. It was not measured, so it is not recorded. Q9 asks a person about the wording
