@@ -23,14 +23,14 @@ early answer still starts as soon as now, and an interruption still stops the re
   },
   "impact": {
     "internalOnly": {"value": "no", "fact": "Callers hear a shorter pause inside an answer."},
-    "intentChanged": {"value": "yes", "fact": "Feature 587 sets no limit for the pause; issue 675 asks for at most about half a second. The rest may also have to follow in more than one piece."},
+    "intentChanged": {"value": "yes", "fact": "Feature 587 sets no limit for the pause; issue 675 asks for at most about half a second."},
     "interaction": {"value": "no", "fact": "No page, control or displayed text changes."},
-    "interface": {"value": "yes", "fact": "The log entry of a voice request gets times that show what the rest waited for."},
+    "interface": {"value": "yes", "fact": "The log entry of a voice request gets one new value: how long the finished rest waited."},
     "data": {"value": "no", "fact": "No stored conversation or record changes its form."},
     "access": {"value": "no", "fact": "No permission or role changes."},
     "security": {"value": "no", "fact": "No check, boundary or secret is touched."},
-    "privacy": {"value": "no", "fact": "The new log values are times in seconds, without words of the call."},
-    "breaking": {"value": "no", "fact": "Existing log values keep their names and meanings; the new ones are added."},
+    "privacy": {"value": "no", "fact": "The new log value is a time in seconds, without words of the call."},
+    "breaking": {"value": "no", "fact": "Existing log values keep their names and meanings; one is added."},
     "destructive": {"value": "no", "fact": "Nothing is deleted."},
     "irreversible": {"value": "no", "fact": "Reverting the change restores the present behavior."}
   }
@@ -41,7 +41,26 @@ early answer still starts as soon as now, and an interruption still stops the re
 **Created**: 2026-12-31
 **Status**: Draft
 **Input**: "Allegro pauses for up to 1.8 seconds after the first sentence of an answer"
-Acceptance scenarios: a late or missing confirmation of the first sentence, a rest that is ready early, a rest that is written slowly, and an interruption in each case
+Acceptance scenarios: a late or missing confirmation of the first sentence, a rest that is ready early, a rest that is written slowly (unchanged), and an interruption in each case
+
+## Clarifications
+
+### Session 2026-12-31
+
+All three answers are from @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/678#issuecomment-8255425447).
+
+- Q: May an early answer start later if that avoids a pause in the middle? → A: No, and the rest
+  still comes in one piece. In run 23 the agents needed about 1.2 seconds for a whole answer, less
+  than the first sentence takes to say. Gaps because an agent writes slowly get their own issue.
+  (Q1: FR-003, FR-004)
+- Q: How do we measure GPT-Live's own share of the pause before the fix is planned? → A: Not before
+  it. The fix is planned from what is known, with one simple safeguard: giving the rest earlier
+  must not cut off the first sentence or change the order. The log says how long the finished
+  rest waited, so that the next run tells our share from that of GPT-Live. (Q2: FR-005, FR-007,
+  FR-008)
+- Q: What happens if the recorded run after the merge misses the 0.6 seconds? → A: The fix stays,
+  and a missed target becomes a new bug issue with its figures. @marvinbuss starts the run after
+  the next deployment. (Q3: SC-002, SC-003)
 
 ## What was observed
 
@@ -81,7 +100,8 @@ written, and the times count from then:
   The rest is another kind of message, and no such trial with it was found.
 
 The example in the issue (heard after 1.97 seconds, all written after 2.24, pause of 1.0) fits both
-a late confirmation and a slow new start of GPT-Live. So the cause is narrowed down, not proven.
+a late confirmation and a slow new start of GPT-Live. So one cause is known, the wait for the
+confirmation. How much of the real pauses it explains will show in the next recorded run (Q2).
 
 ## User Scenarios & Testing
 
@@ -98,8 +118,8 @@ measure when it gets the rest. Then compare the pauses of a new recorded run wit
 1. **Given** the whole answer is written while the voice says the first sentence, **When** the
    confirmation comes late or never, **Then** the voice gets the rest in time to go on without a
    long pause.
-2. **Given** the agent still writes, **When** the first sentence ends, **Then** no long pause comes
-   in the middle of the answer.
+2. **Given** the agent still writes when the first sentence ends, **When** the rest is finished,
+   **Then** the voice gets it at once and in one piece.
 3. **Given** any early answer, **When** nobody interrupts it, **Then** every sentence comes once, in
    order and to its end.
 
@@ -120,19 +140,26 @@ time to the answer with run 23.
 
 ### User Story 3 - The cause is visible (Priority: P2)
 
-As a maintainer, I want the log to say what the rest waited for, so that I can explain a pause
-without guessing.
+As a maintainer, I want the log to say how long a finished rest waited, so that I can tell our share
+of a pause from that of GPT-Live.
 
-**Independent Test**: Delay each step with the scripted voice and read the log entry.
+**Independent Test**: Delay the first word with the scripted voice and read the log entry.
 
 **Acceptance Scenarios**:
 
-1. **Given** an early answer, **When** its request is logged, **Then** the entry shows when the
-   first sentence was confirmed and when the voice got the rest.
+1. **Given** an early answer whose rest was given, **When** its request is logged, **Then** the entry
+   shows how long the finished rest waited until the voice got it.
+2. **Given** a rest that was never given, **When** the request is logged, **Then** the value is
+   missing.
 
 ### Edge Cases
 
 - The confirmation never comes: the rest must not wait 2 seconds for it.
+- The rest is finished before the voice begins the first sentence: it still waits for the first
+  word, so that the order holds.
+- The caller interrupts after the voice got the rest, but still during the first sentence: the voice
+  stops, and a rest that nobody heard is recorded as not delivered, as today after a quick
+  confirmation.
 - Nobody hears the first sentence: unchanged, it is sent once more, and the rest never comes alone.
 - The agent uses a tool or hands over after the first sentence: unchanged (feature 587).
 - An answer longer than one message to the voice: its pieces still arrive in order.
@@ -142,25 +169,28 @@ without guessing.
 
 ### Functional Requirements
 
-- **FR-001**: Once the rest is written, the voice MUST get it early enough that the caller hears at
-  most about half a second of silence after the first sentence.
+- **FR-001**: The voice MUST get the rest as soon as the rest is written and the voice has begun to
+  say the first sentence, so that at most about half a second of silence follows that sentence.
 - **FR-002**: A late or missing confirmation of the first sentence MUST NOT delay the rest by itself.
-- **FR-003**: If the rest isn't ready in time, no long pause may come in the middle of the answer.
-  [NEEDS CLARIFICATION: may the first part start later for this, or do further finished sentences
-  follow sooner?]
-- **FR-004**: An early answer MUST start as soon as today, within the limits that FR-003 settles.
+- **FR-003**: The rest MUST still come in one piece when the agent has finished. If the agent writes
+  so slowly that the first sentence ends before, the pause can stay; this change doesn't fix it (Q1).
+- **FR-004**: An early answer MUST start as soon as today. The first part MUST NOT be held back or
+  made longer (Q1).
 - **FR-005**: The parts MUST be spoken in order, once and to their end, unless the answer is
-  interrupted. Giving the voice the rest MUST NOT cut off the first sentence.
+  interrupted. Giving the rest earlier MUST NOT cut off the first sentence or change the order. As
+  the safeguard, the voice MUST NOT get the rest before its first word of the first sentence (Q2).
 - **FR-006**: An interruption, a newer request, a failure and the end of a call MUST be handled as
   today, also right before the rest is given.
-- **FR-007**: The cause MUST be named, with a test that fails before the change and passes after it.
-  [NEEDS CLARIFICATION: how is GPT-Live's own share measured?]
-- **FR-008**: The log entry of a voice request MUST show when the first sentence was confirmed and
-  when the voice got the rest. It MUST NOT hold words of the call.
+- **FR-007**: The cause on our side MUST be named, with a test that fails before the change and
+  passes after it. GPT-Live's own share is measured in the next recorded run, not before (Q2).
+- **FR-008**: The log entry of a voice request MUST show how long the finished rest waited until the
+  voice got it. It MUST NOT hold words of the call (Q2).
 
 ### Not part of this change
 
 - The time until an answer starts (#587), and pauses inside a sentence or between later sentences
+- Gaps because an agent writes slowly: they get their own issue if the next run shows them (Q1)
+- A trial with the real GPT-Live before the change (Q2)
 - Texts, voices and settings
 
 ## Success Criteria
@@ -168,9 +198,10 @@ without guessing.
 - **SC-001**: In an automated test with a finished answer and a late or missing confirmation, the
   voice gets the rest without waiting for it. This fails before the change.
 - **SC-002**: In a new recorded run, 90 % of the measured pauses last at most 0.6 seconds.
-  [NEEDS CLARIFICATION: the run needs the merged change; what happens if it misses this?]
+  The run follows the merge and the next deployment. If it misses this, the fix stays and a new
+  bug issue gets the figures (Q3).
 - **SC-003**: In that run, half of the answers are heard within 3.8 seconds with a handover and
-  3.4 seconds without.
+  3.4 seconds without. The same rule applies if it misses this (Q3).
 - **SC-004**: The existing tests of early answers, interruptions and lost answers pass.
 
 ## Assumptions
@@ -178,6 +209,8 @@ without guessing.
 - **Pauses are counted as in the issue**: only answers with a measured pause (0.2 seconds or
   longer) count for the 90 %.
 - **The new run uses the same cases as run 23**, so that the two can be compared.
+- **GPT-Live finishes the first sentence when it gets the rest meanwhile.** This happens today
+  whenever the confirmation comes quickly. No trial has measured it, and the run will show it.
 
 Visual decision: nothing visual is added
 Diagram decision: not required

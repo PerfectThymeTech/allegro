@@ -13,8 +13,8 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
-- [ ] Requirements are testable and unambiguous
+- [x] No [NEEDS CLARIFICATION] markers remain
+- [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
 - [x] All acceptance scenarios are defined
@@ -31,5 +31,5 @@
 
 ## Notes
 
-- Three markers wait for the three questions of the first clarify round.
+- The answers of the first clarify round replaced the three markers.
 - The first word and the confirmation are named because the issue asks what the voice waits for.
