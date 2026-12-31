@@ -282,6 +282,10 @@ def test_the_first_ending_wins(lines, answer, limits, ending, last):
             {"kind": "error", "code": "upstream_unavailable", "reason": "caller_failed"},
             "caller_failed",
         ),
+        (
+            {"kind": "error", "code": "upstream_unavailable", "reason": "caller_silent"},
+            "caller_silent",
+        ),
         ({"kind": "error", "code": "internal_error"}, "conversation_broke"),
         ({"kind": "ended", "code": "time_limit"}, "time_limit"),
         ({"kind": "ended", "code": "stopped"}, "conversation_broke"),
@@ -296,6 +300,28 @@ def test_the_caller_side_can_end_the_call(message, ending):
 
         voices.reply = reply
         assert (await call(voices))[1] == ending
+
+    play(scenario)
+
+
+@pytest.mark.parametrize(("reported", "ending"), [(False, "goal_reached"), (True, "caller_silent")])
+def test_a_silent_goodbye_waits_for_the_second_attempt(reported, ending):
+    async def scenario():
+        voices, decided = Voices(), []
+
+        async def reply(turn):
+            voices.caller.put("turn", id=turn["id"], next="goal_reached", interruptNext=False)
+            decided.append(asyncio.get_running_loop().time())
+            if reported:
+                await asyncio.sleep(8)
+                voices.caller.put("error", code="upstream_unavailable", reason="caller_silent")
+
+        voices.reply = reply
+        kept, ended = await call(voices)
+        assert ended == ending
+        assert [said[3] for said in kept] == ["Hello"]
+        waited = voices.caller.closed_at - decided[0]
+        assert waited == pytest.approx(8 if reported else 10, abs=0.2)
 
     play(scenario)
 

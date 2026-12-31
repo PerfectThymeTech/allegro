@@ -85,7 +85,8 @@ def _result(run: CallerTry) -> str:
     if run.state == "active":
         return "running"
     if run.state == "finished":
-        return run.item.ending or "error"
+        silent = run.item.reason == "caller_silent"
+        return run.item.ending or ("caller_silent" if silent else "error")
     return run.reason or "cancelled"
 
 
