@@ -1,5 +1,6 @@
 """Browser-only bindings of the Console v2 Test Lab page around the shared audio engine."""
 
+from management_app.components.lab_cue_js import LAB_CUE_CODE
 from management_app.components.lab_replay_js import REPLAY_CODE
 from management_app.components.lab_status_js import LAB_STATUS_CODE
 from management_app.components.lab_trace_js import TRACE_CODE
@@ -18,6 +19,7 @@ LAB_CODE = (
     + SESSION_CALLER_CODE
     + REPLAY_CODE
     + LAB_STATUS_CODE
+    + LAB_CUE_CODE
     + LAB_VOLUME_CODE
     + r"""
 // Peaks from here on are sound, as in the runtime (`AUDIBLE_PEAK`). The rest is silence.
@@ -115,6 +117,7 @@ const UNTESTED = "The chosen revision couldn't be tested, and the live revision 
 const createLabEngine = (events, authorized = null) =>
     new class CallerLabEngine extends CallerTestEngine {
     voiceStatus = new LabStatus(this);
+    cue = new LabCue(this);
     volume = new LabVolume();
     budget = createLabBudget(this.voiceStatus, this.volume);
     attribution = labNames(authorized);
@@ -272,6 +275,7 @@ const createLabEngine = (events, authorized = null) =>
             'article[data-turn="assistant"]') || []) this.title(turn, this.label(turn.agent));
         this.write("agent-label", this.label());
         this.turns.rename();
+        this.cue.update();
         // The names of the other version leave with the editor role too.
         if (!this.attribution.agents.size) this.comparison.names = labNames(null);
         this.comparison.render();
@@ -330,8 +334,16 @@ const createLabEngine = (events, authorized = null) =>
         }
     }
 
+    async start(mode, ...devices) {
+        const epoch = this.epoch, running = super.start(mode, ...devices);
+        if (mode === "text" && this.epoch !== epoch && !this.terminal)
+            this.cue.start(!!this.firstSend);
+        await running;
+    }
+
     disposeMedia() {
         super.disposeMedia();
+        this.cue.reset();
         this.discardVoice();
         this.pending.clear(); this.reply.clear(); this.queue = [];
         this.completed.clear(); this.replySizes.clear();
@@ -369,7 +381,7 @@ const createLabEngine = (events, authorized = null) =>
         const anchor = !follow && Array.from(thread.children).find(
             row => row.getBoundingClientRect().bottom > top);
         const before = anchor && anchor.getBoundingClientRect().top;
-        render(thread);
+        this.cue.aside(() => render(thread));
         if (anchor) thread.scrollTop += anchor.getBoundingClientRect().top - before;
         else thread.scrollTop = thread.scrollHeight;
     }
@@ -488,6 +500,9 @@ const createLabEngine = (events, authorized = null) =>
             } else this.turns.answered(identifier, body.closest("article"));
         });
         if (speaker === "user") updateSaveCase(this);
+        if (voice) return;
+        if (speaker === "user") this.cue.sent();
+        else if (text) this.cue.spoken();
     }
 
     message(raw, epoch) {
@@ -509,7 +524,11 @@ const createLabEngine = (events, authorized = null) =>
         if (this.mode === "text" && !this.terminal) {
             const {type, generation} = JSON.parse(raw);
             if (["text.completed", "error"].includes(type) &&
-                generation === this.snapshot.generation) this.turns.ended(type === "error");
+                generation === this.snapshot.generation) {
+                this.turns.ended(type === "error");
+                this.cue.ended();
+            }
+            this.cue.follow(this.snapshot.agentId);
         }
         this.comparison.offer();
         this.comparison.render();
@@ -518,6 +537,8 @@ const createLabEngine = (events, authorized = null) =>
     timing(timing) { this.turns.receive(timing); }
 
     requestStatus(state) { this.voiceStatus.request(state); }
+
+    toolStatus(id, state) { this.cue.tool(id, state); }
 
     speaker(context) { return this.volume.speaker(context); }
 

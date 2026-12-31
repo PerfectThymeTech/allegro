@@ -41,7 +41,6 @@ def agents_for(snapshot, mode, **options):
         model=Mock(spec=Model),
         mode=mode,
         capabilities=lambda _agent: [],
-        policy_tools=lambda _agent: [],
         **options,
     )
 

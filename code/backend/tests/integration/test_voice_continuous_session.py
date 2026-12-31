@@ -178,7 +178,7 @@ async def test_a_tool_call_of_the_replaced_agent_is_refused_by_the_agent_epoch(
         for agent in controller.policy.snapshot.for_runtime()["agents"]
         if agent["agentId"] == "b-entry"
     )
-    tools = controller._tools(configured, item, source, StepActions(), capabilities=True)
+    tools = controller._tools(configured, item, source, StepActions())
     assert tools
     await controller.policy.handover("b-peer", "peer", budget)
     # The old agent's work cannot act after the change; the epoch fences it (FR-010).

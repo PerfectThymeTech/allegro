@@ -77,6 +77,13 @@ replace required CI, security checks, independent review or human acceptance.
 
   `uv run --directory code/management --no-sync python -m pytest -q tests/integration/test_quality_gate.py tests/unit/test_notifications.py`
 
+- **[Status of a tool](../code/backend/tests/integration/test_tool_status.py)** — a text client that asks
+  learns when a tool starts and ends: a slow tool, one that fails, two in a row, one after a handover,
+  and a client that leaves meanwhile. Without the setting nothing changes, and a voice call sends no
+  such event.
+
+  `uv run --directory code/backend --no-sync python -m pytest -q tests/integration/test_tool_status.py`
+
 - **[Recording fault handling](../code/backend/tests/integration/test_recording_failures.py)** —
   The backend tests inject faults into synthetic calls and check audio and cleanup.
   No live provider or Azure account is needed.
@@ -437,6 +444,7 @@ responses and page-view telemetry. Neither suite is evidence of a live rollout.
 | `test_test_page.py` | Text and voice console on `/test`, leaving during a test, role checks |
 | `test_test_lab.py`, `test_test_lab_replay.py`, `test_test_console_formatting.py` | [Test Lab page of Console v2](#test-lab-verification), its replay and comparison, published console controls, safe formatting, announcements and cleanup |
 | `test_lab_voice_status.py` | [Voice status](management-frontend.md#voice-status) of Test Lab, with the page's own code, a stopped clock and stand-ins for the sound: one voice test through every state with its announcements, and pauses, noise, silence, muted replies, a second request, an unknown event and every way a test ends |
+| `test_lab_text_cue.py` | [Cue in a text test](management-frontend.md#cue-in-a-text-test) of Test Lab, with the page's own code, a stopped clock and a stand-in for the connection: one conversation from Send to a failed tool, two messages in a row, handovers, tools, late names, voice, a replay and every way a test ends. On the real page: one line with long names at 320 px, Axe in light and dark, dots that come to rest, nothing that moves with reduced motion, and the place of someone who has scrolled up |
 | `test_lab_quieter_voice.py` | [Lower volume](management-frontend.md#quieter-while-the-caller-speaks) while the caller speaks, with the same stand-ins: down within 0.2 s and back up, with every packet played once, a long sound, an answer that stops, words right after a pause, a handover, an echo, a knock, muting the microphone or the voice, and every way a test ends. Two tests check with the browser's real sound functions that the volume never jumps while the voice is heard, and that it is full at once in silence |
 | `test_lab_voice_bars.py` | The status line of a voice test on the real page at 320 px: bars that follow the microphone and come to rest, nothing that moves with reduced motion, Axe in light and dark, and the controls next to it stay in their place |
 | `test_datasets.py` | Datasets page of the v2 console: a linked dataset after sign-in, a read-only tester, and an editor's keyboard journey through adding a case, a conflict, removing a case, the Coverage card and an older version. Another one downloads the template and imports a file: too large, nearly 1 MB with a bad line, a conflict and one saved version. A third one adds two audio clips after a refused file, plays both and jumps. A fourth one runs a single case, closes the dialog while the run goes on, reads the failed result and retries after an error. All four run in both themes and at 320 px |
@@ -653,6 +661,8 @@ runtime, and checks the stored history and the one correlation id in both apps' 
 exercises voice and recording, including a recorded call of a simulated caller that its starter plays.
 With Console v2 on, `test_the_console_asks_the_runtime_when_a_voice_request_starts_and_ends` checks that
 the console's settings reach the runtime and that both `request.status` events come back.
+`test_the_console_hears_when_a_tool_of_a_text_test_starts_and_ends` does the same for text and
+`tool.status`, with an agent whose tool is a stand-in.
 To reproduce the CI job from a clean checkout, run from the repository root:
 
 ```sh

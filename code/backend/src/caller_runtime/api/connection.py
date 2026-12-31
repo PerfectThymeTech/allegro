@@ -263,6 +263,8 @@ class ConnectionSettings(Metadata):
     turn_timing: bool = Field(default=False, alias="turnTiming")
     # Send one `request.status` event when a voice request starts and when it ends.
     request_status: bool = Field(default=False, alias="requestStatus")
+    # Send one `tool.status` event when a tool of a text turn starts and when it ends.
+    tool_status: bool = Field(default=False, alias="toolStatus")
 
 
 def parse_settings(value: Any) -> ConnectionSettings:
