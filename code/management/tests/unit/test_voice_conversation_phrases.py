@@ -155,6 +155,93 @@ def test_each_word_stands_where_it_is_heard(script, parts):
     assert parts_of(script) == [("one", *part) for part in parts]
 
 
+OKAY = said("Okay.", 1.0, 1.6)
+DUE = said("It is due.", 1.6, 2.2)
+
+
+@pytest.mark.parametrize(
+    ("script", "parts"),
+    [
+        pytest.param(
+            [
+                (25, LOUD, [OKAY]),
+                (5, LOUD, [TO_TWO, said("It is due.", 1.7, 2.3)]),
+                (5, QUIET, []),
+                (30, LOUD, []),
+                (60, QUIET, []),
+            ],
+            [("one", 0, 30, "Okay."), ("two", 35, 65, "It is due.")],
+            id="after 0.1 seconds",
+        ),
+        pytest.param(
+            [
+                (25, LOUD, [OKAY]),
+                (15, LOUD, [TO_TWO, DUE]),
+                (20, LOUD, [said(" Today.", 2.2, 2.6)]),
+                (20, LOUD, []),
+                (60, QUIET, []),
+            ],
+            [("one", 0, 30, "Okay."), ("two", 30, 80, "It is due. Today.")],
+            id="at once",
+        ),
+        pytest.param(
+            [
+                (25, LOUD, [OKAY]),
+                (60, LOUD, [TO_TWO, said("It is due.", 2.2, 2.8)]),
+                (60, QUIET, []),
+            ],
+            [("one", 0, 55, "Okay."), ("two", 55, 85, "It is due.")],
+            id="a gap only in the times of the words",
+        ),
+        pytest.param(
+            [
+                (25, LOUD, [OKAY]),
+                (60, LOUD, [TO_TWO, said("It is due.", 0.2, 0.8)]),
+                (60, QUIET, []),
+            ],
+            [("one", 0, 55, "Okay."), ("two", 55, 85, "It is due.")],
+            id="the clock jumps back at the change",
+        ),
+        pytest.param(
+            [
+                (5, LOUD, []),
+                (10, LOUD, [TO_TWO, said("Okay.", 1.0, 1.4)]),
+                (35, LOUD, [said(" Let me check that.", 1.4, 2.0)]),
+                (20, QUIET, []),
+                (30, LOUD, [said("It is due.", 2.4, 3.0)]),
+                (60, QUIET, []),
+            ],
+            [("one", 0, 50, "Okay. Let me check that."), ("two", 70, 100, "It is due.")],
+            id="two sentences of the first agent stay together",
+        ),
+        pytest.param(
+            [
+                (25, LOUD, [said("One moment", 1.0, 1.6)]),
+                (35, LOUD, [TO_TWO, DUE]),
+                (20, QUIET, []),
+                (30, LOUD, [said("Bye.", 2.6, 3.2)]),
+                (60, QUIET, []),
+            ],
+            [("one", 0, 60, "One momentIt is due."), ("two", 80, 110, "Bye.")],
+            id="no complete sentence before the words",
+        ),
+        pytest.param(
+            [
+                (5, LOUD, [OKAY]),
+                (25, LOUD, [TO_TWO]),
+                (20, QUIET, []),
+                (30, LOUD, [said("I'll check.", 2.0, 2.6)]),
+                (60, QUIET, []),
+            ],
+            [("one", 0, 30, "Okay."), ("two", 50, 80, "I'll check.")],
+            id="a second sentence of the first agent after a pause",
+        ),
+    ],
+)
+def test_a_new_agent_starts_a_message_with_its_first_words(script, parts):
+    assert parts_of(script) == parts
+
+
 def test_a_stretch_counts_only_the_words_before_its_own():
     script = [
         (10, QUIET, [CHECK]),

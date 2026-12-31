@@ -318,7 +318,11 @@ flowchart LR
 - Words arrive a little before their sound. Words that follow each other without a gap of 0.3 seconds
   form a phrase, which waits until its sound starts and then joins the part that is heard. The times
   of the words only tell gaps and lengths, because their clock can jump during a call.
-  At the edge of an interrupted part the words can be a few off. If the model sends sound faster than
+- When Allegro changes the agent, the next pause of 0.3 seconds starts the part of the new agent.
+  Without a pause it starts with the first words that arrive after the change, follow a complete
+  sentence and come after at least 0.4 seconds without new words. If there are none, the words stay
+  with the first agent until the next pause.
+- At the edge of an interrupted part the words can be a few off. If the model sends sound faster than
   it is played, the part can show clearly more words than were heard. The times of the parts stay
   exact.
 - The caller interrupts by its setting: never, once at the first number in digits (or else in the

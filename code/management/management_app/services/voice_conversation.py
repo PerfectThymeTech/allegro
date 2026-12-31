@@ -34,6 +34,8 @@ HANDOVER_SECONDS: Final = 0.3
 BEYOND_SECONDS: Final = 0.5
 # At the end of a part less is enough, but not less than this.
 BEYOND_AT_END_SECONDS: Final = 0.1
+# The runtime lets the next agent speak only after a while without words, a little longer than this.
+NEXT_AGENT_SECONDS: Final = 0.4
 # The caller decides again after this silence of both sides.
 QUIET_SECONDS: Final = 15
 # The caller interrupts once Allegro has spoken for this long, or at a number.
@@ -124,6 +126,11 @@ class Phrase:
         pause = words.start - last.end + STEP_SECONDS / 2
         return words.start >= last.start and pause < HANDOVER_SECONDS
 
+    @property
+    def complete(self) -> bool:
+        text = "".join(words.text for words in self.words)
+        return text.rstrip(" \n\"'”“’»«)").endswith((".", "!", "?", "…"))
+
 
 class KeepPart(Protocol):
     def __call__(
@@ -211,6 +218,8 @@ class Speaker:
         self._saying: Phrase | None = None
         self._since = now
         self._waiting: list[Phrase] = []
+        # The one of them with which the next agent starts, if the words tell it.
+        self._next: Phrase | None = None
         self._closed = now
 
     def step(self, now: float, turn: int, found: list[tuple[str, Any]], pcm: bytes) -> Part | None:
@@ -235,7 +244,12 @@ class Speaker:
         quiet = now - self.stopped + STEP_SECONDS / 2
         if self.part is not None and not loud and quiet >= SILENCE_SECONDS:
             done = self.end(now)
-        elif self.part is not None and loud and self._following and quiet >= HANDOVER_SECONDS:
+        elif (
+            self.part is not None
+            and loud
+            and self._following
+            and (quiet >= HANDOVER_SECONDS or self._next_starts(now))
+        ):
             # What waits is said by the next agent.
             done = self._close(now)
         if loud:
@@ -251,14 +265,15 @@ class Speaker:
                     self._say(now)
                 self.started = now
             self.part.stretches[-1].stopped = self.stopped = now + STEP_SECONDS
-            if self.stopped - self._ends + STEP_SECONDS / 2 >= BEYOND_SECONDS:
+            beyond = self.stopped - self._ends + STEP_SECONDS / 2
+            if beyond >= BEYOND_SECONDS and not self._next_waits:
                 self._say(self._ends)
             self._heard = len(self.part.words)
         return done
 
     def forget(self) -> None:
         """Its words that wait for their sound won't be heard."""
-        self._waiting = []
+        self._waiting, self._next = [], None
 
     def end(self, now: float) -> Part | None:
         """The part that is over, with the words that its sound still had."""
@@ -275,8 +290,33 @@ class Speaker:
         """When the phrase that is heard should end."""
         return self._since + self._saying.seconds if self._saying else self.stopped
 
+    @property
+    def _next_waits(self) -> bool:
+        return bool(self._waiting) and self._waiting[0] is self._next
+
+    def _next_starts(self, now: float) -> bool:
+        """Whether the sound that goes on is now that of the next agent."""
+        if not self._next_waits or self._saying is None:
+            return False
+        gap = self._waiting[0].words[0].start - self._saying.words[-1].end
+        if not -STEP_SECONDS < gap < HANDOVER_SECONDS:
+            # The clock jumped, because the sound has no such pause.
+            gap = BEYOND_SECONDS
+        return now + STEP_SECONDS / 2 >= self._ends + gap
+
     def _arrive(self, now: float, words: Words) -> None:
         last = self._waiting[-1] if self._waiting else self._saying
+        if (
+            self.part is not None
+            and self._following
+            and self._next is None
+            and last is not None
+            and last.complete
+            and now - last.newest + STEP_SECONDS / 2 >= NEXT_AGENT_SECONDS
+        ):
+            self._next = Phrase([words], now, now)
+            self._waiting.append(self._next)
+            return
         if last is not None and last.goes_on(words):
             last.words.append(words)
             last.newest = now
@@ -297,7 +337,7 @@ class Speaker:
     def _close(self, now: float) -> Part | None:
         done, self.part = self.part, None
         self.agent, self._following = self._following or self.agent, None
-        self._saying, self._closed = None, now
+        self._saying, self._next, self._closed = None, None, now
         return done
 
 
