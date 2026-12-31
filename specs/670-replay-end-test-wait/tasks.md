@@ -37,7 +37,7 @@ Run the commands from the repository root. Record observed results in the ledger
 
 **Independent test**: The rounds of SC-002 with all CPUs busy.
 
-- [ ] T004 [US1] Run the voice test 3 times, then the keyboard test and the new test together 20 times in a row, with all CPUs busy, step 6 of the plan (FR-001, FR-002, SC-002)
+- [X] T004 [US1] Run the voice test 3 times, then the keyboard test and the new test together 20 times in a row, with all CPUs busy, step 6 of the plan (FR-001, FR-002, SC-002)
   Use 10 rounds instead of 20 only if the time of the session gets short, and log the reason. If a test fails, repair its wait and start its rounds again.
   Check: the commands under "With all CPUs busy" in [quickstart](quickstart.md) pass in every round. Log the number of rounds and the duration in the ledger.
 
