@@ -171,7 +171,11 @@ def create_router(
         finished = asyncio.Event()
         gone = False
         outcome: list[PublicError] = []
-        recording = TurnRecording(received=received, turn_timing=settings.turn_timing)
+        recording = TurnRecording(
+            received=received,
+            turn_timing=settings.turn_timing,
+            tool_status=settings.tool_status,
+        )
 
         async def emit(event: dict[str, Any]) -> None:
             if gone:

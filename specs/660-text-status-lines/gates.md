@@ -68,3 +68,5 @@ as a person's answer or approval.
 - 2026-12-31 — T002 scope compared: the diff stays within the approved plan, step 1 and the added sentence of step 2; the tests that compare the shipped default text pass only with the new default rules of T003, so T001 to T003 are pushed together
 - 2026-12-31 — scope comparison before T003: issue 660, the approved design and the diff including uncommitted work match. The default rules lose the progress section and gain one rule in both applications, the earlier shipped text is kept as a fixture. No new impact, scope unchanged
 - 2026-12-31 — T003 checked: 739 backend tests and 147 management tests pass, and the quick check passes
+- 2026-12-31 — scope comparison before T004: issue 660, the approved design and the diff including uncommitted work match. T004 adds one opt-in setting and one event for text, as the contract says. No new impact, scope unchanged
+- 2026-12-31 — T004 checked: the 788 tests of its five named files pass while browser tests run beside them, and the new file passed ten times in a row

@@ -76,6 +76,13 @@ replace required CI, security checks, independent review or human acceptance.
 
   `uv run --directory code/management --no-sync python -m pytest -q tests/integration/test_quality_gate.py tests/unit/test_notifications.py`
 
+- **[Status of a tool](../code/backend/tests/integration/test_tool_status.py)** — a text client that asks
+  learns when a tool starts and ends: a slow tool, one that fails, two in a row, one after a handover,
+  and a client that leaves meanwhile. Without the setting nothing changes, and a voice call sends no
+  such event.
+
+  `uv run --directory code/backend --no-sync python -m pytest -q tests/integration/test_tool_status.py`
+
 - **[Recording fault handling](../code/backend/tests/integration/test_recording_failures.py)** —
   The backend tests inject faults into synthetic calls and check audio and cleanup.
   No live provider or Azure account is needed.

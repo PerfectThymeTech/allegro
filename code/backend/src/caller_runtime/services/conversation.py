@@ -18,7 +18,7 @@ import math
 import time
 from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from functools import partial
@@ -338,6 +338,8 @@ class ConversationExecutor:
         self._requested: set[str] = set()
         # Accepted voice delegations whose words are there, reported when their item ends.
         self._delegation_ready: dict[str, bool] = {}
+        # Whether the client of a text conversation asked for `tool.status` events.
+        self.tool_status = False
         # Where the time of each turn goes; the endpoint says whether the client asked for it.
         work_seconds = speech_work_seconds if policy.slot.mode == "speech" else TEXT_WORK_SECONDS
         self.timing = TurnTiming(
@@ -687,6 +689,17 @@ class ConversationExecutor:
                     "generation": self.policy.slot.generation,
                 }
             )
+
+    async def _send_tool_status(
+        self,
+        tool_id: str,
+        state: Literal["started", "ended"],
+        source: TestSlot,
+        emit: Callable[[dict[str, Any]], Awaitable[None]] | None,
+    ) -> None:
+        """Say that a tool of a text turn starts or ends, if the client asked for it."""
+        if emit is not None and self.tool_status and source.mode == "text":
+            await emit({"type": "tool.status", "toolId": tool_id, "state": state})
 
     def _agent(self, agent_id: str) -> dict[str, Any]:
         agents = self.policy.snapshot.for_runtime()["agents"]
@@ -1260,6 +1273,7 @@ class ConversationExecutor:
                 using = f" is using {action_id}"
                 shown = agent_name[: STATUS_LINE_CHARACTERS - len(using)]
                 await self._status_line(item, shown + using, emit)
+            await self._send_tool_status(tool_id, "started", source, emit)
             started = self.timing.clock()
             try:
                 result = await self.policy.capability(
@@ -1276,8 +1290,12 @@ class ConversationExecutor:
                 # A failed call is kept too, so later agents do not repeat it blindly (FR-002).
                 code = error.args[0] if error.args and isinstance(error.args[0], str) else "error"
                 self._record_tool(item, name, call_id, arguments, "failed: " + code)
+                # The failure of the tool counts, also if its end can't be sent.
+                with suppress(Exception):
+                    await self._send_tool_status(tool_id, "ended", source, emit)
                 raise
             self.timing.tool(item.receipt.task_id, tool_id, started, completed=True)
+            await self._send_tool_status(tool_id, "ended", source, emit)
             output = json.dumps(result, allow_nan=False, separators=(",", ":"))
             self._record_tool(item, name, call_id, arguments, output)
             await self._gate(item)

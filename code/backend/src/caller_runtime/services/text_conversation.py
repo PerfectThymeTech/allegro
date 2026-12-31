@@ -70,9 +70,10 @@ class TurnRecording:
     observer: Observer | None = None
     disconnected: bool = False
     saving_goodbye: bool = False
-    # When the request arrived, on the event loop's clock, and whether it asked for timing.
+    # When the request arrived, on the event loop's clock, and which events it asked for.
     received: float | None = None
     turn_timing: bool = False
+    tool_status: bool = False
     timing: TurnTiming | None = None
 
     def disconnect(self) -> None:
@@ -190,6 +191,7 @@ class TextConversationService:
         identifier = conversation_id or new_conversation_id()
         controller = await self._runtime.start(permit, emit=emit, text_id=identifier)
         controller.timing.asked = recording.turn_timing
+        controller.tool_status = recording.tool_status
         controller.timing.text_received(
             started if recording.received is None else recording.received
         )

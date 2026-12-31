@@ -101,9 +101,9 @@ sequenceDiagram
   or failed request never leaves capacity occupied. When all slots are in use the next request
   fails with `capacity_unavailable` and active sessions are untouched.
 - **Settings.** The optional `settings` field may be absent, `null` or `{}`. Its settings are
-  the booleans `turnTiming` (see [turn timing](#turn-timing)) and `requestStatus` (see
-  [request status](#request-status)). Any other key or value is refused with
-  `settings_not_supported` before a slot is taken.
+  the booleans `turnTiming` (see [turn timing](#turn-timing)), `requestStatus` (see
+  [request status](#request-status)) and `toolStatus` (see [tool status](#tool-status)). Any other
+  key or value is refused with `settings_not_supported` before a slot is taken.
 - **Limits.** Control messages and the text request body are bounded (8 KiB control frames, a
   16 KiB text request, 4 KiB of user text), a reply is at most 64 KiB, and a conversation's
   retained context is at most 256 KiB. Voice audio frames are at most 1,920 bytes of PCM and flow
@@ -202,7 +202,8 @@ handover and once for the answer.
 The stream may also carry `event: agent.changed` (`agentId`, `communityId`) when an agent hands
 the request over, and `event: history.condensed` (no fields) when older parts of the conversation
 were condensed before the answer. Neither adds a reply; the Test page shows the agent in its
-metadata and "Older parts of this conversation were condensed." as a status row.
+metadata and "Older parts of this conversation were condensed." as a status row. A client that asks
+also gets `event: tool.status` while an agent uses a tool (see [tool status](#tool-status)).
 
 The management relay also sends the browser a `text.formatted` message after `text.completed`
 when the reply contains Markdown structure: an allowlisted node tree (paragraphs, headings,
@@ -778,6 +779,56 @@ when both are over. A repeated message sends nothing. A call that ends during a 
 
 **Deployment order.** Deploy the runtime before Console v2. An older runtime refuses the setting
 with `settings_not_supported`, so a voice test wouldn't start.
+
+## Tool status
+
+A text client can ask when an agent uses a tool, so that it can show that something is going on
+(feature 660). The runtime then sends `tool.status` with exactly two fields:
+
+```text
+event: tool.status
+data: {"toolId": "order-lookup", "state": "started"}
+```
+
+| `state` | Sent when |
+|---------|-----------|
+| `started` | An agent starts a tool |
+| `ended` | The tool is done or has failed |
+
+`toolId` is the same one as in `turn.timing`. The event holds no name, input or result of the tool,
+and it is neither logged nor stored.
+
+**Asking.** `{"settings": {"toolStatus": true}}`, in each text request. A client that doesn't ask
+gets no such event and the same answer. A voice session accepts the setting and sends no event.
+
+**Order.** `ended` always follows a `started` with the same `toolId`. If a tool fails and that ends
+the turn, `ended` comes before the `error`. If the turn itself ends during a tool, for example at its
+time limit, no `ended` follows: take the end of the turn as the end of the tool. Today one tool runs
+after the other, but a client should accept several at the same time.
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant R as Runtime
+    participant T as Tool
+    C->>R: request with toolStatus
+    Note over C: a neutral cue starts
+    R-->>C: agent.changed
+    R-->>C: tool.status started
+    R->>T: call
+    T-->>R: result
+    R-->>C: tool.status ended
+    R-->>C: text.delta
+    Note over C: the cue ends
+    R-->>C: text.completed
+```
+
+**Advice for clients with callers.** Show a neutral cue without names of agents or tools, for
+example moving dots. Start it when the message is sent, and end it at the first `text.delta`, at an
+error or at the end of the stream. `tool.status` and `agent.changed` can bring it back.
+
+**Deployment order.** Deploy the runtime before a client that asks. An older runtime refuses the
+setting with `settings_not_supported`.
 
 ## Turn timing
 
