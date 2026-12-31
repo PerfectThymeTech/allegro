@@ -1,7 +1,7 @@
 ---
 feature: 675-pause-after-first-sentence
 issue: 675
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -44,3 +44,4 @@ as a person's answer or approval.
 
 - 2026-12-31 — agent decision (visual): nothing visual is added, because only the timing of speech and log times change
 - 2026-12-31 — cause narrowed in a discarded trial with the scripted voice: the rest waits for the first word and the confirmation, or 2 seconds after the first word without one; the share of GPT-Live is unknown
+- 2026-12-31 — clarify round 1: 3 question(s) posted
