@@ -1,13 +1,13 @@
 ---
 feature: 670-replay-end-test-wait
 issue: 670
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -53,3 +53,4 @@ as a person's answer or approval.
 - 2026-12-31 — analyze pass 1 of the design at f76a0751: 2 findings, F1 and F2, both settled as agent decisions
 - 2026-12-31 — agent decision Q3 (F1, MEDIUM): prove the upper limit by dropping the message once — if it is only not sent on, the page closes the connection itself after 10 seconds and the wait would pass
 - 2026-12-31 — agent decision Q4 (F2, MEDIUM): both tests release the confirmation right after Replay finished — holding it during the comparison checks could fail on a very slow machine after 10 seconds
+- 2026-12-31 — analyze passed after 2 pass(es), clean at ee43bdb6; waiting for approval, asked as Q5

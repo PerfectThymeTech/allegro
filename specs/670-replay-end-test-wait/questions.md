@@ -1,53 +1,49 @@
 ---
 feature: 670-replay-end-test-wait
-gate: clarify
-round: 1
-status: answered
-presentation_id: P670-1
+gate: analyze
+round: 2
+status: open
 ---
 
-# Open questions: clarify round 1
+# Implementation approval
 
-**Answered** by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/671#issuecomment-8248065283): Q1: B. If the time of the
-session gets short, 10 runs are enough for the keyboard test too.
+Answer in one comment on the pull request: `@copilot approve`, or `@copilot Q5: B` with your changes.
 
-The cause in the issue is confirmed: with the confirmation held back, the keyboard test failed
-in all three variants, on the focus check that failed in CI. No test checks the focus after
-going back early yet, so the second case is new. The
-[spec](https://github.com/PerfectThymeTech/allegro/blob/b90e6017c6ba49c16288168509496976141e45a7/specs/670-replay-end-test-wait/spec.md)
-has the details.
+## Q5: Implementation approval
 
-## Ready
+**Question:** Do you approve the spec, plan and tasks at `ee43bdb6` for implementation? Approving also confirms these agent decisions: the new test runs as often as the keyboard test, in the same rounds (Q2); the upper limit of the wait is proven once by dropping the confirmation, because the page closes the connection itself after 10 seconds (Q3); both tests let the confirmation through right after "Replay finished.", so that a slow machine doesn't reach these 10 seconds (Q4).
 
-## Q1: The voice test with the same fault
+**Recommended:** A, approve. Only one test file and the testing guide change, and the design passed a trial with the confirmation held back on a busy machine.
 
-**Question:** Should this change also fix `test_a_voice_session_on_a_draft_is_replayed_as_the_understood_words`, which has the same fault, and how often must it pass in a row with all CPUs busy? (FR-001, SC-002)
+Read the [spec](https://github.com/PerfectThymeTech/allegro/blob/ee43bdb612835110f0f1af6cddb95bee8aea2d21/specs/670-replay-end-test-wait/spec.md), [plan](https://github.com/PerfectThymeTech/allegro/blob/ee43bdb612835110f0f1af6cddb95bee8aea2d21/specs/670-replay-end-test-wait/plan.md) and [tasks](https://github.com/PerfectThymeTech/allegro/blob/ee43bdb612835110f0f1af6cddb95bee8aea2d21/specs/670-replay-end-test-wait/tasks.md) at `ee43bdb6`.
 
-Why it matters: this test can also throw a pull request out of the merge queue, but the issue names only the keyboard test.
+Why it matters: implementation starts as soon as you approve.
 
-**Recommended:** Option A: the test is in the same file, failed in the same trial for the same reason, and needs only a few lines.
+What is built:
+
+1. A small helper that holds back the confirmed end of the replay. With it, the keyboard test and
+   the voice test of today fail first, which proves the cause.
+2. Both tests go back only after the page has closed the connection of the replay. That is the
+   signal that it has handled the confirmed end.
+3. A new test that goes back before the confirmation and expects the focus on the conversation.
+4. One sentence in `docs/testing.md`.
+
+Good to know:
+
+- **The first commit fails on purpose.** `Project checks` is red until the second one.
+- **The rounds take about 30 minutes**: about 25 for 20 rounds of the keyboard test and the new
+  test, about 6 for three rounds of the voice test. If the time gets short, it's 10 rounds
+  instead of 20, as you allowed, and the ledger says so.
+- **The trial differs in one point.** There, the confirmation came just before "Back to session",
+  not right after "Replay finished." (Q4).
+
+Approval doesn't authorize a merge.
 
 | Option | Description |
 | --- | --- |
-| A | Fix it too, and run it 20 times in a row like the keyboard test. The proof then takes about 45 minutes instead of 25. |
-| B | Fix it too, but run it only three times in a row, as in #601. The keyboard test still runs 20 times. |
-| C | Leave it as it is. It gets an issue of its own. |
-| Short | Provide a different short answer (5 words) |
+| A | Approve: start implementation. |
+| B | Request changes: describe them, or name the agent decision to overturn. |
 
-Depends on: none. Covers: [FR-001 and SC-002](https://github.com/PerfectThymeTech/allegro/blob/b90e6017c6ba49c16288168509496976141e45a7/specs/670-replay-end-test-wait/spec.md#requirements-mandatory).
-Scope, premises and consequences: only browser tests of the comparison. The page doesn't change
-with any option. The times are estimated from one run with all 4 CPUs busy.
-
-## Blocked
-
-None.
-
-## Settled
-
-- Q1: B, fix the voice test too and run it three times in a row. By [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/671#issuecomment-8248065283), for the spec at `b90e6017`.
-
-## Presentation record
-
-```json
-{"gate": "clarify", "revision": "commit:b90e6017c6ba49c16288168509496976141e45a7", "presentation_id": "P670-1", "ready_ids": ["Q1"], "prior_ids": []}
-```
+Earlier round: Q1 was answered in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/671#issuecomment-8248065283). The
+question is in [this version](https://github.com/PerfectThymeTech/allegro/blob/3913c2e451da237be2169a62be0d62b0d876eed5/specs/670-replay-end-test-wait/questions.md).
