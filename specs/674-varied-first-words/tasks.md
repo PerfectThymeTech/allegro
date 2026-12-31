@@ -15,7 +15,7 @@ before a lookup. Only a version without a stored voice text gets it.
 
 **Independent test**: The regression of T001, and the existing test of stored texts named in T002.
 
-- [ ] T001 [US1] Reproduce `FR-003` of feature 583 (FR-001, FR-002, FR-003, FR-004, FR-013) with `code/management/tests/unit/test_default_voice_rules.py::test_the_voice_reacts_first_and_mentions_checking_only_before_a_lookup`; expected failure: the default voice text has no rule to react first; fix task T002
+- [X] T001 [US1] Reproduce `FR-003` of feature 583 (FR-001, FR-002, FR-003, FR-004, FR-013) with `code/management/tests/unit/test_default_voice_rules.py::test_the_voice_reacts_first_and_mentions_checking_only_before_a_lookup`; expected failure: the default voice text has no rule to react first; fix task T002
   The test looks in `VOICE_INSTRUCTIONS` for the new rules of [research.md](research.md#the-new-voice-text): react first or start with the answer, the four examples with "not phrases to repeat", mention checking only before a lookup and never in two answers in a row, and never promise or guess a result. It also checks that "Sure, one second." is gone.
   Check: `uv run --directory code/management --no-sync python -m pytest -q tests/unit/test_default_voice_rules.py -k reacts_first` fails because the rule to react first is missing.
 - [ ] T002 [US1] Fix `FR-003` of feature 583 (FR-001, FR-002, FR-003, FR-004, FR-008, FR-012, FR-013) in `code/management/management_app/services/default_prompts.py` and `code/backend/src/caller_runtime/services/modality_defaults.py`; rerun `code/management/tests/unit/test_default_voice_rules.py::test_the_voice_reacts_first_and_mentions_checking_only_before_a_lookup`

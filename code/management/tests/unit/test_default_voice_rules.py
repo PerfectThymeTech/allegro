@@ -20,6 +20,20 @@ def test_the_voice_answers_first_and_promises_nothing_early():
         assert f"\n{rule}\n" in default_prompts.VOICE_PLATFORM_RULES
 
 
+def test_the_voice_reacts_first_and_mentions_checking_only_before_a_lookup():
+    for rule in (
+        "- React first to what the caller said, in a few fresh words, or start with the answer if "
+        'you have it. Examples, not phrases to repeat: a problem "Oh no, a leak.", thanks '
+        '"Gladly.", a yes-or-no or follow-up question only "Mm-hmm.", a number "Got it."',
+        "- Mention checking only before a lookup or an action, now and then, never in two answers "
+        "in a row.",
+        "- Never promise or guess a result, such as a transfer, before it is reported. If "
+        "something is not possible, say so once with the best next step.",
+    ):
+        assert f"\n{rule}\n" in default_prompts.VOICE_INSTRUCTIONS
+    assert "Sure, one second." not in default_prompts.VOICE_INSTRUCTIONS
+
+
 def test_the_voice_listens_waits_and_stops_when_interrupted():
     policies = """
 
