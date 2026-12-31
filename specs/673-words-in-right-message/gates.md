@@ -1,9 +1,9 @@
 ---
 feature: 673-words-in-right-message
 issue: 673
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,8 @@ as a person's answer or approval.
 
 - 2026-12-31 — specified: restores FR-009 of feature 363; the cause was confirmed on made-up sound with the unchanged code
 - 2026-12-31 — clarify round 1 asked: four questions about unheard words, a change of the agent without a pause, long pauses, and the recorded run
+- 2026-12-31 — clarify round 1 answered by marvinbuss with option A for all four questions; the text of the spec follows the answers
+- 2026-12-31 — scope compared with the issue, feature 363 and the approved history: no new impact, the track stays standard
+- 2026-12-31 — agent decision Q5: without a pause the new agent starts after a complete sentence and 0.4 seconds without new words — the runtime itself waits 0.5 seconds without words before it lets the next agent speak
+- 2026-12-31 — agent decision Q6: after the change is announced, the first pause starts the new agent, as today — nothing in the call tells a second sentence of the first agent apart
+- 2026-12-31 — fresh clarify scan found nothing left to ask

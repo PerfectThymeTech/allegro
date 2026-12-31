@@ -2,13 +2,14 @@
 feature: 673-words-in-right-message
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P673-1
 ---
 
 # Open questions: clarify round 1
 
-The [spec](spec.md) is written. Four decisions need you before the plan. Nothing is implemented yet.
+The [spec](spec.md) is written. @marvinbuss answered all four questions with option A in
+[one comment](https://github.com/PerfectThymeTech/allegro/pull/677#issuecomment-8255393658). The answers are in the spec.
 
 **Presentation ID: P673-1.** Answer in one comment on the pull request, for example
 `@copilot P673-1 Q1: A, Q2: A, Q3: A, Q4: A`. `Q2: yes` accepts a recommendation, and a short answer of
