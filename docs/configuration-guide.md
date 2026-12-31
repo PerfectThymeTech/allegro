@@ -778,9 +778,10 @@ sample doesn't choose the voice; press anywhere else on the card for that. "Samp
 means that the voice has no sample or that it can't be played. The voice can still be chosen and
 published.
 
-Management validation refuses a voice outside the runtime catalog (rule `conversation_voice`) and
-values outside the limits (rule `conversation_limit`); until the runtime status has been read, only
-an unchanged voice is accepted. The runtime refuses a revision whose settings break the same rules.
+Management validation refuses a voice outside the runtime catalog (rule `conversation_voice`),
+unless it is the published one, and values outside the limits (rule `conversation_limit`). Until the
+runtime status has been read, only the published voice is accepted. The runtime refuses a revision
+with values outside the limits, but not because of its voice: calls then use another one.
 
 ### Creating the voice samples
 
@@ -900,6 +901,13 @@ line per community it may delegate for, taken from the routing descriptions (see
   language and the voice used instead, until you choose another one. If the catalog no longer has the
   expected language, Channels says that too, and calls still greet in it. A revision is written as
   `2.6.0` only with one of the two fields, and users with only the tester role receive neither.
+- **When the chosen voice is no longer offered (feature 642).** An update can remove `voice` from
+  the catalog. Text conversations don't change, and calls that would use it start with the default
+  voice of the environment. Channels names the missing voice and the voice used instead, until you
+  choose another one. You can publish other changes with the missing voice unchanged; every other
+  voice that the catalog doesn't have is refused. A draft with a missing voice, voice of a language
+  or expected language that was never published still opens, and you can save other changes in it and
+  test it, but not publish it.
 - **Numbers.** The shipped voice texts ask for order, invoice and phone numbers digit by digit in
   small groups ("eight, one, five" for 815), and for amounts and dates as people say them. The
   agents write these numbers in digits, exactly as given.
@@ -1405,8 +1413,8 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
   next 20. Testers see the number and the date; editors also see the title. Your choice
   applies to your own text and voice tests until you change it or leave or reload the
   page. Callers keep the live revision. An earlier revision must pass today's checks. Only its
-  expected language and its voices for single languages may be gone from the catalog; the test
-  then falls back as a call does. If it doesn't pass, or can't be read, no test starts and the
+  voices and its expected language may be gone from the catalog; the test then falls back as a
+  call does. If it doesn't pass, or can't be read, no test starts and the
   page says so; the live revision never
   takes its place. A text test that is refused after its start ends; use **New session**
   to try again. While the list can't be read, the button is disabled and says why. Your

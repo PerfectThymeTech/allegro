@@ -168,7 +168,7 @@ deploy, then add it with the new name and deploy again.
 ## Fast text model
 
 `app_environment.model.text_fast` adds a second, faster text model beside `text`, with the same fields. Without it there
-is no deployment and no setting, and every agent uses `text`. No environment has it yet. An agent uses it only if its
+is no deployment and no setting, and every agent uses `text`. Only `int` has it. An agent uses it only if its
 editor chooses ["Fast"](../configuration-guide.md#text-model-of-an-agent-schema-250) and publishes. An example:
 
 ```json

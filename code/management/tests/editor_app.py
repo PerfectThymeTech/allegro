@@ -55,6 +55,7 @@ from management_app.api.status import create_router as status_router
 from management_app.api.test_sessions import create_router as test_router
 from management_app.api.voice_samples import clips
 from management_app.api.voice_samples import create_router as voice_samples_router
+from management_app.composition import remembered_status
 from management_app.health import create_health_api
 from management_app.management_app import create_app, editor_asgi
 from management_app.models.answer_limits import SUGGESTED
@@ -1429,7 +1430,7 @@ if registry.v2:
         read_active=repository.read_active,
         list_revisions=repository.list_revisions,
         telemetry=test_telemetry,
-        fetch_status=lambda: fixture_status(),
+        fetch_status=lambda: read_status(),
     )
     api.state.conversation_insights = SimpleNamespace(read=conversation_insights)
     api.state.conversation_export = ConversationExport(
@@ -1446,7 +1447,7 @@ if registry.v2:
         read_revision=repository.read_revision,
         list_revisions=lab_revision_list,
         validator=repository.validator,
-        fetch_status=lambda: fixture_status(),
+        fetch_status=lambda: read_status(),
         copies=copies,
     )
     api.state.evaluation = made_up_evaluation()
@@ -1723,7 +1724,7 @@ api.include_router(
         monotonic=time.monotonic,
         max_clock_skew_seconds=0.1,
         relay=test_relay,
-        fetch_voices=(lambda: fixture_status()) if registry.v2 else None,
+        fetch_voices=(lambda: read_status()) if registry.v2 else None,
         choices=RevisionChoices(repository, AuditService(repository=LocalAuditRepository()), copies)
         if registry.v2
         else None,
@@ -1800,17 +1801,19 @@ async def fixture_status():
     }
 
 
+read_status = remembered_status(fixture_status, validator)
+
+
 api.include_router(
     status_router(
         identity=identity,
-        fetch=fixture_status,
+        fetch=read_status,
         test_role=test_role,
         telemetry=test_telemetry,
         monotonic=lambda: time.monotonic() + status_double["offset"],
         utc_now=lambda: datetime(
             2026, 11, 11, 10, 0 if status_double["mode"] == "up" else 2, 5, tzinfo=UTC
         ),
-        on_status=validator.remember_status,
     )
 )
 

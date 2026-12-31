@@ -504,12 +504,14 @@ success for prerequisites that must pass. For example:
 
 > **Allegro:** *Foundation CI* keeps the `changes` job although some checks
 > read `specs/` (secret scan, tooling and contract tests, documentation).
-> These all run in the native checks, which are never skipped, and so is the
-> candidate history. Only `Harness checks`, the browser tests, runtime tests,
-> images, Terraform and the end-to-end journey are skipped: in such a pull
-> request, in the merge queue if the pull request's CI has tested the same
-> code, and on `main` after the queue. `Project checks` accepts a skipped job
-> for no other reason
+> These all run in the native checks. In such a pull request, the native checks
+> run only them. On `main` after the queue, the native checks are skipped; in
+> the merge queue, they always run completely. The candidate history is never
+> skipped. `Harness checks`, the browser tests, runtime tests, images,
+> Terraform and the end-to-end journey are skipped in such a pull request, in
+> the merge queue if the pull request's CI has tested the same code, and on
+> `main` after the queue. `Project checks` accepts a skipped job for no other
+> reason
 > ([Windows validation](testing.md#windows-validation)).
 
 ### Cloud agent model and effort

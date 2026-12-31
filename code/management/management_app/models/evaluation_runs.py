@@ -34,7 +34,7 @@ ItemState = Literal["waiting", "running", "finished", "failed", "cancelled"]
 ItemReason = Literal["refused", "conversation_broke", "time_limit", "interrupted", "not_stored"]
 # The page that a run belongs to. Only Quality runs count for the gate.
 RunPurpose = Literal["quality", "single"]
-TryReason = ItemReason | Literal["caller_failed"]
+TryReason = ItemReason | Literal["caller_failed", "caller_silent"]
 CallerEnding = Literal["goal_reached", "gave_up", "turn_limit", "minute_limit", "ended_by_agents"]
 
 # One active run and five that wait.

@@ -253,7 +253,7 @@ def caller_try() -> rx.Component:
                             result,
                             ("running", chip("Running", variant="agent", size="sm", dot=True)),
                             ("goal_reached", chip("Goal reached", variant="ok", size="sm")),
-                            ("error", chip("Error", variant="danger", size="sm")),
+                            ("error", "caller_silent", chip("Error", variant="danger", size="sm")),
                             chip(panel["label"].to(str), size="sm"),
                         ),
                     ),

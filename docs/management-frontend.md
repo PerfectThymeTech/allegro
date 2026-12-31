@@ -661,6 +661,10 @@ conversation, with its limits, model calls and storage. A caller with the channe
 - What each side says appears once it has finished, in the order in which the sides started to speak.
   If the call ends in the middle of a sentence, the transcript keeps what was heard until then. After
   **End call**, a new live version or an error it doesn't keep that sentence.
+- If the voice of a simulated caller has no sound twice in a row, also not after a second attempt, the call
+  ends with **Error** and "The simulated caller's voice stayed silent. This isn't a fault of Allegro." The
+  list of recorded calls and the dialog of a run say the same. In a run, the call counts as an error, not
+  as passed or failed. A goodbye that has no sound ends the call after about 10 seconds, as the caller decided.
 - A voice call shows as running until its last parts and its result are stored. If an editor selects
   **End call** in that time, the first reason stays the result.
 - **Listen in** plays both sides of a running voice call, for editors and testers. It is off at
@@ -1941,7 +1945,10 @@ Below the voices, the card "Languages" has the list "Expected language" and one 
 language of the catalog. A row offers only the voices made for its language and "Same as
 otherwise", which stores nothing. A chosen voice gets the same play button as on its card. While the
 catalog can't be read, nothing can be published: the lists are disabled and name the stored choices
-by their ids. `services/voice_choice.py` holds the rule for the voice of a language, the same as the
+by their ids. When the catalog no longer has the chosen voice, a notice above the cards names it and
+the default voice that calls use instead, until another voice is chosen (`voice_notice` in
+`SettingsState`). Other changes can still be published. The notices of the languages and the bar in
+Studio then name the default voice too. `services/voice_choice.py` holds the rule for the voice of a language, the same as the
 runtime's.
 
 ## Test Page Endings
@@ -2133,7 +2140,8 @@ shows whether they fit.
 `state/test_session.py`. `LabServices` reads the published revision and the voice
 catalog on the server when the page opens, when a test begins and after it ends. It
 first applies the rule of the test itself (`require_tester`), so whoever may not test
-gets nothing. An editor gets the name of the published voice and its mark in the list. A tester without
+gets nothing. An editor gets the name of the published voice and its mark in the list, or those of
+the default voice when the catalog no longer has the published one. A tester without
 the editor role gets neither, only “Published voice” as the first entry. The choice
 lives in the page's state until it is changed or the page is left or reloaded. A
 refresh keeps it, also when that voice becomes the published one. While the catalog

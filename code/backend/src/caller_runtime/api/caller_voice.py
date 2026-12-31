@@ -15,6 +15,7 @@ from contextlib import suppress
 from datetime import datetime, timedelta
 from functools import partial
 from typing import Any, Literal, Protocol
+from uuid import uuid4
 
 from fastapi import APIRouter, WebSocket
 from pydantic import Field
@@ -82,6 +83,8 @@ PAUSE_BYTES = 2 * 48000
 DROPPED_PAUSE_SECONDS, DROPPED_BEGIN_SECONDS = 1.0, 3.0
 # One append takes 500 bytes, and the order to read takes some of them.
 READ_BYTES = PART_BYTES - len(READ_START + READ_END)
+# Words without any sound for this long are given to the voice once more.
+SOUND_SECONDS = 4.0
 # How a call ends regularly. Everything else is a failure.
 COMPLETED = frozenset({"stopped", "time_limit"})
 # Closes of sessions whose handler was cancelled, held strongly until they finish.
@@ -161,6 +164,8 @@ def create_router(
         stopped = asyncio.Event()
         counted = False
         began, turns, result = time.monotonic(), 0, "failed"
+        second_attempts = silent_turns = 0
+        longest_start: float | None = None
         failure: str | None = None
         saying_goodbye = False
 
@@ -224,19 +229,48 @@ def create_router(
             dropped: set[str] = set()
             waiting = playing = False
             given_at = sounded_at = 0.0
+            # Not set while the last words, first given to the voice at `words_at`, have no sound.
+            heard, words_at = asyncio.Event(), 0.0
+            heard.set()
             ends_at = slot.expires_at - LIFETIME_LEAD
 
             def counts(turn_id: str) -> bool:
                 return turn_id not in dropped
 
+            async def attempt(turn_id: str, parts: list[str]) -> None:
+                """Ask the voice to say the parts, and wait for sound, a drop or `SOUND_SECONDS`."""
+                nonlocal given_at
+                until = time.monotonic() + SOUND_SECONDS
+                for part in parts:
+                    if not heard.is_set() and time.monotonic() >= until:
+                        return
+                    segment, event_id = segments.current, "words_" + uuid4().hex
+                    # Asks the voice to speak; an instruction would only guide it.
+                    if not await segment.append_context(
+                        None, part, event_id=event_id, still=partial(counts, turn_id)
+                    ):
+                        return
+                    given_at = time.monotonic()
+                    # Keeps the parts in order; a late confirmation ends nothing.
+                    left = 2.0 if heard.is_set() else until - given_at
+                    await segment.acknowledged(event_id, within=max(0.0, min(2.0, left)))
+                with suppress(TimeoutError):
+                    async with asyncio.timeout(until - time.monotonic()):
+                        await heard.wait()
+
             async def answer() -> None:
                 """Write and say the caller's words, one turn at a time."""
-                nonlocal answering, turns, given, given_at, waiting
+                nonlocal answering, turns, given, waiting, words_at
+                nonlocal second_attempts, silent_turns
+                silent_in_a_row = 0
                 while True:
                     turn = await asked.get()
                     if turns >= MAX_MODEL_REQUESTS:
                         raise PermissionError("work_step_limit")
                     turns += 1
+                    if not heard.is_set():  # Only now, because late sound still counts.
+                        conversation.unsaid()
+                        heard.set()
                     try:
                         words = check_words(
                             await model.answer(*conversation.question(turn), words_format())
@@ -267,22 +301,31 @@ def create_router(
                     if words.next != "wait" and message.strip() and counts(turn.id):
                         given = turn.id
                         conversation.said(message)
-                        for part in split_reply(message, READ_BYTES):
-                            if part.strip():
-                                segment = segments.current
-                                event_id = await segment.append_instructions(
-                                    f"{READ_START}{part}{READ_END}",
-                                    still=partial(counts, turn.id),
-                                )
-                                if not event_id:
-                                    break
-                                given_at = time.monotonic()
-                                # Keeps the parts in order; a late confirmation ends nothing.
-                                await segment.acknowledged(event_id)
+                        heard.clear()
+                        words_at = time.monotonic()
+                        await attempt(
+                            turn.id,
+                            [
+                                f"{READ_START}{part}{READ_END}"
+                                for part in split_reply(message, READ_BYTES)
+                                if part.strip()
+                            ],
+                        )
+                        if not heard.is_set():
+                            second_attempts += 1
+                            plain = split_reply(message, PART_BYTES)
+                            await attempt(turn.id, [part for part in plain if part.strip()])
+                        if not heard.is_set():
+                            silent_turns += 1
+                            silent_in_a_row += 1
+                            if silent_in_a_row == 2:
+                                raise PermissionError("caller_silent")
+                        elif sounded_at >= words_at:
+                            silent_in_a_row = 0
 
             async def hear() -> None:
                 """Pass the voice on; every other event of the voice model means nothing here."""
-                nonlocal sounded_at
+                nonlocal sounded_at, longest_start
                 quiet = PAUSE_BYTES
                 while True:
                     generation, event = await segments.next_event()
@@ -291,6 +334,9 @@ def create_router(
                         quiet = quiet + len(pcm)
                         if audible(pcm):
                             quiet, sounded_at = 0, time.monotonic()
+                            if not heard.is_set():
+                                heard.set()
+                                longest_start = max(longest_start or 0.0, sounded_at - words_at)
                         # Nobody hears or reads the rest of dropped words.
                         if quiet <= PAUSE_BYTES and not waiting:
                             playback.put(generation, pcm)
@@ -370,6 +416,7 @@ def create_router(
                             conversation.unsaid()
                             playback.clear()
                             waiting = True
+                            heard.set()
                         dropped.add(last)
                     elif kind == "ping":
                         await wire.emit({"type": "pong", "nonce": message["nonce"]})
@@ -466,7 +513,16 @@ def create_router(
                             reason=result,
                             measurement="latency_ms",
                             value=round((time.monotonic() - began) * 1000),
-                            fields={"turns": turns},
+                            fields={
+                                "turns": turns,
+                                "second_attempts": second_attempts,
+                                "silent_turns": silent_turns,
+                            }
+                            | (
+                                {}
+                                if longest_start is None
+                                else {"longest_start_seconds": round(longest_start, 1)}
+                            ),
                         )
                 if closing is not None:
                     await asyncio.shield(closing)

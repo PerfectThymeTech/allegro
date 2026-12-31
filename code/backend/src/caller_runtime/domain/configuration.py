@@ -26,7 +26,7 @@ from caller_runtime.domain.ai_introduction import (
     without_answer_request,
 )
 from caller_runtime.domain.visibility import CommunityVisibility
-from caller_runtime.domain.voices import DEFAULT_LANGUAGE, voice_ids
+from caller_runtime.domain.voices import DEFAULT_LANGUAGE
 from caller_runtime.services import modality_defaults
 
 GRAPH_FIELDS = frozenset(
@@ -187,9 +187,10 @@ Language = Annotated[str, Field(pattern=r"^[A-Z][a-z]{1,31}$")]
 
 
 class _ConversationSettings(_Strict):
+    # Only the form of a voice or a language is checked: one that left the catalog must not keep a
+    # version from loading, or it would stop every conversation (feature 642).
     voice: VoiceId | None = None
     expectedLanguage: Language | None = None
-    # Only the form is checked: a voice that left the catalog must not keep a version from loading.
     languageVoices: dict[Language, VoiceId] | None = Field(
         default=None, min_length=1, max_length=20
     )
@@ -203,13 +204,6 @@ class _ConversationSettings(_Strict):
     quietHandover: bool | None = None
     announceAgentChanges: bool | None = None
     aiIntroduction: Introduction | None = None
-
-    @field_validator("voice")
-    @classmethod
-    def supported_voice(cls, value: str | None) -> str | None:
-        if value is not None and value not in voice_ids():
-            raise ValueError("unsupported_voice")
-        return value
 
 
 class _Revision(_Strict):

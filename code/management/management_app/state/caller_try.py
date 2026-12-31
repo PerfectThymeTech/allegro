@@ -38,6 +38,10 @@ RESULTS = {
     "cancelled": ("Ended by hand", "An editor ended the conversation."),
     "revision_changed": ("Ended early", "It ended because another version went live."),
     "error": ("Error", "It ended with an error. Nothing is repeated by itself."),
+    "caller_silent": (
+        "Error",
+        "The simulated caller's voice stayed silent. This isn't a fault of Allegro.",
+    ),
 }
 REFUSED_START = {
     "forbidden": "Only editors can start a conversation.",
@@ -62,6 +66,12 @@ def why(error: Exception, known: dict[str, str], otherwise: str) -> str:
         return SIGN_IN
     code = error.code if isinstance(error, EvaluationRefused) else ""
     return known.get(code, otherwise)
+
+
+def ending_of(ending: str | None, reason: str | None) -> tuple[str, str]:
+    """How a conversation of a run ended, in one word and as a sentence."""
+    failed = "caller_silent" if reason == "caller_silent" else "error"
+    return RESULTS[ending or (failed if reason else "cancelled")]
 
 
 def shown_messages(messages: list[Message], *, spoken: bool = False) -> list[dict[str, Any]]:
@@ -180,7 +190,10 @@ class CallerTryState(CallersState):
     def action_label(self) -> str:
         if self.action == "end":
             return "End call" if self.panel["channel"] == "voice" else "End conversation"
-        again = self.panel.get("refused") or self.panel.get("result") == "error"
+        again = self.panel.get("refused") or self.panel.get("result") in {
+            "error",
+            "caller_silent",
+        }
         return "Try again" if again else "Try one call"
 
     @rx.var

@@ -1318,8 +1318,9 @@ the existing codes, or `503 status_unavailable`. The full body is in the
 A published revision may carry `conversationSettings` (schema 2.1.0): `voice`, `maxOutputTokens`
 and `idleTimeoutSeconds`. The runtime applies them when a session is admitted and keeps them for
 that session's life, so a later publication changes only new sessions. An absent value means the
-environment default; `maxOutputTokens` is capped at `CALLER_MAX_OUTPUT_TOKENS`. A revision with a
-voice outside the catalog or a value outside the limits is refused when the runtime installs it.
+environment default; `maxOutputTokens` is capped at `CALLER_MAX_OUTPUT_TOKENS`. A revision with
+a value outside the limits is refused when the runtime installs it, but one whose voice left the
+catalog still loads.
 
 Schema 2.6.0 adds two optional values for voice calls: `expectedLanguage`, the name of a language in
 the voice catalog such as `German`, and `languageVoices`, one voice for single languages such as
@@ -1327,12 +1328,13 @@ the voice catalog such as `German`, and `languageVoices`, one voice for single l
 
 1. the voice that was picked for this call,
 2. the voice in `languageVoices` for the language of the call, while the catalog has it,
-3. `voice`, otherwise the environment default.
+3. `voice`, while the catalog has it,
+4. the environment default.
 
 The language of a call is `expectedLanguage`, or English without it. If the caller speaks another
-language, the voice stays and speaks that language. The runtime checks only the form of both values:
-a voice or a language that left the catalog doesn't keep a version from loading, and the call then
-uses the voice that is used otherwise.
+language, the voice stays and speaks that language. The runtime checks only the form of `voice`
+and of these two values: a voice or a language that left the catalog doesn't keep a version from
+loading, and a call goes on with the next voice of the list. Text conversations use no voice.
 
 ## Observability
 
@@ -1547,10 +1549,18 @@ sequenceDiagram
   `goal_reached`, `gave_up` or `wait`) and `interruptNext`. Sound, `transcript.delta`, `pong`, `error`
   and `ended` are as in a voice session, but silence isn't sent, apart from the first two seconds after
   sound that can be heard.
-- **Only the given words.** The voice gets the words as an instruction to read exactly the text between
-  `<say>` and `</say>`, in parts of at most 500 bytes that follow each other. Such marks, control marks
+- **Only the given words.** The voice is asked to say the words with `session.commentary.append`:
+  each event tells it to read exactly the text between `<say>` and `</say>`, in parts of at most 500
+  bytes that follow each other. `session.instructions.append` would only guide the voice, which then
+  mostly stays silent. Such marks, control marks
   like `<|…|>` and every other `<` and `>` are removed from the words first. The voice is told never to
   answer the words and never to hand over work.
+- **Words without sound.** When the voice starts no sound within 4 seconds, it is asked once more, now
+  with only the words and without the order to read them. If it stays silent for another 4 seconds, the
+  turn is silent. The caller then hasn't said these words, unless their sound still comes before the
+  next `turn`. A second silent turn in a row ends the call with `upstream_unavailable` and the reason
+  `caller_silent`, because the fault is the caller's and not Allegro's. A turn with sound starts the
+  count again. A dropped turn is never repeated and changes nothing in the count.
 - **Words that nobody heard.** With `drop` the app takes back the words of the last turn, because Allegro
   went on before the caller was heard. The voice gets no more of these words, and they leave the
   conversation that the text model sees. What the caller heard stays. The `turn` of the runtime still
@@ -1573,4 +1583,7 @@ sequenceDiagram
   more, so nothing changes for it. At the time limit, it takes the call for a broken one
   (`conversation_broke`) and doesn't keep a part that wasn't finished.
 - **Busy.** A full runtime and a running caller both give `capacity_unavailable`.
-- Nothing is stored. The log has the result, the number of turns and the duration.
+- Nothing is stored. The log event `evaluation.caller_voice` has the result, the duration and the
+  number of `turns`, never any words. `second_attempts` counts the turns that needed the second attempt,
+  and `silent_turns` those that stayed without sound. `longest_start_seconds` is the longest time from
+  the words to their first sound, counted from the first attempt. It is missing if there was no sound.

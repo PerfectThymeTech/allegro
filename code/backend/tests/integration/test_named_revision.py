@@ -192,3 +192,30 @@ def test_the_admission_refuses_a_named_revision_it_did_not_get(case):
         assert not await case.slots()
 
     case.run(scenario)
+
+
+@pytest.mark.parametrize(
+    ("mode", "settings", "voice"),
+    [
+        ("text", {}, None),
+        ("speech", {"expectedLanguage": "German", "languageVoices": {"German": "nuri"}}, "nuri"),
+        ("speech", {}, "marin"),
+    ],
+    ids=["text", "language-voice", "default-voice"],
+)
+def test_a_missing_general_voice_stops_no_conversation(case, mode, settings, voice):
+    schema_two_one(case.live, voice="gone", **settings)
+    if settings:
+        case.live["schemaVersion"] = "2.6.0"
+        rehashed(case.live)
+
+    async def scenario():
+        permit = case.permit(1, actor="manager-1", mode=mode)
+        controller = await case.runtime.start(permit, emit=case.emit)
+        assert controller.policy.slot.revision_id == case.live["id"]
+        starts = [str(socket.start) for socket in case.sockets]
+        assert len(starts) == (1 if voice else 0)
+        assert all(voice in start and "gone" not in start for start in starts)
+        assert await controller.close()
+
+    case.run(scenario)

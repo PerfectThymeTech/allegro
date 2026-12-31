@@ -492,10 +492,32 @@ class SettingsState(rx.State):
         catalog = (str(voice["language"]) for voice in self.voices)
         return list(dict.fromkeys([*catalog, DEFAULT_LANGUAGE, self._languages()[0]]))
 
+    def _otherwise(self) -> str:
+        """The name of the voice that calls use without one for their language: the chosen one, or
+        the default one when the catalog no longer has the chosen one."""
+        names = {str(voice["id"]): str(voice["name"]) for voice in self.voices}
+        voice = self._channel_value("voice", self.voice)
+        if not names or voice in names:
+            return self.voice_name
+        default = str(self._defaults.get("voice", ""))
+        return names.get(default, default)
+
+    @rx.var
+    def voice_notice(self) -> str:
+        """Says that the catalog no longer has the chosen voice; empty while it can't be read."""
+        voice = self._channel_value("voice", self.voice)
+        offered = {voice["id"] for voice in self.voices}
+        if not offered or not voice or voice in offered or voice == self._defaults.get("voice"):
+            return ""
+        return (
+            f"The voice {voice} is no longer offered. Calls that would use it start with "
+            f"{self._otherwise()} instead. Choose another voice."
+        )
+
     @rx.var
     def language_rows(self) -> list[Document]:
         live = stored_languages(self._revision.get("conversationSettings") or {})[1]
-        return language_rows(self.voices, self._languages()[1], live, self.voice_name)
+        return language_rows(self.voices, self._languages()[1], live, self._otherwise())
 
     @rx.var
     def language_notice(self) -> str:
@@ -507,7 +529,7 @@ class SettingsState(rx.State):
         own = own_voice(choices, language, self.voices)
         return (
             f"The voice catalog no longer has {language}. Calls still greet in {language}, "
-            f"with the voice {own['name'] if own else self.voice_name}."
+            f"with the voice {own['name'] if own else self._otherwise()}."
         )
 
     @rx.var
@@ -751,7 +773,10 @@ class SettingsState(rx.State):
             "maxOutputTokens": self.max_tokens,
             "idleTimeoutSeconds": self.idle,
         }
+        stored = self._revision.get("conversationSettings") or {}
+        # The voice that the settings already have doesn't stand in the way of another change.
         voices = {row["id"] for group in self.groups for row in group["voices"]}
+        voices.add(stored.get("voice"))
         self._show_errors(
             check(values, voices, self.max_tokens_limit)
             | text_errors(self._overrides)
@@ -760,7 +785,6 @@ class SettingsState(rx.State):
         self.message, self.conflict = "", ""
         if self.field_errors:
             return
-        stored = self._revision.get("conversationSettings") or {}
         personal = personal_drafts(self._services())
         if not personal and not confirmed and needs_confirmation(self._overrides, stored):
             # "This can break voice or text behavior. Publish anyway?"

@@ -353,6 +353,10 @@ def publish(endpoint, document, **settings) -> None:
         (GERMAN, {"language": "German", "voice": "ripple"}, "ripple"),
         (GERMAN | {"languageVoices": {"German": "gone"}}, {}, "quartz"),
         ({"expectedLanguage": "Klingon", "languageVoices": {"Klingon": "gone"}}, {}, "marin"),
+        ({"voice": "gone"}, {}, "marin"),
+        (GERMAN | {"voice": "gone"}, {}, "nuri"),
+        (GERMAN | {"voice": "gone"}, {"language": "English"}, "marin"),
+        (GERMAN | {"voice": "gone"}, {"voice": "ripple"}, "ripple"),
     ],
 )
 def test_a_call_requests_the_voice_of_its_language(

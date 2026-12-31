@@ -440,7 +440,9 @@ class DraftService:
                 view = replace(view, base=view.live[0], base_etag=view.live[1], stamps={})
             else:
                 raise ValueError("invalid_command")
-            issues = self.repository.writer.validator.validate(graph, previous_revision=view.base)
+            issues = self.repository.writer.validator.validate(
+                graph, previous_revision=view.base, saved=view.graph
+            )
             if issues:
                 # The page doesn't know the configuration that an update makes, so name its items.
                 raise ConfigurationRejected(

@@ -732,6 +732,55 @@ def test_a_voice_that_is_no_longer_offered_is_named_until_it_is_removed(
 
 
 @pytest.mark.parametrize("theme", ["dark", "light"])
+def test_a_missing_general_voice_is_named_until_another_is_chosen_by_keyboard(
+    channels: Page, service, theme: str
+) -> None:
+    page = channels
+    page.locator("label", has=page.get_by_role("radio", name="Nuri")).click()
+    publish(page)
+    published(page)
+    assert settings(service)["voice"] == "nuri"
+    note = page.get_by_role("note", name="Warning", exact=True)
+    expect(note).to_have_count(0)
+
+    status(service, "voices-gone")
+    use_theme(page, theme)
+    expect(note).to_have_text(
+        "The voice nuri is no longer offered. Calls that would use it start with Marin instead. "
+        "Choose another voice."
+    )
+    cards = page.get_by_role("radio")
+    expect(cards).to_have_count(3)
+    expect(page.get_by_role("radio", checked=True)).to_have_count(0)
+    for width in (320, 1280):
+        page.set_viewport_size({"width": width, "height": 900})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        above, first = note.bounding_box(), voice_card(page, "Marin").bounding_box()
+        assert above and first and above["y"] + above["height"] <= first["y"]
+    check_axe(page)
+
+    # The missing voice doesn't stand in the way of another change.
+    before = settings(service).get("idleTimeoutSeconds")
+    page.get_by_role("slider", name="Idle timeout").press("Home")
+    if before == 30:
+        page.get_by_role("slider", name="Idle timeout").press("ArrowRight")
+    publish(page)
+    published(page)
+    kept = settings(service)
+    assert kept["voice"] == "nuri" and kept["idleTimeoutSeconds"] != before
+    expect(note).to_have_count(1)
+
+    marin = page.get_by_role("radio", name="Marin")
+    tab_to(page, marin)
+    page.keyboard.press("Space")
+    expect(marin).to_be_checked()
+    expect(note).to_have_count(0)
+    publish(page)
+    published(page)
+    assert settings(service).get("voice") in (None, "marin")
+
+
+@pytest.mark.parametrize("theme", ["dark", "light"])
 def test_the_introduction_is_explained_changed_and_restored_by_keyboard(
     channels: Page, service, theme: str
 ) -> None:
@@ -933,3 +982,52 @@ def test_every_section_is_readable_and_fits_in_both_themes(channels: Page, theme
                 name,
                 width,
             )
+
+
+@pytest.fixture(scope="module")
+def drafts_host(editor_host_factory):
+    from tests.conftest import configuration_graph_document
+
+    with editor_host_factory(
+        graph=configuration_graph_document(),
+        identities=USERS[:1],
+        mode="local",
+        shell_v2=DISPLAY,
+        synthetic_drafts=True,
+    ) as host:
+        yield host
+
+
+def test_a_draft_whose_new_voice_is_gone_opens_and_works_after_another_choice(
+    browser: Browser, drafts_host
+) -> None:
+    context, page = open_page(browser, drafts_host, USERS[0], "/channels")
+    try:
+
+        def save(page, voice):
+            page.locator("label", has=page.get_by_role("radio", name=voice)).click()
+            page.get_by_role("button", name="Save draft").click()
+            expect(page.get_by_test_id("settings-status")).to_have_text("Draft saved")
+
+        def publishing():
+            overview = context.new_page()
+            overview.goto(drafts_host["ui"] + "/")
+            overview.get_by_role("button", name="Review and publish").click()
+            card = overview.get_by_role("region", name="Ready to publish?", exact=True)
+            return card.get_by_role("button", name=re.compile("^Publish R"))
+
+        save(page, "Nuri")
+        status(drafts_host, "voices-gone")
+        # A new tab has no settings yet, so it reads the draft.
+        page = context.new_page()
+        page.goto(drafts_host["ui"] + "/channels")
+        note = page.get_by_role("note", name="Warning", exact=True)
+        expect(note).to_contain_text("The voice nuri is no longer offered.")
+        expect(page.get_by_role("radio")).to_have_count(3)
+        expect(publishing()).to_be_disabled()
+
+        save(page, "Quartz")
+        expect(note).to_have_count(0)
+        expect(publishing()).to_be_enabled()
+    finally:
+        context.close()

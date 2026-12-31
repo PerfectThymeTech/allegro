@@ -1227,8 +1227,7 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
     assert jobs["harness"]["name"] == "Harness checks"
     assert jobs["dependency-review"]["name"] == "Dependency review"
     # The template's own tests check the condition of `harness`.
-    for name in ("dependency-review", "native"):
-        assert "if" not in jobs[name] and "needs" not in jobs[name]
+    assert not {"if", "needs"} & jobs["dependency-review"].keys()
     assert "benchmark-mermaid" not in jobs
     for job in jobs.values():
         assert job["runs-on"].startswith("ubuntu-")
@@ -1364,7 +1363,6 @@ def test_native_documentation_steps_are_full_and_sequential() -> None:
         assert job["runs-on"] == "ubuntu-24.04"
         assert job["timeout-minutes"] == "45"
         assert "continue-on-error" not in job
-    assert "if" not in native
     steps = native["steps"]
     commands = [step.get("run", "") for step in steps]
     prefix = "uv run --project code/tools --locked python code/tools/scripts/"
@@ -1941,6 +1939,54 @@ def test_ci_file_scan_covers_root_docs_navigation_and_feature_artifacts(monkeypa
     assert any(command[-1] == "code/tools/scripts/check_product_name.py" for command in commands)
 
 
+@pytest.fixture
+def specs_checkout(monkeypatch, tmp_path):
+    """A checkout with files inside and outside specs/, and the commands that ci.py runs in it."""
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    import ci
+
+    subprocess.run(["git", "init", "--quiet"], cwd=tmp_path, check=True)
+    for name in ("code/app.py", "docs/setup.md", "README.md", "specs/002-feature/spec.md"):
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("# Synthetic\n")
+    commands = []
+    monkeypatch.setattr(ci, "ROOT", tmp_path)
+    monkeypatch.setattr(ci, "run", lambda *arguments: commands.append(arguments))
+    monkeypatch.setattr(sys, "argv", ["ci.py", "check-specs"])
+    return ci, tmp_path, commands
+
+
+def test_check_specs_runs_only_what_reads_specs(specs_checkout):
+    ci, _, commands = specs_checkout
+    ci.main()
+    pre_commit, tests = commands
+    assert "pre-commit" in pre_commit
+    assert pre_commit[pre_commit.index("--files") + 1 :] == ("specs/002-feature/spec.md",)
+    assert tests[tests.index("pytest") + 1 :] == (*ci.SPECS_TESTS, "-q")
+
+
+@pytest.mark.parametrize("failing", ["pre-commit", "pytest"])
+def test_check_specs_fails_with_each_of_its_checks(specs_checkout, monkeypatch, failing):
+    ci, _, _ = specs_checkout
+
+    def run(*arguments):
+        if failing in arguments:
+            raise subprocess.CalledProcessError(1, arguments)
+
+    monkeypatch.setattr(ci, "run", run)
+    with pytest.raises(subprocess.CalledProcessError):
+        ci.main()
+
+
+def test_check_specs_without_files_is_not_a_success(specs_checkout):
+    ci, root, commands = specs_checkout
+    (root / "specs/002-feature/spec.md").unlink()
+    with pytest.raises(RuntimeError, match="empty check"):
+        ci.main()
+    assert not commands
+
+
 @pytest.mark.parametrize("platform", ["win32", "linux"])
 def test_pre_commit_preserves_large_file_list(monkeypatch, tmp_path, platform):
     monkeypatch.syspath_prepend(str(SCRIPTS))
@@ -2060,9 +2106,10 @@ def test_native_ci_collects_complete_apps_docs_and_no_live_endurance(monkeypatch
     assert setup[-1]["run"].endswith("ci.py prepare")
     for name in ("browser", "runtime"):
         assert workflow["jobs"][name]["steps"][:5] == setup
-    # Every Windows step equals a step of `native`, in the same order.
+    # Every Windows step equals a step of `native`, in the same order, but runs always.
     subset = windows["jobs"]["windows"]["steps"]
-    assert subset == [s for s in native["steps"] if s in subset]
+    unconditional = [{k: v for k, v in s.items() if k != "if"} for s in native["steps"]]
+    assert subset == [s for s in unconditional if s in subset]
     assert subset[:5] == setup
     executed = [step["run"] for step in steps if "run" in step]
     assert any("verify_docs.py" in command for command in executed)

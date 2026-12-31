@@ -28,11 +28,17 @@ from management_app.models.evaluation_runs import (
 from management_app.page_registry import V2
 from management_app.services.answer_times import LimitResult
 from management_app.services.caller_runs import Overview
-from management_app.services.caller_tries import Conversation
+from management_app.services.caller_tries import Conversation, _result
 from management_app.services.evaluation import Actor, EvaluationService
-from management_app.services.evaluation_runs import PlannedCaller, deletable
+from management_app.services.evaluation_runs import PlannedCaller, deletable, details
 from management_app.services.formatted_text import to_tree
-from management_app.services.run_summary import ConversationSummary, JudgeSummary, RunSummary
+from management_app.services.run_reading import CallerConversation, Latest
+from management_app.services.run_summary import (
+    ConversationSummary,
+    JudgeSummary,
+    RunSummary,
+    summarize,
+)
 from management_app.state import callers
 from management_app.state.caller_runs import (
     DENIED,
@@ -54,6 +60,7 @@ from management_app.state.caller_try import (
     shown_messages,
 )
 from management_app.state.callers import CallersState, callers_badge
+from management_app.state.run_view import _heading, recorded_rows
 from tests.evaluation_double import (
     CALLER,
     HANDOVER_JUDGE,
@@ -963,6 +970,59 @@ def test_without_the_evaluation_setting_no_run_is_read(library):
     asyncio.run(CallerRunsState.read_runs.fn(cards))
     library.app.caller_runs.overview.assert_not_awaited()
     assert cards.run_card["state"] == "loading"
+
+
+@pytest.mark.parametrize(
+    ("reason", "sentence"),
+    [
+        (
+            "caller_silent",
+            "The simulated caller's voice stayed silent. This isn't a fault of Allegro.",
+        ),
+        ("caller_failed", "It ended with an error. Nothing is repeated by itself."),
+    ],
+)
+def test_a_failed_call_says_when_its_caller_stayed_silent(library, reason, sentence):
+    now, group = datetime.now(UTC), "a" * 32
+    fields = {
+        "simulated_caller": {"id": CARD_ID, "version": 1},
+        "channel": "voice",
+        "state": "failed",
+        "reason": reason,
+        "recording": f"r_{group}_{'b' * 32}",
+    }
+    run = {
+        "number": 1,
+        "revision_id": "made-up-revision",
+        "revision_number": 7,
+        "started_at": now,
+        "started_by": "starter",
+        "started_by_name": "Made-up Editor",
+        "ended_at": now,
+        "state": "finished",
+        "recordings": group,
+        "counts": Counts(**dict.fromkeys(Counts.model_fields, 0) | {"failed": 1}),
+    }
+    tried = TryItem(**fields, started_at=now, caller="made-up")
+    result = _result(CallerTry(**run, id="try-1", active_at=now, items=[tried]))
+
+    async def last(_actor, _caller_id):
+        return replace(talk(result=result), spoken=True)
+
+    library.app.caller_tries = SimpleNamespace(last=last)
+    panel = Panel(library.page(EDITOR, link=CARD_ID))
+    asyncio.run(CallerTryState.open_panel.fn(panel, CARD_ID))
+    assert (panel.panel["label"], panel.panel["sentence"]) == ("Error", sentence)
+    assert panel.action_label == "Try again"
+
+    callers = [RunCaller(id=CARD_ID, version=1, name="Lost card", judges=[])]
+    item = CallerItem(position=0, **fields)
+    stored = Run(**run, id="run-1", datasets=[], purpose="quality", callers=callers, items=[item])
+    (row,) = recorded_rows(Latest(details(stored), callers, None))
+    assert (row["judge"], row["reason"]) == ("Error", sentence)
+    assert _heading(CallerConversation("Lost card", None, reason, [], []))["sentence"] == sentence
+    (counted,) = summarize(stored, [], {}).conversations
+    assert counted.standing == "error"
 
 
 @pytest.mark.parametrize("kind", ["call", "run"])

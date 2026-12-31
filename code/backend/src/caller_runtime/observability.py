@@ -207,7 +207,12 @@ WAIT_REMARKS = frozenset(str(count) for count in range(11))
 # Closed, content-free fields per event; `bool` marks a yes/no field, `float` a number of
 # seconds from 0 to 600 (FR-018) and `int` a whole number of tokens.
 TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool] | type[float] | type[int]]] = {
-    "evaluation.caller_voice": {"turns": float},
+    "evaluation.caller_voice": {
+        "turns": float,
+        "second_attempts": float,
+        "silent_turns": float,
+        "longest_start_seconds": float,
+    },
     "test.handover": {"source_role": ROLES, "destination_role": ROLES, "path": HANDOVER_PATHS},
     "test.delegation": {
         "first_role": ROLES,

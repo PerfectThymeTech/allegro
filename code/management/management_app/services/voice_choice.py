@@ -1,4 +1,5 @@
-"""Which voice a language gets: its own while the catalog has it, otherwise the usual one.
+"""Which voice a language gets: its own, otherwise the general one, each while the catalog has it,
+otherwise the default one.
 
 The runtime decides the same at the start of a call (`call_voice` in `domain/voices.py`).
 """
@@ -24,5 +25,6 @@ def fitting_voice(
     default: str,
 ) -> str:
     """The id of the voice that a call in `language` starts with."""
-    own = own_voice(settings.get("languageVoices") or {}, language, catalog)
-    return str(own["id"]) if own else str(settings.get("voice") or default)
+    offered = {voice["id"] for voice in catalog}
+    chosen = (settings.get("languageVoices") or {}).get(language), settings.get("voice")
+    return next((str(voice) for voice in chosen if voice in offered), default)

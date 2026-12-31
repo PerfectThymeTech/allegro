@@ -771,6 +771,60 @@ def test_a_voice_test_starts_with_the_voice_of_its_language_through_both_apps(mo
     assert voices == ["nuri", "marin"]
 
 
+def test_a_voice_test_uses_the_default_voice_once_the_published_one_is_gone(monkeypatch):
+    from caller_runtime.api import status as runtime_status
+    from caller_runtime.domain import voices
+    from management_app.adapters.runtime_status_client import checked
+
+    world = Journey(monkeypatch, v2=True)
+    world.publish(PUBLISHED_PROMPT)
+    api = world.management.api
+    api.state.ready = True
+    repository = api.state.management_repository
+    peers = []
+
+    async def publish_quartz():
+        document, etag = await repository.read_active()
+        graph = graph_document(document)
+        graph["conversationSettings"] = (graph.get("conversationSettings") or {}) | {
+            "voice": "quartz"
+        }
+        assert await repository.publish(graph, if_match=etag, actor_id="e2e-editor")
+
+    def peer(*args, **options):
+        peers.append(Live())
+        return peers[-1]
+
+    world.live.side_effect = peer
+    with TestClient(Hosts(world.runtime, api), base_url=MANAGEMENT_ORIGIN) as client:
+
+        def read_the_list():
+            caller = bearer_headers(RUNTIME_REGISTRATION, "Caller.Management", MANAGEMENT_PRINCIPAL)
+            status = client.get("/v1/status", headers={"Host": RUNTIME_HOST} | caller)
+            assert status.status_code == 200
+            offered = checked(status.json())
+            repository.validator.remember_status(offered)
+            return {voice["id"] for voice in offered["supportedVoices"]}
+
+        def talk():
+            with voice_test(client, api, bearer_headers()) as (socket, ready, _ticket):
+                socket.send_json({"type": "stop", "sequence": 1, "sessionId": ready["sessionId"]})
+                receive_until(socket, "ended")
+
+        assert "quartz" in read_the_list()
+        asyncio.run(publish_quartz())
+        talk()
+        remaining = tuple(voice for voice in voices.CATALOG if voice.id != "quartz")
+        for module in (voices, runtime_status):
+            monkeypatch.setattr(module, "CATALOG", remaining)
+        assert "quartz" not in read_the_list()
+        assert client.get("/readyz", headers={"Host": RUNTIME_HOST}).status_code == 200
+        talk()
+    used = [peer.session["audio"]["output"]["voice"] for peer in peers]
+    # The second one is the default voice of this environment.
+    assert used == ["quartz", "alloy"]
+
+
 def steppable_clocks(monkeypatch: pytest.MonkeyPatch, apps: str) -> Callable[[int], None]:
     """Let the test step back the system clock that these apps read."""
     step = timedelta()
@@ -1046,12 +1100,14 @@ class Voice(Live):
     async def send(self, raw: str) -> None:
         message = json.loads(raw)
         match message["type"]:
+            case "session.commentary.append" if "<say> " in message["content"]:
+                await self.put("session.commentary.appended", client_event_id=message["event_id"])
+                await self.say(message["content"].partition("<say> ")[2].removesuffix("</say>"))
             case "session.commentary.append":
                 (text,) = (text for text in self.texts if text in message["content"])
                 await self.say(text)
-            case "session.instructions.append":
+            case "session.instructions.append":  # Guides the voice, but never makes it speak.
                 await self.put("session.instructions.appended", client_event_id=message["event_id"])
-                await self.say(message["content"].partition("<say> ")[2].removesuffix("</say>"))
             case "session.input_audio.append":
                 if base64.b64decode(message["audio"]) == ASSISTANT:
                     if self.answering is not None:

@@ -141,8 +141,13 @@ Turn-taking judge was used, because every new call keeps its times.
 
 The same applies to an image from before the **time to the answer**
 ([#602](https://github.com/PerfectThymeTech/allegro/issues/602)): it can't read the calls, and the runs
-with calls, that a newer image made. It reads older ones as before. Until you deploy the newer image
-again, this has three effects:
+with calls, that a newer image made. It reads older ones as before.
+
+An image from before the failure of
+[a silent simulated caller](https://github.com/PerfectThymeTech/allegro/issues/654) can't read the calls
+that ended with it (reason `caller_silent`), and the runs with such calls.
+
+Until you deploy the newer image again, this has three effects:
 
 - A run with calls that is still open never ends, and no Quality run and no run with callers can start.
 - Quality can't show a version or a draft whose newest run has calls from the newer image, and no run

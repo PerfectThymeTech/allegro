@@ -255,7 +255,6 @@ def test_absent_routable_and_conversation_settings_mean_defaults(cache, runtime_
     "settings",
     [
         {"voice": "Not A Voice"},
-        {"voice": "cove"},
         {"maxOutputTokens": 0},
         {"maxOutputTokens": "800"},
         {"idleTimeoutSeconds": 29},
@@ -281,6 +280,13 @@ def test_other_schema_versions_are_still_refused(cache, runtime_revision_v2, ver
     document["schemaVersion"] = version
     with pytest.raises(ValueError, match="invalid_configuration_snapshot"):
         cache.install(rehashed(document), etag='"other-version"')
+
+
+@pytest.mark.parametrize("missing", ["cove", "gone"])
+def test_a_general_voice_that_left_the_catalog_still_loads(cache, runtime_revision_v2, missing):
+    document = schema_two_one(runtime_revision_v2(), voice=missing)
+    snapshot = cache.install(document, etag='"missing-voice"')
+    assert snapshot.conversation_settings() == {"voice": missing}
 
 
 def test_schema_2_5_0_carries_a_voice_for_each_language(cache, runtime_revision_v2):

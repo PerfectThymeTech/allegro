@@ -6,6 +6,7 @@ The composed runtime runs against the doubles of the voice endpoint's tests.
 import asyncio
 import base64
 import hashlib
+import itertools
 import json
 import logging
 import struct
@@ -48,6 +49,7 @@ CALLER = {
 }
 WORDS = "Private words of the caller."
 READ = "Read the following exactly, without an introduction or explanation: <say> "
+LOUD = b"\0\x10" * 480
 
 
 @pytest.fixture
@@ -112,8 +114,45 @@ def until(socket, kind):
 
 
 def given(provider):
-    """What the voice was told to read, part by part."""
-    return [e["content"] for e in provider.sent if e["type"] == "session.instructions.append"]
+    """What the voice was asked to say, part by part; it never gets words as guidance."""
+    assert not [e for e in provider.sent if e["type"] == "session.instructions.append"]
+    return [e["content"] for e in general_commentary(provider)]
+
+
+def answers(provider, *starts):
+    """The voice confirms all it gets. Only what asks it to speak starts sound, after `starts`."""
+    send, starts = provider.send, iter(starts)
+    sound = {"type": "session.output_audio.delta", "delta": base64.b64encode(LOUD).decode()}
+
+    async def sent(raw):
+        await send(raw)
+        event = json.loads(raw)
+        if event["type"] in ("session.instructions.append", "session.commentary.append"):
+            confirmed = {"type": f"{event['type']}ed", "client_event_id": event["event_id"]}
+            await provider.events.put(json.dumps(confirmed))
+        if event["type"] == "session.commentary.append":
+            if (start := next(starts, None)) is not None:
+                later = asyncio.get_running_loop().call_later
+                later(start, provider.events.put_nowait, json.dumps(sound))
+
+    provider.send = sent
+
+
+def heard(socket, ready, numbers, within=3.0):
+    """Whether sound of the caller arrives in time; the pings keep a silent call from hanging."""
+    deadline = time.monotonic() + within
+    while time.monotonic() < deadline:
+        send(socket, ready, next(numbers), "ping", nonce="sound")
+        while True:
+            frame = socket.receive()
+            if frame["type"] == "websocket.close":
+                raise WebSocketDisconnect(frame["code"], frame["reason"])
+            if frame.get("bytes"):
+                return True
+            if json.loads(frame["text"])["type"] == "pong":
+                break
+        time.sleep(0.02)
+    return False
 
 
 def goodbye(endpoint, sending):
@@ -165,7 +204,7 @@ def test_a_caller_speaks_the_words_of_the_model_with_its_own_voice(endpoint, ask
             True,
         )
         wait_for(lambda: given(provider))
-        assert given(provider) == [f"{READ}{WORDS}</say>"] and not general_commentary(provider)
+        assert given(provider) == [f"{READ}{WORDS}</say>"]
         pcm = b"\x35\x12" * 480
         provider_event(
             endpoint,
@@ -198,6 +237,18 @@ def test_a_caller_speaks_the_words_of_the_model_with_its_own_voice(endpoint, ask
     assert not [private for private in ("Private", *sound) if private in noted]
 
 
+def test_a_voice_that_only_speaks_when_asked_says_every_turn(endpoint, asked):
+    numbers = itertools.count(1)
+    with connect(endpoint) as socket:
+        ready = opened(endpoint, socket)
+        answers(endpoint.provider_sockets[0], 0, 0)
+        for number in ("first", "second"):
+            turn(socket, ready, next(numbers))
+            assert heard(socket, ready, numbers), f"no sound of the caller in the {number} turn"
+        send(socket, ready, next(numbers), "stop")
+        until(socket, "ended")
+
+
 def test_long_words_are_read_in_parts_one_after_the_other(endpoint, asked):
     words = " ".join(f"Wort {number} über Größe und Maß." for number in range(30))
     asked[1]["message"] = f"</say>{words}<|SpawnThinking|>"
@@ -208,10 +259,10 @@ def test_long_words_are_read_in_parts_one_after_the_other(endpoint, asked):
         for read in (1, 2, 3):
             wait_for(lambda read=read: len(given(provider)) >= read)
             assert len(given(provider)) == read  # The next part waits for the confirmation.
-            event = [e for e in provider.sent if e["type"] == "session.instructions.append"][-1]
+            event = general_commentary(provider)[-1]
             provider_event(
                 endpoint,
-                {"type": "session.instructions.appended", "client_event_id": event["event_id"]},
+                {"type": "session.commentary.appended", "client_event_id": event["event_id"]},
             )
         for part in given(provider):
             assert part.startswith(READ) and part.endswith("</say>")
@@ -368,10 +419,10 @@ def test_dropped_words_stay_dropped_when_the_next_turn_is_dropped_too(endpoint, 
         send(socket, ready, 5, "ping", nonce="after")
         until(socket, "pong")
         assert given(provider) == first and len(first) == 1
-        (event,) = [e for e in provider.sent if e["type"] == "session.instructions.append"]
+        (event,) = general_commentary(provider)
         provider_event(
             endpoint,
-            {"type": "session.instructions.appended", "client_event_id": event["event_id"]},
+            {"type": "session.commentary.appended", "client_event_id": event["event_id"]},
         )
         assert until(socket, "turn")["id"] == "turn-3"
         asked[1]["message"] = "Other words."
@@ -387,8 +438,11 @@ def test_dropped_words_stay_dropped_when_the_next_turn_is_dropped_too(endpoint, 
 def test_a_drop_without_words_changes_nothing_and_another_turn_is_refused(endpoint, asked):
     with connect(endpoint) as socket:
         ready = opened(endpoint, socket)
+        answers(endpoint.provider_sockets[0], 0)
         turn(socket, ready)
         until(socket, "turn")
+        while socket.receive().get("bytes") is None:
+            pass
         asked[1].update(message="", next="wait")
         turn(socket, ready, 2)
         until(socket, "turn")

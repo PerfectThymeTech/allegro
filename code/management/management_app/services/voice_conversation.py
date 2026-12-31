@@ -33,7 +33,9 @@ HANDOVER_SECONDS: Final = 0.3
 QUIET_SECONDS: Final = 15
 # The caller interrupts once Allegro has spoken for this long, or at a number.
 INTERRUPT_SECONDS: Final = 1.5
-LAST_WORDS_SECONDS: Final = 5
+# Longer than both attempts of the runtime to give the caller's voice its words, so that a voice
+# that stays silent is reported first.
+LAST_WORDS_SECONDS: Final = 10
 PING_SECONDS: Final = 3
 WATCH_SECONDS: Final = 1
 LISTENERS: Final = 5
@@ -351,6 +353,8 @@ class VoiceCall:
         try:
             code = await self._speaking.read()
         except BackendRefusal as refusal:
+            if refusal.reason == "caller_silent":
+                raise Ended("failed", "caller_silent") from None
             failed = refusal.reason == "caller_failed"
             raise Ended("failed", "caller_failed" if failed else "conversation_broke") from None
         if code != "time_limit":
