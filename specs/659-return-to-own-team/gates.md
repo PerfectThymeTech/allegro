@@ -1,7 +1,7 @@
 ---
 feature: 659-return-to-own-team
 issue: 659
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -68,3 +68,7 @@ as a person's answer or approval.
 - 2026-12-31 — tasks created or updated
 - 2026-12-31 — analyze pass 3 on commit 997ff28f: no findings. The independent review agent read all documents again and found nothing. The observed run now covers all contract tests too and found no further test that has to change
 - 2026-12-31 — analyze passed after 3 pass(es); waiting for approval
+- 2026-12-31 — approved for implementation by @marvinbuss: Q12 approve, design at 997ff28f with the agent decisions Q9 to Q11 and the visual decision, https://github.com/PerfectThymeTech/allegro/pull/661#issuecomment-8242169096
+- 2026-12-31 — deferred review (constitution X, Enhanced, disabled increment), as marvinbuss decided with Q4 and confirmed with the approval in https://github.com/PerfectThymeTech/allegro/pull/661#issuecomment-8242169096. Why: callers can reach more agents and their tools, the change can be reverted, and one person uses int with made-up data. Merging activates nothing: int runs the images whose tags are pinned in code/infra/environments/int/int.tfvars.json, this pull request does not change that file or anything else in code/infra, and the Terraform workflows that deploy allegro start only by hand. The workflow azure.yml can start after CI, but it needs a folder infra at the top of the repository, which does not exist here, and GitHub lists no run of it. These repository facts were checked on 2026-12-31. Undo before activation: revert this pull request. Activation checkpoint: the separate change of these image tags. Deferred review for it: access and behavior of the finished code, by an independent review agent that had no part in the design or the code. Its result is recorded against the revision in https://github.com/PerfectThymeTech/allegro/issues/273. Planned proof before the merge: the tests of T001 to T003 and the unchanged pins. Owner: marvinbuss. The reviews by people, before anybody else gets access, are tracked in https://github.com/PerfectThymeTech/allegro/issues/297
+- 2026-12-31 — directions given with the approval: if pull request 662 is on main before converge, main is merged first. Project checks is recorded as pending with the number of its run, without waiting for it. The pull request stays a draft until converge is done. The Test Lab check of SC-004 comes after the next deployment, not before the merge
+- 2026-12-31 — scope compared: the issue, the approved design at 997ff28f and the full diff with main. Only files of this feature differ, intent, access and all other impacts are unchanged. main has two new commits without a conflict and without a reason to merge them, and pull request 662 is still open
