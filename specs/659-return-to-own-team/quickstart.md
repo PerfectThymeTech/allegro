@@ -12,7 +12,7 @@ uv run --directory code/backend --no-sync python -m pytest -q tests/unit/test_ha
 ```
 
 Expected: in Billing and in Tech, in text and voice, a request returns to the entry agent without an arrow. A
-loop ends with an answer and without an error, at the step limit and at the time limit.
+loop ends at the step limit with an answer and without an error.
 
 ## 2. The Handovers tab
 

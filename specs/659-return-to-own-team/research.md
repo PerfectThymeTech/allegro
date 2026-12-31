@@ -5,8 +5,11 @@
 - **Decision**: In `destinations` in `handover_rules.py`, as a `peer`.
 - **Rationale**: The offer to the model and the check when a handover is applied both use this list. Text and
   voice share it. The kind `peer` already means a handover within a community, so events, records and the
-  console need no new value.
-- **Alternatives considered**: Adding arrows when a configuration is published would not reach R16 and would
+  console need no new value. It comes last in the list and is `optional` (Q6), like the further agents of
+  Routing. The existing code then leaves it out of a request that would be too large, and today's handovers
+  keep their names.
+- **Alternatives considered**: Leaving out only the sentence of R2 first needs a second order next to the
+  existing one. Adding arrows when a configuration is published would not reach R16 and would
   show arrows that nobody drew. Offering the own community through Routing costs one more handover, and
   Routing could send the caller back to the same agent.
 
@@ -21,36 +24,36 @@
 
 ## R3: How agents are told not to pass a request back
 
-- **Decision**: The runtime adds a short text in each step once another ordinary agent had the request.
+- **Decision**: The runtime adds one fixed sentence in each step once an ordinary agent handed the request over.
 - **Rationale**: A published revision stores its platform rules. Changing the shipped rules would need a new
   publish and would not reach editors' own rules (FR-005). The runtime already adds a text this way for the
-  first answer of a conversation.
-- **Alternatives considered**: Not offering the agents that already had the request was option B of Q1 and
-  was not chosen, because a request with two parts could get stuck.
+  first answer of a conversation. The history shows only the number of a handover and that it was applied, so
+  the sentence must work without knowing who had the request.
+- **Alternatives considered**: Naming the agents that had the request makes the text longer without a limit
+  that the size check could use (Q6), and the names don't appear in the list of handovers. Not offering the
+  agents that already had the request was option B of Q1 and was not chosen, because a request with two parts
+  could get stuck.
 
 ## R4: How the caller gets an answer at the limit
 
 Each model step, tool call and handover counts as one step, up to 8. In a loop the model steps are 1, 3, 5
 and 7, and the handover at step 8 leaves no step for the answer.
 
-- **Decision**: At step 7 or 8 the model can only answer.
+- **Decision**: At step 7 or 8 no handover is offered, and no tool either if the request was handed on before.
 - **Rationale**: A handover at step 7 would use step 8, and the next agent could not answer. So nothing that
   works today is lost. The limits keep their values (FR-010).
 - **Alternatives considered**: One more step for the answer raises the limit. A fixed sentence instead of the
   model can't say what the agent can do (Q1).
 
-## R5: How much time is kept in a loop
+## R5: No rule about the time
 
-`docs/capacity.md` records for a handover a median of about 1.7 to 2.9 s, up to 4.1 s for 90 % and 6.89 s at most.
-
-- **Decision**: 40 % of the time of the request: 8 s in text and 12 s in voice. It applies only once a request
-  has come back to an agent that already had it.
-- **Rationale**: A step that starts just before this point and takes 6.89 s still leaves about 1 s, and one
-  of 4.1 s about 4 s. At the usual speed a loop reaches the step limit first, so this only matters when
-  answers are slow.
-- **Alternatives considered**: 30 % would leave no time after the slowest handover. Applying it to all requests
-  would take tools away from slow requests without a loop. Cancelling a running model step at a fixed time
-  is more complex and could cut off an answer that has begun.
+- **Decision**: Only the steps count (Q5). The limits of 20 s in text and 30 s in voice stay, with today's message.
+- **Rationale**: In `int`, a model step took 1.1 to 1.6 s on 31 December, 01:35 to 01:38 UTC, with one of 4.7 s
+  (`test.model.request`, measured by the maintainer). Eight steps are over after about 10 to 13 s, so the step
+  limit ends a loop before the time does. A very slow model or tool is a different fault.
+- **Alternatives considered**: Keeping the last 40 % of the time for the answer was the earlier plan. It adds a
+  rule, and a slow step that starts before that point can still use up the time. Stopping a running model step
+  closes that gap, but adds more rules and could cut off an answer.
 
 ## R6: The Handovers tab
 

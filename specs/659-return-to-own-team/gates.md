@@ -2,11 +2,11 @@
 feature: 659-return-to-own-team
 issue: 659
 awaiting: agent
-clarify: pending
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
+plan: done
+tasks: done
+analyze: in-progress
 analyze_passes: 1
 accepted_risks: 0
 approval: pending
@@ -55,3 +55,6 @@ as a person's answer or approval.
 - 2026-12-31 — analyze pass 1 on commit 08be6312: 6 findings (1 critical, 2 high, 2 medium, 1 low), posted as questions Q4 to Q8 with the ID R659-A1. An independent review agent without a part in the design read it. It found the access checks sound and reported four of the six findings. The record of clarify round 1 is in questions.md at commit 08be6312
 - 2026-12-31 — scope compared on resume: the answers to Q4 to Q8 remove the rule about the time and add no outcome. Intent, access and all other impacts stay as they were, and no product code has changed. FR-001 and FR-010 changed, so clarify and all later gates are open again
 - 2026-12-31 — analyze pass 1: Q4 A, Q5 C, Q6 A, Q7 A and Q8 A answered by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/661#issuecomment-8241477969. With Q5 he replaces the agent decision Q3: no rule about the time, only the rule about the steps. The time gap is a known limit
+- 2026-12-31 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-31 — plan created or updated
+- 2026-12-31 — tasks created or updated

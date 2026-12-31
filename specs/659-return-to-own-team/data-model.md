@@ -12,19 +12,21 @@ One `Destination` in the list of handovers of an ordinary agent, worked out from
 | `agent_id` | The entry agent of the agent's own community |
 | `community_id` | The own community |
 | `description` | The entry agent's description or name, then the sentence of R2; at most 1,000 characters |
-| `optional` | No, it is never left out for size |
+| `optional` | Yes, so it is left out of a request to the model that would be too large |
 
 It exists if all of these hold: the community and its entry agent are enabled, the entry agent is an ordinary
-agent of this community, and it isn't the agent itself. An arrow to it doesn't add a second entry.
+agent of this community, and it isn't the agent itself. It is the last entry of the list.
 
-## The agents that had a request
+If an arrow leads to the entry agent, there is only the arrow's entry. It keeps its place and is never left out,
+and its description also ends with the sentence of R2.
 
-`WorkItem.agents`, a new list in the running request: the ordinary agents that had it, in order. It starts with the
-agent that has the request first, if that is an ordinary one, and grows with each applied handover to an
-ordinary agent. It ends with the request.
+## A request that was passed on
 
-- **Handed on**: a handover was applied in this request, also one from Routing.
-- **Came back**: an agent is in the list twice.
+One new mark in the running request, `WorkItem.passed_on`: an ordinary agent handed it over. It starts as no, an
+applied handover from an ordinary agent sets it, and it ends with the request. While it is set, each step up to
+step 6 gets the fixed sentence of design step 3, except at Goodbye.
+
+A request is **handed on** when any handover was applied in it, also one from Routing. The runtime already keeps this.
 
 ## What a model step may do
 
@@ -32,16 +34,13 @@ ordinary agent. It ends with the request.
 
 | Steps used | Request | Handovers | Tools | Told to answer now |
 | --- | --- | --- | --- | --- |
-| Up to 6 | Didn't come back, or more than 40 % of the time is left | Yes | Yes | No |
-| Up to 6 | Came back, and at most 40 % of the time is left | No | No | Yes |
+| Up to 6 | Any | Yes | Yes | No |
 | 7 or 8 | Not handed on | No | Yes, as today | Yes |
 | 7 or 8 | Handed on | No | No | Yes |
 
-The updates that an agent can send while it works in text count as tools here. Routing follows the same table.
-Goodbye has no handovers and tools anyway, and it isn't told anything: it only says goodbye.
-
-A step in which another ordinary agent already had the request also gets the text of design step 3, in every
-row of the table.
+The updates that an agent can send while it works in text count as tools here. Routing follows the same table. If
+it answers at step 7 or 8, the community of a transfer that isn't finished is forgotten. Goodbye has no handovers
+and tools anyway, and it isn't told anything: it only says goodbye.
 
 ## The row in the Handovers tab
 
