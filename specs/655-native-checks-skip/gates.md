@@ -64,3 +64,4 @@ as a person's answer or approval.
 - 2026-12-31 — Q8: approved for implementation by marvinbuss, also as owner of the pipeline and its security: https://github.com/PerfectThymeTech/allegro/pull/658#issuecomment-8238868674
 - 2026-12-31 — marvinbuss asked to record Project checks as pending with the number of its run, not to wait for it, and to keep the pull request a draft until converge is done
 - 2026-12-31 — T001: the two new expectations fail as planned before the fix, 165 other tests pass: native is never skipped today, and Project checks rejects a skipped native on main after the queue
+- 2026-12-31 — T002: scope compared, unchanged. Both expectations from T001 pass with the condition and the new rule in Project checks; 392 tests in the two test files pass, and the quick check passes with 1705 tests

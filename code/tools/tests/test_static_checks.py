@@ -1227,8 +1227,7 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
     assert jobs["harness"]["name"] == "Harness checks"
     assert jobs["dependency-review"]["name"] == "Dependency review"
     # The template's own tests check the condition of `harness`.
-    for name in ("dependency-review", "native"):
-        assert "if" not in jobs[name] and "needs" not in jobs[name]
+    assert not {"if", "needs"} & jobs["dependency-review"].keys()
     assert "benchmark-mermaid" not in jobs
     for job in jobs.values():
         assert job["runs-on"].startswith("ubuntu-")
@@ -1364,7 +1363,6 @@ def test_native_documentation_steps_are_full_and_sequential() -> None:
         assert job["runs-on"] == "ubuntu-24.04"
         assert job["timeout-minutes"] == "45"
         assert "continue-on-error" not in job
-    assert "if" not in native
     steps = native["steps"]
     commands = [step.get("run", "") for step in steps]
     prefix = "uv run --project code/tools --locked python code/tools/scripts/"

@@ -13,10 +13,14 @@ import yaml
 ROOT = Path(__file__).resolve().parents[3]
 WORKFLOWS = ROOT / ".github/workflows"
 # These don't read specs/, so a pull request that changes only specs/ may skip them.
+# `native` does, so it may be skipped only on main.
 # The merge queue skips them if the pull request's CI has tested the same code, and a
 # push to main if the queue has just tested the same commit.
 SKIPPABLE = ("browser", "runtime", "images", "terraform", "e2e")
 SKIP = "${{ !cancelled() && needs.changes.outputs.code != 'false' }}"
+SKIP_ON_MAIN = (
+    "${{ !cancelled() && (github.event_name != 'push' || needs.changes.outputs.code != 'false') }}"
+)
 
 
 def test_foundation_retains_independent_gates_and_full_ubuntu_work():
@@ -71,6 +75,8 @@ def test_draft_predictions_cannot_route_or_skip_validation(workflow, required):
         job = config["jobs"][name]
         if workflow == "ci.yml" and name in SKIPPABLE:
             assert (job["needs"], job["if"]) == ("changes", SKIP)
+        elif name == "native":
+            assert (job["needs"], job["if"]) == ("changes", SKIP_ON_MAIN)
         else:
             assert not {"if", "needs"} & job.keys()
         assert "continue-on-error" not in job
@@ -80,7 +86,7 @@ def test_draft_predictions_cannot_route_or_skip_validation(workflow, required):
         assert config["jobs"]["project"]["if"] == "always()"
 
 
-def test_checks_that_read_specs_run_in_a_job_that_is_never_skipped():
+def test_checks_that_read_specs_run_in_the_job_that_no_pull_request_skips():
     jobs = yaml.load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader)[
         "jobs"
     ]
@@ -122,7 +128,7 @@ def test_native_checks_are_skipped_only_on_main_after_the_queue():
     condition = native.get("if", "True")
     assert [case for case in CASES if not holds(condition, *case)] == [("push", "false")]
     assert native["needs"] == "changes"
-    # Without it, GitHub skips the job if `changes` failed or was skipped.
+    # Without `!cancelled()`, GitHub skips the job if `changes` failed or was skipped.
     assert condition.startswith("${{ !cancelled() && (") and condition.endswith(") }}")
 
 

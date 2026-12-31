@@ -15,7 +15,7 @@ The commands are in [quickstart.md](quickstart.md).
   In `test_project_checks_accepts_only_allowed_skips`, a push with `code=false` and a skipped
   `native` now passes; this case fails too until T002. Skipped, failed, cancelled and missing
   stay failures in every other case, also if `Changed files` failed (`FR-006`).
-- [ ] T002 [US1] Fix `FR-001` in `.github/workflows/ci.yml`; rerun `code/tools/tests/test_ci_policy.py::test_native_checks_are_skipped_only_on_main_after_the_queue`
+- [X] T002 [US1] Fix `FR-001` in `.github/workflows/ci.yml`; rerun `code/tools/tests/test_ci_policy.py::test_native_checks_are_skipped_only_on_main_after_the_queue`
   Add `needs` and the condition to `native`, and change the check of the results in
   `Project checks` as the plan describes. In the same commit, correct the comments in `ci.yml`
   and the tests in `test_ci_policy.py` and `code/tools/tests/test_static_checks.py` that forbid
