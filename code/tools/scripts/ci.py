@@ -2,9 +2,9 @@
 
 Each command runs its child processes in order and stops at the first failure with a non-zero exit.
 `prepare` builds the three locked environments, `check` runs lint, types, module reachability,
-Terraform, secret and publication checks and the tools tests, `test` runs every suite and `quick`
-runs only the fast tier. Local mirror settings come from the ignored `code/.local/` files; CI uses
-public indexes.
+Terraform, secret and publication checks and the tools tests, `check-specs` runs only the part of
+them that reads specs/, `test` runs every suite and `quick` runs only the fast tier. Local mirror
+settings come from the ignored `code/.local/` files; CI uses public indexes.
 """
 
 import argparse
@@ -35,6 +35,11 @@ if TYPE_CHECKING:
     import psutil
 
 ROOT = Path(__file__).resolve().parents[3]
+# The tooling tests that read specs/. test_ci_policy.py fails if one is missing here.
+SPECS_TESTS = (
+    "code/tools/tests/test_application_settings_contract.py",
+    "code/tools/tests/test_check_terraform_structure.py",
+)
 BUILD_FAILED = b"Creating Production Build failed"
 PHASES = {
     "initialization": "initializing",
@@ -887,9 +892,7 @@ def collect_editor_diagnostic() -> None:
     print("compiler_only_diagnostic_retained")
 
 
-def check() -> None:
-    for project in ("backend", "management", "tools", "e2e"):
-        run("uv", "lock", "--check", "--offline", "--project", f"code/{project}")
+def _pre_commit(*paths: str) -> None:
     result = subprocess.run(
         [
             "git",
@@ -899,11 +902,7 @@ def check() -> None:
             "--exclude-standard",
             "-z",
             "--",
-            "code",
-            "docs",
-            "README.md",
-            "specs",
-            ".github/workflows",
+            *paths,
         ],
         cwd=ROOT,
         env=environment(),
@@ -945,6 +944,12 @@ def check() -> None:
                 units = prefix
             units += size
     run(*pre_commit, *files[start:])
+
+
+def check() -> None:
+    for project in ("backend", "management", "tools", "e2e"):
+        run("uv", "lock", "--check", "--offline", "--project", f"code/{project}")
+    _pre_commit("code", "docs", "README.md", "specs", ".github/workflows")
     for script in (
         "validate_environment.py",
         "check_terraform_structure.py",
@@ -960,6 +965,12 @@ def check() -> None:
             f"code/tools/scripts/{script}",
         )
     run("uv", "run", "--locked", "--project", "code/tools", "pytest", "code/tools/tests", "-q")
+
+
+def check_specs() -> None:
+    """Run the part of `check` that reads specs/, for a pull request that changes nothing else."""
+    _pre_commit("specs")
+    run("uv", "run", "--locked", "--project", "code/tools", "pytest", *SPECS_TESTS, "-q")
 
 
 def _profile_key(command: str) -> tuple[str, int, str] | None:
@@ -1102,7 +1113,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "command",
-        choices=("prepare", "check", "frontend", "test", "profile", "e2e", "quick", "diagnostics"),
+        choices=(
+            "prepare",
+            "check",
+            "check-specs",
+            "frontend",
+            "test",
+            "profile",
+            "e2e",
+            "quick",
+            "diagnostics",
+        ),
     )
     parser.add_argument(
         "--only",
@@ -1143,6 +1164,8 @@ def main() -> None:
         )
     elif arguments.command == "frontend":
         _frontend()
+    elif arguments.command == "check-specs":
+        check_specs()
     else:
         check()
 

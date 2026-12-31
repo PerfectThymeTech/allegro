@@ -99,6 +99,19 @@ def test_checks_that_read_specs_run_in_the_job_that_no_pull_request_skips():
         assert users == ["native"]
 
 
+def test_check_specs_runs_every_tooling_test_that_names_a_file_in_specs(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "code/tools/scripts"))
+    import ci
+
+    readers = {
+        path.relative_to(ROOT).as_posix()
+        for path in (ROOT / "code/tools/tests").rglob("*.py")
+        for name in re.findall(r"specs/[\w./-]*\w", path.read_text(encoding="utf-8"))
+        if (ROOT / name).exists()
+    }
+    assert set(ci.SPECS_TESTS) == readers
+
+
 def holds(condition, event, code):
     """Evaluate a real condition as GitHub does. Without a value, an output is empty."""
     text = condition.removeprefix("${{").removesuffix("}}")
