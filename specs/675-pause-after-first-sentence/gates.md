@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: pending
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -60,3 +60,8 @@ as a person's answer or approval.
 - 2026-12-31 — plan changed for F1 and F2, tasks reopened and adapted; the spec already asks for this behavior in FR-005, FR-006 and FR-009 and is unchanged
 - 2026-12-31 — tasks created or updated: 3 tasks
 - 2026-12-31 — T002 also names the docs section about a rest that nobody heard, because the rule for a gap changes it; pass 2 runs on the version with this change
+- 2026-12-31 — analyze pass 2: 1 finding; F3 LOW, an assumption in the spec said that the new way of counting can not make a pause look shorter, but the plan and the log contract name a case where it can
+- 2026-12-31 — agent decision Q7 (F3, LOW): the spec names the same limit as the plan and the comparison with three recorded calls — it is the version that fits the design, and no requirement changes
+- 2026-12-31 — clarify and all later gates reopened, because the spec changed for Q7
+- 2026-12-31 — fresh clarify scan after Q7: no question left; clarify passed
+- 2026-12-31 — plan and 3 tasks rechecked against the corrected spec: both already fit and are unchanged

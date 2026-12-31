@@ -65,6 +65,9 @@ All three answers are from @marvinbuss in [this comment](https://github.com/Perf
   longest one until the voice begins the rest. Today the log takes the first silence after the rest
   was given. With this change that could be a breath inside the first sentence, and it would hide a
   long gap after it. (agent decision Q4: FR-009, SC-002)
+- Q: Can the new way of counting make a pause look shorter than in run 23? → A: Yes, if the log
+  recognizes the rest too early. The assumption that it can't was wrong and is corrected; what is
+  built and measured stays the same. (agent decision Q7)
 
 ## What was observed
 
@@ -223,7 +226,9 @@ of a pause from that of GPT-Live.
 
 - **Pauses are counted as in the issue**: only answers with a measured pause (0.2 seconds or
   longer) count for the 90 %. The log now takes the longest silence before the rest instead of the
-  first one, so the new way of counting can't make a pause look shorter than in run 23.
+  first one, which by itself makes no pause look shorter than in run 23. But it recognizes the rest
+  only by its words. If it does so too early, a pause is logged too short or not at all. The run
+  therefore compares the log with at least three recorded calls (Q7).
 - **The new run uses the same cases as run 23**, so that the two can be compared.
 - **GPT-Live finishes the first sentence when it gets the rest meanwhile.** This happens today
   whenever the confirmation comes quickly. No trial has measured it, and the run will show it.
