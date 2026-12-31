@@ -76,7 +76,8 @@ a copy of the runtime.
   session: 7 closed with 4403, 4 with 4502 and none with 4401. The twelfth sent its `ping` before
   the expiry.
 - **The work on a request** ends the session itself and doesn't pass the reason on. This was
-  forced at each of the three moments at which the work checks the session.
+  forced at each of the three moments at which a simple request checks the session. An expiry
+  during an agent's call to a customer system gets lost in the same task.
 
 Without a forced order, 150 of 150 runs on a busy machine passed, so repeating the test alone
 doesn't prove a fix. The
