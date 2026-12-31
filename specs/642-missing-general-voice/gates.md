@@ -72,3 +72,5 @@ as a person's answer or approval.
 - 2026-12-31 — T003: its first commit left out the change of the check by mistake, because a stash ran during the push; the next commit adds it unchanged, and the named tests pass with it
 - 2026-12-31 — T005 and T006 done: the named test files pass, the new browser test passed 10 of 10 runs, two at a time. Scope compared with the issue and the approved design: unchanged
 - 2026-12-31 — paused after T006: session time budget
+- 2026-12-31 — resumed: T007; issue and approved design unchanged, the branch merges without conflicts
+- 2026-12-31 — T007 done: the new test failed first because the check did not know the voice list after Test Lab had read it, and passes now. The check for a speech model in evaluation runs reads the status too, so it goes through the same wrapper and its method in the status client went away. Scope is unchanged.

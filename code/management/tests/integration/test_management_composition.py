@@ -7,6 +7,7 @@ import time
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
@@ -838,6 +839,73 @@ def test_only_the_v2_shell_serves_history_samples_and_tested_revisions(
     }
     assert served & paths == (served if mounted else set())
     assert application.api.state.editor_services.v2 is mounted
+
+
+def test_opening_test_lab_alone_gives_the_voice_list_to_the_check(
+    composition_case, composition_key, monkeypatch
+):
+    from management_app.composition import ManagementTestRequest, ManagementTestResources
+    from management_app.management_app import create_managed_app
+    from management_app.page_registry import V2
+    from management_app.settings import Display
+    from management_app.state.test_session import LabServices
+    from tests.contract.test_status_api import RUNTIME_BODY
+
+    settings, request, authority, _factory, resolved, *_ = composition_case
+    bound = request.model_copy(
+        update={
+            "tests": ManagementTestRequest(
+                runtime_endpoint="https://runtime.fixture.example",
+                runtime_audience=str(uuid4()),
+                issuer="https://management.fixture.example",
+                permit_audience="browser-tests",
+                test_role="Conversation.Tester",
+                permission_review_ref="permission-reviewed",
+                signing_review_ref="signing-reviewed",
+                runtime_review_ref="runtime-reviewed",
+                capacity=5,
+                retention_seconds=300,
+                max_clock_skew_seconds=0.1,
+            )
+        }
+    )
+    answers = [httpx.Response(200, json=RUNTIME_BODY), httpx.Response(503)]
+    monkeypatch.setattr(LabServices, "editor", lambda *_: True)
+
+    class Credential:
+        async def get_token(self, *scopes):
+            return SimpleNamespace(token="fixture-token", expires_on=time.time() + 60)
+
+    async def resources(value, *, fingerprint, deadline):
+        return replace(
+            resolved,
+            fingerprint=fingerprint,
+            display=Display(code="INT", name="Test", description="Isolated", tenant="Fixture"),
+            tests=ManagementTestResources(
+                key_id="fixture-key",
+                signing_key=composition_key,
+                verification_keys={"fixture-key": composition_key.public_key()},
+                credential=Credential(),
+                transport=httpx.MockTransport(lambda _: answers.pop(0)),
+            ),
+        )
+
+    async def scenario():
+        managed = await create_managed_app(
+            settings, request=bound, resources=resources, authority=authority, registry=V2
+        )
+        async with lifecycle(managed.api, settings):
+            state = managed.api.state
+            check = state.management_repository.validator
+            assert check.conversation_limits() is None
+            opened = await state.lab_services.view("fixture-session", "fixture-token")
+            assert opened.voices and check.conversation_limits() is not None
+            assert check.conversation_limits().voices == {"marin": "English"}
+            without_status = await state.lab_services.view("fixture-session", "fixture-token")
+            assert without_status.voices is None and not answers
+            assert check.conversation_limits().voices == {"marin": "English"}
+
+    asyncio.run(scenario())
 
 
 def test_a_publish_names_only_a_browser_user_and_the_script_sends_nothing(
