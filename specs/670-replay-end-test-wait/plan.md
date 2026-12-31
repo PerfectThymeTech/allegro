@@ -34,8 +34,9 @@ Everything except the guide is in `code/management/tests/browser/test_test_lab_r
      connection yet, sends the message and waits until the page has closed it. It uses the
      existing `wait_until` with its limit of about 10 seconds.
 2. **Keyboard test (FR-001, FR-003)**: its stand-in uses the helper. The test calls `release`
-   after its checks of the comparison and before it goes to "Back to session".
-3. **Voice test (FR-001, FR-003)**: the same, before "Back to session".
+   right after "Replay finished.", so its checks of the comparison and "Back to session" come
+   after the confirmed end.
+3. **Voice test (FR-001, FR-003)**: the same, right after "Replay finished.".
 4. **New test (FR-002)**: `test_going_back_before_the_replay_has_ended_focuses_the_conversation`,
    in one variant, because neither width nor theme matters. It goes back while the message is
    held, and checks the focus on the conversation and the disabled "Compare with…" with its
@@ -44,14 +45,16 @@ Everything except the guide is in `code/management/tests/browser/test_test_lab_r
    orders.
 6. **Proof (SC-001 to SC-003)**:
    - The two tests of today with the confirmation held back fail on the focus check.
+   - With a temporary change of the helper that isn't committed, which drops the message, the
+     keyboard test fails in `release` after its limit.
    - With a temporary change of the page that isn't committed, which leaves out the move of the
      focus to the conversation, the new test fails.
    - The rounds of SC-002 with one endless loop per CPU. The keyboard test and the new test run
      together, the voice test on its own.
 
-The page gives up 10 seconds after it asked for the end if the confirmation doesn't come. The
-held time is shorter, because only the checks of the comparison are in between. If they take
-longer on a very slow machine, `release` fails on its own check, and not on the focus.
+The page gives up and closes the connection itself 10 seconds after it asked for the end if the
+confirmation doesn't come. So the tests hold the confirmation only for a moment, and `release`
+checks that the page hasn't given up yet.
 
 If a changed test shows a fault of the application, the fault gets its own issue.
 

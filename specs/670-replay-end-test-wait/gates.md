@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -50,3 +50,6 @@ as a person's answer or approval.
 - 2026-12-31 — scope compared on resume: the issue is unchanged, the only change is the voice test that Q1 adds, still tests only. No impact changes
 - 2026-12-31 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-31 — trial of the planned design in a scratch copy, nothing committed: with the confirmation held back and two endless loops per CPU, the three variants of the keyboard test, the new test and the voice test passed once in 4 minutes
+- 2026-12-31 — analyze pass 1 of the design at f76a0751: 2 findings, F1 and F2, both settled as agent decisions
+- 2026-12-31 — agent decision Q3 (F1, MEDIUM): prove the upper limit by dropping the message once — if it is only not sent on, the page closes the connection itself after 10 seconds and the wait would pass
+- 2026-12-31 — agent decision Q4 (F2, MEDIUM): both tests release the confirmation right after Replay finished — holding it during the comparison checks could fail on a very slow machine after 10 seconds
