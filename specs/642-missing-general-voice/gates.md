@@ -5,8 +5,8 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
-analyze: pending
+tasks: done
+analyze: in-progress
 analyze_passes: 0
 accepted_risks: 0
 approval: pending
@@ -52,3 +52,5 @@ as a person's answer or approval.
 - 2026-12-30 — clarify passed after 1 round; fresh scan found no remaining questions
 - 2026-12-31 — scope source corrected before planning: it now cites FR-007 of feature 606, which the missing general voice breaks for calls with a voice of their language. FR-004 stays named for the saved draft. Intent and impacts are unchanged, and a fresh scan found no question
 - 2026-12-31 — plan created or updated
+- 2026-12-31 — tasks created or updated
+- 2026-12-31 — analyze pass 1 started; no earlier approval exists
