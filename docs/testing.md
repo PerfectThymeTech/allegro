@@ -649,6 +649,8 @@ runtime, and checks the stored history and the one correlation id in both apps' 
 exercises voice and recording, including a recorded call of a simulated caller that its starter plays.
 With Console v2 on, `test_the_console_asks_the_runtime_when_a_voice_request_starts_and_ends` checks that
 the console's settings reach the runtime and that both `request.status` events come back.
+`test_the_console_hears_when_a_tool_of_a_text_test_starts_and_ends` does the same for text and
+`tool.status`, with an agent whose tool is a stand-in.
 To reproduce the CI job from a clean checkout, run from the repository root:
 
 ```sh

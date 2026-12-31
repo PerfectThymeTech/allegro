@@ -52,11 +52,11 @@ def compose_request(
 ) -> BackendRequest:
     if kind not in {"text", "voice"} or not token or not signed_permit or not request_id:
         raise ValueError("invalid_backend_request")
-    # Asking for turn timing and for the status of requests are the only settings. The backend
-    # rejects anything else too, but the console never sends it, so a console bug cannot become
-    # an authority change.
+    # Asking for turn timing and for the status of requests and tools are the only settings. The
+    # backend rejects anything else too, but the console never sends it, so a console bug cannot
+    # become an authority change.
     if settings and (
-        not set(settings) <= {"turnTiming", "requestStatus"}
+        not set(settings) <= {"turnTiming", "requestStatus", "toolStatus"}
         or any(type(value) is not bool for value in settings.values())
     ):
         raise ValueError("settings_not_supported")
