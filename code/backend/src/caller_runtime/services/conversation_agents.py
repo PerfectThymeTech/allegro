@@ -18,7 +18,7 @@ from openai.types.shared import Reasoning
 
 from caller_runtime.domain.configuration import RevisionSnapshot, compose_instructions
 from caller_runtime.domain.voices import DEFAULT_LANGUAGE
-from caller_runtime.services.handover_rules import Destination
+from caller_runtime.services.handover_rules import NOT_SURE, Destination
 from caller_runtime.settings import ReasoningEffort
 
 Document = dict[str, Any]
@@ -38,14 +38,24 @@ def agent_instructions(
     return compose_instructions(graph or {}, configured, mode, language)
 
 
+CHOICE_DESCRIPTION = (
+    "One of the communities, in the order in which they are described. "
+    f'Choose "{NOT_SURE}" for a request that you can\'t handle '
+    "if you aren't sure which of them can."
+)
+
+
 def handoff_schema(destination: Destination) -> Document:
-    """The handoff's arguments: none, or the Routing target named from a closed list."""
+    """The handoff's arguments: none, or the Routing target from a closed list."""
     properties: Document = {}
     if destination.community_choices:
         properties["community_id"] = {
             "type": "string",
             "enum": list(destination.community_choices),
         }
+        if destination.not_sure:
+            properties["community_id"]["enum"].append(NOT_SURE)
+            properties["community_id"]["description"] = CHOICE_DESCRIPTION
     return {
         "type": "object",
         "properties": properties,

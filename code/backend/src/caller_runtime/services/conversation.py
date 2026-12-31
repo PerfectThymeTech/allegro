@@ -1416,7 +1416,7 @@ class ConversationExecutor:
         brief = [
             destination
             if destination.brief is None
-            else replace(destination, description=destination.brief, brief=None)
+            else replace(destination, description=destination.brief, brief=None, not_sure=False)
             for destination in allowed
         ]
         optional = sum(destination.optional for destination in allowed)

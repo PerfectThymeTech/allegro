@@ -855,7 +855,9 @@ def further_agents(count, start=50, agent_id="b-peer"):
 def without_new_text(offered):
     """These handovers with the text for a request that is too large (feature 672)."""
     return [
-        item if item.brief is None else replace(item, description=item.brief, brief=None)
+        item
+        if item.brief is None
+        else replace(item, description=item.brief, brief=None, not_sure=False)
         for item in offered
     ]
 
@@ -964,6 +966,15 @@ def test_the_way_back_is_left_out_only_when_the_model_request_would_be_too_large
             offers = [event for event in telemetry.events if event["event"] == "test.routing.offer"]
             return [event["value"] for event in offers]
 
+        def choices():
+            """The argument of the handover to Routing in the last request."""
+            (tool,) = [
+                tool
+                for tool in requests[-1]["tools"]
+                if tool["description"].startswith("Routing can reach")
+            ]
+            return tool["parameters"]["properties"]["community_id"]
+
         # The first agent leaves out one further agent.
         first = without_new_text(policy.offered())
         policy.offered = lambda: [*first, *further_agents(1)]
@@ -981,6 +992,7 @@ def test_the_way_back_is_left_out_only_when_the_model_request_would_be_too_large
         assert await ask(131072) == everything
         exact = seen[-1]
         assert await ask(exact) == everything and left_out() == ["1"]
+        assert choices()["enum"] == ["alpha", "not sure"] and "description" in choices()
         # The text about other communities goes first, and costs no handover (feature 672).
         today = [
             "Routing can reach: Alpha" if text.startswith("Routing can reach") else text
@@ -988,6 +1000,7 @@ def test_the_way_back_is_left_out_only_when_the_model_request_would_be_too_large
         ]
         assert today != everything
         assert await ask(exact - 1) == today and left_out() == ["1", "0"]
+        assert choices() == {"type": "string", "enum": ["alpha"]}
         exact = seen[-1]
         assert await ask(exact) == today and left_out() == ["1", "0"]
         assert await ask(exact - 1) == today[:-1] and left_out() == ["1", "0", "1"]

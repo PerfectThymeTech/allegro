@@ -485,3 +485,64 @@ def test_the_announce_rule_follows_the_platform_rules_only_when_enabled(graph, m
             composed.startswith(f"{rules}\n{AGENT_RULE}\n\n")
             and "who is now helping" not in composed
         )
+
+
+def test_not_sure_is_the_last_choice_of_a_handover_to_routing_and_of_no_other(graph):
+    from caller_runtime.services.conversation_agents import handoff_schema
+    from caller_runtime.services.handover_rules import destinations
+
+    for agent in ("a-source", "a-entry", "b-peer", "routing"):
+        for item in destinations(snapshot_of(graph), agent):
+            schema = handoff_schema(item)
+            assert item.not_sure == (item.agent_id == "routing")
+            if not item.not_sure:
+                assert schema["properties"] == {} and schema["required"] == []
+                continue
+            assert schema["required"] == ["community_id"]
+            assert schema["properties"]["community_id"] == {
+                "type": "string",
+                "enum": [*item.community_choices, "not sure"],
+                "description": (
+                    "One of the communities, in the order in which they are described. "
+                    "Choose \"not sure\" for a request that you can't handle if you aren't sure "
+                    "which of them can."
+                ),
+            }
+            assert "not sure" not in item.community_choices
+
+
+def test_no_community_can_have_not_sure_as_its_id(graph):
+    from caller_runtime.services.handover_rules import destinations
+
+    # An ID that only looks like it is a community like any other.
+    graph["communities"][-2]["communityId"] = "not_sure"
+    for agent in graph["agents"]:
+        if agent["communityId"] == "gamma":
+            agent["communityId"] = "not_sure"
+    (told,) = [item for item in destinations(snapshot_of(graph), "a-source") if item.not_sure]
+    assert told.community_choices == ("not_sure",)
+    graph["communities"][-2]["communityId"] = "not sure"
+    with pytest.raises(ValueError):
+        snapshot_of(graph)
+
+
+def test_after_not_sure_routing_enables_only_what_the_agent_could_have_named(graph):
+    from caller_runtime.services.handover_rules import (
+        choices_through_routing,
+        destinations,
+        enabled,
+    )
+
+    def reached(own):
+        snapshot = snapshot_of(graph)
+        choices = choices_through_routing(snapshot, own)
+        offered = destinations(snapshot, "routing")
+        return [item.agent_id for item in offered if enabled(item, own, choices)]
+
+    # Beta is connected to alpha, and delta isn't routable.
+    assert reached("alpha") == ["g-entry"]
+    graph["communityConnections"] = []
+    assert reached("alpha") == ["b-entry", "g-entry", "b-peer"]
+    for community in graph["communities"]:
+        community["routable"] = community["communityId"] == "alpha"
+    assert reached("alpha") == []
