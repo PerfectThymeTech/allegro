@@ -19,7 +19,7 @@
 - [x] Success criteria are technology-agnostic (no implementation details)
 - [x] All acceptance scenarios are defined
 - [x] Edge cases are identified
-- [ ] Scope is clearly bounded
+- [x] Scope is clearly bounded
 - [x] Dependencies and assumptions identified
 
 ## Feature Readiness
@@ -32,4 +32,4 @@
 ## Notes
 
 - This feature changes tests only, so the spec names tests as the place of the fault. It doesn't say which signal a test waits for.
-- The scope stays open until Q1 is answered: whether the voice test with the same fault belongs to this change.
+- Q1 settled the scope: the voice test with the same fault belongs to this change.

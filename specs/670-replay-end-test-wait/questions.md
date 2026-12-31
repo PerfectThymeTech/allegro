@@ -2,15 +2,14 @@
 feature: 670-replay-end-test-wait
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P670-1
 ---
 
 # Open questions: clarify round 1
 
-One decision is needed before the plan. Answer with one comment on the pull request:
-`@copilot P670-1 Q1: A`. A short answer of up to five words is possible too. In a live
-session, answer in chat.
+**Answered** by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/671#issuecomment-8248065283): Q1: B. If the time of the
+session gets short, 10 runs are enough for the keyboard test too.
 
 The cause in the issue is confirmed: with the confirmation held back, the keyboard test failed
 in all three variants, on the focus check that failed in CI. No test checks the focus after
@@ -45,7 +44,7 @@ None.
 
 ## Settled
 
-None.
+- Q1: B, fix the voice test too and run it three times in a row. By [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/671#issuecomment-8248065283), for the spec at `b90e6017`.
 
 ## Presentation record
 

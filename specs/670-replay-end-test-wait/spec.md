@@ -2,13 +2,13 @@
 
 **Issue**: [#670](https://github.com/PerfectThymeTech/allegro/issues/670)
 
-**Observed behavior**: A browser test of the comparison in Test Lab fails at random. It goes
-back to the session and expects the focus on "Compare with…". If it is faster than the
-confirmation that the replay has ended, the button is still disabled and the page puts the
-focus on the conversation instead.
+**Observed behavior**: A browser test of the comparison in Test Lab fails at random, and a
+second one can. The first goes back to the session and expects the focus on "Compare with…". If
+it is faster than the confirmation that the replay has ended, the button is still disabled and
+the page puts the focus on the conversation instead.
 
-**Expected behavior**: The test goes back only after the page has handled the confirmed end.
-A second case goes back before that and expects the focus on the conversation.
+**Expected behavior**: Both tests go back only after the page has handled the confirmed end.
+A new test goes back before that and expects the focus on the conversation.
 
 ```sdd-scope
 {
@@ -56,32 +56,46 @@ Diagram decision: not required
   the focus check that failed in CI. This confirms the cause that the issue names.
 - `test_a_voice_session_on_a_draft_is_replayed_as_the_understood_words` in the same file goes
   back in the same way and expects the focus on "Replay as text". It failed in the same trial
-  for the same reason. The issue doesn't name it (Q1).
+  for the same reason. The issue doesn't name it, but it belongs to this change (Q1).
 - No test checks the focus after going back early. Two tests go back early:
   `test_stop_and_leaving_send_nothing_more_and_end_the_test` checks only whether writing is
   possible, and `test_the_reason_of_an_ended_session_is_there_after_every_comparison` checks
   only the notice. So the second case is new.
 
+## Clarifications
+
+### Session 2026-12-31
+
+- Q1: Should this change also fix the voice test, and how often must it pass in a row with all
+  CPUs busy? → Yes, and three times, because the held confirmation is the real proof. If the
+  time of the session gets short, 10 times are enough for the keyboard test
+  ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/671#issuecomment-8248065283))
+- Q2: How often must the new test pass? → As often as the keyboard test, in the same rounds
+  (agent decision Q2)
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - A right page doesn't fail the test (Priority: P1)
 
-A maintainer puts a finished pull request into the merge queue. The test of the comparison
-passes however late the end of the replay is confirmed.
+A maintainer puts a finished pull request into the merge queue. The tests of the comparison
+pass however late the end of the replay is confirmed.
 
 **Why this priority**: Each random failure throws a finished pull request out of the queue.
 
-**Independent Test**: Run the corrected test 20 times in a row with all CPUs busy.
+**Independent Test**: Run the corrected tests with the confirmation held back, and several times in
+a row with all CPUs busy.
 
 **Acceptance Scenarios**:
 
-1. **Given** the confirmation is held back, **When** the test of today goes back, **Then** it
-   fails on the focus check, which proves the cause.
+1. **Given** the confirmation is held back, **When** each of the two tests of today goes back,
+   **Then** it fails on the focus check, which proves the cause.
 2. **Given** "Replay finished." is shown and the end isn't confirmed yet, **When** the
-   corrected test runs, **Then** it goes back only after the page has handled the confirmation,
-   and the focus is on "Compare with…".
-3. **Given** the end is never confirmed, **When** the corrected test runs, **Then** it fails
-   after an upper limit.
+   corrected keyboard test runs, **Then** it goes back only after the page has handled the
+   confirmation, and the focus is on "Compare with…".
+3. **Given** the same, **When** the corrected voice test runs, **Then** it waits in the same way,
+   and the focus is on "Replay as text".
+4. **Given** the end is never confirmed, **When** a corrected test runs, **Then** it fails after
+   an upper limit.
 
 ---
 
@@ -113,9 +127,9 @@ notice.
 
 ### Functional Requirements
 
-- **FR-001 Confirmed end**: The keyboard test MUST go back only after the page has handled the
-  confirmed end of the replay. It MUST wait for a signal with an upper limit, not for a fixed
-  time.
+- **FR-001 Confirmed end**: The keyboard test and the voice test MUST go back only after the
+  page has handled the confirmed end of the replay. They MUST wait for a signal with an upper
+  limit, not for a fixed time.
 - **FR-002 Early return**: A test MUST go back while the confirmation is held back, and expect
   the focus on the conversation and the disabled button with its reason. After the
   confirmation, the button MUST be enabled and the focus MUST stay.
@@ -128,15 +142,16 @@ notice.
 
 ### Measurable Outcomes
 
-- **SC-001**: With the confirmation held back, the keyboard test of today fails in all three
-  variants, on the focus check.
-- **SC-002**: The corrected keyboard test, in all three variants, and the new test pass 20
-  times in a row with all CPUs busy.
+- **SC-001**: With the confirmation held back, the keyboard test of today, in all three
+  variants, and the voice test of today fail on the focus check. The corrected ones pass.
+- **SC-002**: With all CPUs busy, the corrected keyboard test, in all three variants, and the new
+  test pass 20 times in a row. If the time of the session gets short, 10 times are enough, and
+  the ledger says so. The corrected voice test passes three times in a row.
 - **SC-003**: The new test fails when the page doesn't move the focus to the conversation.
 - **SC-004**: The change contains no file of the application.
 
 ## Assumptions
 
 - "A busy machine" means one endless loop per CPU, as in #601.
-- The 20 rounds may be split over more than one session if one is too short. No round may fail.
+- All rounds of a test run in one session. No round may fail: after a repair, they start again.
 - The upper limits are those that the other browser tests use.

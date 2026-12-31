@@ -1,9 +1,9 @@
 ---
 feature: 670-replay-end-test-wait
 issue: 670
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -45,3 +45,7 @@ as a person's answer or approval.
 - 2026-12-31 — agent decision (visual): no visual change and no diagram, because only tests change
 - 2026-12-31 — trial in a scratch copy, nothing committed: with the confirmation held back, the three variants of the keyboard test and the voice test failed on the focus check. With a wait for the page to close the connection of the replay, these four and a trial of the early return passed once with all 4 CPUs busy
 - 2026-12-31 — clarify round 1: 1 question(s) posted
+- 2026-12-31 — clarify round 1: 1 answered, 0 deferred, in https://github.com/PerfectThymeTech/allegro/pull/671#issuecomment-8248065283. Q1 adds the voice test with three rounds, and allows 10 rounds for the keyboard test if the time gets short
+- 2026-12-31 — agent decision Q2 (LOW): the new test runs in the same rounds as the keyboard test, so 10 rounds can be enough for it too. It takes about two seconds
+- 2026-12-31 — scope compared on resume: the issue is unchanged, the only change is the voice test that Q1 adds, still tests only. No impact changes
+- 2026-12-31 — clarify passed after 1 round(s); fresh scan found no remaining questions
