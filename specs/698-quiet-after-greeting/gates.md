@@ -5,8 +5,8 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
-analyze: pending
+tasks: done
+analyze: in-progress
 analyze_passes: 0
 accepted_risks: 0
 approval: pending
