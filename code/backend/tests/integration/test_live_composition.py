@@ -399,7 +399,7 @@ def test_a_call_greets_in_its_language(endpoint, runtime_revision_v2, language, 
     publish(endpoint, runtime_revision_v2(2), **GERMAN | {"expectedLanguage": language})
     endpoint.controls["greeting"] = "Synthetic greeting."
     with endpoint.connect() as socket:
-        _call, provider = start_call(endpoint, socket)
+        call, provider = start_call(endpoint, socket)
         prompt = greeting_input("speech", language=language)
 
         def asked():
@@ -408,6 +408,12 @@ def test_a_call_greets_in_its_language(endpoint, runtime_revision_v2, language, 
 
         wait_for(asked)
         wait_for(lambda: general_commentary(provider))
+        # The history keeps the greeting without the words around it.
+        session = endpoint.runtime._sessions[call.ready["sessionId"]]
+        wait_for(lambda: session.history.entries)
+        assert [entry.content for entry in session.history.entries] == [
+            f"Synthetic greeting, {words}."
+        ]
     # The model left out that it is an AI: the call says it once, in its language.
     assert [event["content"] for event in general_commentary(provider)] == [
         "Read the following exactly, without an introduction or explanation: "

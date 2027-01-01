@@ -13,8 +13,8 @@ approval: approved
 approved_by: marvinbuss
 implement: done
 converge: in-progress
-converge_passes: 0
-converge_gap_passes: 0
+converge_passes: 1
+converge_gap_passes: 1
 updated: 2027-01-01
 ---
 
@@ -69,3 +69,8 @@ as a person's answer or approval.
 - 2027-01-01 — regression {"requirement":"specs/006-modality-aware-agents/research.md#r1-voice-greeting-sequence","test":"code/backend/tests/contract/test_voice_endpoint.py::test_voice_session_greets_after_ready_through_general_commentary","revision":"snapshot:0d638466a3c2c15ef5de92b3d0ba59176510d5dcc53015c8d5ec037fc90be7a5","expected":"The voice is asked to read the greeting exactly as the Welcome agent wrote it and then to listen, and the shipped voice text asks for silence after a greeting, a question and an answer until the caller speaks or the application sends something.","actual":"The voice is asked to read the greeting exactly as the Welcome agent wrote it and then to listen, and the shipped voice text asks for silence after a greeting, a question and an answer until the caller speaks or the application sends something.","result":"pass"}
 - 2027-01-01 — scope: compared the issue, the approved design and the whole diff after T003. Only the files that the plan names changed, no new obligation came up, and the scope stays as approved
 - 2027-01-01 — implementation complete
+- 2027-01-01 — converge pass 1 on commit da4b546c: the code meets every requirement, and one medium gap is open. No test of a call checks that the history keeps the plain greeting, as the plan says. Next is a repair with T004. Project checks is pending
+- 2027-01-01 — T004: the two cases of the test pass, and both fail while the call records the words that the voice gets. That change was only a trial and is undone
+- 2027-01-01 — regression {"requirement":"specs/006-modality-aware-agents/research.md#r1-voice-greeting-sequence","test":"code/backend/tests/contract/test_voice_endpoint.py::test_voice_session_greets_after_ready_through_general_commentary","revision":"snapshot:b1efb6fcf364f820f2d9c5385b06eec196a60f478d8135cc49a351f25f66a555","expected":"The voice is asked to read the greeting exactly as the Welcome agent wrote it and then to listen, and the shipped voice text asks for silence after a greeting, a question and an answer until the caller speaks or the application sends something.","actual":"The voice is asked to read the greeting exactly as the Welcome agent wrote it and then to listen, and the shipped voice text asks for silence after a greeting, a question and an answer until the caller speaks or the application sends something.","result":"pass"}
+- 2027-01-01 — scope: compared the issue, the approved design and the whole diff with T004. It only adds a proof for a statement of the plan, so the scope stays as approved
+- 2027-01-01 — implementation complete, with T004

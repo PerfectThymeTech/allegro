@@ -37,3 +37,8 @@ shipped texts in the runtime.
 T002 follows T001, and both commits are pushed together. T003 depends on neither, and each
 part can be reverted alone. Project checks must be green before merge. SC-004 is checked by a
 maintainer after the deployment to `int`.
+
+## Phase 3: Convergence
+
+- [X] T004 [US2] Prove in `code/backend/tests/integration/test_live_composition.py` that the history of a call keeps the plain greeting, without the words around it, per plan: plain history (partial)
+  Extend `test_a_call_greets_in_its_language`. Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/integration/test_live_composition.py -k greets_in_its_language` passes, and fails while `greet_once` records the words that the voice gets. Record the result in the gate ledger.
