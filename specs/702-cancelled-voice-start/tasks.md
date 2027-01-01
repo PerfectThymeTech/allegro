@@ -11,7 +11,7 @@ ledger, not here.
 
 **Independent test**: The regression of T001.
 
-- [ ] T001 [US1] Reproduce `L102` (FR-001, FR-002) with `code/backend/tests/integration/test_live_first_attempt.py::test_a_first_attempt_that_is_stored_but_never_sent_frees_the_slot`; expected failure: the slot is still held after 30 seconds (`slot_not_released`) in both cases; fix task T002
+- [X] T001 [US1] Reproduce `L102` (FR-001, FR-002) with `code/backend/tests/integration/test_live_first_attempt.py::test_a_first_attempt_that_is_stored_but_never_sent_frees_the_slot`; expected failure: the slot is still held after 30 seconds (`slot_not_released`) in both cases; fix task T002
   The new file follows `test_a_second_attempt_that_is_stored_but_never_sent_frees_the_slot`. Right after the write of the first attempt, one case cancels the start and the other ends the call. Each expects one release by the close, whose log event says false for `unconfirmed`, as for an unsent second attempt, no connection to the voice service (FR-003), and a new start of the same person that works (SC-001).
   In the same commit, add `test_an_unknown_first_write_frees_the_slot_once_the_store_is_back` for the edge case: the store fails during this write, with the attempt stored and not stored. It expects `upstream_unavailable`, no connection, and a free slot without the sweep once the store is back.
   Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/integration/test_live_first_attempt.py`. All four cases fail because the slot stays held.
