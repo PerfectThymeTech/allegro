@@ -2,7 +2,7 @@
 feature: 702-cancelled-voice-start
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval

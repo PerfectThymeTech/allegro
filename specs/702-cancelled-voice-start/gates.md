@@ -1,7 +1,7 @@
 ---
 feature: 702-cancelled-voice-start
 issue: 702
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 0
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -50,3 +50,4 @@ as a person's answer or approval.
 - 2027-01-01 — agent decision Q3 (F3, LOW): the plan names what is due before approval and before merge — the analyze rules ask for it
 - 2027-01-01 — analyze passed after 2 pass(es): no open finding, 2 tasks, all requirements covered; waiting for approval
 - 2027-01-01 — approval requested in Q4 for the design at 2787789b
+- 2027-01-01 — approved for implementation by marvinbuss (Q4: A, design 2787789b, with the agent decisions Q1, Q2 and Q3 and the background attempt after an unknown write): https://github.com/PerfectThymeTech/allegro/pull/703#issuecomment-8292247577
