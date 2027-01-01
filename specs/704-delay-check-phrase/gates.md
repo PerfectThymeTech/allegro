@@ -1,13 +1,13 @@
 ---
 feature: 704-delay-check-phrase
 issue: 704
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -59,3 +59,5 @@ as a person's answer or approval.
 - 2027-01-01 — analyze pass 1: 1 finding (F1, LOW), the plan did not list a unit test file that T004 changes
 - 2027-01-01 — agent decision Q7 (F1, LOW): add the unit test file for the log entry to the file list of the plan — T004 already changes it, so the design stays the same
 - 2027-01-01 — plan updated with one file name; the four tasks were checked against it and need no change
+- 2027-01-01 — analyze passed after 2 pass(es); waiting for approval
+- 2027-01-01 — approval of the design asked as Q8; waiting for a person
