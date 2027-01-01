@@ -4,8 +4,8 @@ issue: 702
 awaiting: agent
 clarify: passed
 clarify_rounds: 0
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2027-01-01 — clarify passed after 0 round(s): the full scan found no open choice. Issue 702 decides the two cases, the expected release, what stays the same and the scope. The runbook row for a failed voice start gives the limit
+- 2027-01-01 — plan and tasks done: remove the special branch for the first voice attempt, two tasks. A trial outside the repository showed the fault before the change and the release by the close after it
