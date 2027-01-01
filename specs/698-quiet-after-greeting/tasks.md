@@ -28,7 +28,7 @@ texts are still recognized, and own texts stay. This is part 2 of the plan.
 **Independent test**: The test of the listening rules in the console, and the test of the
 shipped texts in the runtime.
 
-- [ ] T003 [US1] [US3] Extend the rule for silence in `code/backend/src/caller_runtime/services/modality_defaults.py` and `code/management/management_app/services/default_prompts.py` (FR-001, FR-005, FR-006, SC-002, SC-003)
+- [X] T003 [US1] [US3] Extend the rule for silence in `code/backend/src/caller_runtime/services/modality_defaults.py` and `code/management/management_app/services/default_prompts.py` (FR-001, FR-005, FR-006, SC-002, SC-003)
   First change the expected rules in `test_the_voice_listens_waits_and_stops_when_interrupted` of `code/management/tests/unit/test_default_voice_rules.py` and see it fail, because the text names only a question. Then change the lines exactly as part 2 of the plan shows, in both copies. In the same commit, keep the replaced text as `code/backend/tests/fixtures/shipped_voice_texts/2027-01-01.txt` and append the hash of the new text to `SHIPPED_VOICE_HASHES`. Existing tests then prove that the text isn't longer than the replaced one, that both copies are equal, and that all shipped texts get the words of each voice model while an own text stays. Describe the rule in the bullet "Listening" of `docs/configuration-guide.md` (FR-007).
   Check: `uv run --directory code/management --no-sync python -m pytest -q tests/unit/test_default_voice_rules.py tests/unit/test_default_prompts.py` and `uv run --directory code/backend --no-sync python -m pytest -q tests/contract/test_modality_defaults.py` pass. `ci.py check` and `verify_docs.py` pass as in T002.
 

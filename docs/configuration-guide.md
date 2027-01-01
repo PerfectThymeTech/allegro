@@ -929,8 +929,9 @@ line per community it may delegate for, taken from the routing descriptions (see
 - **Listening.** The shipped voice instructions ask for moderate, short listening sounds such as
   "mm-hmm" while the caller explains something, never over an answer. When the caller interrupts,
   the voice stops at once, even in the middle of a word, listens to the end and answers only the
-  newest request. After a question, it stays silent until the caller speaks or the application
-  sends text.
+  newest request. After a greeting, a question or an answer, the caller has the next turn: the
+  voice stays silent until the caller speaks or the application sends text. It adds no question,
+  starts no topic and doesn't mention the silence.
 - **No waiting sound.** The shipped voice instructions do not ask GPT-Live for a background sound
   during waits; between the spoken remarks of a wait the caller hears silence (see
   [waits](conversation-endpoints.md#waits)). Feature 008 tried such a sentence on int and removed
