@@ -1,7 +1,7 @@
 ---
 feature: 705-honest-answer-and-numbers
 issue: 705
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -44,3 +44,4 @@ as a person's answer or approval.
 
 - 2027-01-01 — scope comparison: the spec keeps every point of the issue; the source is FR-006 of feature 674; the intent changes because no approved requirement covers numbers said twice or corrected
 - 2027-01-01 — agent decision (visual): no new visual and no diagram — no page or flow changes
+- 2027-01-01 — clarify round 1: 2 question(s) posted
