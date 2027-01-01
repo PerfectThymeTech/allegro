@@ -10,7 +10,8 @@ from functools import partial
 import pytest
 
 from caller_runtime.domain.ai_introduction import AGENT_RULE, answer_request
-from caller_runtime.domain.configuration import PASSED_ON
+from caller_runtime.domain.configuration import ALREADY_SAID, PASSED_ON
+from caller_runtime.domain.sound_marks import HELD_LIMIT
 from caller_runtime.services import modality_defaults
 from caller_runtime.services.conversation import HandoverRefused, StepActions
 from caller_runtime.services.delegation import MAX_WORK_STEPS
@@ -1066,6 +1067,8 @@ def test_text_executor_applies_an_sdk_handoff_and_the_destination_sees_everythin
         )
         expected += "\n\n" + answer_request() + "\n\n" + PASSED_ON
         assert requests[1]["instructions"] == expected
+        # Only a call has a voice that may have said something already.
+        assert not any(ALREADY_SAID in request["instructions"] for request in requests)
         # No reset and no context filter: the destination continues with the full input (FR-007).
         target = requests[1]["input"]
         assert "Synthetic original source-only detail" in json.dumps(target)
@@ -1541,6 +1544,8 @@ def test_speech_delegation_uses_shared_executor_and_exact_id_without_guessing(
                 + AGENT_RULE
                 + "\n\nSynthetic routing prompt\n\n"
                 + answer_request()
+                + "\n\n"
+                + ALREADY_SAID
             )
         else:
             assert "clarify" in appended[0]["content"].lower()
@@ -1711,10 +1716,15 @@ def test_spoken_greeting_is_the_first_assistant_history_entry(live_case, text_ex
         controller = ConversationExecutor(
             policy=policy, text_adapter=adapter, utc_now=clock.utc_now
         )
-        for start, delta in ((0, "Hello and welcome. "), (100, "How can I help?")):
+        for speaker, start, delta in (
+            ("output", 0, "Hello and welcome. "),
+            # A cough of the caller, without its mark, splits nothing.
+            ("input", 50, " "),
+            ("output", 100, "How can I help?"),
+        ):
             await controller.accept_transcript(
                 {
-                    "type": "session.output_transcript.delta",
+                    "type": f"session.{speaker}_transcript.delta",
                     "delta": delta,
                     "start_ms": start,
                     "end_ms": start + 50,
@@ -2123,6 +2133,12 @@ def test_speech_transcript_budget_is_volatile_and_only_verified_user_speech_refr
             await repository.read(deadline=asyncio.get_running_loop().time() + 1)
         ).authority.slots[0]
         assert updated.idle_expires_at == clock.utc_now() + timedelta(seconds=120)
+        # The start of a mark for a sound can come on top of the longest piece.
+        longest = base | {"delta": "x" * (8192 + HELD_LIMIT)}
+        await controller.accept_transcript(longest, generation=1, input_audio_accepted=False)
+        with pytest.raises(PermissionError, match="invalid_transcript"):
+            longest["delta"] += "x"
+            await controller.accept_transcript(longest, generation=1, input_audio_accepted=False)
         # Transcripts are history now: they count against the 256 KiB conversation limit.
         for index in range(9):
             await controller.accept_transcript(
@@ -2669,7 +2685,8 @@ def test_correlated_fragments_go_to_the_active_agent_within_the_speech_budget(
         assert [request["stream"] for request in requests] == [True]
         # Welcome never runs a request: the move to Routing comes first (FR-030).
         expected = VOICE_PLATFORM_RULES + "\n" + AGENT_RULE + "\n\nSynthetic routing prompt"
-        assert requests[0]["instructions"] == expected + "\n\n" + answer_request()
+        expected += "\n\n" + answer_request() + "\n\n" + ALREADY_SAID
+        assert requests[0]["instructions"] == expected
         assert requests[0]["input"][-1] == {
             "role": "user",
             "content": "[Caller, spoken] Synthetic correlated fragment text",

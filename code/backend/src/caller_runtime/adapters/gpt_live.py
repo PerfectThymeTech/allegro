@@ -36,6 +36,7 @@ from caller_runtime.domain.conversation import (
     WorkBudget,
     utc,
 )
+from caller_runtime.domain.sound_marks import SoundMarks
 from caller_runtime.domain.voice_commands import LIVE_MODEL, LiveModel
 from caller_runtime.observability import Telemetry
 from caller_runtime.services.admission import (
@@ -102,6 +103,11 @@ class GptLiveProtocol:
         self.closed = False
         self.rejection: str | None = None
         self._delegations: set[str] = set()
+        # The pieces of the two speakers come in turn, so each has its own.
+        self._sound_marks = {
+            "session.input_transcript.delta": SoundMarks(),
+            "session.output_transcript.delta": SoundMarks(),
+        }
 
     def start_event(self) -> dict[str, Any]:
         return {
@@ -268,6 +274,9 @@ class GptLiveProtocol:
                     event["pcm"] = pcm
                 elif len(event["delta"].encode("utf-8")) > 8 * 1024:
                     raise ValueError("live_transcript_limit")
+                else:
+                    # A piece without words stays an event: its times still count.
+                    event["delta"] = self._sound_marks[kind].feed(event["delta"])
                 return event
             if kind == "session.delegation.created":
                 keys(event, {"type", "delegation", "offset_ms"})

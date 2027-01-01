@@ -20,6 +20,7 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from caller_runtime.domain.configuration import ALREADY_SAID, PASSED_ON
 from caller_runtime.services.speech_parts import ANSWER_NOTE
 from tests.contract.test_permit_vector import PERMITS
 from tests.contract.test_text_endpoint import INTRODUCTIONS, OWN_WORDS, own_words
@@ -1516,6 +1517,34 @@ def test_a_delegation_gets_a_quiet_handover(endpoint):
         stop(socket, ready)
 
 
+@pytest.mark.parametrize(
+    ("handovers", "notes"),
+    [
+        ([], [ALREADY_SAID]),
+        # Routing hands over to b-entry, which hands over to b-peer or to Goodbye.
+        (["handover_1", "handover_0"], [ALREADY_SAID] * 2 + [ALREADY_SAID + "\n\n" + PASSED_ON]),
+        (["handover_1", "handover_1"], [ALREADY_SAID] * 2 + [""]),
+    ],
+    ids=["one agent", "passed on", "goodbye"],
+)
+def test_agents_in_a_call_know_that_the_voices_words_count_as_said(endpoint, handovers, notes):
+    endpoint.controls["wire_actions"] = [(name, {}) for name in handovers]
+
+    def agent_steps():
+        # The readiness check isn't streamed.
+        return [body["instructions"] for body in endpoint.requests if body.get("stream")]
+
+    with endpoint.connect() as socket:
+        ask_for_work(endpoint, socket)
+        wait_for(lambda: len(agent_steps()) >= len(notes))
+        steps = agent_steps()
+        socket.send_json({"type": "stop"})
+    assert len(steps) == len(notes)
+    for step, note in zip(steps, notes, strict=True):
+        assert step.count(ALREADY_SAID) == bool(note)
+        assert step.endswith(note)
+
+
 def test_a_progress_report_never_reaches_the_voice_model(endpoint):
     from caller_runtime.services.conversation import WORK_FAILED_LINE
 
@@ -1636,6 +1665,76 @@ def test_a_voice_test_shows_the_working_agent_in_the_progress_message(endpoint):
         assert set(line) == {"type", "sequence", "generation", "sessionId", "state", "text"}
         assert (line["state"], line["text"]) == ("still_working", "Routing is working on it")
         assert "is working on it" not in json.dumps(provider.sent)
+
+
+def test_a_mark_for_a_sound_alone_is_no_words(endpoint, monkeypatch):
+    """It shows no line, interrupts nothing and leaves the words before it in the request."""
+    from caller_runtime.services.conversation import ConversationExecutor
+
+    interrupted, shown = [], []
+    interrupt = ConversationExecutor.interrupt_speech
+    monkeypatch.setattr(
+        ConversationExecutor,
+        "interrupt_speech",
+        lambda self: (interrupted.append(True), interrupt(self)),
+    )
+
+    def heard(at_ms, text):
+        words = {"delta": text, "start_ms": at_ms, "end_ms": at_ms + 20}
+        event = {"type": "session.input_transcript.delta", "event_id": f"event_{at_ms}"}
+        provider_event(endpoint, event | words)
+
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1))
+        ready = socket.receive_json()
+        wait_for_failed_greeting(endpoint)
+        endpoint.controls["prepare"] = False
+        provider = endpoint.provider_sockets[0]
+        socket.send_bytes(struct.pack(">BII", 1, ready["generation"], 1) + b"\x05\0" * 480)
+        wait_for(lambda: [e for e in provider.sent if e["type"] == "session.input_audio.append"])
+        heard(20, "Synthetic caller request")
+        heard(40, "[cough]")
+        delegation = {"id": "delegation-1", "type": "delegation", "target": "client"}
+        provider_event(
+            endpoint,
+            {"type": "session.delegation.created", "delegation": delegation, "offset_ms": 60},
+        )
+        # Without a request, the agent wouldn't be asked at all.
+        wait_for(lambda: any(body.get("stream") for body in endpoint.requests))
+        assert "Synthetic caller request" in json.dumps(endpoint.requests[-1]["input"])
+        assert "cough" not in json.dumps(endpoint.requests[-1]["input"])
+        # The words and the request itself, but not the mark.
+        assert len(interrupted) == 2
+        heard(80, " again")
+        while shown[-1:] != [" again"]:
+            event = socket.receive_json()
+            shown += [event["fragment"]] if event["type"] == "transcript.delta" else []
+        assert shown == ["Synthetic caller request", " again"]
+        socket.send_json({"type": "stop"})
+
+
+def test_a_mark_between_the_words_of_the_other_speaker_starts_no_line(endpoint):
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1))
+        socket.receive_json()
+        wait_for_failed_greeting(endpoint)
+        for at_ms, (speaker, text) in enumerate(
+            (
+                ("output", "Your order"),
+                ("input", " [sighs]"),
+                ("output", " "),
+                ("output", "is here."),
+            )
+        ):
+            words = {"delta": text, "start_ms": at_ms * 20, "end_ms": at_ms * 20 + 20}
+            provider_event(endpoint, {"type": f"session.{speaker}_transcript.delta"} | words)
+        shown = []
+        while len(shown) < 3:
+            event = socket.receive_json()
+            if event["type"] == "transcript.delta":
+                shown.append((event["speaker"], event["fragment"]))
+        assert shown == [("assistant", "Your order"), ("assistant", " "), ("assistant", "is here.")]
+        socket.send_json({"type": "stop"})
 
 
 @pytest.mark.parametrize("order", ["transcript_after", "transcript_past_offset"])

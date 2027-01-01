@@ -368,6 +368,20 @@ def test_words_that_are_dropped_before_the_voice_gets_them_stay_unsaid(endpoint,
     assert "And more" in str(requests[1]) and WORDS not in str(requests[1])
 
 
+def test_the_words_of_a_simulated_caller_have_no_marks_for_sounds(endpoint, asked):
+    with connect(endpoint) as socket:
+        ready = opened(endpoint, socket)
+        turn(socket, ready)
+        until(socket, "turn")
+        wait_for(lambda: given(endpoint.provider_sockets[0]))
+        for at_ms, text in ((0, "[lip "), (20, "smack] Lemme see.")):
+            words = {"delta": text, "start_ms": at_ms, "end_ms": at_ms + 20}
+            provider_event(endpoint, {"type": "session.output_transcript.delta"} | words)
+        assert until(socket, "transcript.delta")["fragment"] == "Lemme see."
+        send(socket, ready, 2, "stop")
+        until(socket, "ended")
+
+
 @pytest.mark.parametrize("begins", [True, False])
 def test_the_next_words_wait_until_the_voice_has_finished_dropped_ones(
     endpoint, asked, begins, monkeypatch

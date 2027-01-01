@@ -918,11 +918,14 @@ line per community it may delegate for, taken from the routing descriptions (see
 - **Numbers.** The shipped voice texts ask for order, invoice and phone numbers digit by digit in
   small groups ("eight, one, five" for 815), and for amounts and dates as people say them. The
   agents write these numbers in digits, exactly as given.
-- **Answers.** The shipped voice texts ask for the answer first, in one or two short sentences. The
-  voice says a few varied words such as "Sure, one second." only before a lookup or an action,
-  never twice in a row and never before something it can answer itself. It never promises a
-  result, such as a transfer, before the result is known. When something isn't possible, it says
-  so once and offers the best next step.
+- **Answers.** The shipped voice instructions ask the voice to react first to what the caller said,
+  in a few fresh words such as "Oh no, a leak.", or to start with the answer when it has it. After a
+  yes-or-no or follow-up question, a short "Mm-hmm." is enough. The answer follows in one or two
+  short sentences. The voice mentions checking only before a lookup or an action, now and then, and
+  never in two answers in a row. It never promises or guesses a result, such as a transfer, before
+  the result is known. When something isn't possible, it says so once and offers the best next step.
+  A version that stores the earlier shipped voice instructions keeps them. To use the new ones,
+  choose *Restore default* and publish.
 - **Listening.** The shipped voice instructions ask for moderate, short listening sounds such as
   "mm-hmm" while the caller explains something, never over an answer. When the caller interrupts,
   the voice stops at once, even in the middle of a word, listens to the end and answers only the
@@ -973,7 +976,10 @@ the language of the greeting.
   leaves that out does the application add your own words, or otherwise the English default words.
 - **Honest answers.** When somebody asks whether they talk to a person or a machine, Allegro says
   in one sentence that it is an AI and goes on with the request. A fixed line in the instructions
-  of the voice and of every agent asks for it, whatever your own texts say.
+  of the voice and of every agent asks for it, whatever your own texts say. In a call, the voice
+  often answers this before the agent is ready. Every agent in a call is told that what the voice
+  has said in reply to the current request counts as said, and the voice leaves it out when it
+  passes on the answer, so the caller hears it once.
 - **It can't be switched off.** In the EU, people have to be told that they talk to an AI (AI Act,
   Article 50, since August 2026), and the better a voice sounds, the less they notice it.
 - **Not legal advice.** This rule covers only the introduction. Check with your own advisers which

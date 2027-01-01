@@ -1175,6 +1175,7 @@ def create_router(
             async def voice() -> None:
                 interrupted_generation: int | None = None
                 awaiting_reply_audio: int | None = None
+                shown_speaker: str | None = None
                 segments = session.speech_segments
                 if segments is None:
                     raise PermissionError("speech_transition_unavailable")
@@ -1262,23 +1263,30 @@ def create_router(
                         )
                         if input_speech:
                             speech_end[generation] = event["end_ms"]
-                            session.speech_fragments.append(
-                                event["delta"],
-                                start_ms=event["start_ms"],
-                                end_ms=event["end_ms"],
-                                generation=generation,
-                                accepted=True,
-                            )
+                            if event["delta"]:
+                                # An empty piece (only a mark) would drop the words before it.
+                                session.speech_fragments.append(
+                                    event["delta"],
+                                    start_ms=event["start_ms"],
+                                    end_ms=event["end_ms"],
+                                    generation=generation,
+                                    accepted=True,
+                                )
                             if session.retained_bytes > CONTEXT_END_BYTES and not end_requested:
                                 # The service ends the call with a goodbye (R9, `other`).
                                 end_requested.append("other")
+                        speaker = (
+                            "user" if kind == "session.input_transcript.delta" else "assistant"
+                        )
+                        # A piece without words, such as a mark for a sound, starts no line.
+                        if speaker != shown_speaker and not event["delta"].strip():
+                            continue
+                        shown_speaker = speaker
                         for offset in range(0, len(event["delta"]), 512):
                             await wire.emit(
                                 {
                                     "type": "transcript.delta",
-                                    "speaker": "user"
-                                    if kind == "session.input_transcript.delta"
-                                    else "assistant",
+                                    "speaker": speaker,
                                     "fragment": event["delta"][offset : offset + 512],
                                     "start_ms": event["start_ms"],
                                     "end_ms": event["end_ms"],

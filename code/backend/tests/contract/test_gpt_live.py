@@ -475,3 +475,30 @@ def test_close_waits_at_most_five_seconds_for_session_closed_then_reports_unconf
         assert any(event["type"] == "session.close" for event in socket.sent)
 
     asyncio.run(scenario())
+
+
+def words(protocol, speaker, text):
+    kind = f"session.{speaker}_transcript.delta"
+    event = {"type": kind, "delta": text, "start_ms": 20, "end_ms": 40}
+    return protocol.accept(json.dumps(event))["delta"]
+
+
+def test_marks_for_sounds_are_removed_for_each_speaker_on_its_own(protocol):
+    protocol.accept(json.dumps(started(protocol)))
+    for speaker, spoken, written in (
+        ("output", "Okay. [lip ", "Okay. "),
+        ("input", "smack] is what I said [cou", "smack] is what I said "),
+        ("output", "smack] Lemme check that.", "Lemme check that."),
+        ("input", "gh] twice [inaudible]", "twice [inaudible]"),
+        ("input", " [Sighs]", " "),
+    ):
+        assert words(protocol, speaker, spoken) == written
+
+
+def test_a_piece_keeps_its_limit_whatever_is_held_from_the_one_before(protocol):
+    protocol.accept(json.dumps(started(protocol)))
+    longest = "x" * 8192
+    assert words(protocol, "input", "[lip") == ""
+    assert words(protocol, "input", longest) == "[lip" + longest
+    with pytest.raises(ValueError, match="invalid_live_event"):
+        words(protocol, "input", longest + "x")

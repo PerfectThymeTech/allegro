@@ -137,6 +137,11 @@ def test_the_length_of_the_language_does_not_count_towards_the_limit(
             for note in configuration.REQUEST_NOTES:
                 text = composed(language) + request + "\n\n" + note
                 assert configuration.instructions_fit(text)
+            # In a call, the note about words already spoken comes before each other one.
+            for note in configuration.REQUEST_NOTES[:-1]:
+                said = "\n\n" + configuration.ALREADY_SAID
+                text = composed(language) + request + said + "\n\n" + note
+                assert configuration.instructions_fit(text)
     agent["prompt"] += "p" * (len("English") + 1)
     with pytest.raises(ValueError, match="invalid_configuration_snapshot"):
         validate(rehashed(document), etag='"over"')

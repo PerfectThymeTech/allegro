@@ -437,6 +437,13 @@ The management relay applies the same rule. The browser's "Mute input" stops sen
 "Mute output" silences playback locally; neither sends a message. There is no interrupt message:
 the caller interrupts the voice assistant by speaking.
 
+GPT-Live can write a sound as a mark, such as `[lip smack]` or `[cough]`. The runtime removes these
+marks from the words of both speakers, also when one arrives in two pieces, so neither
+`transcript.delta` nor the shared history has them. The fixed list is `SOUNDS` in
+`domain/sound_marks.py`: English names of mouth, breath and throat sounds, laughter and noise. Any
+other text in brackets stays, such as `[inaudible]`. A piece with only a mark counts as no words: it
+isn't sent, doesn't interrupt and isn't a request.
+
 Text submission is not part of the voice protocol. Any failure sends one `error` message
 (`{"type": "error", "code": "...", "reason": "..."}`) and closes with the matching 4xxx code. A
 normal end sends `ended` (`cleanupStatus` is `complete` once the slot is released) and closes
@@ -615,6 +622,11 @@ Every conversation says once at the start that it is an AI, in voice and text (f
   the marked half sentence.
 - **Never again.** Once a greeting was heard, even in part, or the voice assistant said it in clear
   words, no agent is asked for it. An answer that the caller never heard doesn't count.
+- **When somebody asks.** The voice assistant may answer "Am I talking to a person?" before the
+  agent does. In a call, the instructions of each agent step, except the goodbye, therefore say
+  that words marked `[Voice assistant, spoken]` in reply to the current request count as said
+  (feature 674). If nothing else was asked, the agent asks briefly how it can help. In a text
+  conversation, the agent gives the answer itself.
 - **Languages.** The runtime adds the words in English or German, matching the greeting. If it
   can't tell the language, it adds the English words. An editor's own words in the other one of the
   two languages give way to the default words.

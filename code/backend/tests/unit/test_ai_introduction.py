@@ -331,6 +331,14 @@ def test_the_requests_name_the_words_in_use():
         assert request("your friendly helper") == request()
 
 
+@pytest.mark.parametrize("own", [None, "your chatbot"])
+def test_the_voice_doesnt_pass_on_what_it_has_just_said_about_being_an_ai(own):
+    assert (
+        "and go on with their request. If you have just said so yourself, leave it out when you "
+        "pass on text from the application. Never claim to be a person"
+    ) in intro.voice_rule(own)
+
+
 @pytest.mark.parametrize("words", ["", " ", "a" * 121, "an AI\nbot", "an \u27e6AI\u27e7", "AI\x07"])
 def test_words_are_one_short_line_without_marks(words):
     assert not intro.valid_words(words)

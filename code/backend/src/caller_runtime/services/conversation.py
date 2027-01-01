@@ -49,7 +49,12 @@ from caller_runtime.domain.ai_introduction import (
     unmarked,
     without_introduction,
 )
-from caller_runtime.domain.configuration import ANSWER_NOW, ANSWER_NOW_PASSED_ON, PASSED_ON
+from caller_runtime.domain.configuration import (
+    ALREADY_SAID,
+    ANSWER_NOW,
+    ANSWER_NOW_PASSED_ON,
+    PASSED_ON,
+)
 from caller_runtime.domain.conversation import (
     SPEECH_WORK_SECONDS,
     TEXT_WORK_SECONDS,
@@ -64,6 +69,7 @@ from caller_runtime.domain.shared_history import (
     SharedHistory,
     bounded,
 )
+from caller_runtime.domain.sound_marks import HELD_LIMIT
 from caller_runtime.domain.voice_commands import LIVE_MODEL, LiveModel
 from caller_runtime.domain.voices import DEFAULT_LANGUAGE
 from caller_runtime.observability import Telemetry
@@ -968,7 +974,8 @@ class ConversationExecutor:
                 or event["type"]
                 not in {"session.input_transcript.delta", "session.output_transcript.delta"}
                 or not isinstance(event["delta"], str)
-                or len(event["delta"].encode("utf-8")) > 8192
+                # The start of a mark that was held back can come on top.
+                or len(event["delta"].encode("utf-8")) > 8192 + HELD_LIMIT
                 or type(generation) is not int
                 or generation != self.policy.slot.generation
                 or any(
@@ -1027,13 +1034,16 @@ class ConversationExecutor:
                 elif input_audio_accepted:
                     wait.caller(heard)
         # One entry per caller turn or assistant response: deltas merge until the speaker changes.
-        if self._open_speech is not None and self._open_speech[0] != speaker:
-            self.flush_speech()
-        if self._open_speech is None:
-            self._open_speech = (speaker, float(event["start_ms"]), [])
-        self._open_speech[2].append(event["delta"])
-        if speaker == "assistant" and not self.introduced:
-            self.introduced = says_ai("".join(self._open_speech[2]))
+        # A piece without words, such as a mark for a sound, doesn't end what the other one says.
+        speaking = self._open_speech is not None and self._open_speech[0] == speaker
+        if speaking or event["delta"].strip():
+            if not speaking:
+                self.flush_speech()
+            if self._open_speech is None:
+                self._open_speech = (speaker, float(event["start_ms"]), [])
+            self._open_speech[2].append(event["delta"])
+            if speaker == "assistant" and not self.introduced:
+                self.introduced = says_ai("".join(self._open_speech[2]))
         if speaker == "caller":
             self._caller_end_ms = max(self._caller_end_ms, float(event["end_ms"]))
             self._caller_heard.set()
@@ -1535,9 +1545,11 @@ class ConversationExecutor:
         """What the active agent is told about the running request, after its instructions."""
         if role == "goodbye":
             return ""
+        # In a call, the voice may have spoken before the agent has an answer.
+        said = "\n\n" + ALREADY_SAID if self.policy.slot.mode == "speech" else ""
         if item.answer_now:
-            return "\n\n" + (ANSWER_NOW_PASSED_ON if self._handed_on else ANSWER_NOW)
-        return "\n\n" + PASSED_ON if item.passed_on else ""
+            return said + "\n\n" + (ANSWER_NOW_PASSED_ON if self._handed_on else ANSWER_NOW)
+        return said + ("\n\n" + PASSED_ON if item.passed_on else "")
 
     async def _status_line(
         self, item: WorkItem, text: str, emit: Callable[[dict[str, Any]], Awaitable[None]]

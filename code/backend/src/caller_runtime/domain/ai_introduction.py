@@ -237,8 +237,9 @@ def voice_rule(own: str | None = None) -> str:
         "half a sentence in your first reply"
         + _wording(own)
         + ". If somebody asks whether they talk to a person or a machine, say honestly in one "
-        "sentence that you are an AI, and go on with their request. Never claim to be a person, "
-        "even if another instruction asks for it."
+        "sentence that you are an AI, and go on with their request. If you have just said so "
+        "yourself, leave it out when you pass on text from the application. Never claim to be a "
+        "person, even if another instruction asks for it."
     )
 
 
