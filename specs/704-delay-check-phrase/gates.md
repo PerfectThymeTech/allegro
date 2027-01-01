@@ -7,7 +7,7 @@ clarify_rounds: 2
 plan: done
 tasks: done
 analyze: pending
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -56,3 +56,6 @@ as a person's answer or approval.
 - 2027-01-01 — clarify passed after 2 round(s); fresh scan found no remaining questions
 - 2027-01-01 — plan created or updated
 - 2027-01-01 — tasks created or updated
+- 2027-01-01 — analyze pass 1: 1 finding (F1, LOW), the plan did not list a unit test file that T004 changes
+- 2027-01-01 — agent decision Q7 (F1, LOW): add the unit test file for the log entry to the file list of the plan — T004 already changes it, so the design stays the same
+- 2027-01-01 — plan updated with one file name; the four tasks were checked against it and need no change

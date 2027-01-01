@@ -118,7 +118,8 @@ code/backend/src/caller_runtime/
 code/backend/tests/
 ├── integration/test_acknowledgement_delay.py   # new
 ├── integration/test_live_second_attempt.py     # one expectation changes
-└── unit/test_admission.py                      # one expectation changes
+├── unit/test_admission.py                      # one expectation changes
+└── unit/test_observability.py                  # the new log entry
 docs/
 ├── conversation-endpoints.md     # what the quiet note cancels, and the setting
 ├── configuration-guide.md        # what the switch off means now
