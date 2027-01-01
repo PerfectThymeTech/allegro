@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -50,3 +50,6 @@ as a person's answer or approval.
 - 2027-01-01 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2027-01-01 — plan created or updated
 - 2027-01-01 — tasks created or updated
+- 2027-01-01 — analyze pass 1: 2 findings, F1 MEDIUM and F2 LOW, no open question for a person
+- 2027-01-01 — agent decision Q3 (F1, MEDIUM): the calls of SC-004 are due after the deployment to int and before a release beyond it — principle XVIII asks for the result before a release. Only the timing is worded more clearly, so clarify stays passed
+- 2027-01-01 — agent decision Q4 (F2, LOW): T002 names the docs check as T003 does — it changes a document too

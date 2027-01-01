@@ -77,6 +77,8 @@ All answers and facts are from
   calls and has to stay (FR-004).
 - Instruction: plan both parts, the greeting and the rule for silence. A test in `int`
   whether the rule for silence is enough alone is running; its result comes with the approval.
+- Q3: When are the calls of SC-004 due? → A: After the deployment to `int` and before a
+  release beyond it, as principle XVIII of the constitution asks (agent decision Q3).
 
 ## User Scenarios & Testing
 
@@ -88,7 +90,7 @@ A caller wants to think for a moment after the greeting without being talked ove
 answered it.
 
 **Independent Test**: Start a voice session with the shipped text and read what the voice
-is told about silence. After the release, stay silent after the greeting in real calls.
+is told about silence. After the deployment to `int`, stay silent after the greeting in real calls.
 
 **Acceptance Scenarios**:
 
@@ -173,7 +175,8 @@ text, for each voice model, and compare the instructions that are sent.
   and an answer. The same test fails before the fix.
 - **SC-003**: Every shipped text of an earlier release gets the words of each voice model,
   and an own text is identical to the stored one.
-- **SC-004**: After the release, 20 calls in `int` with GPT-Live 1.1 in which the caller
+- **SC-004**: After the deployment to `int` and before a release beyond it, 20 calls there
+  with GPT-Live 1.1 in which the caller
   stays silent after the greeting, and the usual 20 callers, have no words that nobody gave
   the voice. The greeting is heard in all 40, in the written words, and a silent caller is
   still asked whether they are there.
@@ -182,7 +185,7 @@ text, for each voice model, and compare the instructions that are sent.
 
 - It isn't proven that the two texts are the cause. Both follow the published guide, so
   the issue wants them in any case. If SC-004 fails, a new issue looks for the cause.
-- A maintainer runs the calls of SC-004 after the release, because `int` gets only merged
+- A maintainer runs the calls of SC-004 after the merge, because `int` gets only merged
   changes. Before the calls, the default voice text is restored and published there, so that
   the rule for silence is in use.
 - The voice can still change a word of the greeting, because the guide says that a request
