@@ -1,7 +1,7 @@
 ---
 feature: 696-voice-start-second-attempt
 issue: 696
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -62,3 +62,5 @@ as a person's answer or approval.
 - 2027-01-01 — agent decision Q10 (clarify): no second attempt if the first connection can't be closed — the entry of the clarify round above, now with an ID
 - 2027-01-01 — analyze passed after 2 pass(es); waiting for approval
 - 2027-01-01 — approval question Q11 posted for the design revision 34210c6
+- 2027-01-01 — approved for implementation by @marvinbuss: answer Q11 A for the design revision 34210c6, https://github.com/PerfectThymeTech/allegro/pull/697#issuecomment-8284272944; also confirms the agent decisions Q4 to Q10
+- 2027-01-01 — scope compared on resume: issue 696, the cited contracts and the approved design are unchanged, and the branch holds only feature artifacts; the same comment says that Project checks of a draft is stopped until all tasks are ticked and is recorded as pending
