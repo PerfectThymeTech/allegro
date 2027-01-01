@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -50,3 +50,6 @@ as a person's answer or approval.
 - 2027-01-01 — analyze passed after 2 pass(es): no open finding, 2 tasks, all requirements covered; waiting for approval
 - 2027-01-01 — approval requested in Q2 for the design at 8371783
 - 2027-01-01 — approved for implementation by marvinbuss (Q2: A, design 8371783, with agent decision Q1 and the choices that the question names): https://github.com/PerfectThymeTech/allegro/pull/691#issuecomment-8280605982
+- 2027-01-01 — scope compared before T001: issue 690, the approval comment, the design approved at 8371783 and the diff, which holds only the feature artifacts; unchanged. The comment adds working directions only: Project checks is recorded as pending without a run number, and the last code commit is pushed together with the record of convergence
+- 2027-01-01 — reproduction {"requirement":"specs/002-multimodal-agent-management/contracts/conversation.md#one-end-to-end-admission-deadline","test":"code/management/tests/contract/test_browser_tests.py::test_old_unused_ticket_never_blocks_the_next_start","revision":"snapshot:47ddec861a11451a02dd21b7bfed7aef087c5d21d9979da67f4f56bc1ded49f4","expected":"An old, unused ticket never shortens the time of another start and never refuses it. Signing in still takes at most three seconds, and each ticket still works once, only for its own user, session and request, and never after its own time is over.","actual":"At all four ages the second start is closed with code 1008. At 8.9 seconds it is closed after 0.1 seconds with test_authentication_deadline, at 9.0, 9.5 and 9.99 seconds it is refused before it opens.","result":"fail"}
+- 2027-01-01 — T001 checked on the source without the fix: 10 of the 12 new cases fail for the approved cause and 132 tests pass, among them all 130 existing ones. The case of 10.5 seconds and the test with another session pass already, as the task says

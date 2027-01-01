@@ -662,11 +662,13 @@ def test_fixed_signer_rejects_untrusted_key_claim_or_current_cookie_binding(perm
 
 
 @pytest.fixture
-def ticket_api(browser_identity, signing_key, monkeypatch):
+def ticket_api(request, browser_identity, signing_key, monkeypatch):
     from management_app.api.test_sessions import create_router
     from management_app.observability import Telemetry
     from management_app.security import Principal, TestPermitSigner
 
+    # The allowance for clock differences in seconds; `int` uses 1.
+    skew = getattr(request, "param", 0)
     client, identity, keys, original_ticket = browser_identity
     clock, ticks = [datetime(2026, 10, 30, 12, tzinfo=UTC)], [0.0]
     monkeypatch.setattr(identity.sessions, "clock", lambda: clock[0].timestamp())
@@ -685,7 +687,7 @@ def ticket_api(browser_identity, signing_key, monkeypatch):
         signing_key=signing_key,
         verification_keys={"management-test-key": signing_key.public_key()},
         utc_now=lambda: clock[0],
-        max_clock_skew_seconds=0,
+        max_clock_skew_seconds=skew,
     )
     telemetry = Telemetry("management", "local")
 
@@ -708,7 +710,7 @@ def ticket_api(browser_identity, signing_key, monkeypatch):
             telemetry=telemetry,
             utc_now=lambda: clock[0],
             monotonic=lambda: ticks[0],
-            max_clock_skew_seconds=0,
+            max_clock_skew_seconds=skew,
             relay=relay,
             fetch_voices=lambda: client.app.state.fetch_voices(),
             choices=SimpleNamespace(
@@ -1733,3 +1735,126 @@ def test_raw_gateway_first_message_uses_only_remaining_signed_startup_budget(tic
             socket.receive_json()
         assert ended.value.code == 1008
     assert time.monotonic() - started < 0.5
+
+
+def issue_ticket(ticket_api, request_id):
+    client, identity, ticket, *_ = ticket_api
+    response = client.post(
+        "/v1/console/tickets",
+        json={"mode": "text", "requestId": request_id},
+        headers=browser_headers(identity, ticket),
+    )
+    assert response.status_code == 200
+    return {"type": "authenticate", "permit": response.json()["permit"], "requestId": request_id}
+
+
+def pass_time(ticket_api, seconds):
+    *_, clock, ticks, _telemetry = ticket_api
+    clock[0] += timedelta(seconds=seconds)
+    ticks[0] += seconds
+
+
+def open_console(ticket_api, session=None):
+    client, identity, ticket, *_ = ticket_api
+    headers = browser_headers(identity, session or ticket)
+    headers.pop("X-CSRF-Token")
+    return client.websocket_connect(
+        "wss://management.example.invalid/v1/console/sessions",
+        subprotocols=["caller.console.v1"],
+        headers=headers,
+    )
+
+
+def refused_before_it_opens(ticket_api, session=None):
+    with pytest.raises(WebSocketDisconnect) as refused:
+        with open_console(ticket_api, session):
+            pytest.fail("the connection opened")
+    return (refused.value.code, refused.value.reason) == (1008, "test_permission_denied")
+
+
+def sign_in(ticket_api, authentication, *, after=0):
+    """Connect, wait, sign in and return the code and the reason of the close."""
+    with open_console(ticket_api) as socket:
+        time.sleep(after)
+        socket.send_json(authentication)
+        with pytest.raises(WebSocketDisconnect) as ended:
+            socket.receive_json()
+    return ended.value.code, ended.value.reason
+
+
+@pytest.fixture
+def started(ticket_api):
+    """The requests whose start reached the relay."""
+    requests = []
+
+    class Relay:
+        async def run(self, socket, *, permit, **kwargs):
+            requests.append(permit.request_id)
+            await socket.close(code=1000, reason="controlled-finished")
+
+    ticket_api[0].app.state.test_relay.delegate = Relay()
+    return requests
+
+
+@pytest.mark.parametrize("ticket_api", [1], indirect=True)
+@pytest.mark.parametrize("age", [8.9, 9.0, 9.5, 9.99])
+def test_old_unused_ticket_never_blocks_the_next_start(ticket_api, started, age):
+    issue_ticket(ticket_api, "broken-off")
+    pass_time(ticket_api, age)
+    following = issue_ticket(ticket_api, "next")
+    # At 8.9 seconds, the old ticket has 0.1 seconds left, less than this start needs.
+    assert sign_in(ticket_api, following, after=0.3) == (1000, "controlled-finished")
+    assert started == ["next"]
+
+
+@pytest.mark.parametrize("ticket_api", [1], indirect=True)
+@pytest.mark.parametrize("age", [9.0, 9.5, 9.99, 10.5])
+def test_ticket_whose_time_is_over_is_refused_also_beside_a_fresh_one(ticket_api, started, age):
+    old = issue_ticket(ticket_api, "old")
+    pass_time(ticket_api, age)
+    assert refused_before_it_opens(ticket_api)
+    fresh = issue_ticket(ticket_api, "fresh")
+    assert sign_in(ticket_api, old) == (1008, "test_permission_denied")
+    assert started == []
+    assert sign_in(ticket_api, fresh) == (1000, "controlled-finished")
+    assert started == ["fresh"]
+
+
+@pytest.mark.parametrize("ticket_api", [1], indirect=True)
+@pytest.mark.parametrize(
+    "older,newer,limit",
+    [(8.9, 0, 3), (8.5, 8, 1), (9.5, 4.5, 3)],
+    ids=["0.1-and-9-left", "0.5-and-1-left", "last-second-and-4.5-left"],
+)
+def test_time_for_signing_in_is_the_longest_of_the_usable_tickets(
+    ticket_api, started, monkeypatch, older, newer, limit
+):
+    issue_ticket(ticket_api, "older")
+    pass_time(ticket_api, older - newer)
+    following = issue_ticket(ticket_api, "newer")
+    pass_time(ticket_api, newer)
+    limits, timeout_at = [], asyncio.timeout_at
+
+    def observed(deadline):
+        limits.append(deadline - asyncio.get_running_loop().time())
+        return timeout_at(deadline)
+
+    monkeypatch.setattr(asyncio, "timeout_at", observed)
+    assert sign_in(ticket_api, following) == (1000, "controlled-finished")
+    # Opening the connection takes a moment of the limit.
+    assert limits == [pytest.approx(limit, abs=0.4)]
+
+
+@pytest.mark.parametrize("ticket_api", [1], indirect=True)
+def test_ticket_of_another_session_of_the_same_person_does_not_count(ticket_api, started):
+    from management_app.security import Principal
+
+    _client, identity, _ticket, _signer, clock, *_ = ticket_api
+    roles = (identity.policy.manager_role, "Configuration.Test")
+    expires = int(clock[0].timestamp()) + 900
+    other = identity.sessions.issue(
+        Principal("browser-test-manager", identity.policy.tenant_id, expires, roles)
+    )
+    fresh = issue_ticket(ticket_api, "first-session")
+    assert refused_before_it_opens(ticket_api, other)
+    assert sign_in(ticket_api, fresh) == (1000, "controlled-finished")
