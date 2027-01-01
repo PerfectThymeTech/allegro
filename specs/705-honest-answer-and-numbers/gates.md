@@ -4,7 +4,7 @@ issue: 705
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -48,3 +48,4 @@ as a person's answer or approval.
 - 2027-01-01 — scope comparison on resume: issue, FR-006 of feature 674 and the spec are unchanged; the two answers only settle open points, so the evidence stays standard
 - 2027-01-01 — clarify round 1: 2 answered, 0 deferred (https://github.com/PerfectThymeTech/allegro/pull/707#issuecomment-8292589116)
 - 2027-01-01 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2027-01-01 — plan created or updated
