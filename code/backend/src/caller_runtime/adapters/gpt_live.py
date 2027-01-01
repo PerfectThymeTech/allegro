@@ -595,7 +595,8 @@ class GptLiveAdapter:
             raise PermissionError("live_unavailable") from None
         finally:
             began = slot.session_id in self._sessions
-            if attempt is not first and first.failure is not None:
+            # An attempt that was recorded but never sent has no entry.
+            if attempt is not first and attempt.dispatched and first.failure is not None:
                 self._log_start(
                     "test.live.second_attempt",
                     first,

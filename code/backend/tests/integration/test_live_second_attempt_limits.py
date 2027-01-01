@@ -536,6 +536,33 @@ def test_a_second_attempt_that_is_stored_but_never_sent_frees_the_slot(
     starts_again(endpoint, 2, "manager-unsent")
 
 
+def test_a_second_attempt_that_is_refused_before_it_is_sent_has_no_entry(
+    endpoint, refuse, short_pause, monkeypatch
+):
+    from caller_runtime.services.admission import TestAdmissionService
+
+    begin = TestAdmissionService.begin_attempt
+
+    async def begin_and_end(service, session_id, *arguments, **options):
+        intent = await begin(service, session_id, *arguments, **options)
+        if options.get("replaces") is not None:
+            # The call ends after the second attempt is returned and before it is sent.
+            service.fence_local(session_id)
+        return intent
+
+    monkeypatch.setattr(TestAdmissionService, "begin_attempt", begin_and_end)
+    refuse([refusal_event()])
+    with contextlib.suppress(WebSocketDisconnect), endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1, actor="manager-refused"))
+        while True:
+            socket.receive_json()
+    wait_for(lambda: not authority_slots(endpoint), timeout=30)
+    assert not log_entries(endpoint, "test.live.second_attempt")
+    (only,) = endpoint.provider_sockets
+    assert only.closed and [event["type"] for event in only.sent] == ["session.start"]
+    starts_again(endpoint, 2, "manager-refused")
+
+
 def test_a_page_closed_during_the_pause_is_noticed_after_the_start(endpoint, refuse, during_pause):
     pausing, closed = Event(), Event()
 
