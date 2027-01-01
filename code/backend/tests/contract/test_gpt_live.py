@@ -449,7 +449,7 @@ def test_the_connection_pings_every_ten_seconds_with_a_five_second_timeout():
 
     from caller_runtime.adapters import gpt_live
 
-    source = inspect.getsource(gpt_live.GptLiveAdapter.start)
+    source = inspect.getsource(gpt_live.GptLiveAdapter._send)
     assert "ping_interval=10," in source and "ping_timeout=5," in source
 
 
