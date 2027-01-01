@@ -448,7 +448,8 @@ def test_keyboard_compares_with_another_version_and_goes_on_writing(
     expect(compare).to_be_hidden()
 
 
-@pytest.mark.parametrize("voice_page", ["lab-revision-light"], indirect=True)
+# A user of its own: the test before breaks a start off, and its ticket can refuse this one (#690).
+@pytest.mark.parametrize("voice_page", ["lab-replay-end"], indirect=True)
 def test_going_back_before_the_replay_has_ended_focuses_the_conversation(
     two_revisions,  # noqa: F811
     voice_page,  # noqa: F811
