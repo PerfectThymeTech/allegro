@@ -179,7 +179,7 @@ class AgentRulesTest(unittest.TestCase):
                 self.assertNotIn("standing instruction", flat(text))
 
     # Only in the template's own CI: a project may number the principles in its own texts.
-    @unittest.skipUnless(os.environ.get("GITHUB_REPOSITORY") == "PerfectThymeTech/agentic-engineering", "template only")
+    @unittest.skipUnless(os.environ.get("EVERY_FILE") == "true", "template only")
     def test_shared_files_name_principles_instead_of_numbering_them(self):
         """A project's constitution can have the same principles under other numbers (#441)."""
         history = ("specs", ".specify/assessments", "CHANGELOG.md", ".specify/memory/constitution.md", "tooling/tests")

@@ -53,8 +53,10 @@ specify → [human] clarify loop → plan → tasks → [human] analyze loop + a
   `Refs #<issue>`.
 - Push after every logical step: each implemented task (ticked `[X]` in
   `tasks.md` in the same commit), each round of integrated answers, each
-  remediation. In a Copilot cloud agent session, push with `report_progress`
-  (you can't run `git push` there); elsewhere, run `git push`. A session on
+  remediation. Only the last open task goes out together with converge's record,
+  or with the pause if the session ends first. In a Copilot cloud agent
+  session, push with `report_progress` (you can't run `git push` there);
+  elsewhere, run `git push`. A session on
   GitHub Actions ends at its time limit (at most 59 minutes, setup
   included), and work it hasn't pushed is lost.
 - Respect the session budget. Before each task, and before each round or
@@ -193,7 +195,8 @@ Decide once, at the start, and reuse the answer for every gate in this session:
    matters, ask one clarify-style question in the current interaction mode
    before planning.
 
-7. **Keep the pull request current.** After each phase, run
+7. **Keep the pull request current.** After each phase (implement and converge
+   count as one), run
    `/speckit-agentic-pr` so the pull request status block shows the
    ledger and any open questions. This is what people see on GitHub Mobile.
    In a cloud agent session, only the first progress report writes the

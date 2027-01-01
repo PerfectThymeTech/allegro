@@ -72,6 +72,8 @@ parallel, because the GitHub issue number becomes the feature number.
    immediately followed by `sdd-scope`, closing with three backticks alone).
    Include only:
    - `repair` (boolean), `expected` (observable result), `source` and `impact`.
+     For a repair, `expected` is what the regression test shows; figures of a
+     later live run belong in the success criteria.
    - `source`: null without a citation. For a repair verify the binding
      statement that describes the fault best against local history and
      record `kind` (`spec`, `contract` or `manual`), `revision` (`commit:` and the full SHA), `reference`
