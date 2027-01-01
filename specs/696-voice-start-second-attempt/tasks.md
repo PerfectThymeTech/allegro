@@ -26,7 +26,7 @@ ledger, not here. "Quick check" means
 
 **Independent test**: The tests of T003.
 
-- [ ] T003 [US2] Prove the remaining limits (FR-002, FR-003, FR-004, FR-009) in `code/backend/tests/integration/test_live_second_attempt.py` and `code/backend/tests/unit/test_admission.py`
+- [X] T003 [US2] Prove the remaining limits (FR-002, FR-003, FR-004, FR-009) in `code/backend/tests/integration/test_live_second_attempt.py` and `code/backend/tests/unit/test_admission.py`
   There is one attempt if the pause doesn't fit in the time left, the first connection can't be closed, the call ends during the pause, the start is cancelled during the pause, the second attempt can't be recorded, or the runtime can't record the begun session. A start that is cancelled during the second attempt closes its connection and frees the slot. If the result of the second write is unknown, nothing is sent and the slot is freed. A second attempt without an answer ends at the limit of the one start, ten seconds after it began. A call whose connection breaks after it began opens no other connection. The store refuses the one write for a model attempt, a third voice attempt, an attempt with a session, an ended call and another open attempt than the named one. Correct T002's code if a test finds a fault.
   Check: both test files and the quick check pass. Then load a stored call on its second attempt with the code of `origin/main`, in a scratch directory outside the repository; it is read without an error (FR-009).
 

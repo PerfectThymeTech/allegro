@@ -4,10 +4,13 @@ The regression itself is in `test_live_second_attempt.py`, which stays as it was
 """
 
 import asyncio
+import contextlib
 import json
+from concurrent.futures import CancelledError
 from types import SimpleNamespace
 
 import pytest
+from starlette.websockets import WebSocketDisconnect
 from websockets.datastructures import Headers
 from websockets.exceptions import ConnectionClosedError, InvalidStatus
 from websockets.frames import Close
@@ -15,14 +18,15 @@ from websockets.http11 import Response
 
 from caller_runtime.adapters.gpt_live import EVENT_LIMIT, GptLiveProtocol
 from caller_runtime.domain.conversation import UNCONFIRMED_PREFIX
+from caller_runtime.services.admission import AdmissionError
 from tests.contract import test_caller_voice_endpoint as simulated
+from tests.contract.test_voice_endpoint import authority_slots, refusal, wait_for
 from tests.contract.test_voice_endpoint import endpoint as endpoint
-from tests.contract.test_voice_endpoint import refusal
 from tests.doubles import live_started
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
 from tests.integration.test_live_second_attempt import PRIVATE, log_entries, refusal_event
 from tests.integration.test_live_second_attempt import refuse as refuse
-from tests.integration.test_slot_release_failures import released, starts_again
+from tests.integration.test_slot_release_failures import released, run, starts_again
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
 from tests.unit.test_admission import live_case as live_case
@@ -47,9 +51,16 @@ def voice_start(admission_case):
     from caller_runtime.adapters.gpt_live import GptLiveAdapter
     from caller_runtime.observability import Telemetry
 
-    service, repository, _container, clock, permit, _cache = admission_case
+    service, repository, container, clock, permit, _cache = admission_case
     case = SimpleNamespace(
-        service=service, clock=clock, scripts=[], sockets=[], times=[], calls=[], slot=None
+        service=service,
+        container=container,
+        clock=clock,
+        scripts=[],
+        sockets=[],
+        times=[],
+        calls=[],
+        slot=None,
     )
     case.telemetry = Telemetry("caller-runtime", "local")
 
@@ -262,3 +273,229 @@ def test_the_voice_of_a_simulated_caller_gets_a_second_attempt(endpoint, refuse,
         assert simulated.until(socket, "ended")
     simulated.released(endpoint)
     assert simulated.logged(endpoint) == ("success", "stopped")
+
+
+@pytest.fixture
+def during_pause(monkeypatch):
+    """Run a step at the moment of the pause instead of waiting for it."""
+    from caller_runtime.adapters import gpt_live
+
+    pause, original, steps = 0.0123, asyncio.sleep, []
+
+    async def sleep(delay, *arguments):
+        if delay == pause and steps:
+            await steps.pop(0)()
+        else:
+            await original(delay, *arguments)
+
+    monkeypatch.setattr(gpt_live, "SECOND_ATTEMPT_PAUSE_SECONDS", pause)
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+    return steps.append
+
+
+async def never():
+    await asyncio.Event().wait()
+
+
+@pytest.mark.parametrize(
+    "limit",
+    ["pause-too-long", "close-fails", "close-hangs", "call-ends", "attempt-not-recorded"],
+)
+def test_no_second_attempt_if_it_would_be_late_or_unsafe(
+    voice_start, during_pause, monkeypatch, limit
+):
+    from caller_runtime.adapters import gpt_live
+
+    script = {"recv": refusal_event()}
+    voice_start.scripts.append(script)
+    reached = []
+
+    async def call_ends():
+        # It would wait forever if the start kept the call's lock during the pause.
+        slot = voice_start.slot
+        await voice_start.service.mark_terminal(slot.session_id, slot.owner_epoch)
+        reached.append(limit)
+
+    async def store_fails():
+        voice_start.container.failure = 503
+        reached.append(limit)
+
+    if limit == "pause-too-long":
+        monkeypatch.setattr(gpt_live, "SECOND_ATTEMPT_PAUSE_SECONDS", 11.0)
+    elif limit == "close-fails":
+        script["close"] = OSError(PRIVATE)
+    elif limit == "close-hangs":
+        script["close"] = never
+    else:
+        during_pause(call_ends if limit == "call-ends" else store_fails)
+
+    async def scenario():
+        with pytest.raises(PermissionError, match="^live_unavailable$"):
+            await voice_start.start()
+
+    asyncio.run(scenario())
+    assert reached == ([limit] if limit in {"call-ends", "attempt-not-recorded"} else [])
+    (only,) = voice_start.sockets
+    assert only.closed
+    assert voice_start.calls == [False]
+    events = voice_start.telemetry.events
+    assert [e["error_code"] for e in events if e["event"] == "test.live.failure"] == [
+        "provider_model_not_deployed"
+    ]
+    assert PRIVATE not in json.dumps(events)
+
+
+def test_no_second_attempt_if_the_begun_session_cannot_be_recorded(
+    voice_start, short_pause, monkeypatch
+):
+    async def unavailable(intent, *, provider_session_id):
+        raise AdmissionError("authority_unavailable")
+
+    monkeypatch.setattr(voice_start.service, "bind_live_session", unavailable)
+    with pytest.raises(PermissionError, match="^authority_unavailable$"):
+        asyncio.run(voice_start.start())
+    (only,) = voice_start.sockets
+    assert only.closed and voice_start.calls == [False]
+
+
+def test_both_attempts_share_the_ten_seconds_of_one_start(voice_start, monkeypatch):
+    from caller_runtime.adapters import gpt_live
+
+    # With ten seconds of its own, the second attempt would end after 15.
+    monkeypatch.setattr(gpt_live, "SECOND_ATTEMPT_PAUSE_SECONDS", 5.0)
+    voice_start.scripts.extend([{"recv": refusal_event()}, {"recv": never}])
+
+    async def scenario():
+        began = asyncio.get_running_loop().time()
+        with pytest.raises(PermissionError, match="^live_unavailable$"):
+            await voice_start.start()
+        return asyncio.get_running_loop().time() - began
+
+    assert 9.9 <= asyncio.run(scenario()) < 14
+    assert len(voice_start.sockets) == 2 and voice_start.sockets[1].closed
+    failures = [e for e in voice_start.telemetry.events if e["event"] == "test.live.failure"]
+    assert [(e["error_class"], e["error_code"]) for e in failures] == [
+        ("TimeoutError", "await_started")
+    ]
+
+
+@pytest.mark.parametrize("moment", ["pause", "second-attempt"])
+def test_a_start_cancelled_on_the_way_closes_its_connections_and_frees_the_slot(
+    endpoint, refuse, during_pause, live_case, monkeypatch, moment
+):
+    refuse([refusal_event()])
+    cancelled = []
+
+    async def cancel():
+        task = asyncio.current_task()
+        cancelled.append(task)
+        task.cancel()
+        await never()
+
+    if moment == "pause":
+        during_pause(cancel)
+    else:
+        socket_type = type(live_case[3])
+        original = socket_type.recv
+
+        async def recv(self):
+            if len(endpoint.provider_sockets) == 2 and not cancelled:
+                await cancel()
+            return await original(self)
+
+        monkeypatch.setattr(socket_type, "recv", recv)
+    with (
+        contextlib.suppress(WebSocketDisconnect, asyncio.CancelledError, CancelledError),
+        endpoint.connect() as socket,
+    ):
+        socket.send_json(endpoint.message(1, actor="manager-cancel"))
+        while True:
+            socket.receive_json()
+    assert len(cancelled) == 1
+    wait_for(lambda: not authority_slots(endpoint), timeout=30)
+    assert len(endpoint.provider_sockets) == (1 if moment == "pause" else 2)
+    assert all(provider.closed for provider in endpoint.provider_sockets)
+    starts_again(endpoint, 2, "manager-cancel")
+
+
+@pytest.mark.parametrize("stored", [True, False], ids=["stored", "not-stored"])
+def test_nothing_is_sent_if_the_second_write_is_unknown_and_the_slot_is_freed(
+    endpoint, refuse, during_pause, monkeypatch, stored
+):
+    container = endpoint.repository._container
+    replace, read = container.replace_item, container.read_item
+    outage = []
+
+    async def store_fails():
+        outage.append("begins")
+
+    async def unknown(*arguments, **options):
+        if outage == ["begins"]:
+            outage.append("unknown")
+            if stored:
+                await replace(*arguments, **options)
+            raise RuntimeError("synthetic unknown write")
+        if outage:
+            raise RuntimeError("synthetic store outage")
+        return await replace(*arguments, **options)
+
+    async def unreadable(**options):
+        if "unknown" in outage:
+            raise RuntimeError("synthetic store outage")
+        return await read(**options)
+
+    monkeypatch.setattr(container, "replace_item", unknown)
+    monkeypatch.setattr(container, "read_item", unreadable)
+    during_pause(store_fails)
+    refuse([refusal_event()])
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1, actor="manager-unknown"))
+        errors, _code = refusal(socket)
+    assert [error["code"] for error in errors] == ["upstream_unavailable"]
+    assert outage == ["begins", "unknown"]
+    (only,) = endpoint.provider_sockets
+    assert only.closed and [event["type"] for event in only.sent] == ["session.start"]
+    (held,) = held_slots(container)
+    # Only the write of the second attempt settles the first one.
+    assert (held["resources"]["live"]["settled"] > 0) is stored
+    outage.clear()
+
+    def freed():
+        run(endpoint, endpoint.runtime.sweep_slots)
+        return not authority_slots(endpoint)
+
+    endpoint.clock.advance(20)
+    wait_for(freed, timeout=30)
+    assert len(endpoint.provider_sockets) == 1
+    starts_again(endpoint, 2, "manager-unknown")
+
+
+def held_slots(container):
+    (authority,) = container.records.values()
+    return authority["slots"]
+
+
+@pytest.mark.parametrize("refused", [0, 1])
+def test_a_call_that_breaks_after_it_began_opens_no_other_connection(
+    endpoint, refuse, short_pause, refused
+):
+    refuse([refusal_event()] * refused)
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1, actor="manager-broken"))
+        ready = socket.receive_json()
+        assert ready["type"] == "ready", ready
+        provider = endpoint.provider_sockets[-1]
+
+        async def lose():
+            async def lost():
+                raise ConnectionResetError("synthetic connection lost")
+
+            provider.recv = lost
+            # Wakes the pending read; the connection then fails for every later read.
+            await provider.events.put("{}")
+
+        run(endpoint, lose)
+        errors, _code = refusal(socket)
+    assert errors
+    released(endpoint, failure="live_connection", unconfirmed=True)
+    assert len(endpoint.provider_sockets) == refused + 1

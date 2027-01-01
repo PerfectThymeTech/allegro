@@ -4276,3 +4276,84 @@ def test_closing_gates_use_close_by_and_admit_only_the_goodbyes_model_attempt(ad
             await service.check_media(slot.session_id, slot.owner_epoch, generation=slot.generation)
 
     asyncio.run(scenario())
+
+
+def test_only_the_second_voice_attempt_may_settle_an_open_one_as_unconfirmed():
+    from tests.unit.test_conversation_slot import (
+        UNCONFIRMED,
+        at,
+        attempt,
+        authority_document,
+        slot_document,
+    )
+
+    def state(number, settled, *, kind="live", session=None, **changes):
+        progress = {
+            "attempted": number,
+            "settled": settled,
+            "attempt": attempt(
+                kind, number, attemptId=f"attempt-{number}", providerSessionId=session
+            ),
+            "settlementRef": f"{UNCONFIRMED}-{settled}" if settled else None,
+        }
+        document = {
+            "attemptedThrough": number,
+            "settledThrough": number - 1,
+            "liveEverAttempted": kind == "live",
+            "resources": {"model": {}, "capability": {}, "live": {}} | {kind: progress},
+        }
+        return authority_document([slot_document(**document | changes)])
+
+    ended = {"phase": "ending", "terminalFence": True, "fencedAt": at(30), "generation": 2}
+    assert transition(state(1, 0), state(2, 1))
+    for name, before, after in (
+        ("model", state(1, 0, kind="model"), state(2, 1, kind="model")),
+        ("capability", state(1, 0, kind="capability"), state(2, 1, kind="capability")),
+        ("third", state(2, 1), state(3, 2)),
+        ("session", state(1, 0, session="provider-slot"), state(2, 1)),
+        ("ended", state(1, 0, **ended), state(2, 1, **ended)),
+        ("not settled", state(1, 0), state(2, 0)),
+    ):
+        assert not transition(before, after), name
+
+
+def test_a_second_voice_attempt_is_recorded_only_in_place_of_the_named_first(admission_case):
+    from caller_runtime.services.admission import AdmissionError
+
+    service, repository, _container, clock, permit, _cache = admission_case
+
+    async def scenario():
+        await repository.initialize(
+            now=clock.utc_now(), deadline=asyncio.get_running_loop().time() + 1
+        )
+        slot = await service.reserve(permit(1, mode="speech"))
+
+        async def record(kind="live", **options):
+            return await service.begin_attempt(
+                slot.session_id,
+                slot.owner_epoch,
+                kind=kind,
+                binding_hash="e" * 64,
+                generation=slot.generation,
+                **options,
+            )
+
+        first = await record()
+        other = first.model_copy(update={"attempt_id": "attempt-other"})
+        for code, options in (
+            ("work_busy", {}),
+            ("stale_attempt", {"replaces": other}),
+            ("stale_attempt", {"replaces": first, "kind": "model"}),
+        ):
+            with pytest.raises(AdmissionError, match=f"^{code}$"):
+                await record(**options)
+        second = await record(replaces=first)
+        for replaces in (first, second):
+            with pytest.raises(AdmissionError, match="^stale_attempt$"):
+                await record(replaces=replaces)
+        stored = (
+            await repository.read(deadline=asyncio.get_running_loop().time() + 1)
+        ).authority.slots[0]
+        assert stored.resources["live"].attempt == second and stored.attempted_through == 2
+
+    asyncio.run(scenario())
