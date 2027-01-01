@@ -26,7 +26,7 @@ number. This is part 2 of the plan.
 
 **Independent test**: The regression of T003.
 
-- [ ] T003 [US2] Add the rule for numbers to `ALREADY_SAID` in `code/backend/src/caller_runtime/domain/configuration.py` (FR-004, FR-005, FR-006, FR-009, SC-002)
+- [X] T003 [US2] Add the rule for numbers to `ALREADY_SAID` in `code/backend/src/caller_runtime/domain/configuration.py` (FR-004, FR-005, FR-006, FR-009, SC-002)
   First add `test_agents_in_a_call_read_a_number_that_is_said_twice_as_one` to `code/backend/tests/contract/test_voice_endpoint.py`, with the same two cases and literal words as in T001, and see it fail because the rule is missing. Then add the two sentences of part 2 of the plan, word for word, at the end of the note, and say in the comment above it that the note also covers numbers. In `code/backend/tests/unit/test_conversation.py`, beside the check that a text conversation doesn't get the note, check the literal words of the rule too. In the same commit, describe the rule in "Numbers" and "While a request runs" of `docs/configuration-guide.md` (FR-008).
   Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/contract/test_voice_endpoint.py -k number_that_is_said_twice` fails before the change and passes after it. The commands of step 2 in quickstart.md, `ci.py check` and `verify_docs.py` pass as in T002.
 

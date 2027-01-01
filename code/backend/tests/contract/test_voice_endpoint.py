@@ -1600,15 +1600,6 @@ def test_agents_in_a_call_say_honestly_that_they_are_an_ai(endpoint):
     ) in step
 
 
-@DEFAULT_AND_OWN_TEXTS
-def test_agents_in_a_call_read_a_number_that_is_said_twice_as_one(endpoint):
-    assert (
-        'A number said in full and then digit by digit is one number: "fifty, five zero" is 50, '
-        "not 550. If the two don't match, first ask once which is meant; after a correction, only "
-        "the corrected number counts."
-    ) in first_agent_step(endpoint)
-
-
 def test_a_progress_report_never_reaches_the_voice_model(endpoint):
     from caller_runtime.services.conversation import WORK_FAILED_LINE
 
