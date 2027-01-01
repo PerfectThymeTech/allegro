@@ -1,7 +1,7 @@
 ---
 feature: 696-voice-start-second-attempt
 issue: 696
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2027-01-01 — specified from issue 696; standard evidence because the intent, the log and the stored record of a call change
+- 2027-01-01 — clarify round 1: 3 question(s) posted
