@@ -141,12 +141,15 @@ def create_router(
         observed = now, tick
         return now, tick
 
-    def remaining(started: datetime, started_tick: float) -> tuple[datetime, float]:
-        now, tick = clock()
-        budget = (
+    def time_left(started: datetime, started_tick: float, now: datetime, tick: float) -> float:
+        return (
             min((started + timedelta(seconds=10) - now).total_seconds(), 10 - (tick - started_tick))
             - max_clock_skew_seconds
         )
+
+    def remaining(started: datetime, started_tick: float) -> tuple[datetime, float]:
+        now, tick = clock()
+        budget = time_left(started, started_tick, now, tick)
         if budget <= 0:
             raise HTTPException(504, "test_deadline_exceeded")
         return now, budget
@@ -396,23 +399,23 @@ def create_router(
             pending += 1
             pending_by_actor[actor_key] = pending_by_actor.get(actor_key, 0) + 1
             counted = True
-            now, _tick = clock()
+            now, tick = clock()
             session_digest = identity.test_digest(socket)
-            candidates = [
-                record
-                for record in issued.values()
-                if record.claims.actor_key == actor_key
-                and record.claims.management_session_digest == session_digest
-                and not record.consumed
-                and record.claims.admission_deadline_utc > now
-            ]
-            if not candidates:
+            # Which ticket this connection uses is known only after signing in, so the one with
+            # the most time left sets the limit. The used ticket's own time is checked below.
+            longest = max(
+                (
+                    time_left(record.claims.admission_started_at, record.started_tick, now, tick)
+                    for record in issued.values()
+                    if record.claims.actor_key == actor_key
+                    and record.claims.management_session_digest == session_digest
+                    and not record.consumed
+                ),
+                default=0,
+            )
+            if longest <= 0:
                 raise PermissionError("unissued_test_permit")
-            remaining_bounds = [
-                remaining(record.claims.admission_started_at, record.started_tick)[1]
-                for record in candidates
-            ]
-            first_deadline = asyncio.get_running_loop().time() + min(3, min(remaining_bounds))
+            first_deadline = asyncio.get_running_loop().time() + min(3, longest)
             await socket.accept(
                 subprotocol="caller.console.v1", headers=[(b"cache-control", b"no-store")]
             )
