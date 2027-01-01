@@ -96,6 +96,11 @@ In this section, `gates.py <subcommand>` means
    session hits its time limit. Don't batch several tasks into one commit;
    the `speckit.git.commit` hooks then find nothing left, or only the ledger.
 
+   **Exception:** commit the last open task with `git commit`, but don't push it
+   yet. It goes out in one push with converge's record, so the full CI run happens
+   once. Push it earlier only if converge has to wait for its check, or if the
+   session ends first (the pause pushes it).
+
    Never put implementation evidence in `tasks.md`, even if an approved task
    asks for notes beside or under it. Do the work and record observed results,
    allocations and other evidence in ledger history (`gates.py log`), the

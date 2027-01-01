@@ -222,6 +222,15 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   real effect and lists the others as notes. A triage round that was cancelled
   no longer leaves its pull request blocked
   ([upgrade notes](docs/versioning.md#2100-to-2110)).
+- Upgraded from 2.11.0 to
+  [agentic-engineering 2.12.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.12.0)
+  ([#232](https://github.com/PerfectThymeTech/allegro/issues/232)).
+  Agents push the last task of a feature together with the record of converge,
+  so its last code commit normally needs one full CI run, not two. The
+  spec-conformance review no longer blocks for a wrong value that appears only in
+  a log or for a missing document without an effect, and its table names the
+  file and the line again
+  ([upgrade notes](docs/versioning.md#2110-to-2120)).
 
 ### Changed (Allegro differences from the template)
 

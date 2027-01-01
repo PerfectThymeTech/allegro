@@ -24,8 +24,7 @@ permissions:
 env:
   # Every file that `Harness checks` reads. The job checks out nothing else, so a
   # test that needs another file fails until that file is listed here. The job is
-  # skipped if none of them differs from the default branch. The last line adds
-  # every other file, but only in the template's own repository.
+  # skipped if none of them differs from the default branch.
   HARNESS_FILES: |
     /.gitattributes
     /.github/
@@ -36,7 +35,6 @@ env:
     /REVIEW.md
     /docs/setup.md
     /tooling/
-    ${{ github.repository == 'PerfectThymeTech/agentic-engineering' && '/*' || '' }}
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -82,6 +80,15 @@ jobs:
         env:
           DEPENDENCY_REVIEW_ACTION: .test-dependency-review-action/dist/index.js
         run: python3 -m unittest discover -s tooling/tests -v
+
+      # Only here, after the other tests have run with no more files than in a project.
+      - name: Unit test that reads every file of the template
+        if: github.repository == 'PerfectThymeTech/agentic-engineering'
+        env:
+          EVERY_FILE: "true"
+        run: |
+          git sparse-checkout disable
+          python3 -m unittest discover -s tooling/tests -p test_agent_rules.py -k name_principles -v
 
       - name: ShellCheck harness scripts
         run: shellcheck tooling/speckit/extensions/agentic/scripts/bash/*.sh tooling/repo/*.sh
@@ -289,6 +296,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          # One test reads every file of the template, so there every change counts.
+          HARNESS_FILES: ${{ env.HARNESS_FILES }}${{ github.repository == 'PerfectThymeTech/agentic-engineering' && '/*' || '' }}
         run: |
           only_specs() {
             git diff --quiet --ignore-submodules=none "$1" "$2" -- . ':(exclude,glob)specs/**'

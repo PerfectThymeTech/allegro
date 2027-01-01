@@ -130,7 +130,7 @@ To overturn one, say what you want instead, for example
 ## 5. Plan and tasks
 
 The agent writes `plan.md` and `tasks.md`, plus the design documents that
-[the change needs](#evidence-by-scope). Each task is one push that leaves the
+[the change needs](#evidence-by-scope). Each task is one commit that leaves the
 checks passing.
 
 ## 6. Analyze loop and approval (human)
@@ -165,7 +165,8 @@ one phase leads to one `SIZE` question. The numbers are advice, not a limit:
 
 ## 7. Implement and converge
 
-The agent works through the tasks, tests first, and pushes after each one. A
+The agent works through the tasks, tests first, and pushes after each one. Only the
+last one waits for the result of converge, so the full CI run happens once. A
 session goes on, also with converge, until its
 [time](setup.md#session-time-limit-and-budget) is nearly up. Then it pauses,
 and the status block shows ⏸️ **Paused**. Comment `@copilot continue` to start

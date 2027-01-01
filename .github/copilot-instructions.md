@@ -280,19 +280,22 @@ a repair.
   Find the PR by branch or closing issue, not title.
 - Push after every logical step: one Conventional Commit per task, with the
   task ticked `[X]` in `tasks.md` in the same commit, and one per round of
-  integrated answers or per review fix. In a cloud agent session, push with
-  `report_progress` (you can't run `git push`); elsewhere, `git push`. A
-  session on GitHub Actions ends at its time limit (59 minutes, setup
+  integrated answers or per review fix. Exception: commit the last open task, but
+  push it only together with converge's record, so the full CI run happens once. Push
+  it earlier only if converge has to wait for its check, or if the session ends first
+  (the pause pushes it). In a cloud agent session, push with `report_progress` (you
+  can't run `git push`); elsewhere, `git push`. A session on GitHub Actions ends at its time limit (59 minutes, setup
   included), and work you haven't pushed is lost. Refresh the pull request
-  status block with `/speckit-agentic-pr` after each phase.
+  status block with `/speckit-agentic-pr` after each phase (implement and converge
+  count as one).
 - Test what you changed. After each task, run the project's quick check (named in
   *This project's working rules*, otherwise its linter) and the tests that the
   task names. Leave the full suite to CI, unless CI has none. Only converge needs
-  its result: a green run for the pushed head counts, or a running one if *This
+  its result: a green run for that code counts, or a pending one if *This
   project's working rules* name its check. Otherwise run the suite there yourself.
 - While CI tests your code, don't push a commit that changes only `specs/`: it
-  cancels that run. Push it with the next code commit, or at the end of converge
-  or of the session.
+  cancels that run. Push it with the next code commit, or at the end of the
+  session.
 - Choose the simplest test that proves the behavior. Put cases with the same
   setup into one table.
 - Respect the session budget: run `gates.py budget --feature-dir <dir>`

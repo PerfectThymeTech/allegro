@@ -51,7 +51,10 @@ Copilot code review, and the spec-conformance reviewer agent.
 - **MAJOR:** a real gap without such an effect today.
 - **MINOR:** everything else, such as a violated principle without effect or a
   missing test for behavior that is right, even if a principle asks for it. A note
-  in the review's text: no thread, no effect on the verdict.
+  in the review's text: no thread, no effect on the verdict. A wrong value that
+  appears only in a log or a measurement, and a missing document without an effect,
+  are MINOR at most, even if a principle asks for more. A missing approval still
+  blocks.
 
 **Normal use.** A BLOCKING or MAJOR finding about behavior says how it happens in
 normal use: who does what, and what goes wrong. If it takes several rare events at
@@ -146,7 +149,7 @@ then success. An unrelated failure doesn't count.
 | Lightweight | Only an internal repair of one fault (one cause), with unchanged intent and no other impact, may omit research, data model, quickstart, contracts and diagrams. It may restore several requirements if all are in verified approved specs: the scope cites one, **Restores** names all. |
 | Standard | Otherwise require substantive research, data model and quickstart. Add every applicable row below. |
 | Interaction | Visual decision (the agent's own pick counts once the approval confirms it), flow, layout, reading order and accessible use. A diagram and its diagram index entry are required unless the spec's `Diagram decision:` says `not required`; a missing, duplicate or unknown decision keeps them. Group them in the same task and commit. Don't demand a diagram for nonvisual work. |
-| Interface | Populated contract and caller compatibility, even for a backward-compatible addition. |
+| Interface | Populated contract and caller compatibility. |
 | Data | Model covering integrity and transition. |
 | Changed intent | Revised requirements and acceptance scenarios. |
 | High-risk | Access, security or privacy changes, breaking contracts, destructive writes or irreversible changes require standard evidence plus impact, rollout, success and failure checks and rollback or recovery. |

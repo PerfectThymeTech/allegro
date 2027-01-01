@@ -48,11 +48,13 @@
 > [2.9.1](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.9.1)
 > on 2026-12-30 (diffed from `v2.9.0`), to
 > [2.10.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.10.0)
-> on 2026-12-30 (diffed from `v2.9.1`), and to
+> on 2026-12-30 (diffed from `v2.9.1`), to
 > [2.11.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.11.0)
-> on 2026-12-31 (diffed from `v2.10.0`).
-> `tooling/TEMPLATE_VERSION` is `2.11.0`, so the next upgrade diffs from the
-> `v2.11.0` tag as step 2 describes. "This repository uses …" in the upgrade
+> on 2026-12-31 (diffed from `v2.10.0`), and to
+> [2.12.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.12.0)
+> on 2027-01-01 (diffed from `v2.11.0`).
+> `tooling/TEMPLATE_VERSION` is `2.12.0`, so the next upgrade diffs from the
+> `v2.12.0` tag as step 2 describes. "This repository uses …" in the upgrade
 > notes below means the template's repository; Allegro's choices for
 > `SDD_INTAKE_ASSIGN`, `SDD_AUTO_CONTINUE` and `SDD_TRIAGE` are the repository
 > variables that `tooling/repo/setup-repo.sh` sets. Allegro's own
@@ -111,7 +113,7 @@ changes in GitHub even if all workflow runs passed.
    # The template's tags go to their own namespace, so they never clash with yours.
    git fetch --no-tags template '+refs/tags/*:refs/template/tags/*'
    from="refs/template/tags/v$(cat tooling/TEMPLATE_VERSION)"
-   to=refs/template/tags/v2.11.0
+   to=refs/template/tags/v2.12.0
    paths=(.github tooling docs .specify REVIEW.md ':(exclude).specify/assessments')
    # Changed and new files. Conflicts make this command fail; that's expected.
    git diff --no-renames --diff-filter=d "$from" "$to" -- "${paths[@]}" | git apply --3way
@@ -168,6 +170,42 @@ changes in GitHub even if all workflow runs passed.
 ## Upgrade notes
 
 Upgrading across several releases? Follow every section from your version on.
+
+### 2.11.0 to 2.12.0
+
+A minor release. Agents push the last task of a feature together with the record of converge,
+so its last code commit normally needs one full CI run, not two. The spec-conformance review blocks less
+often, and its table names the file and the line again.
+
+Follow the [upgrade steps](#upgrade-a-repository-created-from-the-template), including
+`gh aw compile`. You need no new repository setting, secret or label, so you can skip
+`setup-repo.sh`. The constitution didn't change.
+
+**In the upgrade pull request, if you adapted one of these files:**
+
+1. **Your own rules for agents,** for example under *This project's working rules*. Remove your
+   copy of the old sentence that a commit with only `specs/` goes out "at the end of converge".
+   It contradicts the new rule.
+2. **`REVIEW.md` or `spec-reviewer.agent.md`.** In `REVIEW.md`, take over the end of *MINOR*
+   under *How serious a finding is* and the shorter *Interface* row. In the reviewer's profile,
+   take over how it cites files.
+3. **Spec Kit files.** The commands for start, implement and specify changed. They need the
+   same care as in [step 3 of 2.4.0 to 2.5.0](#240-to-250).
+
+The changes in `ci.yml` affect only the template's own repository. If they conflict with yours,
+keep your version.
+
+**After the upgrade is merged:** you don't have to update open pull requests. Three things look
+different:
+
+- The last task normally appears on GitHub only when converge is done or the session pauses.
+- A wrong value that appears only in a log or a measurement, or a missing document without an
+  effect, is a note in the review's text. A missing approval still blocks.
+- A bug's expected outcome is what its regression test shows. Figures of a later live run are
+  success criteria.
+
+**Not seen in real use yet:** a feature that ends with a single full CI run, and a review with
+the new rule.
 
 ### 2.10.0 to 2.11.0
 
