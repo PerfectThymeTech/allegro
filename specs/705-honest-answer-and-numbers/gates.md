@@ -2,7 +2,7 @@
 feature: 705-honest-answer-and-numbers
 issue: 705
 awaiting: agent
-clarify: pending
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -41,3 +41,6 @@ as a person's answer or approval.
 <!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
 
 ## History
+
+- 2027-01-01 — scope comparison: the spec keeps every point of the issue; the source is FR-006 of feature 674; the intent changes because no approved requirement covers numbers said twice or corrected
+- 2027-01-01 — agent decision (visual): no new visual and no diagram — no page or flow changes
