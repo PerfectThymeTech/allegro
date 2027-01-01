@@ -335,8 +335,10 @@ def queue_run(number, **changes):
     return {name: value for name, value in run.items() if value is not None}
 
 
-# Answers like GitHub and notes each request to stop a run.
+# Answers like GitHub and notes each request to stop a run. `--binary` keeps jq from ending its
+# lines with CR LF on Windows; the real step runs only on Ubuntu.
 FAKE_GH = """
+jq() { command jq --binary "$@"; }
 gh() {
   case "$*" in
     "api repos/o/r/actions/workflows/ci.yml/runs?event=merge_group&per_page=100")

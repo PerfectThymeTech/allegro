@@ -505,7 +505,11 @@ def validate_documents(paths: list[Path], root: Path) -> list[Diagram]:
                         or not resolved.is_relative_to(resolved_root)
                     ):
                         raise DocumentError(problem, relative)
-                    note = {"event": "spec_link_gone", "document": str(relative), "link": reference}
+                    note = {
+                        "event": "spec_link_gone",
+                        "document": relative.as_posix(),
+                        "link": reference,
+                    }
                     print(json.dumps(note), flush=True)
     return diagrams
 
