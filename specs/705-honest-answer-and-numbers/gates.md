@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -58,3 +58,4 @@ as a person's answer or approval.
 - 2027-01-01 — analyze passed after 2 pass(es); waiting for approval
 - 2027-01-01 — approved for implementation by @marvinbuss on design dbdd065 (https://github.com/PerfectThymeTech/allegro/pull/707#issuecomment-8293081940)
 - 2027-01-01 — scope comparison on resume: the issue, FR-006 of feature 674 and the approved spec, plan and tasks are unchanged; there is no code yet, and main has no newer commit
+- 2027-01-01 — reproduction {"requirement":"specs/674-varied-first-words/spec.md#FR-006","test":"code/backend/tests/contract/test_voice_endpoint.py::test_agents_in_a_call_say_honestly_that_they_are_an_ai","revision":"snapshot:a86067381537c87a591aa5e7d883952237a5d2bf6b6cd14dc003f3f48a7872c7","expected":"Every agent that answers in a call is told to say that it is an AI when the caller asks, together with the rest of the request, unless the voice has already answered this question; a greeting or words about checking don't count as that answer. It is also told that a number said as a word and then digit by digit is one number, and that only the corrected number counts after a correction.","actual":"All 10 cases fail with the default texts and with own texts: the instructions of the agent in a call don't ask for the honest answer in the same answer, even if the greeting said so.","result":"fail"}
