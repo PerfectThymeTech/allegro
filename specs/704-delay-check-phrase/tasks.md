@@ -14,7 +14,7 @@ call. Both come in one commit, because the setting alone could stop every call.
 
 **Independent test**: The regression of T001.
 
-- [ ] T001 [US1] Reproduce `specs/674-varied-first-words/spec.md#FR-002` with `code/backend/tests/integration/test_acknowledgement_delay.py::test_a_voice_start_asks_for_the_wait`; expected failure: the delegation in the start request has only a type and no `acknowledgement_delay_ms`; fix task T002
+- [X] T001 [US1] Reproduce `specs/674-varied-first-words/spec.md#FR-002` with `code/backend/tests/integration/test_acknowledgement_delay.py::test_a_voice_start_asks_for_the_wait`; expected failure: the delegation in the start request has only a type and no `acknowledgement_delay_ms`; fix task T002
   Use the composed runtime and the fixtures of `code/backend/tests/integration/test_live_second_attempt.py`. Expect the value 800 in the first request of a real call, and a call that begins.
   Check: New tests fail for this reason only.
 - [ ] T002 [US1] Fix `specs/674-varied-first-words/spec.md#FR-002` (FR-001 to FR-006, FR-008 and FR-009 of this spec) in `code/backend/src/caller_runtime/adapters/gpt_live.py` and `code/backend/src/caller_runtime/composition.py`; rerun `code/backend/tests/integration/test_acknowledgement_delay.py::test_a_voice_start_asks_for_the_wait`
