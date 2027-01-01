@@ -1,13 +1,13 @@
 ---
 feature: 702-cancelled-voice-start
 issue: 702
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 0
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -48,3 +48,5 @@ as a person's answer or approval.
 - 2027-01-01 — agent decision Q1 (F1, LOW): T001 names the field of the log event — both statements are right but looked like a contradiction
 - 2027-01-01 — agent decision Q2 (F2, LOW): Project checks run the voice endpoint tests — they take long and CI runs them for every code push
 - 2027-01-01 — agent decision Q3 (F3, LOW): the plan names what is due before approval and before merge — the analyze rules ask for it
+- 2027-01-01 — analyze passed after 2 pass(es): no open finding, 2 tasks, all requirements covered; waiting for approval
+- 2027-01-01 — approval requested in Q4 for the design at 2787789b
