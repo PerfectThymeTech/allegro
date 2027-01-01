@@ -1,62 +1,58 @@
 ---
 feature: 705-honest-answer-and-numbers
-gate: clarify
-round: 1
-status: answered
-presentation_id: P705-1
+gate: analyze
+round: 2
+status: open
 ---
 
-# Open questions: clarify round 1
+# Approval: analyze round 2
 
-**Answered** by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/707#issuecomment-8292589116): Q1: A, Q2: A.
+The second analysis pass found nothing. The design to approve is `dbdd065`:
+[spec](https://github.com/PerfectThymeTech/allegro/blob/dbdd06501d57457c88d7a4d4a212c8bc736c3ce9/specs/705-honest-answer-and-numbers/spec.md), [plan](https://github.com/PerfectThymeTech/allegro/blob/dbdd06501d57457c88d7a4d4a212c8bc736c3ce9/specs/705-honest-answer-and-numbers/plan.md) and
+[tasks](https://github.com/PerfectThymeTech/allegro/blob/dbdd06501d57457c88d7a4d4a212c8bc736c3ce9/specs/705-honest-answer-and-numbers/tasks.md). It has 3 tasks, and there is no code yet.
 
-The [spec](https://github.com/PerfectThymeTech/allegro/blob/e080ca9db417241f30e3bb73b57aca7dcc49d122/specs/705-honest-answer-and-numbers/spec.md) has the details. There
-is no code yet.
+### Analysis scan
 
-## Ready
+```json
+{"revision": "commit:dbdd06501d57457c88d7a4d4a212c8bc736c3ce9", "pass": 2, "finding_ids": []}
+```
 
-## Q1: Where the rule for numbers applies
+## Q4: Implementation approval
 
-**Question:** Should the rule for numbers work in every call at once, or only in workflows that use the default voice rules?
+**Question:** Do you approve the spec, plan, and tasks for implementation? Approving also confirms these agent decisions: Visual: no new visual and no diagram (no page changes); Q3: in the note for agents in a call, "answer the rest" comes last (so an agent can't read the exception as leaving out the rest of the request).
 
-Why it matters: a published version keeps its own copy of the default voice rules, so option B
-changes nothing in your calls until someone acts.
+Why it matters: implementation starts automatically once you approve.
 
-**Recommended:** Option A: it fixes published versions and workflows with own texts as soon as it is deployed, and it is right for every call center.
-
-| Option | Description |
-| --- | --- |
-| A | Every call: a fixed line of the application. Editors can't see or change it in the workflow. |
-| B | Only the default voice rules. Editors see and can change it. A published version gets it after "Restore default" and a publish, a workflow with own rules never. |
-
-Depends on: nothing. Covers: FR-004, FR-005, FR-006. Scope: calls only; text conversations don't
-change.
-
-## Q2: A word and digits that don't match
-
-**Question:** What should the agent do if the word and the digits don't match, such as "fifty, five one"?
-
-Why it matters: a wrong guess looks up another order, and a question costs the caller one more turn.
-
-**Recommended:** Option A: one short question is better than the wrong order.
+**Recommended:** Option A: the rule for numbers has two sentences as you asked, and both fixes reach every call as soon as they are deployed.
 
 | Option | Description |
 | --- | --- |
-| A | Ask once, in a few words, which number is meant. |
-| B | The digits count, here 51, without a question. |
+| A | Approve: start implementation |
+| B | Request changes (describe them, or name an agent decision to overturn) |
 
-Depends on: nothing. Covers: FR-004. Scope: only numbers whose word and digits differ; "fifty,
-five zero" is always 50.
+To approve, comment `@copilot approve` on the pull request. Approval doesn't authorize a merge.
+
+Worth knowing before you decide:
+
+- **The rule for numbers, word for word**:
+
+  > A number said in full and then digit by digit is one number: "fifty, five zero" is 50, not
+  > 550. If the two don't match, first ask once which is meant; after a correction, only the
+  > corrected number counts.
+
+- **What the words cost**: this rule adds 39 words to each step of an agent in a call. The honest
+  answer adds 28 more, because two existing sentences get clearer. Text conversations get 10
+  more words. The [plan](https://github.com/PerfectThymeTech/allegro/blob/dbdd06501d57457c88d7a4d4a212c8bc736c3ce9/specs/705-honest-answer-and-numbers/plan.md#design) shows every changed line.
+- **Only calls in `int` show what the model does**: the tests prove what the agents are told.
+  After the deployment, please run "E2E 10 Corrects himself" and "E2E 12 Asks if it's a human"
+  three times each. The result is due before a release beyond `int`, not before the merge.
 
 ## Settled
 
-- The issue decides: the honest answer comes with the rest of the request, a greeting doesn't
-  count as the answer, and only the corrected number counts.
-- Agent decision, for your approval to confirm: no new visual and no diagram, because no page
-  changes.
+- Q1: the rule for numbers is a fixed line in every call ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/707#issuecomment-8292589116)).
+- Q2: if the word and the digits don't match, the agent asks once ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/707#issuecomment-8292589116)).
+- The fixed line has one or two short sentences ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/707#issuecomment-8292589116)).
 
-## Presentation record
-
-```json
-{"gate": "clarify", "revision": "commit:e080ca9db417241f30e3bb73b57aca7dcc49d122", "presentation_id": "P705-1", "ready_ids": ["Q1", "Q2"], "prior_ids": []}
-```
+The questions as they were asked are in the
+[first round](https://github.com/PerfectThymeTech/allegro/blob/e891d2db814687fdf44b0d0141d3e1bccf849d22/specs/705-honest-answer-and-numbers/questions.md).
+The agent decisions are in the [ledger](gates.md#history).

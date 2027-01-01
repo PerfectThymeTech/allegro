@@ -1,13 +1,13 @@
 ---
 feature: 705-honest-answer-and-numbers
 issue: 705
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -54,3 +54,5 @@ as a person's answer or approval.
 - 2027-01-01 — agent decision Q3 (B1, MEDIUM): the exception stands directly after the honest answer and the rest at the end — the rest is answered in every case, with the same meaning
 - 2027-01-01 — plan updated for Q3; the tasks point to the plan for the exact words, were checked against it again and stay as they are
 - 2027-01-01 — tasks created or updated
+- 2027-01-01 — analyze pass 2 on dbdd065: no findings
+- 2027-01-01 — analyze passed after 2 pass(es); waiting for approval
