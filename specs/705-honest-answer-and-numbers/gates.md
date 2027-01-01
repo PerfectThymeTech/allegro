@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: pending
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -49,4 +49,8 @@ as a person's answer or approval.
 - 2027-01-01 — clarify round 1: 2 answered, 0 deferred (https://github.com/PerfectThymeTech/allegro/pull/707#issuecomment-8292589116)
 - 2027-01-01 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2027-01-01 — plan created or updated
+- 2027-01-01 — tasks created or updated
+- 2027-01-01 — analyze pass 1 on 8aa5015: 1 finding, B1 MEDIUM: in part 1 of the plan, the exception in the note can be read as covering the rest of the request too, against scenario 3 of User Story 1
+- 2027-01-01 — agent decision Q3 (B1, MEDIUM): the exception stands directly after the honest answer and the rest at the end — the rest is answered in every case, with the same meaning
+- 2027-01-01 — plan updated for Q3; the tasks point to the plan for the exact words, were checked against it again and stay as they are
 - 2027-01-01 — tasks created or updated

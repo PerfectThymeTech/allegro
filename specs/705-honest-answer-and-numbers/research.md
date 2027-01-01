@@ -22,6 +22,8 @@ come every time.
 
 **Alternatives considered**:
 
+- Put the exception at the end, after "answer the rest": it could be read as leaving out the rest
+  too when the voice was faster (Q3).
 - Drop the sentence from the note: the caller would hear the answer twice when the voice was
   faster, which issue 674 fixed.
 - Let the application recognize the question and check the answer: it would need a list of
@@ -61,5 +63,6 @@ the example shows what goes wrong today.
 ## What reacts to the change
 
 In the copy, both planned regressions failed with the old words and passed with the new ones, for
-default and for own texts. The related tests of both applications passed without a change, because
-they compare with the constants. That is why the regressions check the words themselves.
+default and for own texts. The tests of step 2 in the [quickstart](quickstart.md) passed there
+without a change, because they compare with the constants. That is why the regressions check the
+words themselves. The full suite runs in Project checks.

@@ -44,11 +44,13 @@ except the goodbye:
 
 ```diff
 -If it already answered whether the caller talks to a person, answer only the rest.
-+If the caller asks whether they talk to a person, say once that you are an AI and answer the rest, unless the voice already said so in reply; a greeting doesn't count.
++If the caller asks whether they talk to a person, say once that you are an AI, unless the voice already said so in reply (a greeting doesn't count), and answer the rest.
 ```
 
 - "Said so" means "said that it is an AI". "Sure, I'll check that." doesn't say so, and a
   greeting isn't a reply. So neither counts as the answer.
+- The exception stands directly after the honest answer, and the rest at the end: the rest of the
+  request is answered in every case.
 - "Once" covers a call without a greeting whose first question is this one. There, the agent is
   also asked to introduce itself as an AI, and the caller should hear it only once.
 
@@ -65,7 +67,7 @@ A number said in full and then digit by digit is one number: "fifty, five zero" 
 
 **What the words cost.** The instruction on the pull request asks for a short line, because it
 goes along with every request. The rule for numbers has 2 sentences and 204 bytes. Part 1 adds
-86 bytes to the note and 51 bytes to the fixed line. Together that is about 65 words more for
+88 bytes to the note and 51 bytes to the fixed line. Together that is about 65 words more for
 each step of an agent in a call, and about 10 in a text conversation.
 
 **What stays.** The voice's own rules, the request for an introduction, the other notes, all
