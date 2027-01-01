@@ -2,16 +2,16 @@
 feature: 696-voice-start-second-attempt
 issue: 696
 awaiting: agent
-clarify: pending
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
-analyze_passes: 2
+plan: done
+tasks: done
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 2
 converge_gap_passes: 1
@@ -86,3 +86,8 @@ as a person's answer or approval.
 - 2027-01-01 — converged after 2 pass(es); Project checks pending
 - 2027-01-01 — decision of marvinbuss on a finding of the spec review: only an end of the call that the runtime already knows, or a cancelled start, prevents the second attempt; a page that is closed during the start is noticed after the start, as before the change, and the disconnect is not passed on through the relay. Reason: at most one short voice session that nobody hears, which the cleanup ends. No product code changes for it: https://github.com/PerfectThymeTech/allegro/pull/697#issuecomment-8285905629
 - 2027-01-01 — design gates reopened: FR-002, US2/AC3, SC-002 and the edge cases of the spec, the plan, T003, the quickstart and the research now say this. The plan and the data model also say how a second attempt that is stored but never sent is settled, as the same comment asks
+- 2027-01-01 — clarify passed again: the comment answers the only open choice, and a fresh scan of the changed spec found no remaining questions
+- 2027-01-01 — plan and tasks checked against the changed spec: the track, the requirements and the task list stay; only T003 is worded more narrowly
+- 2027-01-01 — analyze pass 3: one finding, C2 LOW, fixed; spec, plan, tasks, data model, contract and research agree
+- 2027-01-01 — agent decision Q12 (C2, LOW): the contract says that a second attempt that was stored but never sent has no entry of its own — the code did this already, and the old wording counted every recorded attempt
+- 2027-01-01 — approval of marvinbuss recorded again, not given a second time: his comment prescribes exactly this change of the spec, plan, quickstart and T003 and this repair of begin_attempt, and asks for converge afterwards; Q12 is the only addition: https://github.com/PerfectThymeTech/allegro/pull/697#issuecomment-8285905629
