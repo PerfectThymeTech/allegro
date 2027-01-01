@@ -212,6 +212,7 @@ TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool] | type[float] | typ
         "second_attempts": float,
         "silent_turns": float,
         "longest_start_seconds": float,
+        "refusal": frozenset(get_args(RefusalCode)),
     },
     "test.handover": {"source_role": ROLES, "destination_role": ROLES, "path": HANDOVER_PATHS},
     "test.delegation": {

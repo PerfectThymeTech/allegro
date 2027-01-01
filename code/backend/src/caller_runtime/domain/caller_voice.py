@@ -92,12 +92,6 @@ class CallerWords(Metadata):
     next: Literal["go_on", "goal_reached", "gave_up", "wait"]
     interrupt_next: bool = Field(alias="interruptNext")
 
-    @model_validator(mode="after")
-    def says_something_to_go_on(self) -> Self:
-        if self.next == "go_on" and not self.message:
-            raise ValueError("empty_message")
-        return self
-
 
 def parse_caller(raw: str) -> Caller:
     try:
@@ -172,7 +166,11 @@ def words_format() -> dict[str, Any]:
 
 
 def check_words(text: str) -> CallerWords:
+    """The caller's words. A caller that goes on without any that can be spoken waits."""
     try:
-        return CallerWords.model_validate_json(text)
+        words = CallerWords.model_validate_json(text)
     except ValidationError:
         raise JudgeRefused("unusable_answer") from None
+    if words.next == "go_on" and not readable(words.message).strip():
+        return words.model_copy(update={"next": "wait"})
+    return words

@@ -3,9 +3,9 @@ their capacity: a model is asked only while a conversation slot is free, and at 
 run at a time."""
 
 import asyncio
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 
-from caller_runtime.adapters.foundry_judge import FoundryJudge
+from caller_runtime.adapters.foundry_judge import ANSWER_SECONDS, FoundryJudge
 from caller_runtime.adapters.text_history_repository import (
     StoredConversation,
     TextHistoryRepository,
@@ -42,6 +42,8 @@ from caller_runtime.services.admission import TestAdmissionService
 MAX_REQUESTS = 2
 MAX_CONVERSATIONS = 5
 READ_SECONDS = 3
+# How long a busy or unreachable model gets before the caller's model is asked again.
+BUSY_SECONDS = 1.0
 
 
 async def require_free_slot(admission: TestAdmissionService | None) -> None:
@@ -54,6 +56,29 @@ async def require_free_slot(admission: TestAdmissionService | None) -> None:
         raise JudgeRefused("upstream_unavailable") from None
     if len(snapshot.authority.slots) >= MAX_CONVERSATIONS:
         raise JudgeRefused("capacity_unavailable")
+
+
+async def asked_twice[Answer](
+    ask: Callable[[], Awaitable[str]], check: Callable[[str], Answer], *, when_busy: bool = False
+) -> Answer:
+    """The checked answer of a caller's model, which is asked once more if it can't be used.
+
+    `when_busy` also asks a busy or unreachable model again, after `BUSY_SECONDS`. Both requests
+    together have the time of one answer.
+    """
+    try:
+        async with asyncio.timeout(ANSWER_SECONDS):
+            try:
+                return check(await ask())
+            except JudgeRefused as refused:
+                busy = refused.code in ("capacity_unavailable", "upstream_unavailable")
+                if refused.code != "unusable_answer" and not (when_busy and busy):
+                    raise
+            if busy:
+                await asyncio.sleep(BUSY_SECONDS)
+            return check(await ask())
+    except TimeoutError:
+        raise JudgeRefused("unusable_answer") from None
 
 
 class JudgeService:
@@ -89,9 +114,13 @@ class JudgeService:
         async with self._running:
             # The conversation must exist for the technical caller in the permit.
             await self._entries(permit)
-            await require_free_slot(self._admission())
-            answer = await self._model.answer(*turn_input(request), turn_format())
-            return check_turn(answer), self._model.deployment
+            question = turn_input(request)
+
+            async def ask() -> str:
+                await require_free_slot(self._admission())
+                return await self._model.answer(*question, turn_format())
+
+            return await asked_twice(ask, check_turn), self._model.deployment
 
     async def written_caller(self, request: WrittenCallerRequest) -> WrittenCaller:
         """A caller who repeats the conversation of the request. No stored one is read."""

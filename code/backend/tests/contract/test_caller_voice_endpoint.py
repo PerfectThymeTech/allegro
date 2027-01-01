@@ -19,6 +19,7 @@ import pytest
 from starlette.websockets import WebSocketDisconnect
 
 from caller_runtime.api import caller_voice
+from caller_runtime.services import judging
 from tests.contract.test_permit_vector import CONTRACT, PERMITS
 from tests.contract.test_recording_media import window
 from tests.contract.test_voice_endpoint import (
@@ -67,6 +68,28 @@ def asked(endpoint):
     endpoint.runtime.caller_model._max_input_tokens = 128_000
     endpoint.runtime.caller_model._transport = httpx2.MockTransport(dispatch)
     return requests, answer
+
+
+@pytest.fixture
+def replies(endpoint):
+    """What the text model answers one after the other, and its requests with their times.
+
+    A number is the status of a failed request, and `None` is an answer that never comes.
+    """
+    planned, requests = [], []
+
+    async def dispatch(request):
+        requests.append((time.monotonic(), json.loads(request.content)["input"]))
+        reply = planned.pop(0)
+        if reply is None:
+            await asyncio.Event().wait()
+        if isinstance(reply, int):
+            return httpx2.Response(reply, json={})
+        return httpx2.Response(200, json=model_reply(reply))
+
+    endpoint.runtime.caller_model._max_input_tokens = 128_000
+    endpoint.runtime.caller_model._transport = httpx2.MockTransport(dispatch)
+    return planned, requests
 
 
 def start(endpoint, number=1, caller=None, permit=None):
@@ -593,6 +616,93 @@ def test_every_failure_frees_the_place(endpoint, asked, cause, monkeypatch):
             until(socket, "error")
     released(endpoint)
     assert logged(endpoint) == ("failure", "disconnected" if cause == "lost" else "failed")
+
+
+GOOD = json.dumps({"message": WORDS, "next": "go_on", "interruptNext": False})
+UNUSABLE = "Private answer without structure"
+
+
+@pytest.mark.parametrize(
+    "served,pause,limit,sent,goes_on",
+    [
+        ([UNUSABLE, GOOD], 60, 30, 2, True),  # at once, without the pause
+        ([429, GOOD], 0.2, 30, 2, True),
+        ([500, GOOD], 0.2, 30, 2, True),
+        ([UNUSABLE, UNUSABLE], 60, 30, 2, False),
+        ([None], 0, 0.3, 1, False),
+        ([429], 60, 0.3, 1, False),  # the pause counts toward the time of both requests
+    ],
+)
+def test_the_model_is_asked_once_more_before_the_call_ends(
+    endpoint, replies, monkeypatch, served, pause, limit, sent, goes_on
+):
+    planned, requests = replies
+    planned += served
+    monkeypatch.setattr(judging, "BUSY_SECONDS", pause)
+    monkeypatch.setattr(judging, "ANSWER_SECONDS", limit)
+    with connect(endpoint) as socket:
+        ready = opened(endpoint, socket)
+        turn(socket, ready)
+        if goes_on:
+            assert until(socket, "turn")["next"] == "go_on"
+            wait_for(lambda: given(endpoint.provider_sockets[0]))
+            send(socket, ready, 2, "stop")
+            assert until(socket, "ended")["code"] == "stopped"
+        else:
+            assert until(socket, "error")["reason"] == "caller_failed"
+    released(endpoint)
+    assert logged(endpoint) == (("success", "stopped") if goes_on else ("failure", "failed"))
+    assert len(requests) == sent
+    for _, document in requests:
+        assert json.loads(document)["conversation"] == [{"speaker": "agent", "text": "Hello"}]
+    if goes_on and served[0] != UNUSABLE:
+        assert requests[1][0] - requests[0][0] >= pause
+
+
+def test_a_second_request_over_the_limit_is_not_sent(endpoint, replies, monkeypatch):
+    planned, requests = replies
+    planned += [UNUSABLE, GOOD]
+    monkeypatch.setattr(caller_voice, "MAX_MODEL_REQUESTS", 1)
+    with connect(endpoint) as socket:
+        turn(socket, opened(endpoint, socket))
+        error = until(socket, "error")
+        assert (error["code"], error["reason"]) == ("limit_exceeded", "work_limit")
+    released(endpoint)
+    assert len(requests) == 1
+
+
+@pytest.mark.parametrize(
+    "served,sent,result,code",
+    [
+        ([UNUSABLE, 429], 2, "failed", "capacity_unavailable"),
+        ([], 0, "failed", "too_long"),
+        ([429], 1, "stopped", None),  # stopped before a busy model is asked again
+    ],
+)
+def test_the_event_names_why_the_model_ended_the_call(
+    endpoint, replies, caplog, monkeypatch, served, sent, result, code
+):
+    caplog.set_level(logging.DEBUG)
+    planned, requests = replies
+    planned += served
+    monkeypatch.setattr(judging, "BUSY_SECONDS", 60)
+    if code == "too_long":
+        endpoint.runtime.caller_model._max_input_tokens = 1
+    with connect(endpoint) as socket:
+        ready = opened(endpoint, socket)
+        turn(socket, ready, heard=["Private question"])
+        if result == "stopped":
+            wait_for(lambda: requests)
+            send(socket, ready, 2, "stop")
+            assert until(socket, "ended")["code"] == "stopped"
+        else:
+            assert until(socket, "error")["reason"] == "caller_failed"
+    released(endpoint)
+    events = endpoint.client.app.state.telemetry.events
+    (line,) = [e for e in events if e["event"] == "evaluation.caller_voice"]
+    assert (line["reason_code"], line.get("refusal")) == (result, code)
+    assert len(requests) == sent
+    assert "Private" not in str(events) + caplog.text
 
 
 @pytest.mark.parametrize("method", ["next_event", "send_audio", "append_context"])

@@ -38,6 +38,17 @@ def ask(caller, body=BODY, conversation="conversation-1"):
     return caller.client.post(PATH, content=body, headers=headers)
 
 
+def before_each_answer(caller, change):
+    """Let `change` run with the number of the request before the model answers it."""
+    answer = caller.model.handle_async_request
+
+    async def answered(request):
+        change(len(caller.model.requests) + 1)
+        return await answer(request)
+
+    caller.model.handle_async_request = answered
+
+
 def test_nobody_gets_in_without_sign_in_and_a_permit_for_this_path(caller):
     post = caller.client.post
     permit = caller.headers(BODY, kind="caller")
@@ -73,12 +84,34 @@ def test_an_unusable_answer_and_a_missing_conversation_are_refused(caller):
     assert not caller.model.requests
     for text in (None, "Hello", json.dumps(TURN | {"next": "transfer"})):
         caller.model.text = text
+        caller.model.requests.clear()
         refused(ask(caller), 502, "unusable_answer")
+        assert len(caller.model.requests) == 2
+
+
+@pytest.mark.parametrize("first", ["Hello", json.dumps(TURN | {"message": " "})])
+def test_the_model_is_asked_once_more_after_an_unusable_answer(caller, first):
+    def change(number):
+        caller.model.text = first if number == 1 else json.dumps(TURN)
+
+    before_each_answer(caller, change)
+    response = ask(caller)
+    assert response.status_code == 200 and response.json()["message"] == TURN["message"]
+    one, two = caller.model.requests
+    assert one == two
+
+
+def test_the_second_request_needs_a_free_slot_too(caller):
+    caller.model.text = "Hello"
+    before_each_answer(caller, lambda number: caller.slots.extend(range(5)))
+    refused(ask(caller), 503, "capacity_unavailable")
+    assert len(caller.model.requests) == 1
 
 
 def test_people_and_two_running_requests_come_first(caller):
     caller.model.status = 429
     refused(ask(caller), 503, "capacity_unavailable")
+    assert len(caller.model.requests) == 1  # The console asks a busy model again.
     caller.model.requests.clear()
     caller.slots.extend(range(5))
     refused(ask(caller), 503, "capacity_unavailable")
