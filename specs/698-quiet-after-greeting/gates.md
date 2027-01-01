@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -58,3 +58,4 @@ as a person's answer or approval.
 - 2027-01-01 — approved for implementation by @marvinbuss, both parts, for the design of commit e7d2629: https://github.com/PerfectThymeTech/allegro/pull/699#issuecomment-8286162728
 - 2027-01-01 — the maintainer's test in int with GPT-Live 1.1 and a caller who stays silent: with the rule for silence alone, none of 37 calls had a topic of the voice's own, but one repeated the whole greeting and two greetings had other words than written. So both parts stay
 - 2027-01-01 — scope: compared the issue, the approved design, the approval with its test result and the diff, which has only documents. The scope and its impacts stay as recorded
+- 2027-01-01 — reproduction {"requirement":"specs/006-modality-aware-agents/research.md#r1-voice-greeting-sequence","test":"code/backend/tests/contract/test_voice_endpoint.py::test_voice_session_greets_after_ready_through_general_commentary","revision":"snapshot:46a5b34f4874fa746260e0e33969c35d3f03313710a47e81d730c1f5e3447783","expected":"The voice is asked to read the greeting exactly as the Welcome agent wrote it and then to listen, and the shipped voice text asks for silence after a greeting, a question and an answer until the caller speaks or the application sends something.","actual":"The greeting goes to the voice as bare text, without the request to read it exactly and without the request to listen afterwards. All 15 variants of the test fail at the first part.","result":"fail"}
