@@ -61,6 +61,20 @@ Visual decision: no new visual; no page changes.
 
 Diagram decision: not required
 
+## Clarifications
+
+### Session 2027-01-01
+
+All answers are from
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/707#issuecomment-8292589116).
+
+- Q1: Should the rule for numbers work in every call at once, or only in workflows that use the
+  default voice rules? → A: In every call, as a fixed line of the application (FR-006).
+- Q2: What should the agent do if the word and the digits don't match? → A: It asks once, in a
+  few words, which number is meant (FR-004).
+- Instruction for the plan: the fixed line has one or two short sentences, because it goes along
+  with every request of a call and each word costs time (FR-009).
+
 ## User Scenarios & Testing
 
 ### User Story 1 - An honest answer at the first time of asking (Priority: P1)
@@ -106,12 +120,16 @@ to `int`, run the caller "E2E 10 Corrects himself".
    **Then** it uses 50.
 3. **Given** a caller who says "order 15? No, sorry, I mean fifty, five zero", **When** the agent
    looks for the order, **Then** it uses only 50 and doesn't ask for the number again.
+4. **Given** a caller who says "fifty, five one", **When** the agent needs the number, **Then** it
+   asks once which number is meant, and looks up neither before the caller has answered.
+5. **Given** a published version or a workflow with own texts, **When** a caller says a number,
+   **Then** the same applies, without a change or a publish by an editor.
 
 ### Edge Cases
 
 - The written words of the caller mix digits and words, such as "50, five zero": still 50.
-- The word and the digits don't match, such as "fifty, five one":
-  [NEEDS CLARIFICATION: does the agent ask, or do the digits count? (Q2)]
+- The word and the digits don't match, such as "fifty, five one": the agent asks once, in a few
+  words, which number is meant.
 - The caller names two different numbers, such as "orders fifty and fifty-one": both count.
 - A longer number is read in groups, such as a phone number: its groups stay as they were said.
 - The caller asks whether it is a person again later: it is answered again, once.
@@ -131,23 +149,26 @@ to `int`, run the caller "E2E 10 Corrects himself".
 - **FR-003 Once**: The caller MUST hear the answer once for each time they ask, and nothing MUST
   repeat it unless they ask.
 - **FR-004 One number**: In a call, a number that is said as a word and then digit by digit MUST
-  be understood as one number, in every language.
+  be understood as one number, in every language. If the word and the digits don't match, the
+  agent MUST ask once, in a few words, which number is meant.
 - **FR-005 Correction**: After the caller corrects a number, only the corrected number MUST
   count.
 - **FR-006 Reach**: FR-001 to FR-003 MUST apply to every workflow, also with own texts.
-  FR-004 and FR-005 MUST apply to [NEEDS CLARIFICATION: every call, or only calls with the
-  default rules? (Q1)].
+  FR-004 and FR-005 MUST apply to every call, also with published versions and own texts, as a
+  fixed line that editors can't remove. Text conversations MUST NOT get that line.
 - **FR-007 Nothing else**: The other words of the agents' texts MUST stay as they are. Stored
   texts MUST NOT be rewritten, and published versions MUST stay valid. Texts that both
   applications keep MUST stay equal.
 - **FR-008 Documentation**: The maintained documentation MUST describe both behaviors.
+- **FR-009 Short**: The fixed line for FR-004 and FR-005 MUST have at most two short sentences.
 
 ## Success Criteria
 
 - **SC-001**: In every tested call, with default and own texts, the agent is told FR-001 and
   FR-002. The same test fails before the fix.
-- **SC-002**: In every tested call that FR-006 covers, the agent is told FR-004 and FR-005. The
-  same test fails before the fix.
+- **SC-002**: In every tested call, with default and own texts, the agent is told FR-004 and
+  FR-005 in at most two sentences, and no text conversation is. The same test fails before the
+  fix.
 - **SC-003**: Automated tests show that published versions at the size limit still work and
   that the other texts are unchanged.
 - **SC-004**: After the deployment to `int`, three calls of "E2E 12 Asks if it's a human" each

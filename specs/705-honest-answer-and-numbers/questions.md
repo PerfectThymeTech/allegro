@@ -2,16 +2,13 @@
 feature: 705-honest-answer-and-numbers
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P705-1
 ---
 
 # Open questions: clarify round 1
 
-Two decisions about the numbers need you. The issue already settles the honest answer about being
-an AI. Answer both in one comment on the pull request, for example
-`@copilot P705-1 Q1: A, Q2: A`. `Q1: yes` accepts a recommendation. An item you leave out stays
-open.
+**Answered** by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/707#issuecomment-8292589116): Q1: A, Q2: A.
 
 The [spec](https://github.com/PerfectThymeTech/allegro/blob/e080ca9db417241f30e3bb73b57aca7dcc49d122/specs/705-honest-answer-and-numbers/spec.md) has the details. There
 is no code yet.

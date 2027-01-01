@@ -1,9 +1,9 @@
 ---
 feature: 705-honest-answer-and-numbers
 issue: 705
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -45,3 +45,6 @@ as a person's answer or approval.
 - 2027-01-01 — scope comparison: the spec keeps every point of the issue; the source is FR-006 of feature 674; the intent changes because no approved requirement covers numbers said twice or corrected
 - 2027-01-01 — agent decision (visual): no new visual and no diagram — no page or flow changes
 - 2027-01-01 — clarify round 1: 2 question(s) posted
+- 2027-01-01 — scope comparison on resume: issue, FR-006 of feature 674 and the spec are unchanged; the two answers only settle open points, so the evidence stays standard
+- 2027-01-01 — clarify round 1: 2 answered, 0 deferred (https://github.com/PerfectThymeTech/allegro/pull/707#issuecomment-8292589116)
+- 2027-01-01 — clarify passed after 1 round(s); fresh scan found no remaining questions
