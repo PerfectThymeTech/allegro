@@ -69,7 +69,10 @@ is closed or cancelled locally and recorded as unconfirmed (see
 [slot release](#slot-release-after-a-failure)). The runtime ends a voice test after 10 s without any
 frame from the browser, which streams capture audio and pings.
 
-Since feature 007 a voice session makes exactly one Live attempt: an agent change keeps the Live
+A voice start makes one Live attempt. If GPT-Live refuses it or its connection breaks before the
+session begins, the runtime closes that connection, settles the attempt as unconfirmed and makes one
+more, within the same 10 s (`test.live.second_attempt`, see
+[diagnostic events](monitoring.md#diagnostic-events)). Since feature 007 an agent change keeps the Live
 session and its generation, so the slot holds one Live closure to settle at the end, whatever the
 number of handovers. The Test page's "Mute input" and "Mute output" switches act only in the
 browser (capture stops, playback is silenced); they send nothing to the runtime and change no
