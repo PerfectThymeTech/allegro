@@ -11,4 +11,5 @@ interrupted first voice attempt ends:
 | Not interrupted | open until the voice session ends | the same |
 
 "Settled as unconfirmed" is the existing form for a voice attempt without a receipt of its end.
-The second attempt already uses it.
+The second attempt already uses it. The field `unconfirmed` of the log event `test.slot` stays false,
+because nothing was sent and so no end is missing.

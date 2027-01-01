@@ -57,7 +57,8 @@ Checked before and after the design; no violations.
 - **VII**: log events and their fields stay the same.
 - **IX**: the regression is committed and seen to fail before the fix.
 - **X**: standard track. The change is small and reversible, with no change of trust,
-  permissions, sensitive data or cost.
+  permissions, sensitive data or cost. Due before approval: these documents, which are complete.
+  Due before merge: the failing and the passing regression, and Project checks.
 - **XI, XIII, XIV**: approval comes before any test or code in this branch. Separate agents
   review the change, and a person merges it.
 - **XVI**: the fix removes a special case and adds nothing.

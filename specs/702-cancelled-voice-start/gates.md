@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 0
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -44,3 +44,7 @@ as a person's answer or approval.
 
 - 2027-01-01 — clarify passed after 0 round(s): the full scan found no open choice. Issue 702 decides the two cases, the expected release, what stays the same and the scope. The runbook row for a failed voice start gives the limit
 - 2027-01-01 — plan and tasks done: remove the special branch for the first voice attempt, two tasks. A trial outside the repository showed the fault before the change and the release by the close after it
+- 2027-01-01 — analyze pass 1: 3 findings, all LOW. F1: T001 and the data model use the word unconfirmed for two things. F2: no check names where the voice endpoint tests run. F3: the plan does not say what is due before approval and before merge
+- 2027-01-01 — agent decision Q1 (F1, LOW): T001 names the field of the log event — both statements are right but looked like a contradiction
+- 2027-01-01 — agent decision Q2 (F2, LOW): Project checks run the voice endpoint tests — they take long and CI runs them for every code push
+- 2027-01-01 — agent decision Q3 (F3, LOW): the plan names what is due before approval and before merge — the analyze rules ask for it

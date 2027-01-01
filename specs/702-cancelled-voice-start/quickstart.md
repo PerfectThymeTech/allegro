@@ -11,7 +11,8 @@ data.
    uv run --no-sync python -m pytest -q tests/integration/test_live_first_attempt.py
    ```
 
-2. The existing tests of attempts, voice starts and slot releases:
+2. The existing tests of attempts, the second voice attempt and slot releases. Project checks run
+   the voice endpoint tests, which take long, with the rest:
 
    ```bash
    uv run --no-sync python -m pytest -q tests/unit/test_admission.py tests/integration/test_live_second_attempt.py tests/integration/test_live_second_attempt_limits.py tests/integration/test_slot_release_failures.py
