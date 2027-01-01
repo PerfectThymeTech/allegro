@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -51,3 +51,11 @@ as a person's answer or approval.
 - 2027-01-01 — clarify passed again after the correction of SC-004; fresh scan found no remaining questions
 - 2027-01-01 — plan created with research, data model, contract and quickstart; the design was tried in a copy outside the repository
 - 2027-01-01 — tasks created: 4 tasks in 3 story phases
+- 2027-01-01 — analyze pass 1: 4 findings, none above MEDIUM, all fixed as agent decisions
+- 2027-01-01 — agent decision Q4 (C1, MEDIUM): T003 also proves the ten seconds for both attempts together and that a call whose connection breaks after it began opens no other connection — no task named these parts of FR-003 and User Story 2
+- 2027-01-01 — agent decision Q5 (I1, LOW): research and data model now state the results for a cancelled start and an unknown second write — both were tried in the copy after the research was written
+- 2027-01-01 — agent decision Q6 (U1, LOW): T004 also corrects the runbook sentence that every diagnostic event names a failed session — the new entry can name a start that worked
+- 2027-01-01 — agent decision Q7 (I2, LOW): the file list of the plan names the log test that T004 already uses — the tasks stay the same
+- 2027-01-01 — agent decision Q8 (plan): a fixed list of six codes counts as a refused sign-in — no published list of the codes of the service was found, and a missing code only costs one useless attempt
+- 2027-01-01 — agent decision Q9 (plan): a connection that our side ends because of a malformed or too large frame counts as an invalid answer, without a second attempt — FR-002 excludes invalid answers
+- 2027-01-01 — plan file list corrected; tasks checked against it and unchanged by that

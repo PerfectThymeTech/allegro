@@ -22,6 +22,10 @@ was a stand-in, and nothing was measured in `int`.
 | HTTP 401 or 403, `invalid_api_key`, invalid JSON, wrong event, or answer too large | start fails, one attempt | the same |
 | Both attempts fail | one attempt | two attempts, the call ends with an error, and the next one can start |
 | Time left is shorter than the pause, the first connection can't be closed, the call ended during the pause, or the second attempt can't be recorded | one attempt | the same |
+| The second attempt gets no answer | not tried | ends 10 seconds after the start began |
+| The start is cancelled during the pause or the second attempt | not tried | connections closed, slot freed |
+| The result of the second write stays unknown, whether it was stored or not | not tried | nothing is sent; slot freed, by the sweep if the write was stored |
+| The connection breaks after the session has begun | not tried | call ends, no second attempt |
 | Composed runtime, one refusal, then a normal stop | error instead of a greeting | call begins and ends without a failure entry |
 | Voice of a simulated caller, one refusal | error | begins |
 
@@ -32,8 +36,8 @@ was a stand-in, and nothing was measured in `int`.
 - **Going back.** The version of today read a stored call whose voice start needed the second
   attempt.
 
-**Not covered**: a real refusal by the service, a start that is cancelled during the pause, and
-the rest of the backend tests. The tasks and CI run the last two.
+**Not covered**: a real refusal by the service, and the rest of the backend tests. CI runs
+these tests.
 
 ## Decisions
 

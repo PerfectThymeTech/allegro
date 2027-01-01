@@ -98,7 +98,8 @@ code/backend/src/caller_runtime/
 └── observability.py                   # the new log entry
 code/backend/tests/
 ├── integration/test_live_second_attempt.py   # new
-└── unit/test_admission.py                    # two existing tests
+├── unit/test_admission.py                    # two existing tests change, the store's rule
+└── unit/test_observability.py                # the outcome of the new entry
 docs/runbooks/monitoring.md            # explains the entry
 ```
 

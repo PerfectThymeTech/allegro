@@ -27,7 +27,7 @@ ledger, not here. "Quick check" means
 **Independent test**: The tests of T003.
 
 - [ ] T003 [US2] Prove the remaining limits (FR-002, FR-003, FR-004, FR-009) in `code/backend/tests/integration/test_live_second_attempt.py` and `code/backend/tests/unit/test_admission.py`
-  There is one attempt if the pause doesn't fit in the time left, the first connection can't be closed, the call ends during the pause, the start is cancelled during the pause, the second attempt can't be recorded, or the runtime can't record the begun session. A start that is cancelled during the second attempt closes its connection and frees the slot. If the result of the second write is unknown, nothing is sent and the slot is freed. The store refuses the one write for a model attempt, a third voice attempt, an attempt with a session, an ended call and another open attempt than the named one. Correct T002's code if a test finds a fault.
+  There is one attempt if the pause doesn't fit in the time left, the first connection can't be closed, the call ends during the pause, the start is cancelled during the pause, the second attempt can't be recorded, or the runtime can't record the begun session. A start that is cancelled during the second attempt closes its connection and frees the slot. If the result of the second write is unknown, nothing is sent and the slot is freed. A second attempt without an answer ends at the limit of the one start, ten seconds after it began. A call whose connection breaks after it began opens no other connection. The store refuses the one write for a model attempt, a third voice attempt, an attempt with a session, an ended call and another open attempt than the named one. Correct T002's code if a test finds a fault.
   Check: both test files and the quick check pass. Then load a stored call on its second attempt with the code of `origin/main`, in a scratch directory outside the repository; it is read without an error (FR-009).
 
 ## Phase 3: User Story 3 - Operators see unreliable voice models (P2)
@@ -38,7 +38,7 @@ ledger, not here. "Quick check" means
 
 - [ ] T004 [US3] Write `test.live.second_attempt` (FR-005, FR-006, FR-007) from `code/backend/src/caller_runtime/adapters/gpt_live.py` and `code/backend/src/caller_runtime/observability.py` as in contracts/second-attempt-event.md, and explain it in `docs/runbooks/monitoring.md`
   Write the tests first, in `code/backend/tests/integration/test_live_second_attempt.py` and `code/backend/tests/unit/test_observability.py`: one entry with the outcome and the first failure's class and code after a start that worked and one that failed; the second failure in `test.live.failure` if both fail; the first failure there, and no new entry, without a second attempt; no new entry for a start that worked at once; no text of the service in any entry; and the outcome `success` refused for every other diagnostic event.
-  In the runbook, add the row and correct the number of events and the sentence about their outcome.
+  In the runbook, add the row and correct the number of events and the sentences that say that each event names a failed session and has the outcome `failure`.
   Check: both test files and the quick check pass, and `uv run --project code/tools --locked python code/tools/scripts/verify_docs.py` passes; it needs Chromium from `ci.py frontend`, otherwise Project checks runs it.
 
 ## Dependencies and execution order

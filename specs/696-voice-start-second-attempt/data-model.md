@@ -28,5 +28,6 @@ claims that it did.
 | Session begun | the normal end settles the attempt with the service's message, as today |
 | End of the start | the release of the call settles the open attempt as unconfirmed, as today |
 
-If the result of the step's write is unknown, nothing is sent and the start fails. The release
-or, if that can't settle it, the sweep then frees the slot, as today after an unknown write.
+If the runtime doesn't know after reading the record again whether the step was stored, nothing
+is sent and the start fails. The release or, if that can't settle it, the sweep then frees the
+slot, as today after an unknown write.
