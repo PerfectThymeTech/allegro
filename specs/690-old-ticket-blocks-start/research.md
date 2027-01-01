@@ -18,12 +18,14 @@ differences as in `int`. Nothing was measured in `int`.
 | Old ticket 9.0, 9.5 or 9.99 seconds, next start | refused before it opens | works |
 | Only an old ticket of 9.0, 9.5, 9.99 or 10.5 seconds | refused before it opens | the same |
 | The same old ticket presented while a fresh one exists | refused, and at 9.0 to 9.99 seconds the fresh one was refused too | refused, and the fresh one works |
+| Only a fresh ticket of the same person in another session | refused before it opens | the same |
 | Tickets with 0.1 and 9 seconds left | limit 0.1 seconds | limit 3 seconds |
 | Tickets with 0.5 and 1 second left | limit 0.5 seconds | limit 1 second |
 
-With the fix, 140 of the 141 tests in the changed file passed, including the new ones. The
+With the fix, 141 of the 142 tests in the changed file passed, including the new ones. The
 other one failed with and without the fix, because the scratch copy had no prepared
-frontend. Without the limit of three seconds, two of the new tests failed, so they guard it.
+frontend. Without the limit of three seconds, two of the new tests failed, so they guard it. Without the check of the session, the test
+with another session failed.
 
 **Not covered**: the repository check, the other management tests and the browser tests. The
 tasks and CI run them.

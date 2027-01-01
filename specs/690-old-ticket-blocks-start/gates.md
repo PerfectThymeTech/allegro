@@ -6,7 +6,7 @@ clarify: passed
 clarify_rounds: 0
 plan: done
 tasks: done
-analyze: pending
+analyze: in-progress
 analyze_passes: 0
 accepted_risks: 0
 approval: pending
@@ -45,3 +45,5 @@ as a person's answer or approval.
 - 2027-01-01 — clarify passed after 0 round(s): the full scan found no open choice. Issue 690 decides which tickets count, the longest time, the limit of three seconds, the checks that stay, the four ages of the test and the scope
 - 2027-01-01 — plan written: the fault and the planned fix were tried in a scratch copy outside the repository. research.md has the results and what the trial did not cover
 - 2027-01-01 — tasks written: two tasks, the failing tests and the fix
+- 2027-01-01 — analyze pass 1: 1 finding, F1 (MEDIUM). No test covers that a ticket of another session does not count for the time limit of a connection
+- 2027-01-01 — agent decision Q1 (F1, MEDIUM): add this test to T001 — removing the check of the session broke no test in the trial, and the check decides whose ticket sets the limit
