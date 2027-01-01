@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -76,3 +76,4 @@ as a person's answer or approval.
 - 2027-01-01 — scope check before and after T004: the issue, the approved design and the diff still agree; the log entry has the form of the approved contract
 - 2027-01-01 — T004: its new tests failed first because the entry was missing and pass now; the two feature test files, the observability, admission and slot release tests passed with 252 tests, and the quick check passed with 1712. The docs check needs Chromium, which this session has not prepared, so Project checks runs it
 - 2027-01-01 — regression {"requirement":"specs/002-multimodal-agent-management/contracts/conversation.md#phase-aware-deadline-policy","test":"code/backend/tests/integration/test_live_second_attempt.py::test_a_call_begins_after_one_refusal_and_ends_as_normal","revision":"snapshot:f445358b6dd52912894c6242c8b44aaae41a33367cf3f28e4e953afcae5a05ce","expected":"A voice start that the service refuses, or whose connection breaks before the session has begun, gets exactly one more attempt within the time that a start has today, and the log shows it.","actual":"A voice start that the service refuses, or whose connection breaks before the session has begun, gets exactly one more attempt within the time that a start has today, and the log shows it.","result":"pass"}
+- 2027-01-01 — implementation complete
