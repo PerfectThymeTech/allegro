@@ -59,6 +59,16 @@ about checking only once in a while.
 [specs/696-voice-start-second-attempt](../696-voice-start-second-attempt/spec.md). Its rules
 stay; only the content of the second attempt can now differ.
 
+## Clarifications
+
+### Session 2027-01-01
+
+Answers of @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/706#issuecomment-8292581112) to the questions P706C1:
+
+- Q: Should a refusal count as caused by the new setting if the service only calls the request invalid and doesn't say which part? → A: Yes. It counts if the service names the setting, or calls the request invalid without naming another part (Q1, FR-003 and FR-004).
+- Q: Should a call begin if the service accepts the start but doesn't confirm the 0.8 seconds, or confirms another time? → A: Yes, in both cases. The log shows with a fixed code that the setting wasn't confirmed, and later calls still ask for it (Q2, FR-006 and FR-007).
+- Also decided there: what matters most is that a voice call never fails because of this setting, whatever the service answers. Each possible answer gets a test: confirmed, left out, confirmed with another time, refused by name, and refused without a name (FR-005 and SC-002).
+
 ## User Scenarios & Testing
 
 ### User Story 1 - The answer comes without an announcement (Priority: P1)
@@ -96,7 +106,7 @@ each attempt asked for.
 
 **Acceptance Scenarios**:
 
-1. **Given** a service that refuses a start because of the setting, **When** a voice conversation
+1. **Given** a service that refuses a start and names the setting, **When** a voice conversation
    starts, **Then** the second attempt goes without it, and the call begins.
 2. **Given** a replica whose service has refused the setting, **When** the next call starts,
    **Then** its first attempt already goes without the setting.
@@ -104,6 +114,11 @@ each attempt asked for.
    **When** the second attempt is made, **Then** it still has the setting, and so do later calls.
 4. **Given** a replica that was restarted, **When** the first call starts, **Then** the setting is
    tried again.
+5. **Given** a service that calls the request invalid and names no part of it, **When** a voice
+   conversation starts, **Then** everything is as in scenarios 1 and 2.
+6. **Given** a service that accepts the start and confirms the setting, leaves it out of its answer
+   or confirms another time, **When** a voice conversation starts, **Then** the call begins at the
+   first attempt, and later calls still ask for the setting.
 
 ---
 
@@ -122,20 +137,25 @@ effect that can't be there.
    **Then** it shows this with a fixed code and without text from the service.
 2. **Given** a start that was refused for another reason, **When** an operator reads the log,
    **Then** the entries are as today.
+3. **Given** a call that began although the service left the setting out of its answer or
+   confirmed another time, **When** an operator reads the log, **Then** it shows with a fixed code
+   that the setting wasn't confirmed.
 
 ### Edge Cases
 
-- The first attempt fails for another reason, and the second is refused because of the setting:
-  there is no third attempt, so this call fails. The replica still leaves the setting out from
-  then on.
+- The first attempt fails for another reason before the service has ever accepted the setting on
+  this replica: [NEEDS CLARIFICATION: does the second attempt still have the setting?]
 - There is too little time left for a second attempt: this call fails, and the replica still
   leaves the setting out from then on.
 - Several calls start at the same time on a replica, and each is refused: each makes its own
   second attempt without the setting.
-- The service refuses the setting without naming it: [NEEDS CLARIFICATION: how is such a refusal
-  recognized?]
-- The service accepts the start but doesn't confirm the setting, or confirms another time:
-  [NEEDS CLARIFICATION: does the call begin?]
+- The service refuses the request as invalid and names another part of it, such as the voice: that is
+  another reason. So is a code with its own cause, such as a model that isn't deployed or too many
+  requests, even if the service names no part.
+- The connection breaks before the service answers: that is another reason too.
+- The service confirms a time although the request had no setting, for example its default: the
+  call begins as usual, without an entry in the log.
+- The service confirms another voice, model or text than requested: the start fails as today.
 
 ## Requirements
 
@@ -147,16 +167,24 @@ effect that can't be there.
   switch is on, and not at all when it is off.
 - **FR-003**: If the service refuses a start because of this setting, the second attempt MUST go
   without it. From then on, all voice starts of this replica MUST go without it until the
-  replica is restarted. This also holds if this start gets no second attempt or fails.
+  replica is restarted. This also holds if this start gets no second attempt or fails. A refusal
+  counts as caused by the setting if the service names it, or if the service calls the request
+  invalid without naming another part.
 - **FR-004**: A start that is refused for another reason MUST keep the setting in its second
-  attempt, and the replica MUST keep using it.
-- **FR-005**: The rules of issue 696 MUST stay: at most two attempts, one second between them,
+  attempt, and the replica MUST keep using it. Another reason is another named part, a code with
+  its own cause, or a connection that breaks.
+- **FR-005**: A voice call MUST NOT fail because of this setting, whatever the service answers.
+- **FR-006**: If the service accepts a start but leaves the setting out of its answer or confirms
+  another time, the call MUST begin, and later starts MUST still ask for the setting. All other
+  parts of the answer MUST be checked as strictly as today.
+- **FR-007**: The log MUST show with one fixed code that a start was refused because of this
+  setting, and with another one that it wasn't confirmed. It MUST NOT contain text from the
+  service, which the runtime reads only to recognize the refusal. The runbook MUST explain both.
+- **FR-008**: The rules of issue 696 MUST stay: at most two attempts, one second between them,
   both within ten seconds, and no second attempt after a refused sign-in or an invalid answer.
-- **FR-006**: The log MUST show with a fixed code that a start was refused because of this
-  setting. It MUST NOT contain text from the service. The runbook MUST explain the code.
-- **FR-007**: The voice text, the voice's own short reactions and the remarks during a longer
+- **FR-009**: The voice text, the voice's own short reactions and the remarks during a longer
   wait MUST NOT change.
-- **FR-008**: The same rules MUST apply to the voice of a simulated caller.
+- **FR-010**: The same rules MUST apply to the voice of a simulated caller.
 
 ## Success Criteria
 
@@ -164,8 +192,10 @@ effect that can't be there.
 
 - **SC-001**: In automated tests, every voice start asks for the 0.8 seconds, except after a
   refusal of this setting.
-- **SC-002**: In automated tests with a service that refuses the setting, the first call begins
-  at its second attempt, and every later call of the replica begins at its first.
+- **SC-002**: Automated tests cover each answer of the service, and the call begins in all of them:
+  at the first attempt if the setting is confirmed, left out or confirmed with another time, and
+  at the second if it is refused by name or without a name. After a refusal, every later call of
+  the replica begins at its first attempt.
 - **SC-003**: In automated tests, a start that is refused for another reason asks for the setting
   in both attempts.
 - **SC-004**: In a recorded run with the usual 20 callers in `int`, at most a third of the answers
@@ -184,6 +214,9 @@ effect that can't be there.
 - 0.8 seconds is what the guide of OpenAI recommends and the longest time that its reference allows.
 - A replica that is restarted tries the setting again, so the first call on it can begin about a
   second later while the service still refuses it.
+- The service checks the setting only when a session starts. Microsoft's reference says that an
+  error at the start prevents the session, so a refusal after that isn't expected.
+- Each environment has one replica of the runtime.
 
 ## Out of scope
 

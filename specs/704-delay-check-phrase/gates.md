@@ -1,9 +1,9 @@
 ---
 feature: 704-delay-check-phrase
 issue: 704
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -45,3 +45,5 @@ as a person's answer or approval.
 - 2027-01-01 — specified from issue 704; standard evidence because the intent and the start request to the voice service change
 - 2027-01-01 — clarify round 1: 2 questions posted about how a refusal of the setting is recognized and what happens if the service does not confirm it
 - 2027-01-01 — agent decision (visual): no mockup and no diagram because no page, text or control changes
+- 2027-01-01 — clarify round 1: 2 answered, 0 deferred. marvinbuss chose option A for Q1 and Q2 in https://github.com/PerfectThymeTech/allegro/pull/706#issuecomment-8292581112 and ranked first that a call never fails because of the setting
+- 2027-01-01 — resumed: issue, cited spec and branch compared, scope and evidence unchanged, nothing to merge from main

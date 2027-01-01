@@ -31,5 +31,5 @@
 
 ## Notes
 
-- Open until clarify round 1 is answered: how a refusal of the setting is recognized (Q1), and
-  what happens if the service doesn't confirm it (Q2).
+- Round 1 is answered. Open until round 2 is answered: whether the second attempt still has the
+  setting if the first one fails for another reason (Q3).
