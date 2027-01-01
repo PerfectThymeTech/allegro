@@ -11,8 +11,8 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2027-01-01
@@ -66,3 +66,6 @@ as a person's answer or approval.
 - 2027-01-01 — scope: before T003, compared the issue, the approved design and the diff of T001 and T002 with the plan. Only the planned files changed, and the scope stays as approved
 - 2027-01-01 — T003: the changed test of the listening rules failed first, because the text named only a question. With the new text in both copies, 20 tests of the console and 62 of the runtime pass, and the text has 2186 bytes instead of 2191
 - 2027-01-01 — the repository check passes for T002 and for T003. The docs check needs a browser that this session has not installed, so its result comes from Project checks, as T002 allows
+- 2027-01-01 — regression {"requirement":"specs/006-modality-aware-agents/research.md#r1-voice-greeting-sequence","test":"code/backend/tests/contract/test_voice_endpoint.py::test_voice_session_greets_after_ready_through_general_commentary","revision":"snapshot:0d638466a3c2c15ef5de92b3d0ba59176510d5dcc53015c8d5ec037fc90be7a5","expected":"The voice is asked to read the greeting exactly as the Welcome agent wrote it and then to listen, and the shipped voice text asks for silence after a greeting, a question and an answer until the caller speaks or the application sends something.","actual":"The voice is asked to read the greeting exactly as the Welcome agent wrote it and then to listen, and the shipped voice text asks for silence after a greeting, a question and an answer until the caller speaks or the application sends something.","result":"pass"}
+- 2027-01-01 — scope: compared the issue, the approved design and the whole diff after T003. Only the files that the plan names changed, no new obligation came up, and the scope stays as approved
+- 2027-01-01 — implementation complete
