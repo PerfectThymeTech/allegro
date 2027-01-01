@@ -6,6 +6,7 @@ The regression itself is in `test_live_second_attempt.py`, which stays as it was
 import asyncio
 import contextlib
 import json
+import selectors
 from concurrent.futures import CancelledError
 from types import SimpleNamespace
 
@@ -358,12 +359,28 @@ def test_no_second_attempt_if_the_begun_session_cannot_be_recorded(
     assert only.closed and voice_start.calls == [False]
 
 
-def test_both_attempts_share_the_ten_seconds_of_one_start(voice_start, monkeypatch):
-    from caller_runtime.adapters import gpt_live
+class JumpingClock(selectors.DefaultSelector):
+    """The time of an event loop that jumps to the next timer instead of waiting for it."""
+
+    now = 0.0
+
+    def select(self, timeout=None):
+        self.now += timeout or 0
+        return super().select(0)
+
+    def loop(self):
+        loop = asyncio.SelectorEventLoop(self)
+        loop.time = lambda: self.now
+        return loop
+
+
+def test_both_attempts_share_the_ten_seconds_of_one_start(voice_start):
+    async def refused_late():
+        await asyncio.sleep(4)
+        return refusal_event()
 
     # With ten seconds of its own, the second attempt would end after 15.
-    monkeypatch.setattr(gpt_live, "SECOND_ATTEMPT_PAUSE_SECONDS", 5.0)
-    voice_start.scripts.extend([{"recv": refusal_event()}, {"recv": never}])
+    voice_start.scripts.extend([{"recv": refused_late}, {"recv": never}])
 
     async def scenario():
         began = asyncio.get_running_loop().time()
@@ -371,7 +388,8 @@ def test_both_attempts_share_the_ten_seconds_of_one_start(voice_start, monkeypat
             await voice_start.start()
         return asyncio.get_running_loop().time() - began
 
-    assert 9.9 <= asyncio.run(scenario()) < 14
+    elapsed = asyncio.run(scenario(), loop_factory=JumpingClock().loop)
+    assert elapsed == pytest.approx(10, abs=0.01)
     assert len(voice_start.sockets) == 2 and voice_start.sockets[1].closed
     failures = [e for e in voice_start.telemetry.events if e["event"] == "test.live.failure"]
     assert [(e["error_class"], e["error_code"]) for e in failures] == [
@@ -472,6 +490,48 @@ def test_nothing_is_sent_if_the_second_write_is_unknown_and_the_slot_is_freed(
     wait_for(freed, timeout=30)
     assert len(endpoint.provider_sockets) == 1
     starts_again(endpoint, 2, "manager-unknown")
+
+
+@pytest.mark.parametrize(
+    "end, failure", [("call-ends", "live_start"), ("start-cancelled", "browser")]
+)
+def test_a_second_attempt_that_is_stored_but_never_sent_frees_the_slot(
+    endpoint, refuse, short_pause, monkeypatch, end, failure
+):
+    container = endpoint.repository._container
+    replace = container.replace_item
+    ended = []
+
+    async def write(*arguments, **options):
+        written = await replace(*arguments, **options)
+        slots = held_slots(container)
+        if not ended and slots and slots[0]["resources"]["live"]["settled"]:
+            # The second attempt is stored, and `begin_attempt` hasn't returned it yet.
+            ended.append(end)
+            if end == "call-ends":
+                endpoint.runtime.admission.fence_local(slots[0]["sessionId"])
+            else:
+                (start,) = endpoint.runtime._starting
+                start.cancel()
+                # The cancellation arrives before the write is confirmed.
+                await asyncio.sleep(0)
+        return written
+
+    monkeypatch.setattr(container, "replace_item", write)
+    refuse([refusal_event()])
+    with (
+        contextlib.suppress(WebSocketDisconnect, asyncio.CancelledError, CancelledError),
+        endpoint.connect() as socket,
+    ):
+        socket.send_json(endpoint.message(1, actor="manager-unsent"))
+        while True:
+            socket.receive_json()
+    assert ended == [end]
+    # Nothing of the second attempt was sent, so no end is missing that the log would report.
+    released(endpoint, failure=failure, unconfirmed=False)
+    (only,) = endpoint.provider_sockets
+    assert only.closed and [event["type"] for event in only.sent] == ["session.start"]
+    starts_again(endpoint, 2, "manager-unsent")
 
 
 def held_slots(container):
