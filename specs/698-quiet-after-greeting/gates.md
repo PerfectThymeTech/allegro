@@ -2,7 +2,7 @@
 feature: 698-quiet-after-greeting
 issue: 698
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
 plan: pending
 tasks: pending
@@ -47,3 +47,4 @@ as a person's answer or approval.
 - 2027-01-01 — clarify round 1: 2 question(s) posted
 - 2027-01-01 — resumed with the maintainer's answers. Compared the corrected issue, its linked specs and the current code: the scope and its impacts stay as recorded
 - 2027-01-01 — clarify round 1: 2 answered, 0 deferred
+- 2027-01-01 — clarify passed after 1 round(s); fresh scan found no remaining questions
