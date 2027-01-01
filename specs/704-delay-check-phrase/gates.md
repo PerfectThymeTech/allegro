@@ -1,7 +1,7 @@
 ---
 feature: 704-delay-check-phrase
 issue: 704
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,5 @@ as a person's answer or approval.
 ## History
 
 - 2027-01-01 — specified from issue 704; standard evidence because the intent and the start request to the voice service change
+- 2027-01-01 — clarify round 1: 2 questions posted about how a refusal of the setting is recognized and what happens if the service does not confirm it
+- 2027-01-01 — agent decision (visual): no mockup and no diagram because no page, text or control changes
