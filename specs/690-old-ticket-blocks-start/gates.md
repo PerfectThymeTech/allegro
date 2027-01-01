@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 0
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -44,3 +44,4 @@ as a person's answer or approval.
 
 - 2027-01-01 — clarify passed after 0 round(s): the full scan found no open choice. Issue 690 decides which tickets count, the longest time, the limit of three seconds, the checks that stay, the four ages of the test and the scope
 - 2027-01-01 — plan written: the fault and the planned fix were tried in a scratch copy outside the repository. research.md has the results and what the trial did not cover
+- 2027-01-01 — tasks written: two tasks, the failing tests and the fix
