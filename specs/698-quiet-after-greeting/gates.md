@@ -1,13 +1,13 @@
 ---
 feature: 698-quiet-after-greeting
 issue: 698
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -53,3 +53,5 @@ as a person's answer or approval.
 - 2027-01-01 — analyze pass 1: 2 findings, F1 MEDIUM and F2 LOW, no open question for a person
 - 2027-01-01 — agent decision Q3 (F1, MEDIUM): the calls of SC-004 are due after the deployment to int and before a release beyond it — principle XVIII asks for the result before a release. Only the timing is worded more clearly, so clarify stays passed
 - 2027-01-01 — agent decision Q4 (F2, LOW): T002 names the docs check as T003 does — it changes a document too
+- 2027-01-01 — clarify round 1 as it was asked and answered: https://github.com/PerfectThymeTech/allegro/blob/7d6fc510e0788ab0d0701b3c8d1dc0f65f007b8f/specs/698-quiet-after-greeting/questions.md
+- 2027-01-01 — analyze passed after 2 pass(es); waiting for approval
