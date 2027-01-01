@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 1
 converge_gap_passes: 1
@@ -78,3 +78,5 @@ as a person's answer or approval.
 - 2027-01-01 — regression {"requirement":"specs/002-multimodal-agent-management/contracts/conversation.md#phase-aware-deadline-policy","test":"code/backend/tests/integration/test_live_second_attempt.py::test_a_call_begins_after_one_refusal_and_ends_as_normal","revision":"snapshot:f445358b6dd52912894c6242c8b44aaae41a33367cf3f28e4e953afcae5a05ce","expected":"A voice start that the service refuses, or whose connection breaks before the session has begun, gets exactly one more attempt within the time that a start has today, and the log shows it.","actual":"A voice start that the service refuses, or whose connection breaks before the session has begun, gets exactly one more attempt within the time that a start has today, and the log shows it.","result":"pass"}
 - 2027-01-01 — implementation complete
 - 2027-01-01 — converge pass 1: compared the whole diff with the spec, plan, tasks and constitution. One gap, critical because constitution III requires matching documentation: docs/runbooks/scaling.md still says that a voice session makes exactly one Live attempt. Next is the repair as T005. The task is in scope and changes no requirement, design or approved task
+- 2027-01-01 — T005: the scaling runbook now describes one Live attempt, or two after a failed start. The table in docs/capacity.md keeps its text, because it records what feature 007 declared and measured at that time. The quick check passed; the docs check needs Chromium and runs in Project checks
+- 2027-01-01 — scope check after T005: documentation only; the issue, the approved design and the diff agree; implementation complete

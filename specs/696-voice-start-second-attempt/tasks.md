@@ -48,6 +48,6 @@ together. Project checks must be green before merge.
 
 ## Phase 4: Convergence
 
-- [ ] T005 CRITICAL: correct `docs/runbooks/scaling.md`, which still says that a voice session makes exactly one Live attempt, per Constitution III (contradicts)
+- [X] T005 CRITICAL: correct `docs/runbooks/scaling.md`, which still says that a voice session makes exactly one Live attempt, per Constitution III (contradicts)
   Say that the start of a voice session makes one Live attempt, or two if the first one fails before the session begins, and link the entry `test.live.second_attempt` in `docs/runbooks/monitoring.md`. The slot still holds one Live closure to settle at the end.
   Check: no page in `docs/` states for today's behavior that there is only one attempt, and `uv run --project code/tools --locked python code/tools/scripts/verify_docs.py` passes; it needs Chromium from `ci.py frontend`, otherwise Project checks runs it.
