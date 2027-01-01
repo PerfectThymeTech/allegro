@@ -1,7 +1,7 @@
 ---
 feature: 704-delay-check-phrase
 issue: 704
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 2
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -61,3 +61,5 @@ as a person's answer or approval.
 - 2027-01-01 — plan updated with one file name; the four tasks were checked against it and need no change
 - 2027-01-01 — analyze passed after 2 pass(es); waiting for approval
 - 2027-01-01 — approval of the design asked as Q8; waiting for a person
+- 2027-01-01 — approved for implementation by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/706#issuecomment-8293279441 for the design of commit e780ad29, including the agent decisions Q4 to Q7 and no visual
+- 2027-01-01 — resumed: issue, cited spec, approved design and full diff compared, scope and standard evidence unchanged, nothing to merge from main. Foundation CI of the draft is cancelled on purpose until all tasks are ticked

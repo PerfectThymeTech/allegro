@@ -2,7 +2,7 @@
 feature: 704-delay-check-phrase
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Approval: analyze round 2
@@ -10,6 +10,9 @@ status: open
 The second analysis pass found nothing. The design to approve is `e780ad2`:
 [spec](https://github.com/PerfectThymeTech/allegro/blob/e780ad2946658a06d90818bbec11d37edf992abf/specs/704-delay-check-phrase/spec.md), [plan](https://github.com/PerfectThymeTech/allegro/blob/e780ad2946658a06d90818bbec11d37edf992abf/specs/704-delay-check-phrase/plan.md) and
 [tasks](https://github.com/PerfectThymeTech/allegro/blob/e780ad2946658a06d90818bbec11d37edf992abf/specs/704-delay-check-phrase/tasks.md). It has 4 tasks, and there is no code yet.
+
+Approved on 2027-01-01 (option A) in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/706#issuecomment-8293279441).
 
 ### Analysis scan
 
