@@ -1,13 +1,13 @@
 ---
 feature: 690-old-ticket-blocks-start
 issue: 690
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 0
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 0
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -47,3 +47,5 @@ as a person's answer or approval.
 - 2027-01-01 — tasks written: two tasks, the failing tests and the fix
 - 2027-01-01 — analyze pass 1: 1 finding, F1 (MEDIUM). No test covers that a ticket of another session does not count for the time limit of a connection
 - 2027-01-01 — agent decision Q1 (F1, MEDIUM): add this test to T001 — removing the check of the session broke no test in the trial, and the check decides whose ticket sets the limit
+- 2027-01-01 — analyze passed after 2 pass(es): no open finding, 2 tasks, all requirements covered; waiting for approval
+- 2027-01-01 — approval requested in Q2 for the design at 8371783
