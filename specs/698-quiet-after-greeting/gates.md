@@ -76,3 +76,4 @@ as a person's answer or approval.
 - 2027-01-01 — implementation complete, with T004
 - 2027-01-01 — the repository check passes on the commit with T004, with 1712 tests passed and 12 skipped. Pass 2 has to compare everything once more
 - 2027-01-01 — paused in converge after pass 1: session time budget
+- 2027-01-01 — resumed: converge pass 2. Compared the issue with its correction, the approval, the approved design and the whole diff. Nothing changed in the scope, and the maintainer wrote that the code needs no change
