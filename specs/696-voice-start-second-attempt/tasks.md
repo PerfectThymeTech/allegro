@@ -12,7 +12,7 @@ ledger, not here. "Quick check" means
 
 **Independent test**: The regression of T001.
 
-- [ ] T001 [US1] Reproduce `phase-aware-deadline-policy` (FR-001) with `code/backend/tests/integration/test_live_second_attempt.py::test_a_call_begins_after_one_refusal_and_ends_as_normal`; expected failure: the call gets an error with `upstream_unavailable` instead of `ready`; fix task T002
+- [X] T001 [US1] Reproduce `phase-aware-deadline-policy` (FR-001) with `code/backend/tests/integration/test_live_second_attempt.py::test_a_call_begins_after_one_refusal_and_ends_as_normal`; expected failure: the call gets an error with `upstream_unavailable` instead of `ready`; fix task T002
   Use the composed runtime with a voice service that answers the first start with an `error` event with the code `model_not_deployed` and accepts the second. Expect `ready`, two connections, a normal end after a stop, and no failure entry in the log (FR-007).
   Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/integration/test_live_second_attempt.py` fails for this reason only.
 - [ ] T002 [US1] Fix `phase-aware-deadline-policy` (FR-001 to FR-005, FR-007 to FR-009) in `code/backend/src/caller_runtime/adapters/gpt_live.py`, `code/backend/src/caller_runtime/services/admission.py` and `code/backend/src/caller_runtime/adapters/admission_repository.py`; rerun `code/backend/tests/integration/test_live_second_attempt.py::test_a_call_begins_after_one_refusal_and_ends_as_normal`

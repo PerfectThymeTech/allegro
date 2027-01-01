@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -64,3 +64,4 @@ as a person's answer or approval.
 - 2027-01-01 — approval question Q11 posted for the design revision 34210c6
 - 2027-01-01 — approved for implementation by @marvinbuss: answer Q11 A for the design revision 34210c6, https://github.com/PerfectThymeTech/allegro/pull/697#issuecomment-8284272944; also confirms the agent decisions Q4 to Q10
 - 2027-01-01 — scope compared on resume: issue 696, the cited contracts and the approved design are unchanged, and the branch holds only feature artifacts; the same comment says that Project checks of a draft is stopped until all tasks are ticked and is recorded as pending
+- 2027-01-01 — reproduction {"requirement":"specs/002-multimodal-agent-management/contracts/conversation.md#phase-aware-deadline-policy","test":"code/backend/tests/integration/test_live_second_attempt.py::test_a_call_begins_after_one_refusal_and_ends_as_normal","revision":"snapshot:079ff84e0aae5f5df224630a1be4768cb806a3f4138c4257414d3794e6be5ca1","expected":"A voice start that the service refuses, or whose connection breaks before the session has begun, gets exactly one more attempt within the time that a start has today, and the log shows it.","actual":"After one refusal with model_not_deployed the call got an error with upstream_unavailable instead of ready, and there was no second attempt.","result":"fail"}
