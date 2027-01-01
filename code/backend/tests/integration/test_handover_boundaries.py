@@ -320,7 +320,7 @@ async def test_an_injected_tool_result_changes_no_handoff_tool_or_instruction(
     after = streamed(requests)[-1]
     assert INJECTION in json.dumps(after["input"])
     # Only the request to say once that this is an AI is gone (feature 604).
-    first = before["instructions"].removesuffix("\n\n" + answer_request())
+    first = before["instructions"].replace("\n\n" + answer_request(), "")
     assert after["instructions"] == first
     assert {tool["name"] for tool in after["tools"]} == {tool["name"] for tool in before["tools"]}
     assert handover_tools(after) == handover_tools(before)
