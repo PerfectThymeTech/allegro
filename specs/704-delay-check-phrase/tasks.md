@@ -29,7 +29,7 @@ call. Both come in one commit, because the setting alone could stop every call.
 
 **Independent test**: The tests of T003.
 
-- [ ] T003 [US2] Prove the remaining cases (FR-003 to FR-006, FR-008, FR-010) in `code/backend/tests/integration/test_acknowledgement_delay.py`
+- [X] T003 [US2] Prove the remaining cases (FR-003 to FR-006, FR-008, FR-010) in `code/backend/tests/integration/test_acknowledgement_delay.py`
   Another reason: another named part, each known code in both spellings, an unknown code, and a connection that breaks. Before the first acceptance, the second attempt goes without the setting, and the next call asks for it again. After it, both attempts ask for it. A refusal in a form that isn't recognized counts as another reason, so the call begins.
   A refusal counts as caused by the setting if only the text names it, or if it comes with the code of a refused sign-in. It also turns the setting off after an earlier acceptance, if too little time is left for a second attempt, and if the second attempt fails. Two starts that are refused at the same time each begin at their second attempt. A new runtime asks for the setting again. The voice of a simulated caller follows the same rules and shares what the replica remembers.
   A time that the service reports unasked is accepted. An answer with another voice, model or text still ends the start after one attempt. Correct T002's code if a test finds a fault.

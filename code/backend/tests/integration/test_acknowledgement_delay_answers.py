@@ -1,12 +1,19 @@
-"""What a voice start does with each answer to its wait before "let me check" (issue 704)."""
+"""What a voice start does with each answer to its wait before "let me check" (issue 704).
+
+The regression itself is in `test_acknowledgement_delay.py`, which stays as it was when it failed.
+"""
 
 import json
 
 import pytest
 
+from caller_runtime.adapters.gpt_live import GptLiveProtocol
+from tests.contract import test_caller_voice_endpoint as simulated
 from tests.contract.test_voice_endpoint import (
     authority_slots,
+    greeting_events,
     next_event,
+    refusal,
     wait_for,
     wait_for_failed_greeting,
 )
@@ -79,14 +86,25 @@ def asked(sockets):
 
 def call(endpoint, number):
     """One call that begins and ends as normal; return what each of its attempts asked for."""
-    before = len(endpoint.provider_sockets)
+    before, greeted = len(endpoint.provider_sockets), len(greeting_events(endpoint))
     with endpoint.connect() as socket:
         socket.send_json(endpoint.message(number))
         ready = socket.receive_json()
         assert ready["type"] == "ready", ready
-        wait_for_failed_greeting(endpoint, sessions=number)
+        wait_for_failed_greeting(endpoint, sessions=greeted + 1)
         socket.send_json({"type": "stop", "sequence": 1, "sessionId": ready["sessionId"]})
         assert next_event(socket, "ended")["code"] == "stopped"
+    wait_for(lambda: not authority_slots(endpoint), timeout=10)
+    return asked(endpoint.provider_sockets[before:])
+
+
+def failed_call(endpoint, number):
+    """One call that the service doesn't begin; return what each of its attempts asked for."""
+    before = len(endpoint.provider_sockets)
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(number))
+        errors, _code = refusal(socket)
+    assert [error["code"] for error in errors] == ["upstream_unavailable"]
     wait_for(lambda: not authority_slots(endpoint), timeout=10)
     return asked(endpoint.provider_sockets[before:])
 
@@ -108,3 +126,222 @@ def test_a_call_begins_whatever_the_service_answers(
     answers(answer)
     assert call(endpoint, 1) == attempts
     assert call(endpoint, 2) == next_call
+
+
+OTHER_CODES = [
+    "model_not_deployed",
+    "ModelNotDeployed",
+    "model_not_found",
+    "ModelNotFound",
+    "deployment_not_found",
+    "DeploymentNotFound",
+    "rate_limit_exceeded",
+    "RateLimitExceeded",
+    "rate_limit_reached",
+    "RateLimitReached",
+    "too_many_requests",
+    "TooManyRequests",
+    "insufficient_quota",
+    "InsufficientQuota",
+    "quota_exceeded",
+    "QuotaExceeded",
+    "server_error",
+    "ServerError",
+    "internal_error",
+    "InternalError",
+    "internal_server_error",
+    "InternalServerError",
+    "service_unavailable",
+    "ServiceUnavailable",
+    "invalid_api_key",
+    "InvalidApiKey",
+    "authentication_error",
+    "AuthenticationError",
+    "permission_error",
+    "PermissionError",
+    "permission_denied",
+    "PermissionDenied",
+    "unauthorized",
+    "Unauthorized",
+    "forbidden",
+    "Forbidden",
+]
+INVALID = {"type": "invalid_request_error"}
+
+
+@pytest.mark.parametrize(
+    "detail,because_of_the_wait",
+    [
+        ({"param": DELAY}, True),
+        ({"code": "something_else", "message": f"Unknown parameter: '{DELAY}'."}, True),
+        ({"param": f"session.delegation.{DELAY}", "code": "forbidden"}, True),
+        (INVALID, True),
+        (INVALID | {"param": "session.delegation"}, True),
+        (INVALID | {"param": None, "code": None}, True),
+        ({"code": "unknown_parameter"}, True),
+        ({"code": "UnsupportedParameter"}, True),
+        ({"code": "BadRequest"}, True),
+        (INVALID | {"param": "session.audio.output.voice"}, False),
+        *((INVALID | {"code": code}, False) for code in OTHER_CODES),
+        ({"code": "something_else"}, False),
+        ({"code": 400, "param": ["session"], "message": None}, False),
+        ({}, False),
+    ],
+)
+def test_an_error_names_the_wait_or_another_reason(detail, because_of_the_wait):
+    error = json.dumps({"type": "error", "error": {"message": PRIVATE} | detail})
+    for asks in (True, False):
+        protocol = GptLiveProtocol(
+            instructions="Synthetic", voice="marin", acknowledgement_delay=asks
+        )
+        with pytest.raises(ValueError):
+            protocol.accept(error)
+        # An attempt without the wait can't be refused because of it.
+        assert protocol.delay_refused is (asks and because_of_the_wait)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        refused(type="invalid_request_error", param="session.audio.output.voice"),
+        refused(code="rate_limit_exceeded"),
+        refused(code="something_else"),
+        lambda start: ConnectionResetError(PRIVATE),
+    ],
+    ids=["another-part", "known-code", "unknown-form", "broken-connection"],
+)
+def test_a_start_refused_for_another_reason_keeps_the_wait_once_it_was_accepted(
+    endpoint, answers, short_pause, answer
+):
+    answers(answer)
+    assert call(endpoint, 1) == [800, None]
+    assert call(endpoint, 2) == [800]
+    answers(answer)
+    assert call(endpoint, 3) == [800, 800]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        refused(code="something_else", message=f"Unknown parameter: '{DELAY}'."),
+        refused(code="forbidden", param=f"session.delegation.{DELAY}"),
+    ],
+    ids=["only-in-the-text", "with-a-sign-in-code"],
+)
+def test_a_refusal_that_names_the_wait_turns_it_off(endpoint, answers, short_pause, answer):
+    answers(answer)
+    assert call(endpoint, 1) == [800, None]
+    assert call(endpoint, 2) == [None]
+
+
+def test_a_refusal_turns_the_wait_off_after_an_earlier_acceptance(endpoint, answers, short_pause):
+    assert call(endpoint, 1) == [800]
+    answers(NAMED)
+    assert call(endpoint, 2) == [800, None]
+    assert call(endpoint, 3) == [None]
+
+
+@pytest.mark.parametrize(
+    "script,attempts",
+    [([NAMED], [800]), ([NAMED, refused(code="server_error")], [800, None])],
+    ids=["too-little-time", "second-attempt-fails"],
+)
+def test_a_start_that_fails_after_the_refusal_still_turns_the_wait_off(
+    endpoint, answers, short_pause, monkeypatch, script, attempts
+):
+    from caller_runtime.adapters import gpt_live
+
+    if len(attempts) == 1:
+        monkeypatch.setattr(gpt_live, "SECOND_ATTEMPT_PAUSE_SECONDS", 11.0)
+    answers(*script)
+    assert failed_call(endpoint, 1) == attempts
+    assert call(endpoint, 2) == [None]
+
+
+def test_two_starts_refused_at_the_same_time_both_begin(
+    endpoint, live_case, short_pause, monkeypatch
+):
+    socket_type = type(live_case[3])
+    send, waiting = socket_type.send, []
+
+    async def both_refused(self, raw):
+        """Answer the first two starts only when both have arrived."""
+        event = json.loads(raw)
+        if event["type"] != "session.start" or len(waiting) == 2:
+            return await send(self, raw)
+        self.sent.append(event)
+        waiting.append(self)
+        if len(waiting) == 2:
+            for socket in waiting:
+                await socket.events.put(NAMED(event))
+
+    monkeypatch.setattr(socket_type, "send", both_refused)
+    with endpoint.connect() as one, endpoint.connect() as other:
+        one.send_json(endpoint.message(1, actor="manager-one"))
+        other.send_json(endpoint.message(2, actor="manager-other"))
+        ready = [socket.receive_json() for socket in (one, other)]
+        assert [event["type"] for event in ready] == ["ready", "ready"], ready
+        assert asked(endpoint.provider_sockets) == [800, 800, None, None]
+        wait_for_failed_greeting(endpoint, sessions=2)
+        for socket, event in zip((one, other), ready, strict=True):
+            socket.send_json({"type": "stop", "sequence": 1, "sessionId": event["sessionId"]})
+            assert next_event(socket, "ended")["code"] == "stopped"
+    wait_for(lambda: not authority_slots(endpoint), timeout=10)
+
+
+@pytest.mark.parametrize("runtime", ["first", "restarted"])
+def test_a_new_runtime_asks_again(endpoint, answers, short_pause, runtime):
+    """Each case has its own runtime in the same process, and the first one ends refused."""
+    answers(NAMED)
+    assert call(endpoint, 1) == [800, None]
+    assert call(endpoint, 2) == [None]
+
+
+def test_a_simulated_caller_follows_the_same_rules_and_shares_what_was_learned(
+    endpoint, answers, short_pause
+):
+    answers(NAMED)
+    with simulated.connect(endpoint) as socket:
+        ready = simulated.opened(endpoint, socket)
+        simulated.send(socket, ready, 1, "stop")
+        assert simulated.until(socket, "ended")
+    simulated.released(endpoint)
+    assert asked(endpoint.provider_sockets) == [800, None]
+    assert call(endpoint, 2) == [None]
+
+
+def test_a_time_that_the_service_reports_unasked_is_accepted(endpoint, answers, short_pause):
+    answers(NAMED, begun(**{DELAY: 0}))
+    assert call(endpoint, 1) == [800, None]
+
+
+def changed(**parts):
+    """The service begins the session with other parts than the ones asked for."""
+
+    def answer(start):
+        event = json.loads(live_started(start, "sess-case-fixture"))
+        event["session"] |= parts
+        return json.dumps(event)
+
+    return answer
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        changed(audio={"output": {"voice": "cedar"}}),
+        changed(model="another-model"),
+        changed(instructions="Another text"),
+        begun(type="server"),
+        begun(another_setting=1),
+    ],
+    ids=["voice", "model", "text", "delegation", "another-setting"],
+)
+def test_any_other_change_still_ends_the_start_after_one_attempt(
+    endpoint, answers, short_pause, answer
+):
+    answers(answer)
+    assert failed_call(endpoint, 1) == [800]
+    # It says nothing about the wait.
+    answers(refused(code="server_error"))
+    assert call(endpoint, 2) == [800, None]
