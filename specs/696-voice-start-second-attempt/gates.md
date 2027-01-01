@@ -4,8 +4,8 @@ issue: 696
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -47,3 +47,7 @@ as a person's answer or approval.
 - 2027-01-01 — clarify round 1: 3 answered, 0 deferred
 - 2027-01-01 — agent decision (clarify): no second attempt if the first connection can't be closed — otherwise two connections of one call could be open at once
 - 2027-01-01 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2027-01-01 — spec corrected before the plan: a trial outside the repository showed that two existing tests expect a single connection, not one (SC-004); no requirement or answer changed, clarify reopened for a fresh scan
+- 2027-01-01 — clarify passed again after the correction of SC-004; fresh scan found no remaining questions
+- 2027-01-01 — plan created with research, data model, contract and quickstart; the design was tried in a copy outside the repository
+- 2027-01-01 — tasks created: 4 tasks in 3 story phases

@@ -24,7 +24,7 @@ today. The caller only notices a slightly later greeting.
   },
   "impact": {
     "internalOnly": {"value": "no", "fact": "Calls that end with an error today can begin, and operators see a new entry in the log."},
-    "intentChanged": {"value": "yes", "fact": "No earlier spec asks for a second attempt of a voice start; an existing test even expects exactly one connection."},
+    "intentChanged": {"value": "yes", "fact": "No earlier spec asks for a second attempt of a voice start; two existing tests even expect exactly one connection."},
     "interaction": {"value": "no", "fact": "No page, text or control changes. The greeting only comes a little later after a refused start."},
     "interface": {"value": "yes", "fact": "The log gets a documented entry for a start that needed the second attempt. Messages between browser, console and runtime stay."},
     "data": {"value": "yes", "fact": "The stored record of a running call can hold two voice starts, and the first must be settled before the second begins. Its fields stay."},
@@ -187,8 +187,8 @@ unreliable voice model although its calls work.
 - **SC-002**: In automated tests, no start makes more than two attempts, and every case of
   FR-002 makes exactly one.
 - **SC-003**: Every start with a second attempt has exactly one entry about it in the log.
-- **SC-004**: All existing tests of voice starts pass unchanged, except the one that expects
-  a single connection after a broken one.
+- **SC-004**: All existing tests of voice starts pass unchanged, except two that expect a
+  single connection: one after a connection that can't be opened, one after a refusal.
 
 ## Assumptions
 
