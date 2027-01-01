@@ -176,10 +176,9 @@ text, for each voice model, and compare the instructions that are sent.
 - **SC-003**: Every shipped text of an earlier release gets the words of each voice model,
   and an own text is identical to the stored one.
 - **SC-004**: After the deployment to `int` and before a release beyond it, 20 calls there
-  with GPT-Live 1.1 in which the caller
-  stays silent after the greeting, and the usual 20 callers, have no words that nobody gave
-  the voice. The greeting is heard in all 40, in the written words, and a silent caller is
-  still asked whether they are there.
+  with GPT-Live 1.1 in which the caller stays silent after the greeting, and the usual 20
+  callers, have no words that nobody gave the voice. The greeting is heard in all 40, in the
+  written words, and a silent caller is still asked whether they are there.
 
 ## Assumptions
 
