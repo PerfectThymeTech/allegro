@@ -1069,6 +1069,7 @@ def test_text_executor_applies_an_sdk_handoff_and_the_destination_sees_everythin
         assert requests[1]["instructions"] == expected
         # Only a call has a voice that may have said something already.
         assert not any(ALREADY_SAID in request["instructions"] for request in requests)
+        assert not any("fifty, five zero" in request["instructions"] for request in requests)
         # No reset and no context filter: the destination continues with the full input (FR-007).
         target = requests[1]["input"]
         assert "Synthetic original source-only detail" in json.dumps(target)

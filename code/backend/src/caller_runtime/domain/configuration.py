@@ -285,12 +285,16 @@ ANSWER_NOW_PASSED_ON = (
     "Answer the caller now: this request can't go to another agent any more, and you can't use a "
     "tool for it. Say what you can't do and what you can."
 )
-# Before those, for the agents in a call: the voice speaks before the answer is there.
+# Before those, for the agents in a call: the voice speaks before the answer is there. The note
+# also says how to read a number that the caller says twice (feature 705).
 ALREADY_SAID = (
     'Whatever "[Voice assistant, spoken]" already said in reply to the caller\'s current request '
     "counts as said: don't repeat it. If the caller asks whether they talk to a person, say once "
     "that you are an AI, unless the voice already said so in reply (a greeting doesn't count), and "
-    "answer the rest. If nothing is left, ask in a few words how you can help."
+    "answer the rest. If nothing is left, ask in a few words how you can help. "
+    'A number said in full and then digit by digit is one number: "fifty, five zero" is 50, not '
+    "550. If the two don't match, first ask once which is meant; after a correction, only the "
+    "corrected number counts."
 )
 REQUEST_NOTES = (PASSED_ON, ANSWER_NOW, ANSWER_NOW_PASSED_ON, ALREADY_SAID)
 
