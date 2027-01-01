@@ -8,6 +8,8 @@ application lines; none of them come from configuration.
 import re
 from typing import Final
 
+from caller_runtime.domain.caller_voice import READ_END, READ_START, readable
+
 PART_BYTES: Final = 500
 # GPT-Live repeats a sentence it gets quietly, so this is an instruction (feature 542).
 QUIET_HANDOVER: Final = (
@@ -28,6 +30,8 @@ REST_NOTE: Final = (
     "Tell the caller the following. It continues the answer you have begun: do not repeat what "
     "you have said, and do not mention waiting, checking or ongoing work afterwards.\n\n"
 )
+# After a greeting, because GPT-Live can go on by itself (issue 698).
+THEN_LISTEN: Final = " Then stop and listen: the caller has the next turn."
 # For the next agent step, right after what the caller heard before a tool or a handover. It has
 # fixed text only: the application's authority never covers words of an agent or a caller.
 HEARD_LINE: Final = (
@@ -81,6 +85,17 @@ def answer_parts(reply: str, note: str = ANSWER_NOTE) -> list[str]:
     first = split_reply(reply.lstrip(), PART_BYTES - len(note.encode("utf-8")))[:1]
     rest = split_reply(reply.lstrip()[len("".join(first)) :])
     return [part for part in (*first, *rest) if part.strip()]
+
+
+def greeting_parts(greeting: str) -> list[str]:
+    """The parts of a greeting to read exactly as written; the last one asks the voice to listen."""
+    room = PART_BYTES - len((READ_START + READ_END + THEN_LISTEN).encode("utf-8"))
+    parts = [
+        f"{READ_START}{part}{READ_END}"
+        for part in split_reply(readable(greeting), room)
+        if part.strip()
+    ]
+    return [*parts[:-1], parts[-1] + THEN_LISTEN] if parts else []
 
 
 def first_sentence(text: str, start: int = 0) -> str:

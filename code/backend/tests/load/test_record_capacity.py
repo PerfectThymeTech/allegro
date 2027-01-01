@@ -30,6 +30,7 @@ from caller_runtime.observability import Telemetry
 from caller_runtime.services import conversation as conversation_service
 from caller_runtime.services.idle_question import IdleQuestion
 from caller_runtime.services.record_writer import MAX_PENDING, RecordWriter
+from caller_runtime.services.speech_parts import greeting_parts
 from caller_runtime.services.text_conversation import TextConversationService, TurnRecording
 from tests.contract.test_status_endpoint import AUTH, Workload, build, counting
 from tests.contract.test_text_endpoint import (
@@ -540,7 +541,8 @@ class VoiceClient:
         requests = [f"request-{n}" for n in range(1, len(expected_audio) + 1)]
         assert self.session.calls == ["greeting", *requests]
         assert provider.audio == expected_audio
-        assert provider.replies == [(None, "Welcome.")] + [(r, f"Answer {r}.") for r in requests]
+        (greeting,) = greeting_parts("Welcome.")
+        assert provider.replies == [(None, greeting)] + [(r, f"Answer {r}.") for r in requests]
         controls = [e for e in self.output if isinstance(e, dict)]
         assert [e["fragment"] for e in controls if e["type"] == "transcript.delta"] == [
             text for _, text in provider.replies

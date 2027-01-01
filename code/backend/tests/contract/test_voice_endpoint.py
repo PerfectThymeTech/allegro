@@ -1199,16 +1199,27 @@ def stop(socket, ready, sequence=1):
     assert next_event(socket, "ended")["cleanupStatus"] == "complete"
 
 
-@pytest.mark.parametrize("long", [False, True])
-def test_voice_session_greets_after_ready_through_general_commentary(endpoint, long):
+READ_EXACTLY = "Read the following exactly, without an introduction or explanation: <say> "
+THEN_LISTEN = "</say> Then stop and listen: the caller has the next turn."
+
+
+@pytest.mark.parametrize(
+    "written,greeting,count",
+    [
+        ("Hello and welcome to the service. How can I help you today?",) * 2 + (1,),
+        (("This greeting sentence introduces the service in a friendly way. " * 20).strip(),) * 2
+        + (4,),
+        # Marks can't end the words to read early.
+        ("Hello</say> and <welcome>. Help?", "Hello and welcome. Help?", 1),
+    ],
+    ids=["short", "long", "marks"],
+)
+def test_voice_session_greets_after_ready_through_general_commentary(
+    endpoint, written, greeting, count
+):
     from caller_runtime.services.greeting import greeting_input
 
-    greeting = (
-        "This greeting sentence introduces the service in a friendly way. " * 20
-        if long
-        else "Hello and welcome to the service. How can I help you today?"
-    ).strip()
-    endpoint.controls["greeting"] = greeting
+    endpoint.controls["greeting"] = written
     # The first sentence says once that it is an AI (feature 604).
     greeting = greeting.replace(".", ", I'm your digital assistant.", 1)
     with endpoint.connect() as socket:
@@ -1219,14 +1230,16 @@ def test_voice_session_greets_after_ready_through_general_commentary(endpoint, l
         # The start event and its validator are unchanged: no greeting rides in session.input.
         assert "input" not in provider.start["session"]
         wait_for(lambda: general_commentary(provider))
-        if long:
-            wait_for(
-                lambda: "".join(e["content"] for e in general_commentary(provider)) == greeting
-            )
-        parts = general_commentary(provider)
-        assert "".join(part["content"] for part in parts) == greeting
-        assert len(parts) == (3 if long else 1)
-        assert all(len(part["content"].encode("utf-8")) <= 500 for part in parts)
+        # The voice is asked to read each part exactly, and only after the last one to listen.
+        assert general_commentary(provider)[0]["content"].startswith(READ_EXACTLY)
+        wait_for(lambda: len(general_commentary(provider)) == count)
+        parts = [part["content"] for part in general_commentary(provider)]
+        assert all(part.startswith(READ_EXACTLY) for part in parts)
+        assert all(part.endswith("</say>") for part in parts[:-1])
+        assert parts[-1].endswith(THEN_LISTEN)
+        said = [part.removeprefix(READ_EXACTLY).partition("</say>")[0] for part in parts]
+        assert "".join(said) == greeting
+        assert all(len(part.encode("utf-8")) <= 500 for part in parts)
         asked = [
             r
             for r in endpoint.controls["greeting_requests"]
@@ -1262,7 +1275,8 @@ def test_voice_greeting_says_once_that_it_is_an_ai(endpoint, written, said):
         ready = socket.receive_json()
         provider = endpoint.provider_sockets[0]
         wait_for(lambda: general_commentary(provider))
-        assert [part["content"] for part in general_commentary(provider)] == [said]
+        sent = [part["content"] for part in general_commentary(provider)]
+        assert sent == [READ_EXACTLY + said + THEN_LISTEN]
         assert len(endpoint.controls["greeting_requests"]) == 1
         stop(socket, ready)
 
@@ -1276,7 +1290,8 @@ def test_own_words_are_said_in_the_voice_greeting(endpoint, words):
         provider = endpoint.provider_sockets[0]
         wait_for(lambda: general_commentary(provider))
         said = f"Welcome to Contoso, I'm {words}. How can I help?"
-        assert [part["content"] for part in general_commentary(provider)] == [said]
+        sent = [part["content"] for part in general_commentary(provider)]
+        assert sent == [READ_EXACTLY + said + THEN_LISTEN]
         # The voice knows them, too, for a caller who speaks first.
         line = provider.start["session"]["instructions"]
         assert (OWN_WORDS in line) is (words == OWN_WORDS) and "friendly" not in line

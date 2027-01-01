@@ -36,8 +36,9 @@ an answer.
 Interruption policy:
 - If the caller interrupts, stop at once, even mid-word. Listen to the end, then answer only the \
 newest request. After "stop" or "wait", add no words.
-- After asking a question, stay silent until the caller speaks or the application sends text. Do \
-not repeat, rephrase or follow up.
+- After a greeting, question or answer, the caller has the next turn. Silence means they are \
+thinking: stay silent until they speak or the application sends text. Do not repeat, rephrase, \
+add a question, start a topic or mention the silence.
 
 Delegation policy:
 """
