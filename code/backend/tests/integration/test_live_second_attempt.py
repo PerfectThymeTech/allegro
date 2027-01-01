@@ -4,7 +4,12 @@ import json
 
 import pytest
 
-from tests.contract.test_voice_endpoint import authority_slots, next_event, wait_for
+from tests.contract.test_voice_endpoint import (
+    authority_slots,
+    next_event,
+    wait_for,
+    wait_for_failed_greeting,
+)
 from tests.contract.test_voice_endpoint import endpoint as endpoint
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
 from tests.unit.test_admission import admission_case as admission_case
@@ -52,6 +57,8 @@ def test_a_call_begins_after_one_refusal_and_ends_as_normal(endpoint, refuse):
         ready = socket.receive_json()
         assert ready["type"] == "ready", ready
         assert len(endpoint.provider_sockets) == 2
+        # A stop during the greeting's request would first report a pending cleanup.
+        wait_for_failed_greeting(endpoint)
         socket.send_json({"type": "stop", "sequence": 1, "sessionId": ready["sessionId"]})
         assert next_event(socket, "ended")["code"] == "stopped"
     wait_for(lambda: not authority_slots(endpoint), timeout=10)
