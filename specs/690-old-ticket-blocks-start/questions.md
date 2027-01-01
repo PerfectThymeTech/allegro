@@ -2,7 +2,7 @@
 feature: 690-old-ticket-blocks-start
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval

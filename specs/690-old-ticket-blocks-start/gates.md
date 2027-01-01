@@ -1,7 +1,7 @@
 ---
 feature: 690-old-ticket-blocks-start
 issue: 690
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 0
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -49,3 +49,4 @@ as a person's answer or approval.
 - 2027-01-01 — agent decision Q1 (F1, MEDIUM): add this test to T001 — removing the check of the session broke no test in the trial, and the check decides whose ticket sets the limit
 - 2027-01-01 — analyze passed after 2 pass(es): no open finding, 2 tasks, all requirements covered; waiting for approval
 - 2027-01-01 — approval requested in Q2 for the design at 8371783
+- 2027-01-01 — approved for implementation by marvinbuss (Q2: A, design 8371783, with agent decision Q1 and the choices that the question names): https://github.com/PerfectThymeTech/allegro/pull/691#issuecomment-8280605982
