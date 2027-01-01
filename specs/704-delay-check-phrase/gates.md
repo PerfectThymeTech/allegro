@@ -1,7 +1,7 @@
 ---
 feature: 704-delay-check-phrase
 issue: 704
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 1
 plan: pending
@@ -49,3 +49,4 @@ as a person's answer or approval.
 - 2027-01-01 — resumed: issue, cited spec and branch compared, scope and evidence unchanged, nothing to merge from main
 - 2027-01-01 — agent decision Q4: without a named part, a known code with its own cause or a broken connection is another reason, an unknown invalid request counts as the setting. Giving up the setting costs less than failed calls
 - 2027-01-01 — agent decision Q5: a time that the service reports for a start without the setting is accepted without a log entry, because nothing was asked for
+- 2027-01-01 — clarify round 2: 1 question asked as P706C2. Two attempts at most, keeping the setting after another refusal, and never failing because of it cannot all hold before the service has accepted the setting once
