@@ -410,7 +410,9 @@ def test_a_call_greets_in_its_language(endpoint, runtime_revision_v2, language, 
         wait_for(lambda: general_commentary(provider))
     # The model left out that it is an AI: the call says it once, in its language.
     assert [event["content"] for event in general_commentary(provider)] == [
-        f"Synthetic greeting, {words}."
+        "Read the following exactly, without an introduction or explanation: "
+        f"<say> Synthetic greeting, {words}.</say> "
+        "Then stop and listen: the caller has the next turn."
     ]
     start = f"Start in {language}."
     assert start in provider.start["session"]["instructions"]

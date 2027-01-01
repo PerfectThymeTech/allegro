@@ -1275,7 +1275,8 @@ def test_voice_greeting_says_once_that_it_is_an_ai(endpoint, written, said):
         ready = socket.receive_json()
         provider = endpoint.provider_sockets[0]
         wait_for(lambda: general_commentary(provider))
-        assert [part["content"] for part in general_commentary(provider)] == [said]
+        sent = [part["content"] for part in general_commentary(provider)]
+        assert sent == [READ_EXACTLY + said + THEN_LISTEN]
         assert len(endpoint.controls["greeting_requests"]) == 1
         stop(socket, ready)
 
@@ -1289,7 +1290,8 @@ def test_own_words_are_said_in_the_voice_greeting(endpoint, words):
         provider = endpoint.provider_sockets[0]
         wait_for(lambda: general_commentary(provider))
         said = f"Welcome to Contoso, I'm {words}. How can I help?"
-        assert [part["content"] for part in general_commentary(provider)] == [said]
+        sent = [part["content"] for part in general_commentary(provider)]
+        assert sent == [READ_EXACTLY + said + THEN_LISTEN]
         # The voice knows them, too, for a caller who speaks first.
         line = provider.start["session"]["instructions"]
         assert (OWN_WORDS in line) is (words == OWN_WORDS) and "friendly" not in line
