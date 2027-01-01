@@ -628,8 +628,10 @@ Every conversation says once at the start that it is an AI, in voice and text (f
 - **When somebody asks.** The voice assistant may answer "Am I talking to a person?" before the
   agent does. In a call, the instructions of each agent step, except the goodbye, therefore say
   that words marked `[Voice assistant, spoken]` in reply to the current request count as said
-  (feature 674). If nothing else was asked, the agent asks briefly how it can help. In a text
-  conversation, the agent gives the answer itself.
+  (feature 674). If the voice assistant hasn't answered this question, the agent says once that it
+  is an AI, together with the rest of its answer. A greeting, or words such as "Sure, I'll check
+  that.", don't count as that answer (feature 705). If nothing else was asked, the agent asks
+  briefly how it can help. In a text conversation, the agent gives the answer itself.
 - **Languages.** The runtime adds the words in English or German, matching the greeting. If it
   can't tell the language, it adds the English words. An editor's own words in the other one of the
   two languages give way to the default words.

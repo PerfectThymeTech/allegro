@@ -288,8 +288,9 @@ ANSWER_NOW_PASSED_ON = (
 # Before those, for the agents in a call: the voice speaks before the answer is there.
 ALREADY_SAID = (
     'Whatever "[Voice assistant, spoken]" already said in reply to the caller\'s current request '
-    "counts as said: don't repeat it. If it already answered whether the caller talks to a person, "
-    "answer only the rest. If nothing is left, ask in a few words how you can help."
+    "counts as said: don't repeat it. If the caller asks whether they talk to a person, say once "
+    "that you are an AI, unless the voice already said so in reply (a greeting doesn't count), and "
+    "answer the rest. If nothing is left, ask in a few words how you can help."
 )
 REQUEST_NOTES = (PASSED_ON, ANSWER_NOW, ANSWER_NOW_PASSED_ON, ALREADY_SAID)
 
