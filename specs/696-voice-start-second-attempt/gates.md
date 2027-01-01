@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 2
 converge_gap_passes: 1
@@ -95,3 +95,6 @@ as a person's answer or approval.
 - 2027-01-01 — review finding on a second attempt that is stored but not returned: a new test lets the call end, or cancels the start, between the write and the check in begin_attempt. On the old code both cases fail and the slot stays held until the sweep; with the repair of begin_attempt both pass and the close releases it. The first voice attempt of a call has the same gap on the main branch; it is outside this request and unchanged
 - 2027-01-01 — review finding on the time limit: the test now runs on a clock that jumps to the next timer and expects exactly ten seconds; with a limit of its own for the second attempt it fails. 254 tests of voice starts, admission, the log and slot release and the quick check with 1712 tests passed
 - 2027-01-01 — regression {"requirement":"specs/002-multimodal-agent-management/contracts/conversation.md#phase-aware-deadline-policy","test":"code/backend/tests/integration/test_live_second_attempt.py::test_a_call_begins_after_one_refusal_and_ends_as_normal","revision":"snapshot:39f41d6b536174b4edc0e99db8a567647d080c6de5fb0aa4da0d3fd90fb7e21d","expected":"A voice start that the service refuses, or whose connection breaks before the session has begun, gets exactly one more attempt within the time that a start has today, and the log shows it.","actual":"A voice start that the service refuses, or whose connection breaks before the session has begun, gets exactly one more attempt within the time that a start has today, and the log shows it.","result":"pass"}
+- 2027-01-01 — a further test closes the page during the pause: the second attempt is made, the session begins, and the cleanup ends it and frees the slot, as the maintainer decided. 255 tests of voice starts, admission, the log and slot release and the quick check with 1712 tests passed on this code
+- 2027-01-01 — FR-009 checked again with the store code of the main branch in a scratch directory: it read all 67 records that these tests wrote, also a second attempt that was settled without being sent
+- 2027-01-01 — regression {"requirement":"specs/002-multimodal-agent-management/contracts/conversation.md#phase-aware-deadline-policy","test":"code/backend/tests/integration/test_live_second_attempt.py::test_a_call_begins_after_one_refusal_and_ends_as_normal","revision":"snapshot:bd5c656f8e07ee3ec680face03ac6623e38ce18e28f9598f4b28b17c506521cf","expected":"A voice start that the service refuses, or whose connection breaks before the session has begun, gets exactly one more attempt within the time that a start has today, and the log shows it.","actual":"A voice start that the service refuses, or whose connection breaks before the session has begun, gets exactly one more attempt within the time that a start has today, and the log shows it.","result":"pass"}

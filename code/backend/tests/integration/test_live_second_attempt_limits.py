@@ -8,6 +8,7 @@ import contextlib
 import json
 import selectors
 from concurrent.futures import CancelledError
+from threading import Event
 from types import SimpleNamespace
 
 import pytest
@@ -529,9 +530,33 @@ def test_a_second_attempt_that_is_stored_but_never_sent_frees_the_slot(
     assert ended == [end]
     # Nothing of the second attempt was sent, so no end is missing that the log would report.
     released(endpoint, failure=failure, unconfirmed=False)
+    assert not log_entries(endpoint, "test.live.second_attempt")
     (only,) = endpoint.provider_sockets
     assert only.closed and [event["type"] for event in only.sent] == ["session.start"]
     starts_again(endpoint, 2, "manager-unsent")
+
+
+def test_a_page_closed_during_the_pause_is_noticed_after_the_start(endpoint, refuse, during_pause):
+    pausing, closed = Event(), Event()
+
+    async def close():
+        pausing.set()
+        await asyncio.to_thread(closed.wait, 10)
+
+    during_pause(close)
+    refuse([refusal_event()])
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1, actor="manager-left"))
+        assert pausing.wait(timeout=10)
+        socket.close(1000)
+        closed.set()
+        wait_for(lambda: len(endpoint.provider_sockets) == 2, timeout=10)
+        # The short session that nobody hears ends without anything else from the page.
+        wait_for(lambda: not authority_slots(endpoint), timeout=30)
+        assert all(provider.closed for provider in endpoint.provider_sockets)
+    (entry,) = log_entries(endpoint, "test.live.second_attempt", "test.live.failure")
+    assert (entry["event"], entry["outcome"]) == ("test.live.second_attempt", "success")
+    starts_again(endpoint, 2, "manager-left")
 
 
 def held_slots(container):
