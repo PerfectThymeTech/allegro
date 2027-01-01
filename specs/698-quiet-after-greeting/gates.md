@@ -1,9 +1,9 @@
 ---
 feature: 698-quiet-after-greeting
 issue: 698
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -45,3 +45,5 @@ as a person's answer or approval.
 - 2027-01-01 — agent decision (visual): no new visual and no diagram — the pages stay as they are
 - 2027-01-01 — scope: compared the issue, feature 006, issues 586, 604 and 654 and the current code. The change is a repair with changed intent, so the full evidence applies
 - 2027-01-01 — clarify round 1: 2 question(s) posted
+- 2027-01-01 — resumed with the maintainer's answers. Compared the corrected issue, its linked specs and the current code: the scope and its impacts stay as recorded
+- 2027-01-01 — clarify round 1: 2 answered, 0 deferred

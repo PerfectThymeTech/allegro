@@ -2,13 +2,16 @@
 feature: 698-quiet-after-greeting
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P698-C1
 ---
 
 # Open questions: clarify round 1
 
 Presentation ID: **P698-C1**
+
+Answered on 2027-01-01 with option A for Q1 and Q2 in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/699#issuecomment-8285300485).
 
 Answer on the pull request with one comment that starts with `@copilot`. To accept both
 recommendations:

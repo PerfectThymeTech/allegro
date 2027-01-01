@@ -3,9 +3,10 @@
 **Issue**: [#698](https://github.com/PerfectThymeTech/allegro/issues/698)
 
 **Observed behavior**: With GPT-Live 1.1, the voice went on talking by itself after the
-greeting in 2 of 40 recorded calls (Quality run 27, 1 January 2027, `int`). The caller
-hadn't said anything yet. In one call the voice spoke as if it were the caller, passed this
-on as a request and answered itself. GPT-Live 1 never did this. The cause isn't proven, but
+greeting in 2 of 40 recorded calls (Quality run 27, 1 January 2027, `int`), and in 1 of 14
+further calls in which the caller stayed silent. The caller hadn't said anything yet. The
+voice spoke as if it were the caller and answered itself. In all three calls this began
+directly at the end of the greeting, not after a longer silence. GPT-Live 1 never did this. The cause isn't proven, but
 two of our texts differ from the published guide for the newer voice models: the rule for
 silence covers only the time after a question, and the greeting is given to the voice
 without saying how to say it or what comes next.
@@ -58,6 +59,24 @@ paraphrased greeting, and FR-009 of
 GPT-Live 1 as they were. Everything else in both specs stays.
 
 Acceptance scenarios: silence after the greeting, a question and an answer (User Story 1), the greeting in the written words (User Story 2), and texts of earlier releases and of authors (User Story 3).
+
+## Clarifications
+
+### Session 2027-01-01
+
+All answers and facts are from
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/699#issuecomment-8285300485).
+
+- Q1: How does the voice get the greeting? → A: It stays a request to speak, now with the
+  words to read it exactly, without an introduction or explanation, and then to stop and
+  listen (FR-002).
+- Q2: Does a published version keep the earlier shipped voice text that it stores? → A:
+  Yes, until someone restores the default and publishes, as today (FR-005).
+- Added facts: the fault came back in 1 of 14 further silent calls. It always began directly
+  at the end of the greeting. "Are you still there?" after about 30 seconds worked in all 14
+  calls and has to stay (FR-004).
+- Instruction: plan both parts, the greeting and the rule for silence. A test in `int`
+  whether the rule for silence is enough alone is running; its result comes with the approval.
 
 ## User Scenarios & Testing
 
@@ -130,16 +149,16 @@ text, for each voice model, and compare the instructions that are sent.
   mention the silence.
 - **FR-002 Greeting**: The voice MUST be asked to say the greeting exactly as the Welcome
   agent wrote it, without an introduction or explanation, and then to stop and listen.
-  This applies to every call, whatever voice text its workflow has.
-  [NEEDS CLARIFICATION: How is the greeting given to the voice?]
+  This applies to every call, whatever voice text its workflow has. The greeting stays a
+  request to speak, as today, because a mere instruction can leave the voice silent.
 - **FR-003 Introduction stays**: The greeting MUST still say exactly once that the caller
   talks to an AI, and the rules for a skipped or late greeting MUST stay.
 - **FR-004 Application's requests stay**: The question after a long silence, the patience
   for a caller who asked for a moment, answers and goodbyes MUST work as today.
 - **FR-005 Shipped and own texts**: The replaced shipped text and all earlier ones MUST
-  still count as shipped. An own text MUST be sent as it is.
-  [NEEDS CLARIFICATION: Does a workflow that stores an earlier shipped text get the new
-  rule for silence by itself?]
+  still count as shipped. An own text MUST be sent as it is. A published version that
+  stores an earlier shipped text MUST keep it until someone restores the default and
+  publishes, as today.
 - **FR-006 One text**: All voice models MUST get the same texts, each with its own words
   for handing over work. The default texts of runtime and console MUST stay equal.
 - **FR-007 Documentation**: The maintained documentation MUST describe how the greeting is
@@ -156,15 +175,19 @@ text, for each voice model, and compare the instructions that are sent.
   and an own text is identical to the stored one.
 - **SC-004**: After the release, 20 calls in `int` with GPT-Live 1.1 in which the caller
   stays silent after the greeting, and the usual 20 callers, have no words that nobody gave
-  the voice. The greeting is heard in all 40.
+  the voice. The greeting is heard in all 40, in the written words, and a silent caller is
+  still asked whether they are there.
 
 ## Assumptions
 
 - It isn't proven that the two texts are the cause. Both follow the published guide, so
   the issue wants them in any case. If SC-004 fails, a new issue looks for the cause.
 - A maintainer runs the calls of SC-004 after the release, because `int` gets only merged
-  changes. It uses GPT-Live 1 again at the moment, so it has to be switched first.
-- The new text stays within the existing size limits of the voice text.
+  changes. Before the calls, the default voice text is restored and published there, so that
+  the rule for silence is in use.
+- The voice can still change a word of the greeting, because the guide says that a request
+  to speak may be paraphrased. So SC-004 also compares the words.
+- The new shipped text isn't longer than the one it replaces, as issue 674 asks.
 - The greeting of a text conversation stays as it is.
 
 ## Non-goals
