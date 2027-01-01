@@ -21,7 +21,7 @@ was a stand-in, and nothing was measured in `int`.
 | HTTP 429 or 503, no connection, sending fails, or connection breaks | start fails | begins at the second attempt |
 | HTTP 401 or 403, `invalid_api_key`, invalid JSON, wrong event, or answer too large | start fails, one attempt | the same |
 | Both attempts fail | one attempt | two attempts, the call ends with an error, and the next one can start |
-| Time left is shorter than the pause, the first connection can't be closed, the call ended during the pause, or the second attempt can't be recorded | one attempt | the same |
+| Time left is shorter than the pause, the first connection can't be closed, the runtime learned during the pause that the call ended, or the second attempt can't be recorded | one attempt | the same |
 | The second attempt gets no answer | not tried | ends 10 seconds after the start began |
 | The start is cancelled during the pause or the second attempt | not tried | connections closed, slot freed |
 | The result of the second write stays unknown, whether it was stored or not | not tried | nothing is sent; slot freed, by the sweep if the write was stored |

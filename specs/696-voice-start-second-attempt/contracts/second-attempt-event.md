@@ -1,7 +1,7 @@
 # Contract: log entry `test.live.second_attempt`
 
 The runtime writes this entry for operators, once for each voice start whose second attempt was
-recorded. It is one of the diagnostic events in the
+recorded and could be sent. It is one of the diagnostic events in the
 [monitoring runbook](../../../docs/runbooks/monitoring.md#diagnostic-events) and has their
 common fields.
 
@@ -18,6 +18,7 @@ common fields.
   logged as usual.
 - With `failure`, `test.live.failure` names the second failure, unless the start was cancelled
   or the runtime refused it, for example because the call ended. That is as today.
-- Without a second attempt there is no such entry.
+- Without a second attempt there is no such entry. That also holds for one that was stored but
+  never sent, because the call ended or the start was cancelled at that moment.
 
 Compatibility: The entry is new, and no existing entry, field, alert or message changes its form. Until now every diagnostic event had the outcome failure; this is the first that can have success, so a search for diagnostic events by outcome doesn't find the starts that worked.

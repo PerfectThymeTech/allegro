@@ -67,6 +67,10 @@ Answers of @marvinbuss in [this comment](https://github.com/PerfectThymeTech/all
 - Q: May the second attempt begin although the service never confirmed the end of the first one, with the log entry about the second attempt as the only record of that? → A: Yes, and the call then ends as normal in the log (Q3, FR-004 and FR-007).
 - Also decided there: no setting for the pause or the number of attempts; both are fixed.
 
+Decision of @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/697#issuecomment-8285905629) on a finding of the spec review:
+
+- Q: Must a page that is closed while the voice call is starting prevent the second attempt? → A: No. Only an end that the runtime already knows prevents it, or a cancelled start. The runtime notices a page that is closed during the start after the start, as it does today with the single attempt. This costs at most one short voice session that nobody hears, and the cleanup ends it (FR-002, US2/AC3 and SC-002).
+
 ## User Scenarios & Testing
 
 ### User Story 1 - The call begins after a short fault (Priority: P1)
@@ -106,8 +110,9 @@ that can't help.
    one attempt.
 2. **Given** an answer that is invalid or confirms other settings than requested, **When** a
    voice conversation starts, **Then** there is only one attempt.
-3. **Given** a start whose time is over, or a call that has ended meanwhile, **When** the
-   first attempt fails, **Then** there is no second one.
+3. **Given** a start whose time is over or that was cancelled, or a call that the runtime
+   already knows to have ended, **When** the first attempt fails, **Then** there is no second
+   one.
 4. **Given** a session that has begun, **When** its connection breaks, **Then** the call ends
    as today, without a new start.
 
@@ -137,8 +142,13 @@ unreliable voice model although its calls work.
 - Less than the pause of one second is left: there is no second attempt, and the start fails
   with the reason of the first.
 - The first connection can't be closed: there is no second attempt.
-- The person stops the call between the two attempts: there is no second attempt, and the
-  call ends as today.
+- The runtime learns between the two attempts that the call has ended, or the start is
+  cancelled: there is no second attempt, and the call ends as today.
+- The person closes the page while the call is starting: the runtime notices it after the
+  start, as today. Until then a second attempt can still be made. If its session begins, nobody
+  hears it, and the cleanup ends it.
+- The call ends, or the start is cancelled, once the second attempt is recorded but before it is
+  sent: it isn't sent, and the test is released as after every other failed start.
 - The runtime can't record the second attempt: it isn't sent, and the start fails.
 - The session begins, but the runtime can't record that: no second attempt, as the session
   has begun.
@@ -152,7 +162,9 @@ unreliable voice model although its calls work.
   attempt. Every refusal counts except a refused sign-in, also too many requests, a fault of
   the service and a code that the runtime doesn't know.
 - **FR-002**: There MUST NOT be a second attempt after a refused sign-in, an invalid or
-  changed answer, the end of the start's time or of the call, or once the session has begun.
+  changed answer, the end of the start's time, for a call that the runtime already knows to have
+  ended or whose start was cancelled, or once the session has begun. A page that is closed
+  during the start is noticed after the start, as before.
 - **FR-003**: Both attempts together MUST fit in the time that one start has today, at most
   ten seconds. The runtime MUST wait one second before the second attempt. If less time than
   that is left, there MUST NOT be a second attempt.
@@ -184,8 +196,9 @@ unreliable voice model although its calls work.
 
 - **SC-001**: In automated tests, every start that is refused once, or whose connection
   breaks once, begins within the ten seconds. Before the change, each of them fails.
-- **SC-002**: In automated tests, no start makes more than two attempts, and every case of
-  FR-002 makes exactly one.
+- **SC-002**: In automated tests, no start makes more than two attempts, and every case in
+  which FR-002 rules out a second attempt makes exactly one. A page that is closed during the
+  start isn't such a case.
 - **SC-003**: Every start with a second attempt has exactly one entry about it in the log.
 - **SC-004**: All existing tests of voice starts pass unchanged, except two that expect a
   single connection: one after a connection that can't be opened, one after a refusal.

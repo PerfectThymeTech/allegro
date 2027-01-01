@@ -32,7 +32,7 @@ from the error and the step at which the start failed.
 | An `error` event, with any code or none | yes |
 | An `error` event with a code for a refused sign-in | no |
 | An invalid, too large or changed answer | no |
-| The time is over, the call has ended, or the runtime refuses or can't record the attempt | no |
+| The time is over, the runtime already knows that the call has ended, the start was cancelled, or the runtime refuses or can't record the attempt | no |
 | The session has begun, but the runtime can't record that | no |
 
 The codes for a refused sign-in are a short fixed list: `invalid_api_key`,
@@ -43,13 +43,19 @@ The codes for a refused sign-in are a short fixed list: `invalid_api_key`,
 around both attempts. After a failure from the table it closes the first connection, which may
 take at most two seconds. If this fails, or only the pause or less is left, the start ends with
 the first failure. Otherwise it waits one second, records the second attempt and sends it on a
-new connection. The pause is a constant. During the pause no lock is held, so a stop takes
-effect at once, and the second attempt is then refused before it is sent.
+new connection. The pause is a constant. During the pause no lock is held, so the runtime can
+record the end of the call, and the second attempt is then refused before it is sent. The
+connection to the page isn't read during a start. A closed page is therefore noticed after the
+start, as today, and the cleanup ends a session that has begun meanwhile.
 
 **One write for both steps (FR-004).** `begin_attempt` can be told which failed attempt it
 replaces. The same write then settles this attempt as unconfirmed and records the new one. The
 store accepts this only for a first voice attempt without a begun session, so there can never
-be a third. The [data model](data-model.md) has the exact rule.
+be a third. The [data model](data-model.md) has the exact rule. If the call ends or the start is
+cancelled once the second attempt is stored but before it is sent, `begin_attempt` settles it
+before it passes on the refusal or the cancellation, as it does for model attempts. For a voice
+attempt, this also stores the end of the call first, because the store accepts an unconfirmed end
+only then.
 
 **After a second failure (FR-005).** The second attempt is settled at the release of the call,
 as the only one is today. The caller's error and the failure entries come from the second

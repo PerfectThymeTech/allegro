@@ -2,17 +2,17 @@
 feature: 696-voice-start-second-attempt
 issue: 696
 awaiting: agent
-clarify: passed
+clarify: pending
 clarify_rounds: 1
-plan: done
-tasks: done
-analyze: passed
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 2
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: done
-converge: converged
+approval: pending
+approved_by:
+implement: pending
+converge: pending
 converge_passes: 2
 converge_gap_passes: 1
 updated: 2027-01-01
@@ -84,3 +84,5 @@ as a person's answer or approval.
 - 2027-01-01 — regression {"requirement":"specs/002-multimodal-agent-management/contracts/conversation.md#phase-aware-deadline-policy","test":"code/backend/tests/integration/test_live_second_attempt.py::test_a_call_begins_after_one_refusal_and_ends_as_normal","revision":"snapshot:906e1526a7c735e72c503ad5f1b7740e9466a90f9bf4421de32556abe59d87ba","expected":"A voice start that the service refuses, or whose connection breaks before the session has begun, gets exactly one more attempt within the time that a start has today, and the log shows it.","actual":"A voice start that the service refuses, or whose connection breaks before the session has begun, gets exactly one more attempt within the time that a start has today, and the log shows it.","result":"pass"}
 - 2027-01-01 — final-reassessment {"type":"full","changes":"Compared the issue, the approved design and the complete diff with every requirement, scenario, plan section, task and named principle. The gap of pass 1 is closed: the scaling runbook describes the second attempt. Scope is unchanged. On the commit of T005 the quick check passed with 1712 tests, run alone after a first run failed because files changed meanwhile; 252 tests of voice starts, admission, the log and slot release passed; the code of main read a stored call on its second attempt. Project checks is pending and also runs the docs check, which needs Chromium. A real refusal in int is untested.","request":{"selection":{"snapshot":{"feature":"696-voice-start-second-attempt","approval":"commit:c838719aede6f85a810470fcbbae253984b018cc","head":"commit:b869aa2afcd4d7f3245595eb3430578d30a8f70d","tree":"commit:00906d06d993f84c127e2d402852808c9852a721","base":"commit:3545d2c91c5d21cf949d6cdfba9189d882fe188b","inputs":{"spec":"sha256:78e63d36f733c1da3a6c057f5b2261bb14e98fb61dda686a771747d3b378184f","plan":"sha256:a836cf1687716601931f403ea5790e3f3386f8103bf5aa26b5c348f7aab8571a","tasks":"sha256:7e18aa59635ac4ce35f23807151c853cf1e1e10c1d7546a5cd7dab7876cd6d92","constitution":"sha256:491690f56a6658e08c92ac2b1702b9d094d4b358c88e477c4ac7dc51caa3ca9e"}},"sources":{"requirements":["FR-001","FR-002","FR-003","FR-004","FR-005","FR-006","FR-007","FR-008","FR-009"],"acceptance":["US1/AC1","US1/AC2","US1/AC3","US1/AC4","US2/AC1","US2/AC2","US2/AC3","US2/AC4","US3/AC1","US3/AC2","US3/AC3"],"success":["SC-001","SC-002","SC-003","SC-004"],"plan":["plan:when-there-is-a-second-attempt","plan:two-attempts-one-limit","plan:one-write","plan:after-a-second-failure","plan:log-entry","plan:simulated-callers","plan:tests","plan:rollback"],"tasks":["T001","T002","T003","T004","T005"],"constitution":["constitution:security-first","constitution:documentation","constitution:scalable-calls","constitution:logging","constitution:test-first","constitution:specification-first","constitution:human-decisions","constitution:one-feature","constitution:separation-of-duties","constitution:evaluated-agents"],"tests":["test:regression","test:second-attempt-limits","test:store-rule","test:diagnostic-outcome","test:slot-release"]},"checks":["Project checks","Quick check","Voice start tests","Old version reads the record"]},"ordinal":2,"open_tasks":[],"gaps":[],"matches":[],"applicable":{"Project checks":{"environment":"merge"}},"results":{"Project checks":{"outcome":"pending"},"Quick check":{"outcome":"success"},"Voice start tests":{"outcome":"success"},"Old version reads the record":{"outcome":"success"}}},"approval":"commit:c838719aede6f85a810470fcbbae253984b018cc","snapshot":"snapshot:906e1526a7c735e72c503ad5f1b7740e9466a90f9bf4421de32556abe59d87ba","pass":2}
 - 2027-01-01 — converged after 2 pass(es); Project checks pending
+- 2027-01-01 — decision of marvinbuss on a finding of the spec review: only an end of the call that the runtime already knows, or a cancelled start, prevents the second attempt; a page that is closed during the start is noticed after the start, as before the change, and the disconnect is not passed on through the relay. Reason: at most one short voice session that nobody hears, which the cleanup ends. No product code changes for it: https://github.com/PerfectThymeTech/allegro/pull/697#issuecomment-8285905629
+- 2027-01-01 — design gates reopened: FR-002, US2/AC3, SC-002 and the edge cases of the spec, the plan, T003, the quickstart and the research now say this. The plan and the data model also say how a second attempt that is stored but never sent is settled, as the same comment asks

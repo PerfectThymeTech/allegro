@@ -25,6 +25,7 @@ claims that it did.
 | --- | --- |
 | First attempt open | session begun; or failed, then the step above or the end of the start |
 | Second attempt open | session begun, or end of the start |
+| Second attempt stored, but never sent | settled at once as unconfirmed, after the end of the call is stored |
 | Session begun | the normal end settles the attempt with the service's message, as today |
 | End of the start | the release of the call settles the open attempt as unconfirmed, as today |
 

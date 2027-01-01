@@ -13,7 +13,7 @@ the voice service.
 2. All tests of voice starts:
 
    ```bash
-   uv run --no-sync python -m pytest -q tests/integration/test_live_second_attempt.py tests/unit/test_admission.py tests/integration/test_slot_release_failures.py
+   uv run --no-sync python -m pytest -q tests/integration/test_live_second_attempt.py tests/integration/test_live_second_attempt_limits.py tests/unit/test_admission.py tests/integration/test_slot_release_failures.py
    ```
 
 3. The checks, from the repository root:
