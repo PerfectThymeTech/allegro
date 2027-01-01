@@ -1,11 +1,10 @@
 """What the voice assistant said stays apart from the agent's reply (feature 007, SC-007)."""
 
 import asyncio
-import json
 
 import pytest
 
-from caller_runtime.services.speech_parts import FIRST_NOTE
+from caller_runtime.services.speech_parts import FIRST_NOTE, REST_NOTE
 from tests.integration.test_voice_delegation_context import delegate, say, voice
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
@@ -32,26 +31,34 @@ async def test_an_interrupted_answer_is_recorded_as_spoken_given_and_not_deliver
         while True:
             await segment.next_event()
 
+    def given_parts():
+        return [e["content"] for e in socket.sent if e["type"] == "session.commentary.append"]
+
+    async def until_given(count):
+        for _ in range(1000):
+            if len(given_parts()) >= count:
+                break
+            await asyncio.sleep(0.01)
+
     await say(controller, "caller", "Tell me everything about my contract.", 0, 500)
     await delegate(controller, segment, socket, 500, "Tell me everything about my contract.")
     reader = asyncio.create_task(read())
     work = asyncio.create_task(controller.process_next(emit=emit))
-    for _ in range(1000):
-        if [e for e in socket.sent if e["type"] == "session.commentary.append"]:
-            break
-        await asyncio.sleep(0.01)
+    await until_given(1)
     # The voice assistant speaks the first words of the first part, then the caller cuts in.
     await say(controller, "assistant", "This spoken sentence ", 900, 1000)
     await say(controller, "assistant", "carries", 1000, 1100)
+    # With its first word, the first piece of the rest goes out too (issue 675).
+    await until_given(2)
     controller.interrupt_speech()
     await asyncio.wait_for(work, 10)
     await say(controller, "caller", "Stop, that is enough.", 1200, 1400)
     controller.flush_speech()
     reader.cancel()
     await asyncio.wait({reader})
-    spoken = [e["content"] for e in socket.sent if e["type"] == "session.commentary.append"]
+    spoken = given_parts()
     rendered = [item["content"] for item in controller.history.render()]
-    given = "".join(spoken).removeprefix(FIRST_NOTE)
+    given = "".join(spoken).removeprefix(FIRST_NOTE).replace(REST_NOTE, "")
     # The agent's reply is a delegation result: what was given, and what never was (FR-004).
     assert rendered[1] == "[Result given to the voice assistant] " + given
     assert (
@@ -69,8 +76,7 @@ async def test_an_interrupted_answer_is_recorded_as_spoken_given_and_not_deliver
         ("assistant_speech", "transcribed"),
         ("caller_speech", "transcribed"),
     ]
-    assert "This spoken sentence carries" not in json.dumps(
-        [e for e in socket.sent if e["type"] == "session.commentary.append"][1:]
-    )
+    # Nothing more was given after the cut.
+    assert len(spoken) == 2
     await segment.close()
     await adapter.close()

@@ -571,6 +571,39 @@ async def test_a_first_sentence_that_nobody_hears_is_sent_once_more_and_then_all
 
 ONCE, AGAIN = [FIRST_NOTE + FIRST, REST_NOTE + REST], [FIRST_NOTE + FIRST, *[REST_NOTE + REST] * 2]
 SPOKEN, LOST_REST = [(False, FIRST + REST)], [(False, FIRST), (True, REST)]
+
+
+@pytest.mark.parametrize("confirmed", ["late", "never"])
+async def test_the_rest_does_not_wait_for_the_confirmation(live_case, call, monkeypatch, confirmed):
+    """The first word shows that GPT-Live speaks; the confirmation only that it got the text."""
+    from caller_runtime.services import conversation
+
+    # Only the confirmation could end this wait in time.
+    monkeypatch.setattr(conversation, "PART_ACK_SECONDS", 30.0)
+    before = asyncio.all_tasks()
+    call.acked.clear()
+    await call.open(live_case)
+    pause = call.write()
+    await call.ask()
+    call.read()
+    work = asyncio.create_task(call.controller.process_next(emit=call.emit))
+    await pause.reached.wait()
+    await call.sent.wait()
+    # The whole answer is written before the first word.
+    pause.go.set()
+    await asyncio.sleep(0.2)
+    assert call.given == ONCE[:1]
+    call.words.set()
+    await until(lambda: call.given == ONCE, within=1.0)
+    if confirmed == "late":
+        call.acked.set()
+    await asyncio.wait_for(work, 4)
+    assert call.given == ONCE and call.results() == SPOKEN
+    assert not call.segment._acks
+    call.acked.set()
+    await call.finish(before)
+
+
 FAILS = [("failure", "caller_spoke")]
 # How often the rest is dropped, what happens then, what the voice gets, the history, the log.
 REST_LOST = {
@@ -728,9 +761,8 @@ AROUND_THE_WRITE = {
 }
 
 
-@pytest.mark.parametrize("hold", ["the acknowledgement", "the write"])
 @pytest.mark.parametrize("case", AROUND_THE_WRITE)
-async def test_the_watch_starts_when_the_rest_is_written(live_case, call, monkeypatch, case, hold):
+async def test_the_watch_starts_when_the_rest_is_written(live_case, call, monkeypatch, case):
     """GPT-Live says the second half of the first sentence before that, and nothing of the rest."""
     from caller_runtime.services import conversation
 
@@ -742,15 +774,12 @@ async def test_the_watch_starts_when_the_rest_is_written(live_case, call, monkey
     pause = call.write()
     await call.ask()
     call.read()
-    if hold == "the acknowledgement":
-        call.acked.clear()
     work = asyncio.create_task(controller.process_next(emit=call.emit))
     await pause.reached.wait()
     await call.sent.wait()
     await call.hear(FIRST[:10])
     await until(lambda: controller._early.given)
-    if hold == "the write":
-        await lock.acquire()
+    await lock.acquire()
     pause.go.set()
     await asyncio.sleep(0.15)
     await call.hear(FIRST[10:])
@@ -762,9 +791,7 @@ async def test_the_watch_starts_when_the_rest_is_written(live_case, call, monkey
         call.helpers.append(asyncio.create_task(call.ask_again()))
         await until(lambda: controller._newest_request != newest)
     assert call.given == ONCE[:1]
-    if hold == "the write":
-        lock.release()
-    call.acked.set()
+    lock.release()
     await until(lambda: call.given == ONCE)
     for text in later:
         await asyncio.sleep(0.05)

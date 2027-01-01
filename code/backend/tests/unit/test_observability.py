@@ -1099,6 +1099,7 @@ def test_turn_events_hold_only_closed_words_flags_and_durations():
         "handover": True,
         "early": True,
         "written_seconds": 2.6,
+        "rest_wait_seconds": 0.3,
         "pause_seconds": 0.4,
     }
 
@@ -1134,6 +1135,7 @@ def test_turn_events_hold_only_closed_words_flags_and_durations():
                 "handover": "true",
                 "early": "true",
                 "written_seconds": "2.6",
+                "rest_wait_seconds": "0.3",
                 "pause_seconds": "0.4",
             }.items()
         )
@@ -1145,6 +1147,8 @@ def test_turn_events_hold_only_closed_words_flags_and_durations():
             {"answer_seconds": "0.35"},
             {"early": 1.0},
             {"pause_seconds": 601.0},
+            {"rest_wait_seconds": 601.0},
+            {"rest_wait_seconds": "It arrives tomorrow."},
             {"written": 2.6},
         ):
             with pytest.raises(ValueError, match="unsafe_test_field"):

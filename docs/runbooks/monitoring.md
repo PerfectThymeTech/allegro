@@ -147,7 +147,7 @@ words, yes/no values and durations only.
 
 | Event | Service | Outcome and reason | Fields | Meaning |
 |-------|---------|--------------------|--------|---------|
-| `test.turn` | Runtime | `success` for `completed` and `interrupted`; `failure` for `failed` | `kind`; `delegated`, `estimated`; the whole time in `value` with `measurement` `turn_seconds`; `start_seconds`, `agents_seconds`, `answer_seconds` as fields of their own; `handover`, and for voice `early`, `written_seconds`, `pause_seconds` (below) | Where the time went: before the agents, in them and after them. A failed or interrupted turn has the time so far. Seconds stop at 600 |
+| `test.turn` | Runtime | `success` for `completed` and `interrupted`; `failure` for `failed` | `kind`; `delegated`, `estimated`; the whole time in `value` with `measurement` `turn_seconds`; `start_seconds`, `agents_seconds`, `answer_seconds` as fields of their own; `handover`, and for voice `early`, `written_seconds`, `rest_wait_seconds`, `pause_seconds` (below) | Where the time went: before the agents, in them and after them. A failed or interrupted turn has the time so far. Seconds stop at 600 |
 | `test.turn_timing.dropped` | Management | none | the mode | The console received a timing event it couldn't validate and dropped it. The conversation went on. In a call of a simulated caller, the turn then counts as one without a time |
 
 ```kusto
@@ -166,16 +166,32 @@ ContainerAppConsoleLogs_CL
 
 In voice the first sentence of an answer is spoken while the agent still writes, and the answer
 begins with its first spoken word. `start_seconds` plus `agents_seconds` is the time at which the
-voice got it. These fields show what that saves (feature 587):
+voice got it. These fields show what that saves (features 587 and 675):
 
 | Field | Meaning |
 |-------|---------|
 | `handover` | At least one handover was applied in this turn |
 | `early` | The voice got the first sentence before the agent had finished |
 | `written_seconds` | From the caller's last words until the agent had finished the answer; missing if it never did |
-| `pause_seconds` | The silence before the rest of an early answer; missing if the rest wasn't spoken, or followed without a pause. It can also be a natural pause between two sentences, so a short value alone doesn't mean that the agent was slow |
+| `rest_wait_seconds` | From the finished answer until the voice got the rest of an early answer; missing if there was no rest or it was never given. A second attempt doesn't change it |
+| `pause_seconds` | The silence before the rest of an early answer: the longest one between the moment the voice got the rest and the first sound after its words were noticed. Missing if there was no silence of at least 0.2 seconds. It can also be a natural pause between two sentences, so a short value alone doesn't mean that the agent was slow |
 
-Lines from before this change don't have the fields. That means unknown, not zero.
+Lines from before the change that added a field don't have it. That means unknown, not zero.
+
+To find the cause of a long pause, add `written_seconds` and `rest_wait_seconds`. The sum is when the
+voice got the rest, counted from the caller's last words. Compare it with `turn_seconds`, the first
+spoken word:
+
+| When the voice got the rest | Who caused the pause |
+|-----------------------------|----------------------|
+| Before or soon after the first word | GPT-Live: it had the rest in time and went on late |
+| Much later, and `rest_wait_seconds` is small | The agent wrote slowly |
+| Much later, and `rest_wait_seconds` is large | The runtime held the finished rest back |
+
+A rest that is finished before the first word waits for that word. That wait causes no pause.
+
+The runtime recognizes the rest only by its words, and words of the caller end the measurement. So
+`pause_seconds` can be too short. Compare it with a few recordings before you rely on it.
 
 To compare with earlier calls, use `turn_seconds`, the `value` of `test.turn`. Don't use
 `work_seconds` of `test.latency` for that: since feature 587 it includes the time in which the
@@ -191,6 +207,7 @@ ContainerAppConsoleLogs_CL
 | summarize n = count(), p50_turn = percentile(todouble(entry["value"]), 50),
     p90_turn = percentile(todouble(entry["value"]), 90),
     p90_written = percentile(todouble(entry["written_seconds"]), 90),
+    p90_rest_wait = percentile(todouble(entry["rest_wait_seconds"]), 90),
     p90_pause = percentile(todouble(entry["pause_seconds"]), 90)
     by early = tostring(entry["early"]), handover = tostring(entry["handover"])
 ```

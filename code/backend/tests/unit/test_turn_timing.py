@@ -681,6 +681,8 @@ def test_an_early_answer_counts_from_its_first_word_and_shows_the_pause(clock):
     timing.written("one")
     answer(timing, clock, 3.6)
     assert not logged and not timing.take()
+    clock.at(4.1)
+    timing.rest_begun("one")
     audio(timing, clock, 4.15)
     ((outcome, reason, values),) = logged
     assert (outcome, reason) == ("success", "completed")
@@ -694,6 +696,7 @@ def test_an_early_answer_counts_from_its_first_word_and_shows_the_pause(clock):
         "handover": True,
         "early": True,
         "written_seconds": 2.7,
+        "rest_wait_seconds": 0.1,
         "pause_seconds": 0.75,
     }
     (event,) = timing.take()
@@ -798,7 +801,59 @@ def test_an_early_answer_after_other_speech_without_a_pause_is_an_estimate(clock
     answer(timing, clock, 2.1)
     audio(timing, clock, 2.15)  # The first sentence goes on.
     assert not logged
+    timing.rest_begun("one")
     audio(timing, clock, 2.65)
     ((_, reason, values),) = logged
     assert reason == "completed" and values["estimated"] is True
     assert values["turn_seconds"] == 1.05 and values["pause_seconds"] == 0.5
+    assert values["rest_wait_seconds"] == 0
+
+
+@pytest.mark.parametrize("noticed", ["before its sound", "after its sound"])
+@pytest.mark.parametrize("given", ["early", "late"])
+def test_a_breath_inside_the_first_sentence_is_not_the_pause(clock, given, noticed):
+    """Issue 675 (SC-005): the pause is the silence before the rest, however early it was given."""
+    timing, logged = collector(clock)
+    delegate(timing, clock, 1.0, offset_ms=1000)
+    clock.at(2.0)
+    timing.handed_over("one", early=True)
+    clock.at(2.1)
+    timing.written("one")
+    audio(timing, clock, 2.5)
+    if given == "early":
+        answer(timing, clock, 2.6)
+    audio(timing, clock, 2.8)  # After a breath, the first sentence goes on.
+    audio(timing, clock, 2.9)
+    if given == "late":
+        answer(timing, clock, 3.5)
+    timing.rest_begun("another")
+    if noticed == "before its sound":
+        clock.at(4.3)
+        timing.rest_begun("one")
+    audio(timing, clock, 4.4)
+    if noticed == "after its sound":
+        assert not logged
+        timing.rest_begun("one")
+        audio(timing, clock, 4.45)
+    ((_, reason, values),) = logged
+    assert (reason, values["turn_seconds"], values["pause_seconds"]) == ("completed", 1.5, 1.5)
+    assert values["rest_wait_seconds"] == (0.5 if given == "early" else 1.4)
+
+
+@pytest.mark.parametrize("attempts", [0, 1, 2])
+def test_the_wait_of_the_rest_ends_when_it_is_given_first(clock, attempts):
+    """Issue 675 (FR-008): a second attempt doesn't change it, and without a rest there is none."""
+    timing, logged = collector(clock)
+    delegate(timing, clock, 1.0, offset_ms=1000)
+    clock.at(2.0)
+    timing.handed_over("one", early=True)
+    audio(timing, clock, 2.5)
+    clock.at(3.0)
+    timing.written("one")
+    for attempt in range(attempts):
+        answer(timing, clock, 3.25 + attempt)
+    clock.at(6.0)
+    timing.finish()
+    ((_, reason, values),) = logged
+    assert reason == "completed" and "pause_seconds" not in values
+    assert values.get("rest_wait_seconds") == (0.25 if attempts else None)

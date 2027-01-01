@@ -15,6 +15,7 @@ import bisect
 import hashlib
 import json
 import math
+import re
 import time
 from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping
@@ -137,6 +138,8 @@ STATUS_LINE_CHARACTERS = 200
 MAX_INPUT_TOKENS = 131072
 # A spoken part waits this long for the previous part's acknowledgement.
 PART_ACK_SECONDS = 2.0
+# Words that end a sentence, whatever quotation mark or space follows.
+SENTENCE_END = re.compile(r"[.!?\u2026][\W_]*$")
 # Parts stop this close to the end of the work budget, so a long reply never fails the item.
 PART_MARGIN_SECONDS = 0.25
 # GPT-Live drops an answer appended while it starts speaking a remark (int, 2026-12-03), so the
@@ -1008,7 +1011,9 @@ class ConversationExecutor:
                 if heard - self._assistant_words_at >= wait_feedback.SPEAKING_SECONDS:
                     # After a pause, GPT-Live speaks the next line.
                     self._lines_unspoken = max(0, self._lines_unspoken - 1)
-                    self._spoke_again = True
+                    # A gap inside a sentence is a breath, not the begin of the rest.
+                    if SENTENCE_END.search(self._said):
+                        self._spoke_again = True
                 self._assistant_words_at = heard
                 self._first_speaker = self._first_speaker or "assistant"
                 if self._speaking:
@@ -2180,7 +2185,7 @@ class ConversationExecutor:
         """Why GPT-Live didn't begin the rest, or None when it did or nothing speaks against it.
 
         Only a caller who was heard after it was written can have made GPT-Live drop it. GPT-Live
-        uses its own words, so speaking again after a pause counts as well."""
+        uses its own words, so speaking again after a sentence and a pause counts as well."""
         rest = "".join(speech.parts[begun:])
         while not self._spoke_again and not rest_begun(self._said, speech.sentence, rest):
             caller = self._caller_words_at > speech.rest_at
@@ -2197,6 +2202,7 @@ class ConversationExecutor:
             if self._nearly_spent(item.receipt.work):
                 return None
             await asyncio.sleep(0.05)
+        self.timing.rest_begun(item.receipt.task_id)
         return None
 
     async def _give(
@@ -2210,8 +2216,9 @@ class ConversationExecutor:
         more_time: Callable[[], None] | None = None,
         again: str | None = None,
     ) -> None:
-        """Send parts of at most 500 bytes, with `note` before the first of them and each after
-        the previous one's acknowledgement or 2 s. An interruption, the end of the work budget
+        """Send parts of at most 500 bytes, with `note` before the first of them and each further
+        one after the previous one's acknowledgement or 2 s. The rest of an answer whose first
+        sentence was heard starts without that wait. An interruption, the end of the work budget
         or a first part that nobody hears stops them. `more` says that others follow later;
         `again` is why the same parts were lost before, so this is their second attempt."""
         work, segment = item.receipt.work, speech.segment
@@ -2277,8 +2284,10 @@ class ConversationExecutor:
                     lost=again,
                 ):
                     return
+                self.timing.rest_begun(task_id)
             elif speech.given:
-                await self._part_taken(speech, work)
+                if index > 0:
+                    await self._part_taken(speech, work)
                 if work.remaining(self.utc_now()) <= PART_MARGIN_SECONDS:
                     # The work budget is spent; the rest is dropped without a note.
                     return
