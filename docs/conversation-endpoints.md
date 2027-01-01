@@ -467,7 +467,10 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
 
 - **Greeting.** After `ready` the Welcome agent writes the greeting text (low reasoning effort,
   at most 256 output tokens, no tools). The runtime sends it as `session.commentary.append` with
-  `delegation_id: null`, in parts of at most 500 bytes. If no text arrives within 5 seconds the
+  `delegation_id: null`, in parts of at most 500 bytes. Each part asks the voice to read the text
+  between `<say>` and `</say>` exactly, and the last one then to stop and listen, because the
+  caller has the next turn. Such marks, `<` and `>` inside the greeting are removed on the way;
+  the history and the records keep the plain text. If no text arrives within 5 seconds the
   runtime stops waiting for it and nothing is spoken late; `session.input` stays empty. If the
   caller speaks or a delegation arrives first, the greeting is skipped. The greeting says once
   that it is an AI ([below](#introduction-as-an-ai)). In both cases a request
@@ -579,7 +582,7 @@ sequenceDiagram
     R->>W: greeting request (5 s)
     W-->>R: greeting text
     R->>R: check that the greeting says it is an AI, or add the words
-    R->>L: session.commentary.append (delegation_id null, greeting parts)
+    R->>L: session.commentary.append (delegation_id null, greeting to read exactly, then listen)
     L-->>B: greeting audio (via runtime)
     R-->>B: agent.changed (Welcome hands over to Routing)
     L-->>R: input transcript, session.delegation.created

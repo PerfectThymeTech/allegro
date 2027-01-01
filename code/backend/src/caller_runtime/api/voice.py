@@ -55,7 +55,7 @@ from caller_runtime.services.listening_sounds import CallerSounds
 from caller_runtime.services.record_writer import Observer
 from caller_runtime.services.recording import DISABLED, Decision, RecordingPolicy, Reservation
 from caller_runtime.services.session_end import Delivery, EndRecord, due, end_session
-from caller_runtime.services.speech_parts import split_reply
+from caller_runtime.services.speech_parts import greeting_parts
 
 PATH = "/v1/conversations/voice"
 SUBPROTOCOL = "caller.voice.v1"
@@ -1126,9 +1126,8 @@ def create_router(
                         current = segments.current
                         # Spoken on time, late or after the caller, it answers nothing.
                         session.timing.other_line()
-                        for part in split_reply(text):
-                            if part.strip():
-                                await current.append_context(None, part)
+                        for part in greeting_parts(text):
+                            await current.append_context(None, part)
                         session.record_greeting(text)
                         greeting.sent()
                     await leave_welcome()

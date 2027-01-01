@@ -1101,8 +1101,12 @@ class Voice(Live):
         message = json.loads(raw)
         match message["type"]:
             case "session.commentary.append" if "<say> " in message["content"]:
-                await self.put("session.commentary.appended", client_event_id=message["event_id"])
-                await self.say(message["content"].partition("<say> ")[2].removesuffix("</say>"))
+                if "event_id" in message:  # A greeting has none.
+                    await self.put(
+                        "session.commentary.appended", client_event_id=message["event_id"]
+                    )
+                words = message["content"].partition("<say> ")[2]
+                await self.say(words.partition("</say>")[0])
             case "session.commentary.append":
                 (text,) = (text for text in self.texts if text in message["content"])
                 await self.say(text)
