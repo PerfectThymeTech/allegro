@@ -2245,7 +2245,10 @@ def test_gpt_live_connection_confirms_intent_and_exact_started_binding_before_au
         session = await adapter.start(slot, instructions="Synthetic approved speech instructions")
         assert session.provider_session_id == "sess-live-fixture"
         assert messages[0]["session"]["model"] == "gpt-live-1"
-        assert messages[0]["session"]["delegation"] == {"type": "client"}
+        assert messages[0]["session"]["delegation"] == {
+            "type": "client",
+            "acknowledgement_delay_ms": 800,
+        }
         observed = (
             await repository.read(deadline=asyncio.get_running_loop().time() + 1)
         ).authority.slots[0]

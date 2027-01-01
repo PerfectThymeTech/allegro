@@ -885,7 +885,11 @@ line per community it may delegate for, taken from the routing descriptions (see
   about being an AI (see [Introduction as an AI](#introduction-as-an-ai)) follows after the text and
   isn't part of it, so it never turns a shipped text into an own one.
 - **Quiet update on delegation** (stored key `quietHandover`) is on by default. Switched off, the
-  speaking model gets no quiet note when it hands a request to the agents.
+  speaking model gets no quiet note when it hands a request to the agents. GPT-Live then asks the
+  voice after 0.8 seconds for a short acknowledgement such as "let me check". The quiet note cancels
+  it, so switch it off only to compare, or if calls get too quiet. If the voice service refuses
+  this wait (see [Conversation endpoints](conversation-endpoints.md#speaking-model-and-working-agents)),
+  GPT-Live asks at once in both cases.
 - **Language.** The shipped texts, voice and text alike, start in English and change the language
   only for a whole sentence in another language, when the user asks for it or, at the start of the
   conversation, for two or more clear words. A name, a number, an accent or a single word never
