@@ -500,13 +500,17 @@ class TestAdmissionService:
         binding_hash: str,
         generation: int,
         work: WorkBudget | None = None,
+        replaces: AttemptIntent | None = None,
     ) -> AttemptIntent:
         """Record an attempt before it is dispatched.
 
-        If the caller is cancelled or the call ends once a model or capability attempt may be
-        stored, nobody else knows it. It is then confirmed within its deadline and settled as
-        unsent before the cancellation or the refusal goes on. If its deadline passes first, it
-        is settled in the background.
+        `replaces` names the failed first voice attempt of the call, whose socket is closed. The
+        same write settles it as unconfirmed, so a running call never lacks an open attempt.
+
+        If the caller is cancelled or the call ends once a model, capability or second voice
+        attempt may be stored, nobody else knows it. It is then confirmed within its deadline and
+        settled as unsent before the cancellation or the refusal goes on. If its deadline passes
+        first, it is settled in the background.
         """
         if session_id not in self._locks or session_id not in self._startup:
             raise AdmissionError("stale_owner")
@@ -530,7 +534,15 @@ class TestAdmissionService:
             if slot.phase == "closing" and kind != "model":
                 raise AdmissionError("session_closing")
             progress = slot.resources[kind]
-            if progress.attempted != progress.settled:
+            settlement: dict[str, Any] = {}
+            if replaces is not None:
+                if kind != "live" or progress.attempt != replaces or progress.settled:
+                    raise AdmissionError("stale_attempt")
+                settlement = {
+                    "settled": replaces.number,
+                    "settlement_ref": UNCONFIRMED_PREFIX + attempt_id,
+                }
+            elif progress.attempted != progress.settled:
                 # One unsettled attempt per resource kind keeps cleanup evidence unambiguous.
                 raise AdmissionError("work_busy")
             intent = AttemptIntent(
@@ -547,7 +559,7 @@ class TestAdmissionService:
             )
             resources = slot.resources.copy()
             resources[kind] = progress.model_copy(
-                update={"attempted": intent.number, "attempt": intent}
+                update={"attempted": intent.number, "attempt": intent} | settlement
             )
             first = min(p.attempted for p in resources.values() if p.attempted > p.settled)
             writing = True
@@ -563,7 +575,7 @@ class TestAdmissionService:
             )
 
         async with self._locks[session_id]:
-            if kind == "live":
+            if kind == "live" and replaces is None:
                 result = await self._change(session_id, owner_epoch, deadline, mutate)
                 terminal = self._terminal.get(session_id)
                 if terminal is None or terminal.is_set():
@@ -622,7 +634,7 @@ class TestAdmissionService:
                         self._withdraw_late(kind, attempt_id, session_id, owner_epoch)
                     )
                 return
-            settlement_ref = f"{kind}-unsent-{uuid4().hex}"
+            settlement_ref = self._unsent_ref(kind)
             await self._settle_recorded(slot, kind, attempt_id, settlement_ref, self._deadline())
         except Exception:
             pass
@@ -635,7 +647,7 @@ class TestAdmissionService:
         The session's lock is kept between the tries, so that a stop waits for the settlement.
         All tries share one reference, because the cleanup accepts only one for an attempt.
         """
-        settlement_ref = f"{kind}-unsent-{uuid4().hex}"
+        settlement_ref = self._unsent_ref(kind)
         try:
             async with self._locks[session_id]:
                 deadline = self._deadline()
@@ -657,6 +669,11 @@ class TestAdmissionService:
         except Exception:
             pass
 
+    @staticmethod
+    def _unsent_ref(kind: ResourceKind) -> str:
+        # Without a receipt, the store accepts only an unconfirmed end of a voice attempt.
+        return (UNCONFIRMED_PREFIX if kind == "live" else f"{kind}-unsent-") + uuid4().hex
+
     async def _settle_recorded(
         self,
         slot: TestSlot,
@@ -670,6 +687,10 @@ class TestAdmissionService:
             return
         if self._settlement_observer is not None:
             self._settlement_observer.record(intent, settlement_ref)
+        if kind == "live":
+            # Such an end counts only behind the fence, and the start of this call has failed.
+            self.fence_local(intent.session_id)
+            await self._change(intent.session_id, intent.owner_epoch, deadline, self._ending)
         await self._settle(intent, settlement_ref, None, deadline)
 
     def finish_unsent(self, settlement: Coroutine[Any, Any, None]) -> asyncio.Task[None]:
@@ -1018,6 +1039,10 @@ class TestAdmissionService:
             }
         )
 
+    @classmethod
+    def _ending(cls, slot: TestSlot, now: datetime) -> TestSlot:
+        return slot if slot.terminal_fence else cls._fenced(slot, now)
+
     async def fence_for_cleanup(self, session_id: str, owner_epoch: int) -> TestSlot:
         if self._cleanup_verifier is None:
             raise AdmissionError("cleanup_authority_required")
@@ -1285,11 +1310,5 @@ class TestAdmissionService:
         self._terminal[session_id].set()
         self._ended_now(session_id)
         deadline = self._deadline()
-
-        def mutate(slot: TestSlot, now: datetime) -> TestSlot:
-            if slot.terminal_fence:
-                return slot
-            return self._fenced(slot, now)
-
         async with self._locks[session_id]:
-            return await self._change(session_id, owner_epoch, deadline, mutate)
+            return await self._change(session_id, owner_epoch, deadline, self._ending)

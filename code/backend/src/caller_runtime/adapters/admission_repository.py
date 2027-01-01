@@ -20,7 +20,12 @@ from azure.core import MatchConditions
 from azure.core.exceptions import HttpResponseError
 
 from caller_runtime.domain.configuration import ETAG
-from caller_runtime.domain.conversation import TestAuthority, TestSlot
+from caller_runtime.domain.conversation import (
+    UNCONFIRMED_PREFIX,
+    ResourceProgress,
+    TestAuthority,
+    TestSlot,
+)
 from caller_runtime.domain.ports import ContainerPort
 
 AUTHORITY_ID: Final = "browser-test-authority-v1"
@@ -253,6 +258,22 @@ def verify_owners(current: TestAuthority, candidate: TestAuthority, writer: str 
         raise AuthorityConflict()
 
 
+def replaces_first_start(kind: str, previous: ResourceProgress, updated: ResourceProgress) -> bool:
+    """One write settles the failed first voice attempt as unconfirmed and records the second.
+
+    The first has no provider session and nothing of this kind was settled before, so there is
+    never a third attempt.
+    """
+    return (
+        kind == "live"
+        and previous.settled == 0
+        and previous.attempt is not None
+        and previous.attempt.provider_session_id is None
+        and updated.settled == previous.attempted
+        and (updated.settlement_ref or "").startswith(UNCONFIRMED_PREFIX)
+    )
+
+
 def verify_transition(
     current: TestAuthority,
     candidate: TestAuthority,
@@ -331,9 +352,14 @@ def verify_transition(
             if progress.attempted > old_progress.attempted:
                 if (
                     previous.terminal_fence
-                    or old_progress.attempted != old_progress.settled
                     or progress.attempted != previous.attempted_through + 1
-                    or progress.settled != old_progress.settled
+                    or (
+                        not replaces_first_start(kind, old_progress, progress)
+                        and (
+                            old_progress.attempted != old_progress.settled
+                            or progress.settled != old_progress.settled
+                        )
+                    )
                 ):
                     raise AuthorityConflict()
             elif progress.attempt != old_progress.attempt:
