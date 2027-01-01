@@ -1,13 +1,13 @@
 ---
 feature: 696-voice-start-second-attempt
 issue: 696
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -59,3 +59,6 @@ as a person's answer or approval.
 - 2027-01-01 — agent decision Q8 (plan): a fixed list of six codes counts as a refused sign-in — no published list of the codes of the service was found, and a missing code only costs one useless attempt
 - 2027-01-01 — agent decision Q9 (plan): a connection that our side ends because of a malformed or too large frame counts as an invalid answer, without a second attempt — FR-002 excludes invalid answers
 - 2027-01-01 — plan file list corrected; tasks checked against it and unchanged by that
+- 2027-01-01 — agent decision Q10 (clarify): no second attempt if the first connection can't be closed — the entry of the clarify round above, now with an ID
+- 2027-01-01 — analyze passed after 2 pass(es); waiting for approval
+- 2027-01-01 — approval question Q11 posted for the design revision 34210c6
