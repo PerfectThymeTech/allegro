@@ -69,6 +69,11 @@ Answers of @marvinbuss in [this comment](https://github.com/PerfectThymeTech/all
 - Q: Should a call begin if the service accepts the start but doesn't confirm the 0.8 seconds, or confirms another time? → A: Yes, in both cases. The log shows with a fixed code that the setting wasn't confirmed, and later calls still ask for it (Q2, FR-006 and FR-007).
 - Also decided there: what matters most is that a voice call never fails because of this setting, whatever the service answers. Each possible answer gets a test: confirmed, left out, confirmed with another time, refused by name, and refused without a name (FR-005 and SC-002).
 
+Settled by the agent after round 1:
+
+- Q: What is another reason if the service names no part? → A: A known code with its own cause, such as a model that isn't deployed or too many requests, and a connection that breaks. An unknown code that only calls the request invalid counts as caused by the setting, because giving up the setting costs less than failed calls. (agent decision Q4)
+- Q: What if the service reports a time for a start that had no setting, for example its default? → A: The call begins without an entry in the log, because nothing was asked for. (agent decision Q5)
+
 ## User Scenarios & Testing
 
 ### User Story 1 - The answer comes without an announcement (Priority: P1)
@@ -150,8 +155,8 @@ effect that can't be there.
 - Several calls start at the same time on a replica, and each is refused: each makes its own
   second attempt without the setting.
 - The service refuses the request as invalid and names another part of it, such as the voice: that is
-  another reason. So is a code with its own cause, such as a model that isn't deployed or too many
-  requests, even if the service names no part.
+  another reason. So is a known code with its own cause, such as a model that isn't deployed or too
+  many requests, even if the service names no part.
 - The connection breaks before the service answers: that is another reason too.
 - The service confirms a time although the request had no setting, for example its default: the
   call begins as usual, without an entry in the log.
@@ -171,8 +176,8 @@ effect that can't be there.
   counts as caused by the setting if the service names it, or if the service calls the request
   invalid without naming another part.
 - **FR-004**: A start that is refused for another reason MUST keep the setting in its second
-  attempt, and the replica MUST keep using it. Another reason is another named part, a code with
-  its own cause, or a connection that breaks.
+  attempt, and the replica MUST keep using it. Another reason is another named part, a known
+  code with its own cause, or a connection that breaks.
 - **FR-005**: A voice call MUST NOT fail because of this setting, whatever the service answers.
 - **FR-006**: If the service accepts a start but leaves the setting out of its answer or confirms
   another time, the call MUST begin, and later starts MUST still ask for the setting. All other

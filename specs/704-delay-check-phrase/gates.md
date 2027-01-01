@@ -47,3 +47,5 @@ as a person's answer or approval.
 - 2027-01-01 — agent decision (visual): no mockup and no diagram because no page, text or control changes
 - 2027-01-01 — clarify round 1: 2 answered, 0 deferred. marvinbuss chose option A for Q1 and Q2 in https://github.com/PerfectThymeTech/allegro/pull/706#issuecomment-8292581112 and ranked first that a call never fails because of the setting
 - 2027-01-01 — resumed: issue, cited spec and branch compared, scope and evidence unchanged, nothing to merge from main
+- 2027-01-01 — agent decision Q4: without a named part, a known code with its own cause or a broken connection is another reason, an unknown invalid request counts as the setting. Giving up the setting costs less than failed calls
+- 2027-01-01 — agent decision Q5: a time that the service reports for a start without the setting is accepted without a log entry, because nothing was asked for
