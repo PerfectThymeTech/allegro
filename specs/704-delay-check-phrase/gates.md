@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 2
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -55,3 +55,4 @@ as a person's answer or approval.
 - 2027-01-01 — agent decision Q6: a service that takes the setting back after accepting it is handled by the confirmed rules, and the two rare cases that remain are named in the spec. A further rule would change the answer to Q3
 - 2027-01-01 — clarify passed after 2 round(s); fresh scan found no remaining questions
 - 2027-01-01 — plan created or updated
+- 2027-01-01 — tasks created or updated
