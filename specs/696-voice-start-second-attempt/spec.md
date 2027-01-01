@@ -38,6 +38,8 @@ today. The caller only notices a slightly later greeting.
 }
 ```
 
+Acceptance scenarios: User Story 1 covers a start that works at the second attempt or fails twice, User Story 2 the cases without a second attempt, and User Story 3 the log.
+
 **Feature Branch**: `copilot/fix-voice-call-retry-issue` | **Created**: 2027-01-01 | **Status**: Draft
 
 **Input**: "A voice call fails when the voice service refuses the first start, because there is no second attempt"
@@ -46,10 +48,24 @@ today. The caller only notices a slightly later greeting.
 in the contract of feature 002 and FR-027 of
 [feature 001](../001-call-center-agents/spec.md), which allows retries within this limit.
 
-**Conflict to decide**: By the contract of feature 002, only the service's message that a
-session is closed proves the end of a voice start, and an earlier one must be closed before
-the next. A refused start or a broken connection never gets this message. Feature 008
-(FR-016) allows an unconfirmed end only when the call is released. Q3 asks for the exception.
+**Exception from an earlier rule**: By the contract of feature 002, only the service's message
+that a session is closed proves the end of a voice start, and an earlier one must be closed
+before the next. A refused start or a broken connection never gets this message. Feature 008
+(FR-016) allows an unconfirmed end only when the call is released. For the first of two
+attempts, @marvinbuss [decided](https://github.com/PerfectThymeTech/allegro/pull/697#issuecomment-8283848562)
+that the second may begin without it (Q3, FR-004 and FR-007). Everything else in both rules
+stays.
+
+## Clarifications
+
+### Session 2027-01-01
+
+Answers of @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/697#issuecomment-8283848562) to the questions P697C1:
+
+- Q: Should every refusal by the voice service get a second attempt, except a refused sign-in? → A: Yes, every refusal except a refused sign-in, also too many requests and faults of the service (Q1, FR-001 and FR-002).
+- Q: How long should the runtime wait before the second attempt? → A: One second. Most refusals in `int` came within about half a second and looked random, so a longer pause would gain nothing (Q2, FR-003).
+- Q: May the second attempt begin although the service never confirmed the end of the first one, with the log entry about the second attempt as the only record of that? → A: Yes, and the call then ends as normal in the log (Q3, FR-004 and FR-007).
+- Also decided there: no setting for the pause or the number of attempts; both are fixed.
 
 ## User Scenarios & Testing
 
@@ -107,7 +123,8 @@ unreliable voice model although its calls work.
 **Acceptance Scenarios**:
 
 1. **Given** a start that worked at the second attempt, **When** an operator reads the log,
-   **Then** it shows this and the fixed code of the first failure, without text from the service.
+   **Then** it shows this and the fixed code of the first failure, without text from the
+   service, and the end of the call is logged as usual.
 2. **Given** a start whose two attempts failed, **When** an operator reads the log, **Then** it
    has the failure entries of today and also shows that there was a second attempt.
 3. **Given** a start that worked at once, **When** an operator reads the log, **Then** there is
@@ -117,7 +134,9 @@ unreliable voice model although its calls work.
 
 - The service doesn't answer until the time of the start is over: there is no time left, so
   there is no second attempt.
-- Too little time is left for a second attempt: the start fails with the reason of the first.
+- Less than the pause of one second is left: there is no second attempt, and the start fails
+  with the reason of the first.
+- The first connection can't be closed: there is no second attempt.
 - The person stops the call between the two attempts: there is no second attempt, and the
   call ends as today.
 - The runtime can't record the second attempt: it isn't sent, and the start fails.
@@ -130,20 +149,24 @@ unreliable voice model although its calls work.
 
 - **FR-001**: If the service refuses a voice start before the session has begun, or the
   connection can't be opened or breaks before that, the runtime MUST make exactly one more
-  attempt. [NEEDS CLARIFICATION: Q1, which refusals count]
+  attempt. Every refusal counts except a refused sign-in, also too many requests, a fault of
+  the service and a code that the runtime doesn't know.
 - **FR-002**: There MUST NOT be a second attempt after a refused sign-in, an invalid or
   changed answer, the end of the start's time or of the call, or once the session has begun.
 - **FR-003**: Both attempts together MUST fit in the time that one start has today, at most
-  ten seconds. [NEEDS CLARIFICATION: Q2, the pause before the second attempt]
+  ten seconds. The runtime MUST wait one second before the second attempt. If less time than
+  that is left, there MUST NOT be a second attempt.
 - **FR-004**: Each attempt MUST be recorded before it is sent. The first one MUST be settled,
-  and its connection closed, before the second begins.
+  and its connection closed, before the second is sent. It is settled without the service's
+  confirmation that it ended.
 - **FR-005**: If the second attempt fails too, the caller's error, the release of the test
   and the failure entries in the log MUST be as today.
 - **FR-006**: The log MUST show each start that needed a second attempt, whether it worked,
   and the fixed code of the first failure. It MUST NOT contain text from the service. The
   runbook MUST explain the entry.
-- **FR-007**: The end of the first attempt, which the service doesn't confirm, MUST be
-  visible to operators. [NEEDS CLARIFICATION: Q3, where it shows]
+- **FR-007**: The entry of FR-006 MUST be the only record for operators that the end of the
+  first attempt wasn't confirmed. If the second attempt worked, the end of the call MUST be
+  logged as it is for a start that worked at once.
 - **FR-008**: The same rules MUST apply to the voice of a simulated caller.
 - **FR-009**: The version before this change MUST still be able to read the stored records
   of running calls.
@@ -179,6 +202,7 @@ unreliable voice model although its calls work.
 
 ## Out of scope
 
-- Choosing another voice model, a setting, and more than two attempts.
+- Choosing another voice model, a setting for the pause or the attempts, and more than two
+  attempts.
 - Running sessions that lose their connection.
 - PerfectThymeTech/allegro#695, which goes back to GPT-Live 1 in `int`.

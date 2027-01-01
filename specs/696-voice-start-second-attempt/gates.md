@@ -1,9 +1,9 @@
 ---
 feature: 696-voice-start-second-attempt
 issue: 696
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,6 @@ as a person's answer or approval.
 
 - 2027-01-01 — specified from issue 696; standard evidence because the intent, the log and the stored record of a call change
 - 2027-01-01 — clarify round 1: 3 question(s) posted
+- 2027-01-01 — clarify round 1: 3 answered, 0 deferred
+- 2027-01-01 — agent decision (clarify): no second attempt if the first connection can't be closed — otherwise two connections of one call could be open at once
+- 2027-01-01 — clarify passed after 1 round(s); fresh scan found no remaining questions

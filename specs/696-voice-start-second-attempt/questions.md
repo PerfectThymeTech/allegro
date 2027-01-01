@@ -2,7 +2,7 @@
 feature: 696-voice-start-second-attempt
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P697C1
 ---
 
@@ -76,7 +76,12 @@ None.
 
 ## Settled
 
-None.
+Answered by @marvinbuss on 2027-01-01 in [one comment](https://github.com/PerfectThymeTech/allegro/pull/697#issuecomment-8283848562), and integrated in the
+[clarifications](spec.md#clarifications):
+
+- Q1: A, every refusal except a refused sign-in.
+- Q2: A, one second. No setting for the pause or the number of attempts.
+- Q3: A, the log entry about the second attempt is the record, and the call ends as normal.
 
 ## Superseded
 
