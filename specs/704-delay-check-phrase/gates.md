@@ -1,9 +1,9 @@
 ---
 feature: 704-delay-check-phrase
 issue: 704
-awaiting: human
-clarify: in-progress
-clarify_rounds: 1
+awaiting: agent
+clarify: passed
+clarify_rounds: 2
 plan: pending
 tasks: pending
 analyze: pending
@@ -50,3 +50,7 @@ as a person's answer or approval.
 - 2027-01-01 — agent decision Q4: without a named part, a known code with its own cause or a broken connection is another reason, an unknown invalid request counts as the setting. Giving up the setting costs less than failed calls
 - 2027-01-01 — agent decision Q5: a time that the service reports for a start without the setting is accepted without a log entry, because nothing was asked for
 - 2027-01-01 — clarify round 2: 1 question asked as P706C2. Two attempts at most, keeping the setting after another refusal, and never failing because of it cannot all hold before the service has accepted the setting once
+- 2027-01-01 — resumed: issue, cited spec, branch and full diff compared, scope and standard evidence unchanged, nothing to merge from main
+- 2027-01-01 — clarify round 2: 1 answered, 0 deferred. marvinbuss chose option A for Q3, accepts the remaining gap and confirms Q4 and Q5 in https://github.com/PerfectThymeTech/allegro/pull/706#issuecomment-8292725546
+- 2027-01-01 — agent decision Q6: a service that takes the setting back after accepting it is handled by the confirmed rules, and the two rare cases that remain are named in the spec. A further rule would change the answer to Q3
+- 2027-01-01 — clarify passed after 2 round(s); fresh scan found no remaining questions

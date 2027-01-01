@@ -2,7 +2,7 @@
 feature: 704-delay-check-phrase
 gate: clarify
 round: 2
-status: open
+status: answered
 presentation_id: P706C2
 ---
 
