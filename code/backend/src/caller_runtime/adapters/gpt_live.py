@@ -17,7 +17,9 @@ import math
 import re
 import ssl
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from datetime import datetime
+from functools import partial
 from typing import Any, Protocol, cast
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -53,6 +55,22 @@ CLOSE_REASONS = frozenset(
     {"close_requested", "expired", "content", "remote_hangup", "connection_lost"}
 )
 PCM_FORMAT = {"type": "audio/pcm", "rate": 24000}
+# The refusals in the logs of #696 pass quickly and look random, so a longer pause gains nothing.
+SECOND_ATTEMPT_PAUSE_SECONDS = 1.0
+# The service publishes no list of its codes: these mean that the sign-in was refused.
+SIGN_IN_REJECTIONS = frozenset(
+    "provider_" + code
+    for code in (
+        "invalid_api_key",
+        "authentication_error",
+        "permission_error",
+        "permission_denied",
+        "unauthorized",
+        "forbidden",
+    )
+)
+# Close codes that this side sends when a frame is malformed, not text, or too large.
+INVALID_FRAME_CODES = frozenset({1002, 1007, 1009})
 # Fixed codes only: a rejection reason or a provider error code, never provider text.
 REJECTION = re.compile(r"[a-z][a-z0-9_]{0,63}")
 PROVIDER_CODE = re.compile(r"[a-z][a-z0-9_]{0,40}")
@@ -401,6 +419,48 @@ async def sdk_socket(base_url: str, *, token: str, **options: Any) -> LiveSocket
     return _SdkSocket(client, connection)
 
 
+@dataclass
+class _Attempt:
+    """One attempt to start a session, and how far it got."""
+
+    protocol: GptLiveProtocol
+    intent: AttemptIntent | None = None
+    socket: LiveSocket | None = None
+    dispatched: bool = False
+    answered: bool = False
+    stage: str = "identity"
+
+    def can_be_repeated(self, error: Exception) -> bool:
+        """Whether the service refused the start, or the connection broke before its answer."""
+        if isinstance(error, (AdmissionError, PermissionError, TimeoutError)):
+            return False
+        if self.answered:
+            rejection = self.protocol.rejection or ""
+            return rejection not in SIGN_IN_REJECTIONS and (
+                rejection.startswith("provider_") or rejection == "live_provider_error"
+            )
+        if self.stage == "connect":
+            status = getattr(getattr(error, "response", None), "status_code", None)
+            return status not in {401, 403}
+        ended = getattr(error, "sent", None)
+        return not (
+            getattr(ended, "code", None) in INVALID_FRAME_CODES
+            and getattr(error, "rcvd_then_sent", None) is not True
+        )
+
+    async def closed(self, *, within: float) -> bool:
+        """Close the attempt's socket; False if that fails."""
+        if self.socket is None:
+            return True
+        try:
+            async with asyncio.timeout(within):
+                await self.socket.close()
+        except Exception:
+            return False
+        self.socket = None
+        return True
+
+
 class GptLiveAdapter:
     def __init__(
         self,
@@ -473,12 +533,7 @@ class GptLiveAdapter:
             raise PermissionError("mode_mismatch")
         if slot.session_id in self._sessions or len(self._sessions) >= 5:
             raise PermissionError("live_session_busy")
-        protocol = GptLiveProtocol(
-            instructions=instructions,
-            voice=self._voice,
-            deployment=self._deployment,
-            model=self._model,
-        )
+        attempt = first = _Attempt(self._protocol(instructions))
         boundary = min(
             slot.auth_expires_at,
             slot.expires_at,
@@ -488,12 +543,10 @@ class GptLiveAdapter:
         remaining = min(10.0, (boundary - utc(self.utc_now())).total_seconds())
         if remaining <= 0:
             raise PermissionError("live_deadline_exceeded")
-        socket: LiveSocket | None = None
-        intent: AttemptIntent | None = None
-        dispatched = False
-        stage = "identity"
+        # The failure of the first attempt, until the second one is recorded.
+        failure: Exception | None = None
         try:
-            async with asyncio.timeout(remaining):
+            async with asyncio.timeout(remaining) as limit:
                 token = await self._credential.get_token("https://ai.azure.com/.default")
                 # The token must outlive the session boundary; the SDK cannot refresh it.
                 if (
@@ -502,7 +555,8 @@ class GptLiveAdapter:
                     or token.expires_on <= boundary.timestamp()
                 ):
                     raise PermissionError("live_identity_unavailable")
-                intent = await self.admission.begin_attempt(
+                record = partial(
+                    self.admission.begin_attempt,
                     slot.session_id,
                     slot.owner_epoch,
                     kind="live",
@@ -510,70 +564,105 @@ class GptLiveAdapter:
                     generation=slot.generation,
                     work=work,
                 )
-                stage = "connect"
-
-                async def begin() -> LiveSocket:
-                    nonlocal socket, stage, dispatched
-                    dispatched = True
-                    socket = await self._factory(
-                        self._url,
-                        token=token.token,
-                        ssl=ssl.create_default_context(),
-                        proxy=None,
-                        compression=None,
-                        max_size=EVENT_LIMIT,
-                        max_queue=1,
-                        write_limit=12000,
-                        open_timeout=remaining,
-                        close_timeout=1,
-                        # A dead connection is noticed within 15 s (feature 008, R7).
-                        ping_interval=10,
-                        # Reads pause for up to 2 s while playback credit is exhausted.
-                        ping_timeout=5,
-                        logger=self._logger,
-                    )
-                    stage = "send_start"
-                    await socket.send(json.dumps(protocol.start_event(), allow_nan=False))
-                    stage = "await_started"
-                    event = protocol.accept(await socket.recv())
-                    if event["type"] != "session.started":
-                        raise ValueError("live_not_started")
-                    return socket
-
-                connected = await self.admission.perform(intent, begin, work=work)
-                stage = "bind"
-                provider_id = protocol.provider_session_id
-                if provider_id is None:
-                    raise ValueError("live_not_started")
-                bound = await self.admission.bind_live_session(
-                    intent, provider_session_id=provider_id
-                )
-                session = GptLiveSession(
-                    adapter=self, socket=connected, protocol=protocol, intent=bound
-                )
-                self._sessions[slot.session_id] = session
-                return session
+                send = partial(self._send, slot, token=token.token, open_timeout=remaining)
+                first.intent = await record()
+                try:
+                    return await send(first, first.intent, work=work)
+                except Exception as error:
+                    if not first.can_be_repeated(error):
+                        raise
+                    failure = error
+                if not await first.closed(within=2):
+                    raise failure
+                left = cast(float, limit.when()) - asyncio.get_running_loop().time()
+                if left <= SECOND_ATTEMPT_PAUSE_SECONDS:
+                    raise failure
+                # No lock is held here, so the call can end during the pause.
+                await asyncio.sleep(SECOND_ATTEMPT_PAUSE_SECONDS)
+                try:
+                    second = await record(replaces=first.intent)
+                except AdmissionError:
+                    raise failure from None
+                failure = None
+                attempt = _Attempt(self._protocol(instructions), second)
+                return await send(attempt, second, work=work)
         except AdmissionError as error:
             raise PermissionError(error.code) from None
         except PermissionError:
             raise
         except Exception as error:
-            self._start_failed(error, stage, protocol.rejection)
+            self._start_failed(failure or error, attempt.stage, attempt.protocol.rejection)
             raise PermissionError("live_unavailable") from None
         finally:
-            if dispatched and slot.session_id not in self._sessions:
-                self._observe_call(False)
-            if socket is not None and slot.session_id not in self._sessions:
+            if slot.session_id not in self._sessions:
+                if first.dispatched:
+                    self._observe_call(False)
                 # A socket opened by a start that failed must not outlive it.
-                try:
-                    async with asyncio.timeout(1):
-                        await socket.close()
-                except Exception:
-                    pass
-            if intent is not None and slot.session_id not in self._sessions:
-                # Its socket is closed, so GPT-Live ends any session it began; the close
-                # settles the attempt as unconfirmed (FR-016).
-                self._failed_starts.append(intent)
+                await attempt.closed(within=1)
+                if attempt.intent is not None:
+                    # Its socket is closed, so GPT-Live ends any session it began; the close
+                    # settles the attempt as unconfirmed (FR-016).
+                    self._failed_starts.append(attempt.intent)
+
+    def _protocol(self, instructions: str) -> GptLiveProtocol:
+        return GptLiveProtocol(
+            instructions=instructions,
+            voice=self._voice,
+            deployment=self._deployment,
+            model=self._model,
+        )
+
+    async def _send(
+        self,
+        slot: TestSlot,
+        attempt: _Attempt,
+        intent: AttemptIntent,
+        *,
+        token: str,
+        open_timeout: float,
+        work: WorkBudget | None,
+    ) -> GptLiveSession:
+        """Dispatch one recorded attempt and bind the session that it begins."""
+        protocol = attempt.protocol
+        attempt.stage = "connect"
+
+        async def begin() -> LiveSocket:
+            attempt.dispatched = True
+            socket = attempt.socket = await self._factory(
+                self._url,
+                token=token,
+                ssl=ssl.create_default_context(),
+                proxy=None,
+                compression=None,
+                max_size=EVENT_LIMIT,
+                max_queue=1,
+                write_limit=12000,
+                open_timeout=open_timeout,
+                close_timeout=1,
+                # A dead connection is noticed within 15 s (feature 008, R7).
+                ping_interval=10,
+                # Reads pause for up to 2 s while playback credit is exhausted.
+                ping_timeout=5,
+                logger=self._logger,
+            )
+            attempt.stage = "send_start"
+            await socket.send(json.dumps(protocol.start_event(), allow_nan=False))
+            attempt.stage = "await_started"
+            raw = await socket.recv()
+            attempt.answered = True
+            if protocol.accept(raw)["type"] != "session.started":
+                raise ValueError("live_not_started")
+            return socket
+
+        connected = await self.admission.perform(intent, begin, work=work)
+        attempt.stage = "bind"
+        provider_id = protocol.provider_session_id
+        if provider_id is None:
+            raise ValueError("live_not_started")
+        bound = await self.admission.bind_live_session(intent, provider_session_id=provider_id)
+        session = GptLiveSession(adapter=self, socket=connected, protocol=protocol, intent=bound)
+        self._sessions[slot.session_id] = session
+        return session
 
     def _start_failed(self, error: Exception, stage: str, rejection: str | None) -> None:
         """Name why a Live start failed: exception class and one fixed code, no provider text."""

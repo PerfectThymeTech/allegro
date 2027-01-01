@@ -2264,13 +2264,18 @@ def test_gpt_live_connection_confirms_intent_and_exact_started_binding_before_au
     asyncio.run(scenario())
 
 
-def test_gpt_live_unknown_connect_never_retries_or_claims_zero_allocation(admission_case):
+def test_gpt_live_unknown_connect_retries_once_and_never_claims_zero_allocation(
+    admission_case, monkeypatch
+):
     from types import SimpleNamespace
 
+    from caller_runtime.adapters import gpt_live
     from caller_runtime.adapters.gpt_live import GptLiveAdapter
+    from caller_runtime.domain.conversation import UNCONFIRMED_PREFIX
     from caller_runtime.observability import Telemetry
 
     service, repository, container, clock, permit, cache = admission_case
+    monkeypatch.setattr(gpt_live, "SECOND_ATTEMPT_PAUSE_SECONDS", 0.01)
     attempts = []
     telemetry = Telemetry("caller-runtime", "local")
 
@@ -2303,12 +2308,14 @@ def test_gpt_live_unknown_connect_never_retries_or_claims_zero_allocation(admiss
         with pytest.raises(PermissionError, match="live_unavailable") as failure:
             await adapter.start(slot, instructions="Synthetic instructions")
         assert "synthetic-private" not in str(failure.value)
-        assert attempts == [True]
+        assert attempts == [True, True]
         observed = (
             await repository.read(deadline=asyncio.get_running_loop().time() + 1)
         ).authority.slots[0]
-        assert observed.live_ever_attempted and observed.attempted_through == 1
-        assert observed.settled_through == 0 and observed.closure_receipt is None
+        assert observed.live_ever_attempted and observed.attempted_through == 2
+        # The first attempt is settled as unconfirmed, and the second one is still open.
+        assert observed.settled_through == 1 and observed.closure_receipt is None
+        assert observed.resources["live"].settlement_ref.startswith(UNCONFIRMED_PREFIX)
         # The diagnostic names the stage, never the provider's text.
         failures = [e for e in telemetry.events if e["event"] == "test.live.failure"]
         assert [(e["error_class"], e["error_code"]) for e in failures] == [
@@ -2439,14 +2446,16 @@ def test_gpt_live_wrong_started_configuration_retains_unknown_attempt_without_re
     ],
 )
 def test_gpt_live_start_refused_by_the_provider_names_only_its_fixed_code(
-    admission_case, error, code
+    admission_case, monkeypatch, error, code
 ):
     from types import SimpleNamespace
 
+    from caller_runtime.adapters import gpt_live
     from caller_runtime.adapters.gpt_live import GptLiveAdapter
     from caller_runtime.observability import Telemetry
 
     service, repository, container, clock, permit, cache = admission_case
+    monkeypatch.setattr(gpt_live, "SECOND_ATTEMPT_PAUSE_SECONDS", 0.01)
     telemetry = Telemetry("caller-runtime", "local")
 
     class Credentials:
@@ -2467,10 +2476,11 @@ def test_gpt_live_start_refused_by_the_provider_names_only_its_fixed_code(
         async def close(self):
             self.closed += 1
 
-    socket = Socket()
+    sockets = []
 
     async def connect(url, **options):
-        return socket
+        sockets.append(Socket())
+        return sockets[-1]
 
     adapter = GptLiveAdapter(
         endpoint="https://approved-fixture.openai.azure.com",
@@ -2492,7 +2502,9 @@ def test_gpt_live_start_refused_by_the_provider_names_only_its_fixed_code(
             await adapter.start(slot, instructions="Synthetic voice instructions")
         failures = [e for e in telemetry.events if e["event"] == "test.live.failure"]
         assert [(e["error_class"], e["error_code"]) for e in failures] == [("ValueError", code)]
-        assert "Synthetic private" not in json.dumps(telemetry.events) and socket.closed == 1
+        assert "Synthetic private" not in json.dumps(telemetry.events) and [
+            socket.closed for socket in sockets
+        ] == [1, 1]
 
     asyncio.run(scenario())
 

@@ -500,8 +500,12 @@ class TestAdmissionService:
         binding_hash: str,
         generation: int,
         work: WorkBudget | None = None,
+        replaces: AttemptIntent | None = None,
     ) -> AttemptIntent:
         """Record an attempt before it is dispatched.
+
+        `replaces` names the failed first voice attempt of the call, whose socket is closed. The
+        same write settles it as unconfirmed, so a running call never lacks an open attempt.
 
         If the caller is cancelled or the call ends once a model or capability attempt may be
         stored, nobody else knows it. It is then confirmed within its deadline and settled as
@@ -530,7 +534,15 @@ class TestAdmissionService:
             if slot.phase == "closing" and kind != "model":
                 raise AdmissionError("session_closing")
             progress = slot.resources[kind]
-            if progress.attempted != progress.settled:
+            settlement: dict[str, Any] = {}
+            if replaces is not None:
+                if kind != "live" or progress.attempt != replaces or progress.settled:
+                    raise AdmissionError("stale_attempt")
+                settlement = {
+                    "settled": replaces.number,
+                    "settlement_ref": UNCONFIRMED_PREFIX + attempt_id,
+                }
+            elif progress.attempted != progress.settled:
                 # One unsettled attempt per resource kind keeps cleanup evidence unambiguous.
                 raise AdmissionError("work_busy")
             intent = AttemptIntent(
@@ -547,7 +559,7 @@ class TestAdmissionService:
             )
             resources = slot.resources.copy()
             resources[kind] = progress.model_copy(
-                update={"attempted": intent.number, "attempt": intent}
+                update={"attempted": intent.number, "attempt": intent} | settlement
             )
             first = min(p.attempted for p in resources.values() if p.attempted > p.settled)
             writing = True
