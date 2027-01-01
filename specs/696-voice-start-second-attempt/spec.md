@@ -1,0 +1,184 @@
+# Feature Specification: A refused voice start gets a second attempt
+
+**Issue**: [#696](https://github.com/PerfectThymeTech/allegro/issues/696)
+
+**Observed behavior**: On 1 January 2027, between 13:39 and 14:40 UTC, the voice service
+refused 13 of 97 starts of a voice session in `int` with the code `model_not_deployed`. The
+deployment existed, and the next start a few seconds later worked. The caller got an error
+instead of a greeting, because the runtime makes only one attempt. It happened with
+GPT-Live 1.1 only; GPT-Live 1 had no refusal in 198 starts.
+
+**Expected behavior**: If the service refuses a start before the session has begun, or the
+connection breaks before that, the runtime tries once more within the time that a start has
+today. The caller only notices a slightly later greeting.
+
+```sdd-scope
+{
+  "repair": true,
+  "expected": "A voice start that the service refuses, or whose connection breaks before the session has begun, gets exactly one more attempt within the time that a start has today, and the log shows it.",
+  "source": {
+    "kind": "contract",
+    "revision": "commit:66caffc04bce40d15a38a5b0bafd120083a17349",
+    "reference": "specs/002-multimodal-agent-management/contracts/conversation.md#phase-aware-deadline-policy",
+    "authority": "The implemented contract of feature 002 gives everything before a voice call is ready one fixed time limit, which a second attempt must keep. FR-027 of feature 001 allows automatic retries within this limit. Both predate the gate ledger. Issue 696 asks for the second attempt."
+  },
+  "impact": {
+    "internalOnly": {"value": "no", "fact": "Calls that end with an error today can begin, and operators see a new entry in the log."},
+    "intentChanged": {"value": "yes", "fact": "No earlier spec asks for a second attempt of a voice start; an existing test even expects exactly one connection."},
+    "interaction": {"value": "no", "fact": "No page, text or control changes. The greeting only comes a little later after a refused start."},
+    "interface": {"value": "yes", "fact": "The log gets a documented entry for a start that needed the second attempt. Messages between browser, console and runtime stay."},
+    "data": {"value": "yes", "fact": "The stored record of a running call can hold two voice starts, and the first must be settled before the second begins. Its fields stay."},
+    "access": {"value": "no", "fact": "Sign-in, roles and permits are untouched, and a refused sign-in gets no second attempt."},
+    "security": {"value": "no", "fact": "The second attempt uses the same address, identity and checks of the answer as the first."},
+    "privacy": {"value": "no", "fact": "The same instructions go to the same voice service, and the log gets only fixed codes."},
+    "breaking": {"value": "no", "fact": "The stored record keeps its form, and the version before this change must still be able to read it (FR-009)."},
+    "destructive": {"value": "no", "fact": "Nothing stored is deleted."},
+    "irreversible": {"value": "no", "fact": "Reverting the change restores the single attempt."}
+  }
+}
+```
+
+**Feature Branch**: `copilot/fix-voice-call-retry-issue` | **Created**: 2027-01-01 | **Status**: Draft
+
+**Input**: "A voice call fails when the voice service refuses the first start, because there is no second attempt"
+
+**Builds on**: the [time limit of a start](../002-multimodal-agent-management/contracts/conversation.md#phase-aware-deadline-policy)
+in the contract of feature 002 and FR-027 of
+[feature 001](../001-call-center-agents/spec.md), which allows retries within this limit.
+
+**Conflict to decide**: By the contract of feature 002, only the service's message that a
+session is closed proves the end of a voice start, and an earlier one must be closed before
+the next. A refused start or a broken connection never gets this message. Feature 008
+(FR-016) allows an unconfirmed end only when the call is released. Q3 asks for the exception.
+
+## User Scenarios & Testing
+
+### User Story 1 - The call begins after a short fault (Priority: P1)
+
+As a caller, I want my call to begin although the voice service refused its first start, so
+that one short fault doesn't end the call before it begins.
+
+**Why this priority**: It is the repair.
+
+**Independent Test**: Use a voice service that answers the first start with an error and
+accepts the second one. Start a voice conversation and hear the greeting.
+
+**Acceptance Scenarios**:
+
+1. **Given** a service that refuses the first start and accepts the second, **When** a voice
+   conversation starts, **Then** it begins, and the caller hears one greeting and no error.
+2. **Given** a connection that breaks before the session has begun, **When** the second
+   attempt works, **Then** the conversation begins in the same way.
+3. **Given** a service that refuses both attempts, **When** a voice conversation starts,
+   **Then** the caller gets the same error as today, there is no third attempt, and the
+   person can start again as today.
+4. **Given** a simulated caller whose voice is refused at first, **When** the second attempt
+   works, **Then** the simulated call goes on.
+
+### User Story 2 - No second attempt where it could do harm (Priority: P1)
+
+As a caller, I never want to hear anything twice, and as an operator, I don't want attempts
+that can't help.
+
+**Why this priority**: Without these limits, the repair could cause new faults.
+
+**Independent Test**: Cause each of the cases below and count the attempts.
+
+**Acceptance Scenarios**:
+
+1. **Given** a refused sign-in, **When** a voice conversation starts, **Then** there is only
+   one attempt.
+2. **Given** an answer that is invalid or confirms other settings than requested, **When** a
+   voice conversation starts, **Then** there is only one attempt.
+3. **Given** a start whose time is over, or a call that has ended meanwhile, **When** the
+   first attempt fails, **Then** there is no second one.
+4. **Given** a session that has begun, **When** its connection breaks, **Then** the call ends
+   as today, without a new start.
+
+### User Story 3 - Operators see unreliable voice models (Priority: P2)
+
+As an operator, I want to see which starts needed the second attempt, so that I notice an
+unreliable voice model although its calls work.
+
+**Why this priority**: The second attempt would otherwise hide the fault.
+
+**Independent Test**: Cause a start that needs the second attempt and read the log.
+
+**Acceptance Scenarios**:
+
+1. **Given** a start that worked at the second attempt, **When** an operator reads the log,
+   **Then** it shows this and the fixed code of the first failure, without text from the service.
+2. **Given** a start whose two attempts failed, **When** an operator reads the log, **Then** it
+   has the failure entries of today and also shows that there was a second attempt.
+3. **Given** a start that worked at once, **When** an operator reads the log, **Then** there is
+   no entry about a second attempt.
+
+### Edge Cases
+
+- The service doesn't answer until the time of the start is over: there is no time left, so
+  there is no second attempt.
+- Too little time is left for a second attempt: the start fails with the reason of the first.
+- The person stops the call between the two attempts: there is no second attempt, and the
+  call ends as today.
+- The runtime can't record the second attempt: it isn't sent, and the start fails.
+- The session begins, but the runtime can't record that: no second attempt, as the session
+  has begun.
+
+## Requirements
+
+### Functional Requirements
+
+- **FR-001**: If the service refuses a voice start before the session has begun, or the
+  connection can't be opened or breaks before that, the runtime MUST make exactly one more
+  attempt. [NEEDS CLARIFICATION: Q1, which refusals count]
+- **FR-002**: There MUST NOT be a second attempt after a refused sign-in, an invalid or
+  changed answer, the end of the start's time or of the call, or once the session has begun.
+- **FR-003**: Both attempts together MUST fit in the time that one start has today, at most
+  ten seconds. [NEEDS CLARIFICATION: Q2, the pause before the second attempt]
+- **FR-004**: Each attempt MUST be recorded before it is sent. The first one MUST be settled,
+  and its connection closed, before the second begins.
+- **FR-005**: If the second attempt fails too, the caller's error, the release of the test
+  and the failure entries in the log MUST be as today.
+- **FR-006**: The log MUST show each start that needed a second attempt, whether it worked,
+  and the fixed code of the first failure. It MUST NOT contain text from the service. The
+  runbook MUST explain the entry.
+- **FR-007**: The end of the first attempt, which the service doesn't confirm, MUST be
+  visible to operators. [NEEDS CLARIFICATION: Q3, where it shows]
+- **FR-008**: The same rules MUST apply to the voice of a simulated caller.
+- **FR-009**: The version before this change MUST still be able to read the stored records
+  of running calls.
+
+### Key Entities
+
+- **Voice start**: everything from the request for a voice session until it has begun or
+  failed. It has one time limit and one or two attempts.
+- **Attempt**: one connection to the voice service with one request for a session. It is
+  recorded before it is sent and settled when it is over.
+
+## Success Criteria
+
+### Measurable Outcomes
+
+- **SC-001**: In automated tests, every start that is refused once, or whose connection
+  breaks once, begins within the ten seconds. Before the change, each of them fails.
+- **SC-002**: In automated tests, no start makes more than two attempts, and every case of
+  FR-002 makes exactly one.
+- **SC-003**: Every start with a second attempt has exactly one entry about it in the log.
+- **SC-004**: All existing tests of voice starts pass unchanged, except the one that expects
+  a single connection after a broken one.
+
+## Assumptions
+
+- A second attempt is meant for a short fault. If the first attempt used up the whole time,
+  nothing is left to repair.
+- The last call in Service health counts a start once, with its final result.
+- A start that works at the second attempt has no failure entry. Its own entry names the
+  first failure.
+- The fixed code of the service, such as `model_not_deployed`, is not text from the service.
+  The log already contains it today.
+
+## Out of scope
+
+- Choosing another voice model, a setting, and more than two attempts.
+- Running sessions that lose their connection.
+- PerfectThymeTech/allegro#695, which goes back to GPT-Live 1 in `int`.
