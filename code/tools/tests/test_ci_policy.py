@@ -352,6 +352,9 @@ gh() {
 }
 """
 
+# On Windows, jq ends its lines with CR LF without this option. Elsewhere it refuses the option.
+JQ_ON_WINDOWS = 'jq() { command jq --binary "$@"; }\n'
+
 
 def run_queue_cleanup(tmp_path, runs, branch=QUEUE_BRANCH, workflow=CI_ID, ended="", refused=""):
     """Run the real step for the new run 100. Return its exit code, output and requests."""
@@ -365,7 +368,8 @@ def run_queue_cleanup(tmp_path, runs, branch=QUEUE_BRANCH, workflow=CI_ID, ended
     if runs is not None:
         listed.write_text(json.dumps({"workflow_runs": runs}), encoding="utf-8")
     requests.touch()
-    script.write_text(FAKE_GH + step["run"], encoding="utf-8", newline="\n")
+    fakes = FAKE_GH + (JQ_ON_WINDOWS if os.name == "nt" else "")
+    script.write_text(fakes + step["run"], encoding="utf-8", newline="\n")
     run = subprocess.run(
         [bash, "-e", script.as_posix()],
         env={
