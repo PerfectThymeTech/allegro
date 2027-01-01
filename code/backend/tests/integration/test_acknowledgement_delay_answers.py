@@ -20,6 +20,7 @@ from tests.contract.test_voice_endpoint import (
 from tests.contract.test_voice_endpoint import endpoint as endpoint
 from tests.doubles import live_started
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
+from tests.integration.test_live_second_attempt import log_entries
 from tests.integration.test_live_second_attempt_limits import short_pause as short_pause
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
@@ -344,4 +345,72 @@ def test_any_other_change_still_ends_the_start_after_one_attempt(
     assert failed_call(endpoint, 1) == [800]
     # It says nothing about the wait.
     answers(refused(code="server_error"))
+    assert call(endpoint, 2) == [800, None]
+
+
+@pytest.mark.parametrize(
+    "answer,code",
+    [
+        (NAMED, "refused"),
+        (UNNAMED, "refused"),
+        (begun(), "unconfirmed"),
+        (begun(**{DELAY: 0}), "unconfirmed"),
+        (begun(**{DELAY: PRIVATE}), "unconfirmed"),
+    ],
+    ids=["by-name", "without-a-name", "left-out", "another-time", "not-a-time"],
+)
+def test_the_log_shows_what_the_service_did_with_the_wait(
+    endpoint, answers, short_pause, answer, code
+):
+    answers(answer)
+    call(endpoint, 1)
+    (entry,) = log_entries(endpoint, "test.live.acknowledgement_delay")
+    assert (entry["severity"], entry["kind"]) == ("WARNING", "voice")
+    assert (entry["outcome"], entry["error_code"]) == ("failure", code)
+    assert "error_class" not in entry
+    # The entries about the start itself stay as they are, and the call began.
+    repeated = log_entries(endpoint, "test.live.second_attempt")
+    assert [event["outcome"] for event in repeated] == (["success"] if code == "refused" else [])
+    assert not log_entries(endpoint, "test.live.failure")
+    # After a refusal nothing is asked for, so there is nothing to report.
+    answers(answer if code == "unconfirmed" else begun())
+    call(endpoint, 2)
+    entries = log_entries(endpoint, "test.live.acknowledgement_delay")
+    assert [event["error_code"] for event in entries] == (
+        [code] if code == "refused" else [code, code]
+    )
+    assert PRIVATE not in json.dumps(endpoint.client.app.state.telemetry.events)
+
+
+def test_the_log_shows_a_refusal_also_if_the_start_fails(endpoint, answers, short_pause):
+    answers(NAMED, refused(code="server_error"))
+    failed_call(endpoint, 1)
+    (entry,) = log_entries(endpoint, "test.live.acknowledgement_delay")
+    assert entry["error_code"] == "refused"
+    (failure,) = log_entries(endpoint, "test.live.failure")
+    assert failure["error_code"] == "provider_server_error"
+
+
+def test_the_log_says_nothing_about_the_wait_if_nothing_happened_to_it(
+    endpoint, answers, short_pause
+):
+    call(endpoint, 1)
+    answers(refused(code="server_error"))
+    call(endpoint, 2)
+    answers(changed(model="another-model"))
+    failed_call(endpoint, 3)
+    answers(begun(type="server"))
+    failed_call(endpoint, 4)
+    assert not log_entries(endpoint, "test.live.acknowledgement_delay")
+
+
+def test_an_entry_that_cannot_be_written_does_not_stop_the_call(
+    endpoint, answers, short_pause, monkeypatch
+):
+    def broken(*arguments, **options):
+        raise RuntimeError(PRIVATE)
+
+    monkeypatch.setattr(endpoint.client.app.state.telemetry, "diagnostic", broken)
+    answers(begun(), NAMED)
+    assert call(endpoint, 1) == [800]
     assert call(endpoint, 2) == [800, None]

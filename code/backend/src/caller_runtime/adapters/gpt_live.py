@@ -168,7 +168,8 @@ class GptLiveProtocol:
         self.voice_seconds = 0.0
         self.closed = False
         self.rejection: str | None = None
-        self.asks_for_delay, self.delay_refused = acknowledgement_delay, False
+        self.asks_for_delay = acknowledgement_delay
+        self.delay_refused = self.delay_confirmed = False
         self._delegations: set[str] = set()
         # The pieces of the two speakers come in turn, so each has its own.
         self._sound_marks = {
@@ -321,6 +322,7 @@ class GptLiveProtocol:
                 ):
                     raise ValueError("invalid_live_expiry")
                 self.provider_session_id = session["id"]
+                self.delay_confirmed = delegation.get(DELAY) == DELAY_MS
                 return event
             if self.provider_session_id is None:
                 raise ValueError("live_not_started")
@@ -745,6 +747,7 @@ class GptLiveAdapter:
             finally:
                 # Here, so that it also counts for a start that ends now and for other calls.
                 self._delay.learn(protocol)
+                self._log_delay(protocol)
             if event["type"] != "session.started":
                 raise ValueError("live_not_started")
             return socket
@@ -781,6 +784,26 @@ class GptLiveAdapter:
             )
         except Exception:
             pass
+
+    def _log_delay(self, protocol: GptLiveProtocol) -> None:
+        """Report a wait that was refused or not confirmed, with a fixed code only."""
+        if protocol.delay_refused:
+            code = "refused"
+        elif (
+            protocol.asks_for_delay
+            and protocol.provider_session_id is not None
+            and not protocol.delay_confirmed
+        ):
+            code = "unconfirmed"
+        else:
+            return
+        if self._telemetry is not None:
+            try:
+                self._telemetry.diagnostic(
+                    "test.live.acknowledgement_delay", mode="speech", code=code
+                )
+            except Exception:
+                pass
 
     def _observe_call(self, success: bool) -> None:
         if self._call_observer is not None:

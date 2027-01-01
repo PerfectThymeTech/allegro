@@ -114,6 +114,7 @@ DIAGNOSTICS = {
     "test.admission.failure": frozenset(),
     "test.live.failure": frozenset(),
     "test.live.second_attempt": frozenset(),
+    "test.live.acknowledgement_delay": frozenset(),
     "test.model.failure": frozenset(),
     "test.work.failure": frozenset(),
     "test.session.failure": frozenset({"since_played_ms", "since_client_ms", "pending_bytes"}),

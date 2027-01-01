@@ -41,7 +41,7 @@ call. Both come in one commit, because the setting alone could stop every call.
 
 **Independent test**: The tests of T004.
 
-- [ ] T004 [US3] Write `test.live.acknowledgement_delay` (FR-007) from `code/backend/src/caller_runtime/adapters/gpt_live.py` and `code/backend/src/caller_runtime/observability.py` as in contracts/acknowledgement-delay.md, and explain it in `docs/runbooks/monitoring.md`
+- [X] T004 [US3] Write `test.live.acknowledgement_delay` (FR-007) from `code/backend/src/caller_runtime/adapters/gpt_live.py` and `code/backend/src/caller_runtime/observability.py` as in contracts/acknowledgement-delay.md, and explain it in `docs/runbooks/monitoring.md`
   Write the tests first, in `code/backend/tests/integration/test_acknowledgement_delay.py` and `code/backend/tests/unit/test_observability.py`: `refused` after a refusal by name and without a name; `unconfirmed` if the setting is left out or confirmed with another time; no entry if it is confirmed, if the start fails for another reason, or if the start didn't ask for it; no text of the service in any entry; and `test.live.second_attempt` and `test.live.failure` as before.
   In the runbook, add the row, correct the number of events and the sentence about what they name, and explain the two cases without an entry: a second attempt for every call, and calls that fail until the replica is restarted.
   Check: New tests, `uv run --directory code/backend --no-sync python -m pytest -q tests/unit/test_observability.py` and the quick check pass. `verify_docs.py` passes as in T002.
