@@ -1,7 +1,7 @@
 ---
 feature: 705-honest-answer-and-numbers
 issue: 705
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -56,3 +56,5 @@ as a person's answer or approval.
 - 2027-01-01 — tasks created or updated
 - 2027-01-01 — analyze pass 2 on dbdd065: no findings
 - 2027-01-01 — analyze passed after 2 pass(es); waiting for approval
+- 2027-01-01 — approved for implementation by @marvinbuss on design dbdd065 (https://github.com/PerfectThymeTech/allegro/pull/707#issuecomment-8293081940)
+- 2027-01-01 — scope comparison on resume: the issue, FR-006 of feature 674 and the approved spec, plan and tasks are unchanged; there is no code yet, and main has no newer commit

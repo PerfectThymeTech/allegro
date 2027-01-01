@@ -2,7 +2,7 @@
 feature: 705-honest-answer-and-numbers
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Approval: analyze round 2
@@ -10,6 +10,9 @@ status: open
 The second analysis pass found nothing. The design to approve is `dbdd065`:
 [spec](https://github.com/PerfectThymeTech/allegro/blob/dbdd06501d57457c88d7a4d4a212c8bc736c3ce9/specs/705-honest-answer-and-numbers/spec.md), [plan](https://github.com/PerfectThymeTech/allegro/blob/dbdd06501d57457c88d7a4d4a212c8bc736c3ce9/specs/705-honest-answer-and-numbers/plan.md) and
 [tasks](https://github.com/PerfectThymeTech/allegro/blob/dbdd06501d57457c88d7a4d4a212c8bc736c3ce9/specs/705-honest-answer-and-numbers/tasks.md). It has 3 tasks, and there is no code yet.
+
+Approved on 2027-01-01 in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/707#issuecomment-8293081940).
 
 ### Analysis scan
 
