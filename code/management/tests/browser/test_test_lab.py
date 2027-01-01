@@ -62,6 +62,7 @@ def lab_host(editor_host_factory):
             "lab-revision-light",
             "lab-revision-dark",
             "lab-revision-more",
+            "lab-replay-end",
             "lab-facts",
             "lab-trace-light",
             "lab-trace-dark",
