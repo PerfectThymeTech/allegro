@@ -2,7 +2,7 @@
 feature: 698-quiet-after-greeting
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Approval: analyze round 2
@@ -10,6 +10,9 @@ status: open
 The second analysis pass found nothing. The design to approve is `e7d2629`:
 [spec](https://github.com/PerfectThymeTech/allegro/blob/e7d2629f8368f59ac96a3e2467a425581f8ba9c5/specs/698-quiet-after-greeting/spec.md), [plan](https://github.com/PerfectThymeTech/allegro/blob/e7d2629f8368f59ac96a3e2467a425581f8ba9c5/specs/698-quiet-after-greeting/plan.md) and
 [tasks](https://github.com/PerfectThymeTech/allegro/blob/e7d2629f8368f59ac96a3e2467a425581f8ba9c5/specs/698-quiet-after-greeting/tasks.md). It has 3 tasks, and there is no code yet.
+
+Approved on 2027-01-01 (option A, both parts) in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/699#issuecomment-8286162728).
 
 ### Analysis scan
 

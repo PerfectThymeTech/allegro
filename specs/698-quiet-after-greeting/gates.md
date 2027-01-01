@@ -1,7 +1,7 @@
 ---
 feature: 698-quiet-after-greeting
 issue: 698
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -55,3 +55,6 @@ as a person's answer or approval.
 - 2027-01-01 — agent decision Q4 (F2, LOW): T002 names the docs check as T003 does — it changes a document too
 - 2027-01-01 — clarify round 1 as it was asked and answered: https://github.com/PerfectThymeTech/allegro/blob/7d6fc510e0788ab0d0701b3c8d1dc0f65f007b8f/specs/698-quiet-after-greeting/questions.md
 - 2027-01-01 — analyze passed after 2 pass(es); waiting for approval
+- 2027-01-01 — approved for implementation by @marvinbuss, both parts, for the design of commit e7d2629: https://github.com/PerfectThymeTech/allegro/pull/699#issuecomment-8286162728
+- 2027-01-01 — the maintainer's test in int with GPT-Live 1.1 and a caller who stays silent: with the rule for silence alone, none of 37 calls had a topic of the voice's own, but one repeated the whole greeting and two greetings had other words than written. So both parts stay
+- 2027-01-01 — scope: compared the issue, the approved design, the approval with its test result and the diff, which has only documents. The scope and its impacts stay as recorded
