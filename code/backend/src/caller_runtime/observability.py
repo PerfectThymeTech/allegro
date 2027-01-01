@@ -113,6 +113,7 @@ DIAGNOSTICS = {
     "test.clock.refused": frozenset(),
     "test.admission.failure": frozenset(),
     "test.live.failure": frozenset(),
+    "test.live.second_attempt": frozenset(),
     "test.model.failure": frozenset(),
     "test.work.failure": frozenset(),
     "test.session.failure": frozenset({"since_played_ms", "since_client_ms", "pending_bytes"}),
@@ -658,6 +659,7 @@ class Telemetry:
         name: str,
         *,
         mode: str | None = None,
+        outcome: str = "failure",
         correlation_id: str | None = None,
         error: str | None = None,
         code: object = None,
@@ -668,6 +670,9 @@ class Telemetry:
         # A refused clock step belongs to no session, so it alone has no mode.
         unscoped = name == "test.clock.refused"
         if allowed is None or (mode is not None if unscoped else mode not in TEST_MODES):
+            raise ValueError("unsafe_diagnostic")
+        # Only a voice start that needed its second attempt can still have worked.
+        if outcome != "failure" and (outcome, name) != ("success", "test.live.second_attempt"):
             raise ValueError("unsafe_diagnostic")
         values = dict(numbers or {})
         if not values.keys() <= allowed or any(
@@ -684,7 +689,7 @@ class Telemetry:
             "service": self.service,
             "environment": self.mode,
             "event": name,
-            "outcome": "failure",
+            "outcome": outcome,
             "correlation_id": sanitize_correlation_id(correlation_id),
             "trace_id": format(context.trace_id, "032x") if context.is_valid else "",
             "span_id": format(context.span_id, "016x") if context.is_valid else "",

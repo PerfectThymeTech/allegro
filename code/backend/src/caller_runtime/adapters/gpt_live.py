@@ -429,6 +429,8 @@ class _Attempt:
     dispatched: bool = False
     answered: bool = False
     stage: str = "identity"
+    # Why it failed, if it can be repeated.
+    failure: Exception | None = None
 
     def can_be_repeated(self, error: Exception) -> bool:
         """Whether the service refused the start, or the connection broke before its answer."""
@@ -543,8 +545,6 @@ class GptLiveAdapter:
         remaining = min(10.0, (boundary - utc(self.utc_now())).total_seconds())
         if remaining <= 0:
             raise PermissionError("live_deadline_exceeded")
-        # The failure of the first attempt, until the second one is recorded.
-        failure: Exception | None = None
         try:
             async with asyncio.timeout(remaining) as limit:
                 token = await self._credential.get_token("https://ai.azure.com/.default")
@@ -571,7 +571,7 @@ class GptLiveAdapter:
                 except Exception as error:
                     if not first.can_be_repeated(error):
                         raise
-                    failure = error
+                    failure = first.failure = error
                 if not await first.closed(within=2):
                     raise failure
                 left = cast(float, limit.when()) - asyncio.get_running_loop().time()
@@ -583,7 +583,6 @@ class GptLiveAdapter:
                     second = await record(replaces=first.intent)
                 except AdmissionError:
                     raise failure from None
-                failure = None
                 attempt = _Attempt(self._protocol(instructions), second)
                 return await send(attempt, second, work=work)
         except AdmissionError as error:
@@ -591,10 +590,19 @@ class GptLiveAdapter:
         except PermissionError:
             raise
         except Exception as error:
-            self._start_failed(failure or error, attempt.stage, attempt.protocol.rejection)
+            # If the second attempt was never recorded, the first one is the reason.
+            self._log_start("test.live.failure", attempt, attempt.failure or error)
             raise PermissionError("live_unavailable") from None
         finally:
-            if slot.session_id not in self._sessions:
+            began = slot.session_id in self._sessions
+            if attempt is not first and first.failure is not None:
+                self._log_start(
+                    "test.live.second_attempt",
+                    first,
+                    first.failure,
+                    outcome="success" if began else "failure",
+                )
+            if not began:
                 if first.dispatched:
                     self._observe_call(False)
                 # A socket opened by a start that failed must not outlive it.
@@ -664,10 +672,13 @@ class GptLiveAdapter:
         self._sessions[slot.session_id] = session
         return session
 
-    def _start_failed(self, error: Exception, stage: str, rejection: str | None) -> None:
-        """Name why a Live start failed: exception class and one fixed code, no provider text."""
+    def _log_start(
+        self, name: str, attempt: _Attempt, error: Exception, *, outcome: str = "failure"
+    ) -> None:
+        """Name why an attempt failed: exception class and one fixed code, no provider text."""
         if self._telemetry is None:
             return
+        stage, rejection = attempt.stage, attempt.protocol.rejection
         status = getattr(getattr(error, "response", None), "status_code", None)
         if stage == "await_started" and rejection is not None:
             code = rejection
@@ -679,7 +690,7 @@ class GptLiveAdapter:
             code = stage
         try:
             self._telemetry.diagnostic(
-                "test.live.failure", mode="speech", error=type(error).__name__, code=code
+                name, mode="speech", outcome=outcome, error=type(error).__name__, code=code
             )
         except Exception:
             pass

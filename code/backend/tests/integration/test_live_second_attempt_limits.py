@@ -413,6 +413,10 @@ def test_a_start_cancelled_on_the_way_closes_its_connections_and_frees_the_slot(
             socket.receive_json()
     assert len(cancelled) == 1
     wait_for(lambda: not authority_slots(endpoint), timeout=30)
+    entries = log_entries(endpoint, "test.live.second_attempt", "test.live.failure")
+    assert [(entry["event"], entry["outcome"]) for entry in entries] == (
+        [] if moment == "pause" else [("test.live.second_attempt", "failure")]
+    )
     assert len(endpoint.provider_sockets) == (1 if moment == "pause" else 2)
     assert all(provider.closed for provider in endpoint.provider_sockets)
     starts_again(endpoint, 2, "manager-cancel")
@@ -499,3 +503,46 @@ def test_a_call_that_breaks_after_it_began_opens_no_other_connection(
     assert errors
     released(endpoint, failure="live_connection", unconfirmed=True)
     assert len(endpoint.provider_sockets) == refused + 1
+
+
+REFUSED = ("ValueError", "provider_model_not_deployed")
+
+
+@pytest.mark.parametrize(
+    ("scripts", "expected"),
+    [
+        ([], []),
+        ([{"recv": refusal_event()}], [("test.live.second_attempt", "success", *REFUSED)]),
+        (
+            [{"connect": http(503)}, {"recv": refusal_event()}],
+            [
+                ("test.live.failure", "failure", *REFUSED),
+                ("test.live.second_attempt", "failure", "InvalidStatus", "connect_http_503"),
+            ],
+        ),
+        (
+            [{"recv": refusal_event("invalid_api_key")}],
+            [("test.live.failure", "failure", "ValueError", "provider_invalid_api_key")],
+        ),
+    ],
+    ids=["worked-at-once", "second-worked", "both-failed", "no-second"],
+)
+def test_the_log_names_each_start_that_needed_the_second_attempt(
+    voice_start, short_pause, scripts, expected
+):
+    voice_start.scripts.extend(scripts)
+    began = not expected or expected[-1][1] == "success"
+
+    async def scenario():
+        with contextlib.nullcontext() if began else pytest.raises(PermissionError):
+            await voice_start.start()
+
+    asyncio.run(scenario())
+    events = voice_start.telemetry.events
+    entries = [event for event in events if event["event"].startswith("test.live.")]
+    assert [
+        (entry["event"], entry["outcome"], entry["error_class"], entry["error_code"])
+        for entry in entries
+    ] == expected
+    assert all(entry["severity"] == "WARNING" and entry["kind"] == "voice" for entry in entries)
+    assert PRIVATE not in json.dumps(events)

@@ -36,7 +36,7 @@ ledger, not here. "Quick check" means
 
 **Independent test**: The tests of T004.
 
-- [ ] T004 [US3] Write `test.live.second_attempt` (FR-005, FR-006, FR-007) from `code/backend/src/caller_runtime/adapters/gpt_live.py` and `code/backend/src/caller_runtime/observability.py` as in contracts/second-attempt-event.md, and explain it in `docs/runbooks/monitoring.md`
+- [X] T004 [US3] Write `test.live.second_attempt` (FR-005, FR-006, FR-007) from `code/backend/src/caller_runtime/adapters/gpt_live.py` and `code/backend/src/caller_runtime/observability.py` as in contracts/second-attempt-event.md, and explain it in `docs/runbooks/monitoring.md`
   Write the tests first, in `code/backend/tests/integration/test_live_second_attempt.py` and `code/backend/tests/unit/test_observability.py`: one entry with the outcome and the first failure's class and code after a start that worked and one that failed; the second failure in `test.live.failure` if both fail; the first failure there, and no new entry, without a second attempt; no new entry for a start that worked at once; no text of the service in any entry; and the outcome `success` refused for every other diagnostic event.
   In the runbook, add the row and correct the number of events and the sentences that say that each event names a failed session and has the outcome `failure`.
   Check: both test files and the quick check pass, and `uv run --project code/tools --locked python code/tools/scripts/verify_docs.py` passes; it needs Chromium from `ci.py frontend`, otherwise Project checks runs it.

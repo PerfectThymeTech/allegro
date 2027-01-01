@@ -5,7 +5,7 @@ from datetime import datetime
 
 import pytest
 
-from caller_runtime.observability import Telemetry
+from caller_runtime.observability import DIAGNOSTICS, Telemetry
 
 
 def test_runtime_lifecycle_binds_explicit_bounded_nonblocking_alert_sink():
@@ -496,6 +496,24 @@ def test_status_probe_event_carries_only_model_outcome_and_duration():
             telemetry.event("status.probe", "success", measurement="host_seconds", value=1)
         with pytest.raises(ValueError, match="unsafe_test_metadata"):
             telemetry.event("status.probe", "success", mode="text", reason="ready")
+    finally:
+        telemetry.close()
+
+
+def test_only_a_second_voice_attempt_can_be_a_diagnostic_event_with_success():
+    telemetry = Telemetry("caller-runtime", "local")
+    try:
+        for outcome in ("success", "failure"):
+            telemetry.diagnostic("test.live.second_attempt", mode="speech", outcome=outcome)
+            assert telemetry.events[-1]["outcome"] == outcome
+        recorded = len(telemetry.events)
+        for name in DIAGNOSTICS.keys() - {"test.live.second_attempt"}:
+            mode = None if name == "test.clock.refused" else "speech"
+            with pytest.raises(ValueError, match="unsafe_diagnostic"):
+                telemetry.diagnostic(name, mode=mode, outcome="success")
+        with pytest.raises(ValueError, match="unsafe_diagnostic"):
+            telemetry.diagnostic("test.live.second_attempt", mode="speech", outcome="unknown")
+        assert len(telemetry.events) == recorded
     finally:
         telemetry.close()
 
