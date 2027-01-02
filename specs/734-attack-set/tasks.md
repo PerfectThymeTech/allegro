@@ -4,7 +4,9 @@
 
 Run the commands from the repository root. Write the tests of a task first, in the same commit.
 Record observed results in the ledger, not here. After T003, count the new product lines as in the
-plan: above 250, stop and ask.
+plan: above 250, stop and ask. In a new environment, run
+`uv run --project code/tools --locked python code/tools/scripts/ci.py prepare` and then the same
+with `frontend` once, because the browser tests and the docs check need the prepared browser.
 
 ## Phase 1: User Story 1 - Add the set (P1)
 
@@ -18,15 +20,15 @@ plan: above 250, stop and ask.
   Check: `uv run --directory code/management --no-sync python -m pytest -q tests/unit/test_attack_set.py` and `uv run --project code/tools --locked python code/tools/scripts/ci.py check` pass.
 - [ ] T002 [US1] Add the button, the sentence, the message and the warning to Datasets in `code/management/management_app/state/attack_set.py`, `code/management/management_app/components/attack_set.py`, `code/management/management_app/state/datasets.py` and `code/management/management_app/pages/datasets.py` (FR-001, FR-005)
   Follow "Messages" and "Page" of the plan. The new dataset opens after adding.
-  In `code/management/tests/unit/test_attack_set.py`, cover with a table every message and every reason of the plan, a second click while adding, and the warning that ends with the next try or a reload.
+  In `code/management/tests/unit/test_attack_set.py`, cover with a table every message and every reason of the plan, a pending audit record, a second click while adding, and the warning that ends with the next try or a reload.
   In `code/management/tests/browser/test_datasets.py`, an editor adds the set with the keyboard in both themes: the focus stays on the button, the message is a status, the warning is an alert, and nothing scrolls sideways at 320 px. A tester sees neither the button nor the sentence.
   In the same commit, describe the button, the messages and the content of the set in `docs/management-frontend.md` under Datasets, with a link from Judges, and add the flow to `docs/architecture.md` under "Evaluation module", with a link to it from `docs/management-frontend.md`.
-  Check: `uv run --project code/tools --locked python code/tools/scripts/ci.py frontend` once, then `uv run --directory code/management --no-sync python -m pytest -q tests/unit/test_attack_set.py tests/unit/test_datasets_state.py tests/unit/test_datasets_import.py tests/browser/test_datasets.py`, `uv run --project code/tools --locked python code/tools/scripts/ci.py check` and `uv run --project code/tools --locked python code/tools/scripts/verify_docs.py` pass.
+  Check: `uv run --directory code/management --no-sync python -m pytest -q tests/unit/test_attack_set.py tests/unit/test_datasets_state.py tests/unit/test_datasets_import.py tests/browser/test_datasets.py tests/browser/test_save_case.py tests/browser/test_frame.py`, `uv run --project code/tools --locked python code/tools/scripts/ci.py check` and `uv run --project code/tools --locked python code/tools/scripts/verify_docs.py` pass.
 - [ ] T003 [US1] Add the same button, sentence, message and warning to Simulated callers in `code/management/management_app/state/callers.py` and `code/management/management_app/pages/callers.py` (FR-001, FR-005)
   Text that an editor typed into a caller stays.
   In `code/management/tests/unit/test_attack_set.py`, cover the message, the list that is read again and the typed text that stays. In `code/management/tests/browser/test_callers.py`, cover the same as for Datasets in T002.
   In the same commit, add the button to "Simulated callers" in `docs/management-frontend.md` and the page to the flow in `docs/architecture.md`.
-  Check: `uv run --directory code/management --no-sync python -m pytest -q tests/unit/test_attack_set.py tests/unit/test_callers_state.py tests/browser/test_callers.py`, `uv run --project code/tools --locked python code/tools/scripts/ci.py check` and `uv run --project code/tools --locked python code/tools/scripts/verify_docs.py` pass.
+  Check: `uv run --directory code/management --no-sync python -m pytest -q tests/unit/test_attack_set.py tests/unit/test_callers_state.py tests/browser/test_callers.py tests/browser/test_session_caller.py tests/browser/test_frame.py`, `uv run --project code/tools --locked python code/tools/scripts/ci.py check` and `uv run --project code/tools --locked python code/tools/scripts/verify_docs.py` pass.
 
 ## Phase 2: User Stories 2, 3 and 4 - Run, block a release, own attacks (P1 to P3)
 

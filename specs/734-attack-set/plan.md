@@ -84,7 +84,11 @@ If the implementation needs more than 250 lines, it stops and asks. This could b
 | Nothing could start | The warning "The attack set wasn't added." with the reason |
 
 The reasons are: no model name, no room for another entry, the judge was archived or changed, the
-session ended, no editor role, or the storage can't be reached. None repeats a text of an entry.
+session ended, no editor role, or the storage can't be reached. None repeats a text of an entry. While
+an audit record is still pending, each page adds the sentence that it already uses for it.
+
+The sentence next to the button: "The attack set adds 12 test cases, 6 simulated callers and the
+judge Withstands attacks, which checks whether callers can trick the agents."
 
 ### Page
 

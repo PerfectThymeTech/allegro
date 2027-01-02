@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -50,3 +50,7 @@ as a person's answer or approval.
 - 2027-01-02 — clarify scan after round 1: no open question left
 - 2027-01-02 — plan created: 219 new product lines counted in a complete trial outside the repository, limit about 250
 - 2027-01-02 — tasks created: 5 tasks in 2 phases; analyze started
+- 2027-01-02 — analyze pass 1: 5 findings, 2 MEDIUM and 3 LOW, all in the plan documents; reconciled with decisions.py
+- 2027-01-02 — agent decision Q5 (F1 MEDIUM, F2 and F4 LOW): plan and data model hold every text, ID and message, because what is approved has to be what gets built
+- 2027-01-02 — agent decision Q6 (F3 MEDIUM, F5 LOW): T002 and T003 also run the other browser tests that open these pages, and the tasks name the preparation, because a changed header can break them
+- 2027-01-02 — tasks rechecked after the plan changed: order and scope of the 5 tasks stay
