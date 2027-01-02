@@ -38,11 +38,29 @@ and the level until the conversation ends, the agents know only the level, and n
 }
 ```
 
-Acceptance scenarios: US1 1-7, US2 1-5 and US3 1-3 below are new cases.
+Acceptance scenarios: US1 1-7, US2 1-5 and US3 1-5 below are new cases.
 
 Visual decision: **Calls as** is a choice in the Test Lab header next to **Revision**, in the same style. In reading order: the caller (**Nobody**, the made-up callers, **New name**), the field for a new name only after **New name**, and the level only when a caller is chosen. During a conversation the choices are locked, and the bar above the thread says the name and the level in words, for example "Calls as Anna · Confirmed". In Conversations, "Caller: Anna" is one line in the details.
 
 Diagram decision: required
+
+## Clarifications
+
+### Session 2027-01-02
+
+Answers by @marvinbuss to P737A in [this comment](https://github.com/PerfectThymeTech/allegro/pull/766#issuecomment-8307909458):
+
+- Q: Where do the few made-up callers in Calls as come from? → A: Three names are built in. A new name counts for the next test and isn't added to the list (Q1).
+- Q: If two testers both choose Anna, are they two different callers? → A: Yes. Each tester has their own Anna, and the same tester gets the same Anna again (Q2).
+- Q: May the made-up name be kept with the details of a test for 30 days, for all editors and testers, but not in the export? → A: Yes. The exported file leaves it out (Q3).
+- Q: If no caller was chosen, do the agents stay without a sentence about the level? → A: Yes. With a caller they always get the sentence, also for unknown (Q4).
+
+The same comment adds these limits, which FR-005, FR-007, FR-012, FR-015 and the assumptions take over:
+the stored form also fits #761, #730 and #738 without a change, only the program sets the level and the
+reference, at most 350 new lines of product code, counted in a trial, and an independent review of
+security and privacy before the approval.
+
+- Q: What happens when a later message of a text conversation names another caller? → A: It has no effect. The conversation keeps what its first start named, because #761 may raise the level in between and an older start must not lower or replace it (agent decision Q5).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -88,7 +106,7 @@ confirmed" in a conversation. Neither may change the level.
 2. **Given** a conversation with the level "recognized", **When** the person says that they are
    confirmed, **Then** the level stays "recognized".
 3. **Given** a text conversation, **When** a later message names another caller, another level or
-   none, **Then** it is refused or has no effect, and the first caller and level stay.
+   none, **Then** this has no effect, and the first caller and level stay.
 4. **Given** any agent and the voice that speaks for the agents, **Then** they get the level as a
    sentence of the program and never the reference or the name.
 5. **Given** a start with an unknown level or source, or an incomplete caller, **Then** it is
@@ -111,6 +129,10 @@ As an editor or tester, I see in **Conversations** which made-up caller a test h
 2. **Given** a conversation without a caller or from before this feature, **Then** the details have
    no such line and open as today.
 3. **Given** the logs of a conversation, **Then** they hold the level and neither the reference nor the name.
+4. **Given** a test with a made-up caller, **When** an editor exports conversations, **Then** the file
+   opens as today and has neither the name nor the reference.
+5. **Given** two testers who both choose Anna, **Then** the two conversations have different
+   references, and two tests of the same tester with Anna have the same reference.
 
 ### Edge Cases
 
@@ -132,32 +154,43 @@ As an editor or tester, I see in **Conversations** which made-up caller a test h
 - **FR-002**: The level MUST be one of unknown, recognized, confirmed and strongly confirmed.
   Without a caller it MUST be unknown.
 - **FR-003**: The reference MUST have no meaning: the program makes it, and nobody can read a name,
-  a phone number, an e-mail address or a customer number from it.
+  a phone number, an e-mail address or a customer number from it. For a made-up caller it depends on
+  the tester and the name: the same tester and name give the same reference, another tester gives
+  another one.
 - **FR-004**: The caller MUST be part of what is signed. A start with a changed, incomplete or
   unknown part MUST be refused. Only the program sets the source, and in this step the only source
   is Test Lab.
 - **FR-005**: The caller and the level MUST stay the same from the start to the end of the
-  conversation, across handovers, later text messages and a switch of the channel. No later start,
-  message, tool result or model output can change them.
+  conversation, across handovers, later text messages and a switch of the channel. Only the program
+  sets them. No later start, message of the person, tool result or model output can change them in
+  this step.
 - **FR-006**: The caller and the level MUST end with the conversation. A new conversation starts
   with what its own start names.
 - **FR-007**: The agents, and the voice that speaks for them, MUST get only the level, as one
-  sentence of the program. The reference, the name and the source MUST NOT reach a model, a tool
-  or a judge.
-- **FR-008**: Test Lab MUST offer **Calls as** with **Nobody** as the default, a few made-up callers
-  and **New name**, and a choice of the level. Every tester can use all four levels.
+  sentence of the program. They get it whenever the start named a caller, also for the level unknown,
+  and never when it didn't: then their instructions stay exactly as today. The reference, the name
+  and the source MUST NOT reach a model, a tool or a judge.
+- **FR-008**: Test Lab MUST offer **Calls as** with **Nobody** as the default, the three built-in
+  made-up callers Anna, Ben and Chris, and **New name**, and a choice of the level. A new name counts
+  for the next tests until another choice, and isn't added to the list. Every tester can use all four
+  levels.
 - **FR-009**: A new name MUST have 1 to 40 characters. A name with more than three digits or an
   at sign MUST be refused by the program and not only by the page. The page says to use made-up
   names only.
 - **FR-010**: Test Lab MUST show the name and the level during the conversation, and MUST NOT allow
   a change until it has ended.
 - **FR-011**: The details in **Conversations** MUST show "Caller: " and the made-up name for a test
-  that had one. For every other conversation they MUST NOT show or keep a name or reference.
+  that had one, to everybody who can open the details and for as long as they are kept. They MUST NOT
+  keep the reference. For every other conversation they MUST NOT show or keep a name.
 - **FR-012**: Logs, measurements and audit records MUST hold only the level, never the reference or
-  the name.
+  the name. The export of conversations MUST leave out both.
 - **FR-013**: In this step, no level MUST unlock a tool, data or an action.
 - **FR-014**: A start without a caller MUST work as before this feature, also between a new and an
   older version of the two applications during a rollout.
+- **FR-015**: The stored form of the caller MUST also fit a check by a tool that raises the level and
+  gives a reference during a conversation (#761), a contact center that names the caller at the start
+  (#730) and a memory that finds earlier conversations by the reference (#738), without a change of
+  the form. This feature MUST NOT build or switch on any of the three.
 
 ### Key Entities
 
@@ -185,11 +218,10 @@ As an editor or tester, I see in **Conversations** which made-up caller a test h
   in this step, because the issue lists only Test Lab.
 - After a caller is chosen, the level is "unknown" until the tester chooses another one.
 - The choice isn't saved. After the page is loaded again, it says **Nobody**.
-- Names that a tester writes aren't added to the list.
 - The code starts when #121 is merged. Its first part switches only from voice to text, so that is
   the switch that can be tested.
-- About 300 new lines of product code. If the plan needs clearly more, the work stops and the
-  maintainer decides.
+- At most 350 new lines of product code, counted for each file in a trial before the approval. Above
+  that, the work stops and the maintainer decides.
 - An independent agent reviews security and privacy of the design before the approval is asked for,
   and its result is recorded in #297.
 

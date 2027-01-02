@@ -2,13 +2,14 @@
 feature: 737-conversation-caller
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P737A
 ---
 
-# Open questions: clarify round 1
+# Clarify round 1: answered
 
-Four decisions need a person before the plan. Presentation ID: **P737A**.
+Presentation ID: **P737A**. @marvinbuss answered Q1: A, Q2: A, Q3: A and Q4: A in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/766#issuecomment-8307909458). The list below stays as it was asked.
 
 - **On the pull request**, add one comment that starts with `@copilot`, for example:
   `@copilot P737A Q1: A, Q2: A, Q3: B, Q4: yes`
@@ -17,7 +18,7 @@ Four decisions need a person before the plan. Presentation ID: **P737A**.
 You can answer some or all questions; the others stay open. `yes` accepts the recommendation. Short
 answers have at most five words. To postpone a question, write `defer Qn: <reason>`.
 
-## Ready
+## Ready when it was asked
 
 ## Q1: Made-up callers
 
@@ -94,7 +95,7 @@ None.
 
 ## Settled
 
-None.
+- Q1, Q2, Q3, Q4: Option A each, by @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/766#issuecomment-8307909458).
 
 ## Presentation record
 
