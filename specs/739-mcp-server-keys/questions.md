@@ -2,11 +2,11 @@
 feature: 739-mcp-server-keys
 gate: analyze
 round: 5
-status: open
+status: answered
 presentation_id: P739-2
 ---
 
-# Open questions: analyze round 5
+# Questions: analyze round 5, answered
 
 Two decisions need a person. Answer them in one comment on the pull request that starts with
 `@copilot` and names the list **P739-2**, for example:
@@ -82,3 +82,11 @@ to this feature only.
 | Q5 | A, same address; the own address is #778 | FR-016 |
 | Q6 | A, deleted on cancel, others in a small list: server name, who and when, Delete | FR-005 |
 | Q7 | A, entering, replacing and deleting only | FR-019 |
+
+Source of the next two answers: [comment](https://github.com/PerfectThymeTech/allegro/pull/777#issuecomment-8313014262) by
+@marvinbuss, 2027-01-02. They answer list P739-2, written for revision `42ec860a`, and apply to this feature only.
+
+| Question | Answer | Where |
+| --- | --- | --- |
+| Q9 (A1) | A, client credentials become an issue of their own; the limit stays 650 | *Out of Scope*, plan *Size* |
+| Q10 (A2) | B and more: a call to a server without a sign-in never reads the Key Vault; **Delete key** also where the sign-in was changed to none | FR-004, FR-011, FR-018, FR-021 |

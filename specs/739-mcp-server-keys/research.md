@@ -2,7 +2,7 @@
 
 ## Decisions
 
-**Where a key is stored.** Decision: one secret for each server and kind in a second Key Vault. Rationale: the issue
+**Where a key is stored.** Decision: one secret for each server in a second Key Vault. Rationale: the issue
 asks for it, and a mistake with one vault doesn't open the other. Alternatives: the vault of the platform (mixes
 rights), an encrypted field in Cosmos DB (own key management, and a backup would contain it).
 
@@ -25,9 +25,6 @@ on 2 January 2027. Alternative: a built-in role that may do everything with secr
 **Network of the vault.** Decision: no public access and no exception for Azure services (`bypass = "None"`).
 Rationale: FR-020 allows only the private connection. The module sets the exception for the existing vault, so it
 becomes an input with the present value as default.
-
-**Client credentials.** Decision: HTTP Basic (RFC 6749, 2.3.1). Alternative: client ID and secret in the body, which
-the RFC doesn't recommend. A service that accepts only that doesn't work for now.
 
 **Terraform switch.** Decision: an optional object `tool_keys` with the name of the vault and `enabled`, off by
 default, as for recordings. Absent: nothing is planned. With `enabled = false`: the vault exists, and the console
@@ -61,9 +58,9 @@ corrected too, and the agent hasn't looked at that small correction. Nothing is 
 | --- | --- | --- | --- |
 | F1 | High | `httpx2` logs each answer with the server's own words. Shown by running `httpx2` with the console's log setup and a marked text, without the gateway or the MCP client | `httpx2` and `httpcore2` limited to warnings as soon as the setting is on; test with a marked key (T002) |
 | F2 | Medium | An older key stays usable after a replacement, and deleting can collide with replacing or **Cancel** | One lock, and at most one version stays enabled (T005) |
-| F3 | Medium | The audit names the changed details only after the change | They are in the first record (T005, T012) |
-| F4 | Medium | A repeated key isn't found if it is escaped in JSON or if the server is now used with another kind | The search runs on decoded texts, with both secrets of the address (T006, T009); completed by N1 |
-| F5 | Medium | No limits for the answer of a sign-in service, and a colon in the client ID is ambiguous | Rules for the access, its end and the details; encoding of ID, secret and scope (T012) |
+| F3 | Medium | The audit names the changed details only after the change | They are in the first record (T005) |
+| F4 | Medium | A repeated key isn't found if it is escaped in JSON or if the server is now used with another kind | The search runs on decoded texts, for a server that is called with a key (T006, T009); completed by N1. For a server without a sign-in, the maintainer decided that no key is read (Q10), so there a repeated key isn't found |
+| F5 | Medium | No limits for the answer of a sign-in service, and a colon in the client ID is ambiguous | Rules for the access, its end and the details; encoding of ID, secret and scope. Since Q9 this belongs to the issue for client credentials |
 | F6 | Medium | The plan names too few people who can get at the vault, and reads aren't logged | Longer list, a log of reads, and a check before `int` (T004, T014) |
 | F7 | Medium | The spec said that a key in a name is refused as today, but only some forms are recognised | The key that is being entered is refused there; the spec names the limit (T005) |
 | F8 | Low | A changed kind of sign-in isn't compared before a call | The call is refused (T009) |
@@ -72,7 +69,7 @@ corrected too, and the agent hasn't looked at that small correction. Nothing is 
 | F11 | Low | Names of editors in tags are probably visible to everybody with the Azure role *Reader* (known, not tested) | They are in the value of the secret, which has no tags (T005) |
 | N1 | Medium | The search misses a key of digits that comes back as a number, and one that appears only when control characters become blanks | Numbers and the finished text are searched too (T006) |
 | N2 | Medium | The plan offered to leave out the changed details in the audit, which would reopen F3 | No longer offered |
-| N3 | Low | With the setting, servers without a sign-in depend on the vault, but *Impact*, FR-018 and FR-021 say that nothing changes for them | *Impact* corrected; the maintainer decides about the exception |
+| N3 | Low | With the setting, servers without a sign-in depend on the vault, but *Impact*, FR-018 and FR-021 say that nothing changes for them | Solved by Q10: these servers never read the vault, so nothing changes for them |
 | N4 | Low | The console's many reads hide a read by a person | A query for reads by any other identity (T008) |
 | N5 | Low | A replaced key that a server repeats isn't found | Named as a limit |
 | N6 | Low | The existing request stops after 15 seconds and the page after 20, but a change may take 30. A change that is cut off can leave the old key enabled and the second audit record missing | Own limits, and a started change goes on without the page (plan, *Time*; T005) |

@@ -1,7 +1,7 @@
 ---
 feature: 739-mcp-server-keys
 issue: 739
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -78,3 +78,9 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q20 (C1, LOW): T005 and T007 name the section Time, and a slow change is tested on the page — otherwise no task covered the longer wait of the page
 - 2027-01-02 — tasks updated after analyze pass 4, still 14
 - 2027-01-02 — analyze pass 5 on commit 42ec860a: 2 finding(s) posted as questions; list P739-2 with Q9 and Q10
+- 2027-01-02 — resumed by the answers to list P739-2, https://github.com/PerfectThymeTech/allegro/pull/777#issuecomment-8313014262
+- 2027-01-02 — scope comparison: the maintainer moved client credentials to an issue of their own and decided that servers without a sign-in never read the vault; everything else of the issue and all impacts stay, track high-risk
+- 2027-01-02 — Q9 answered by marvinbuss with A and the limit of 650 lines stays; Q10 answered with B and no read of the vault for a server without a sign-in
+- 2027-01-02 — clarify passed again: fresh scan of the changed spec found no new question
+- 2027-01-02 — plan updated for Q9 and Q10; 548 new lines of product code estimated, limit 650
+- 2027-01-02 — tasks updated: 12 remain, T012 and T013 left with client credentials, and T001 waits for 750
