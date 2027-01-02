@@ -40,7 +40,7 @@ and the level until the conversation ends, the agents know only the level, and n
 
 Acceptance scenarios: US1 1-7, US2 1-5 and US3 1-5 below are new cases.
 
-Visual decision: **Calls as** is a choice in the Test Lab header next to **Revision**, in the same style. In reading order: the caller (**Nobody**, the made-up callers, **New name**), the field for a new name only after **New name**, and the level only when a caller is chosen. During a conversation the choices are locked, and the bar above the thread says the name and the level in words, for example "Calls as Anna · Confirmed". In Conversations, "Caller: Anna" is one line in the details.
+Visual decision: **Calls as** is a choice in the Test Lab header next to **Revision**, in the same style. In reading order: the caller (**Nobody**, the made-up callers, **New name**), the field for a new name only after **New name**, and the level only when a caller is chosen. During a conversation the choices are locked, and the bar above the thread says the name and the level in words, for example "Calls as Anna · Confirmed". In Conversations, the details say "Caller: Anna" in the entry for the start of the conversation.
 
 Diagram decision: required
 
@@ -61,6 +61,7 @@ reference, at most 350 new lines of product code, counted in a trial, and an ind
 security and privacy before the approval.
 
 - Q: What happens when a later message of a text conversation names another caller? → A: It has no effect. The conversation keeps what its first start named, because #761 may raise the level in between and an older start must not lower or replace it (agent decision Q5).
+- Q: Is the caller of a text conversation kept while records are off? → A: Yes, with its messages and as long as they are, today 1 day, because the conversation can go on. The independent review found that the spec said otherwise (agent decision Q6).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -142,7 +143,8 @@ As an editor or tester, I see in **Conversations** which made-up caller a test h
 - **Turn into test case** and writing a simulated caller from a conversation don't take over the
   caller or the level.
 - A text conversation that goes on after a pause is the same conversation and keeps its caller.
-- While records are off, the name isn't kept after the conversation.
+- While records are off, no details are kept, so a call keeps no name. A text conversation still keeps
+  its caller for as long as its messages, today 1 day, because it can go on.
 - A name can contain orders for the model. It never reaches a model (FR-007).
 
 ## Requirements *(mandatory)*
@@ -223,7 +225,7 @@ As an editor or tester, I see in **Conversations** which made-up caller a test h
 - At most 350 new lines of product code, counted for each file in a trial before the approval. Above
   that, the work stops and the maintainer decides.
 - An independent agent reviews security and privacy of the design before the approval is asked for,
-  and its result is recorded in #297.
+  and its result is in the plan. The maintainer links it in #297.
 
 ## Out of scope
 

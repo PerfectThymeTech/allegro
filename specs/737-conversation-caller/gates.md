@@ -4,8 +4,8 @@ issue: 737
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -48,3 +48,10 @@ as a person's answer or approval.
 - 2027-01-02 — scope compared with the issue and the comment of the maintainer with the answers: same outcome, plus a stored form for 761, 730 and 738, a limit of 350 lines and an independent review before the approval
 - 2027-01-02 — agent decision Q5: a later text message with another caller has no effect instead of a refusal — an older start can then never undo a level that 761 raised
 - 2027-01-02 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2027-01-02 — clarify reopened: the independent review found that the spec said no name is kept while records are off, but a text conversation keeps its caller for 1 day
+- 2027-01-02 — agent decision Q6: a text conversation keeps its caller as long as its messages, today 1 day, also while records are off; it can go on after a pause, and this is how stored messages work today
+- 2027-01-02 — clarify passed: fresh scan of the corrected spec found no remaining questions
+- 2027-01-02 — plan created or updated
+- 2027-01-02 — trial counted again: 348 new and 30 removed lines of product code in 24 files, limit 350
+- 2027-01-02 — independent security and privacy review of the design: 1 high, 3 medium and 4 low findings, all closed after the fixes, verdict acceptable
+- 2027-01-02 — tasks created or updated
