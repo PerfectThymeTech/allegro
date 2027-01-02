@@ -82,3 +82,8 @@ as a person's answer or approval.
 - 2027-01-02 — T005 also needed two files that its list does not name, for wiring only: the state of the editor and the composition. The plan stays as it is
 - 2027-01-02 — Size after T005: 955 new lines and 141 removed in product code. The limit for a question is 1050 new lines
 - 2027-01-02 — Ten existing tests for health, entry point, security and settings fail here because the prepared frontend is missing, also without the change of T004. CI has to confirm them
+- 2027-01-02 — T009 before T006 to T008: it depends only on T002 and fits below the size limit. Scope check: same issue, approved design and impacts
+- 2027-01-02 — T009: before the change 18 of 28 new tests failed, and 10 passed that describe unchanged behavior. Afterwards all 28 pass, by text and by voice, together with the existing tests of the conversation (200). The quick check and the docs check pass
+- 2027-01-02 — T009: the model takes at most 1024 characters as the description of a tool, and one tool of Microsoft Learn has 1065. The rest goes into the description of its inputs, so nothing is cut. That the model accepts this is an assumption until it is tried in int with that tool
+- 2027-01-02 — T009: the runtime counts each byte of a request as one token, so an environment with such tools needs a high input limit. The document says so. One comment in the judge was corrected too, a file that the task does not name
+- 2027-01-02 — Size after T009: 1010 new lines and 147 removed in product code
