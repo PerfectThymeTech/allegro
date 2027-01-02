@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -62,3 +62,5 @@ as a person's answer or approval.
 - 2027-01-02 — Q6 answered with A by marvinbuss for the design revision 970495ad, which also confirms the agent decisions Q3 to Q5: https://github.com/PerfectThymeTech/allegro/pull/718#issuecomment-8302331663
 - 2027-01-02 — approved for implementation by @marvinbuss
 - 2027-01-02 — scope comparison: issue, answers and the approved design are unchanged; no code has changed yet; the main branch merges without conflict and isn't needed
+- 2027-01-02 — reproduction {"requirement":"specs/513-voice-caller-runs/spec.md#FR-009","test":"code/management/tests/integration/test_voice_calls.py::test_a_second_start_saves_a_call_whose_caller_breaks_first","revision":"snapshot:d90cc203deea8ecbc5db0a391829f5757b7097f4387df070dddb829265220517","expected":"A call of a run whose simulated caller's side fails before the first word is started once more and judged normally, the result of the run names it as started twice, and the log names the fixed cause of the failure on the caller's side.","actual":"The call was an error with conversation_broke after one start, and there was no second start.","result":"fail"}
+- 2027-01-02 — scope comparison before T001 and T002: the issue and the approved design are unchanged, and the diff has only the failing test

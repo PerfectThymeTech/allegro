@@ -13,7 +13,7 @@ other failure is repeated.
 
 **Independent test**: The regression of T001 and the table of T002.
 
-- [ ] T001 [US1] Reproduce `FR-009` of specs/513-voice-caller-runs (here FR-001) with `code/management/tests/integration/test_voice_calls.py::test_a_second_start_saves_a_call_whose_caller_breaks_first`; expected failure: the call is an error with `conversation_broke` after one start instead of finished after two; fix task T002
+- [X] T001 [US1] Reproduce `FR-009` of specs/513-voice-caller-runs (here FR-001) with `code/management/tests/integration/test_voice_calls.py::test_a_second_start_saves_a_call_whose_caller_breaks_first`; expected failure: the call is an error with `conversation_broke` after one start instead of finished after two; fix task T002
   Break the caller's side once, right after both sides are ready and before any speech. Expect a finished call, two starts, nobody left on the line and no error in the numbers of the run.
   Check: `uv run --directory code/management --no-sync python -m pytest -q tests/integration/test_voice_calls.py -k second_start` fails for this reason only.
 - [ ] T002 [US1] Fix `FR-009` of specs/513-voice-caller-runs (here FR-001 to FR-006, FR-008 and FR-011) in `code/management/management_app/services/voice_conversation.py`, `code/management/management_app/services/evaluation_talk.py`, `code/management/management_app/services/evaluation_runs.py`, `code/management/management_app/adapters/caller_voice_client.py` and `code/management/management_app/models/evaluation_runs.py`; rerun `code/management/tests/integration/test_voice_calls.py::test_a_second_start_saves_a_call_whose_caller_breaks_first`
