@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 0
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -46,3 +46,6 @@ as a person's answer or approval.
 - 2027-01-02 — clarify passed after 0 round(s): the full scan found no open choice. Issue 715 decides the limit, the wait, the mark, the log and the documents. Assumptions, to be confirmed with the approval: a request without any transcribed word is waited for and counted as today, exactly 1.5 seconds is not marked, and the limit is fixed in the code
 - 2027-01-02 — agent decision: no diagram or mock-up, because no page or flow between services changes
 - 2027-01-02 — plan and tasks done: standard track, one rule for the wait, the mark and the log, two tasks; the source of the restored behavior is the implemented contract of feature 007
+- 2027-01-02 — analyze pass 1: 1 finding, LOW. F1: T002 and the plan move the times of cut-off requests only, but the existing test of words that arrive during the wait also has a gap below the limit
+- 2027-01-02 — agent decision Q1 (F1, LOW): T002 moves the times of every test that expects the mark or a wait — otherwise the test of words that arrive during the wait could no longer show a wait
+- 2027-01-02 — tasks checked again after the wording change in the plan: still two tasks with the same scope

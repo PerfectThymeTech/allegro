@@ -54,8 +54,9 @@ refuses a larger one. The [contract](contracts/delegation-log-event.md) has the 
   can't be compared, and how to check the limit.
 - `docs/environments.md` and `docs/capacity.md`: when a request waits at all.
 
-**Existing tests.** Fifteen cases use gaps of less than a second for a request that is cut off.
-Their times move so that the gap is above the limit. What they expect stays the same.
+**Existing tests.** Fifteen cases expect the mark or a wait with a gap of less than a second. One of
+them covers words that arrive during the wait. Their times move so that the gap is above the
+limit. What they expect stays the same.
 
 The [research](research.md) has the trial and the rejected alternatives.
 
