@@ -1207,10 +1207,46 @@ flowchart LR
 Each item is keyed by owner (partition `/ownerKey`) and conversation id, holds the conversation's
 shared history (history version 2: user text, agent answers, tool calls and results, handovers,
 progress and condensed accounts) plus the agent position and a pending Routing destination, and
-carries a 30-day `ttl` rewritten on every update. Voice sessions write no history to this container. See
+carries a 30-day `ttl` rewritten on every update. A voice session writes its history to this container
+only when a person goes on by text. See
 [conversation endpoints](conversation-endpoints.md), the
 [text history runbook](runbooks/text-history.md) and the
 [threat assessment](security.md#shared-conversation-history).
+
+### From a call to text
+
+In Test Lab, a person can go on by text where a call stopped. The runtime stores the shared
+history of the call as a new text conversation and ends the call only when the store has confirmed it.
+
+```mermaid
+sequenceDiagram
+    accTitle: A call goes on by text
+    accDescr: The runtime stores the history of the call, compares it once more and then ends the call with the id of the text conversation. If storing fails, the call goes on.
+    participant P as Test Lab
+    participant R as Backend runtime
+    participant H as text-conversations
+    P->>R: switch
+    R->>H: create with a new id
+    H-->>R: confirmed
+    opt Something new was said or done
+        R->>H: replace with the newer history
+        H-->>R: confirmed
+    end
+    alt Stored within 4 seconds
+        R-->>P: ended with conversationId
+        P->>R: text turn with conversationId
+        R->>H: read
+        R-->>P: answer of the same agent, without a greeting
+    else Failed, unclear or too late
+        R-->>P: switch.failed
+        Note over P,R: The call goes on
+    end
+```
+
+The agent, the version and the pending Routing destination stay the same. A request that was still
+open is stored as not answered, so the next agent doesn't take it for done. The copy of a failed
+try isn't deleted, but its id never leaves the runtime, and it expires like any other item. See
+[what is stored](runbooks/text-history.md#words-of-a-call).
 
 ## Conversation records
 

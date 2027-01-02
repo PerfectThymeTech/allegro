@@ -762,5 +762,6 @@ class ConversationsState(ConversationPanel, rx.State):
                 self.more_failed = True
                 return None
             self._add(page)
+            self._mark_chosen()
             # The button goes away with the last page, so the focus moves to its place.
             return None if self.more else rx.set_focus(MORE)

@@ -76,6 +76,7 @@ TEST_OPERATIONS = frozenset(
         "test.turn",
         "test.model.request",
         "test.routing.offer",
+        "test.switch",
     }
 )
 TEST_MEASUREMENTS = {
@@ -106,6 +107,7 @@ TEST_MEASUREMENTS = {
     "test.wait": frozenset({"wait_seconds"}),
     "test.turn": frozenset({"turn_seconds"}),
     "test.routing.offer": frozenset({"agents_left_out"}),
+    "test.switch": frozenset({"switch_seconds"}),
     "history.store": frozenset({"store_seconds"}),
     "status.probe": frozenset({"text_probe_seconds", "voice_probe_seconds"}),
 }

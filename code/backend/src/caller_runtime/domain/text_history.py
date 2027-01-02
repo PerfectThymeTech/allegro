@@ -3,7 +3,8 @@
 This is the only conversation content the runtime persists. Version 2 (feature 007) holds every
 shared history entry of the conversation: user text, agent answers, tool calls and results,
 handovers and final or waiting progress. It never holds audio, transcripts, instructions or tool
-definitions. It is bounded by the conversation context limit (256 KiB rendered, 2,048 entries),
+definitions, with one exception: a call that went on by text keeps what was understood of its words
+(feature 121). It is bounded by the conversation context limit (256 KiB rendered, 2,048 entries),
 expires through the store's item expiry and can only be addressed with the owning manager's key.
 A stored document without `historyVersion` is from before this release and is never resumed.
 """
@@ -40,6 +41,15 @@ class TextConversation(Metadata):
     )
     goodbye_order: TurnOrder | None = Field(
         default=None, alias="goodbyeOrder", exclude_if=lambda v: v is None
+    )
+
+    # A conversation that began as a call (feature 121): its entry, and the configuration that the
+    # text has to go on with.
+    continued_from: Identifier | None = Field(
+        default=None, alias="continuedFrom", exclude_if=lambda v: v is None
+    )
+    policy_hash: Digest | None = Field(
+        default=None, alias="policyHash", exclude_if=lambda v: v is None
     )
 
     @model_validator(mode="after")

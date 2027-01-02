@@ -1,5 +1,6 @@
 """Read committed records across replicas before a sweep or physical TTL deletion."""
 
+import json
 import random
 from datetime import timedelta
 
@@ -421,3 +422,18 @@ async def test_filter_values_are_parameters_and_expiry_is_checked_before_release
     assert store.clock.monotonic() == 90
     assert all("privateId" not in sql for sql, _ in queries)
     assert {"name": "@toolId", "value": "privateId"} in queries[-1][1]
+
+
+async def test_the_link_is_read_only_in_the_detail_and_only_when_asked_for(store):
+    now = store.clock.utc_now
+    linked = start(store, "linked").model_copy(update={"linked_id": "text-1"})
+    await seed(store, linked, start(store, "plain"))
+    plain = (await detail(repository(store), "linked", now)).data
+    assert "linkedId" not in plain
+    asked = (await detail(repository(store), "linked", now, linked=True)).data
+    assert asked == plain | {"linkedId": "text-1"}
+    # An entry from before the field, or without a switch, reads as before.
+    assert "linkedId" not in store._container.records["plain"]
+    before = (await detail(repository(store), "plain", now)).data
+    assert (await detail(repository(store), "plain", now, linked=True)).data == before
+    assert "linkedId" not in json.dumps(await read(store))

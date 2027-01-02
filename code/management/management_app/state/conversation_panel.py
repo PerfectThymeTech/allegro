@@ -26,6 +26,8 @@ class ConversationPanel(rx.State, mixin=True):
     _ids: dict[str, str] = {}
     _next_key: int = 0
     _chosen: str = ""
+    # Opened from the other part of a switched conversation, so it needs no row.
+    _linked: bool = False
     # A tab reads one record at a time. The newest selection waits and drops a late answer.
     _asked: int = 0
     _panel_reading: bool = False
@@ -52,12 +54,15 @@ class ConversationPanel(rx.State, mixin=True):
         self._ids = self._ids | {str(self._next_key + n): key for n, key in enumerate(ids)}
         self._next_key += len(ids)
 
+    def _mark_chosen(self) -> None:
+        self.selected = next((row for row, key in self._ids.items() if key == self._chosen), "")
+
     def _keep_selection(self) -> None:
         """Mark the selected conversation in the new rows, or clear it if it isn't there."""
         if not self._chosen:
             return
-        self.selected = next((row for row, key in self._ids.items() if key == self._chosen), "")
-        if not self.selected:
+        self._mark_chosen()
+        if not self.selected and not self._linked:
             self._chosen = ""
             self._empty_panel("none")
 
@@ -68,7 +73,20 @@ class ConversationPanel(rx.State, mixin=True):
             if key not in self._ids:
                 return
             # The browser never sees the new row with the previous timeline.
-            self.selected, self._chosen = key, self._ids[key]
+            self.selected, self._chosen, self._linked = key, self._ids[key], False
+            reads = self._ask()
+        if reads:
+            await self._read_chosen()
+
+    @rx.event(background=True)
+    async def open_other(self) -> None:
+        """Read the other part of a conversation that switched, even if no row lists it."""
+        async with self:
+            other = next((entry.link for entry in self.timeline.entries if entry.link), "")
+            if not other:
+                return
+            self._chosen, self._linked = other, True
+            self._mark_chosen()
             reads = self._ask()
         if reads:
             await self._read_chosen()

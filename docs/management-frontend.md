@@ -1135,7 +1135,8 @@ arguments or results, or who called. Times are in the
   running conversation has no length. It shows channel, p50, p95, interruptions and tool calls,
   then every handover, tool call, interruption and failed turn in order. A refused handover and a failed or
   denied tool call say so in words. It doesn't update by itself; select the row again to read it
-  again. A selection survives new rows while its conversation is still listed.
+  again. A selection survives new rows while its conversation is still listed. If a call went on by
+  text, one more line in each of the two timelines opens the other entry.
 - **Copy id** copies the id of the selected conversation, for example for a bug report. If the
   browser refuses, the page shows the id so that it can be copied by hand.
 - **Turn into test case** opens the same dialog as **Save to dataset** in

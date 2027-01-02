@@ -174,3 +174,22 @@ def test_a_continued_conversation_explains_the_jump_in_time():
         Entry("+1:00:00", "Conversation continued"),
         Entry("+1:02:11", "Ended", "Resolved"),
     ]
+
+
+def test_each_part_of_a_switched_conversation_leads_to_the_other_at_the_switch():
+    call = entries(linkedId="other", handovers=[], toolCalls=[])
+    assert call == [START, END, Entry("", "Went on by text", link="other")]
+    text = entries(linkedId="other", channels=["text"], handovers=[], toolCalls=[])
+    assert text == [
+        Entry("", "Began as a call", link="other"),
+        dataclasses.replace(START, detail="Text · R13"),
+        END,
+    ]
+    assert "other" not in repr(call + text)
+
+
+def test_a_conversation_without_a_switch_has_no_line_for_it():
+    for channel in ("voice", "text"):
+        shown = entries(channels=[channel])
+        assert (shown[0].title, shown[-1]) == ("Started", END)
+        assert not any(entry.link for entry in shown)
