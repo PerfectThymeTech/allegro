@@ -30,14 +30,17 @@ _COPY: Final = rx.Var(
     "catch { return [id, 'refused']; } })"
 ).to(FunctionVar)
 _RETRY: Final = [rx.set_focus(PANEL), ConversationsState.read_again]
+_OTHER: Final = [rx.set_focus(PANEL), ConversationsState.open_other]
 
 
 def _entry(entry: rx.Var[Entry]) -> Any:
     shown = cast(Any, entry)
     time = rx.cond(shown.instant != "", time_display(shown.instant), shown.time)
+    other = button("Open the other part", size="sm", on_click=cast(Any, _OTHER))
+    detail = cast(Any, rx.cond(shown.link != "", other, shown.detail))
 
     def event(tone: EventTone) -> rx.Component:
-        return timeline_event(cast(Any, time), shown.title, shown.detail, tone=tone, relative=True)
+        return timeline_event(cast(Any, time), shown.title, detail, tone=tone, relative=True)
 
     return rx.match(
         shown.tone, ("warning", event("warn")), ("error", event("danger")), event("neutral")

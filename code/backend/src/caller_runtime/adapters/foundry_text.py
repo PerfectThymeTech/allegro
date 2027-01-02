@@ -21,6 +21,7 @@ from collections.abc import (
     Mapping,
     Sequence,
 )
+from contextlib import aclosing
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Literal, Protocol, Self, TypeVar, cast
@@ -54,6 +55,7 @@ from caller_runtime.services.admission import (
     SettlementObserver,
     TestAdmissionService,
 )
+from caller_runtime.services.model_health import ModelHealth, ModelName
 from caller_runtime.settings import REASONING_EFFORT, REASONING_EFFORTS, ReasoningEffort
 
 Reply = TypeVar("Reply")
@@ -73,7 +75,13 @@ IDLE_CONNECTION_SECONDS = 45.0
 ANSWER_END_SECONDS = 1.0
 # How long the next request waits for that end, so that it can use the same connection.
 CONNECTION_WAIT_SECONDS = 0.05
+# How long a model may take for its first words if the other one can still answer.
+FIRST_WORDS_SECONDS = 6.0
+# How long the close of a failed request may hold up the next one.
+ABANDON_SECONDS = 2.0
 # Events after which the provider has finished the request.
+# A complete answer without words or a tool call.
+WITHOUT_ANSWER = "model_without_answer"
 FINISHED_EVENTS = frozenset({"response.completed", "response.incomplete", "response.failed"})
 # Codes a model failure diagnostic may carry; anything else is replaced by the failing stage.
 FIXED_CODE = re.compile(r"[a-z][a-z0-9_]{0,63}")
@@ -102,6 +110,28 @@ def _answered(response: Response) -> bool:
     )
 
 
+def _short_line(response: Response) -> str:
+    """The words of a greeting or goodbye; empty if they can't be used."""
+    text = response.output_text.strip() if response.status == "completed" else ""
+    return text if len(text.encode("utf-8")) <= 4096 else ""
+
+
+class _ModelFailed(PermissionError):
+    """A model gave no answer, and nobody heard a part of one; the other model may be asked."""
+
+
+def _sign_in_refused(error: Exception) -> bool:
+    """Both models have the same sign-in, so the other one would refuse it too."""
+    return isinstance(error, APIStatusError) and error.status_code in {401, 403}
+
+
+def _begins(event: TResponseStreamEvent) -> bool:
+    """Whether the answer itself begins here: with its first words or with a tool call."""
+    return event.type in {"response.output_text.delta", "response.refusal.delta"} or (
+        event.type == "response.output_item.added" and event.item.type == "function_call"
+    )
+
+
 def _reasoning_tokens(usage: object) -> int | None:
     tokens = getattr(getattr(usage, "output_tokens_details", None), "reasoning_tokens", None)
     return tokens if type(tokens) is int else None
@@ -116,6 +146,8 @@ class RequestReport:
     connection_reused: bool
     input_tokens: int | None
     cached_tokens: int | None
+    # The other model answers in the place of the agent's one.
+    replaced: bool = False
 
 
 RequestObserver = Callable[[RequestReport], None]
@@ -124,8 +156,8 @@ RequestObserver = Callable[[RequestReport], None]
 class _RequestWatch:
     """Reports one request to its observer when the runtime no longer waits for the answer."""
 
-    def __init__(self, observer: RequestObserver | None) -> None:
-        self._observer = observer
+    def __init__(self, observer: RequestObserver | None, replaced: bool) -> None:
+        self._observer, self._replaced = observer, replaced
         self._started = 0.0
         self._ended: float | None = None
         self._sent = self._answered = self._connected = self._transmitted = False
@@ -158,7 +190,7 @@ class _RequestWatch:
         code = str(error) if isinstance(error, (AdmissionError, PermissionError)) else ""
         if isinstance(error, TimeoutError) or code == "work_deadline_exceeded":
             return "deadline"
-        if self._answered:
+        if self._answered and str(error) != WITHOUT_ANSWER:
             return "ready"
         if isinstance(error, (asyncio.CancelledError, GeneratorExit)) or code in CUT_CODES:
             return "interrupted"
@@ -178,6 +210,7 @@ class _RequestWatch:
                     max(0.0, ended - self._started),
                     self._transmitted and not self._connected,
                     *self._tokens,
+                    self._replaced,
                 )
             )
         except Exception:
@@ -357,6 +390,7 @@ class FoundryTextAdapter:
         transport: httpx2.AsyncBaseTransport | None = None,
         settlement_observer: SettlementObserver | None = None,
         telemetry: Telemetry | None = None,
+        health: ModelHealth | None = None,
         call_observer: Callable[[bool], None] | None = None,
         request_cap_seconds: float = MODEL_REQUEST_CAP_SECONDS,
         reasoning_effort: ReasoningEffort = REASONING_EFFORT,
@@ -408,18 +442,25 @@ class FoundryTextAdapter:
         self._clients: set[AsyncOpenAI] = set()
         self._settlement_observer = settlement_observer
         self._call_observer = call_observer
-        self._telemetry = telemetry
+        self._telemetry, self._health = telemetry, health or ModelHealth(telemetry)
+        # Whether this conversation tries a model last, decided when it first wants it.
+        self._avoided: dict[ModelName, bool] = {}
         self._active_operations = 0
         self._disposal_unknown = False
         self._request_cap = float(request_cap_seconds)
-        # Set unless a greeting's request holds the session's model slot.
-        self._greeting_over = asyncio.Event()
+        # Set unless a greeting is asked for, or its last request holds the session's model slot.
+        self._greeting_asked, self._greeting_over = asyncio.Event(), asyncio.Event()
+        self._greeting_asked.set()
         self._greeting_over.set()
         self.reasoning_effort = reasoning_effort
+        # Whether the last request was sent and no model began to answer it.
+        self.no_answer = False
         self._drains: set[asyncio.Task[None]] = set()
         self._detached: set[AsyncOpenAI] = set()
         # Answers that are complete, but whose connection isn't free yet.
         self._endings: set[asyncio.Task[None]] = set()
+        # Failed requests that are still being closed; the next request waits for them.
+        self._cuts: set[asyncio.Task[None]] = set()
         # Attempts left running after their budget, until they settle: id -> (intent, settled).
         self._open: dict[str, tuple[AttemptIntent, asyncio.Event]] = {}
         self.binding_hash = self._binding_hash(deployment)
@@ -437,6 +478,37 @@ class FoundryTextAdapter:
     def _deployment(self, fast: bool) -> str:
         """The deployment of one request; without a second model, "Fast" uses the strong one."""
         return self.fast_deployment if fast and self.fast_deployment else self.deployment
+
+    def _name(self, deployment: str) -> ModelName:
+        return "strong" if deployment == self.deployment else "fast"
+
+    def _order(self, slot: TestSlot, deployment: str) -> list[str]:
+        """The models for one request: the one of the agent first, unless it counts as broken."""
+        other = self.fast_deployment if deployment == self.deployment else self.deployment
+        if not other:
+            return [deployment]
+        name = self._name(deployment)
+        if name not in self._avoided:
+            self._avoided[name] = self._health.avoided(name, self._name(other))
+        if self._avoided[name]:
+            self._health.replaced(slot.mode, f"{name}_avoided")
+            return [other, deployment]
+        return [deployment, other]
+
+    def _count(self, slot: TestSlot, deployment: str, answered: bool) -> None:
+        self.no_answer = not answered
+        self._health.count(self._name(deployment), answered, slot.mode)
+
+    def _ran_out(self, slot: TestSlot, deployment: str, ends: float) -> bool:
+        """Count a cancelled request without a word until its time was over; whether to close it.
+
+        The timer of the whole turn can fire just before its own. With a single model, the request
+        goes on in the background.
+        """
+        if not self.no_answer or asyncio.get_running_loop().time() < ends - 0.05:
+            return False
+        self._count(slot, deployment, False)
+        return self.fast_deployment is not None
 
     def model_for(
         self,
@@ -610,6 +682,8 @@ class FoundryTextAdapter:
 
     async def _connection_free(self) -> None:
         """Give the last answer a moment to end; otherwise the request opens a connection."""
+        if self._cuts:
+            await asyncio.wait(tuple(self._cuts), timeout=ABANDON_SECONDS)
         if self._endings:
             await asyncio.wait(
                 tuple(self._endings),
@@ -703,7 +777,7 @@ class FoundryTextAdapter:
             prompt,
         )
 
-        async def request(client: AsyncOpenAI) -> ModelResponse:
+        async def request(client: AsyncOpenAI, deployment: str) -> ModelResponse:
             # Reasoning deployments accept function tools only on the Responses API.
             delegate = OpenAIResponsesModel(model=deployment, openai_client=client)
             return await delegate.get_response(
@@ -731,17 +805,23 @@ class FoundryTextAdapter:
         if self._closed:
             raise PermissionError("model_unavailable")
         self._settings(instructions, READINESS_INPUT, ModelSettings(), [], [], None, None, None)
+        asked: list[str] = []
 
-        async def request(client: AsyncOpenAI) -> Response:
+        async def request(client: AsyncOpenAI, deployment: str) -> Response:
+            asked.append(deployment)
             return await client.responses.create(
-                model=self.deployment,
+                model=deployment,
                 instructions=instructions,
                 input=READINESS_INPUT,
                 store=False,
                 max_output_tokens=READINESS_OUTPUT_TOKENS,
             )
 
-        response = await self._attempt(slot, work, request)
+        response = await self._attempt(
+            slot, work, request, usable=lambda reply: _answered(reply) and bool(reply.output)
+        )
+        # The call keeps the model that passed.
+        self._avoided["strong"] = asked[-1] != self.deployment
         if self._telemetry is not None and response.usage is not None:
             self._telemetry.model_usage(
                 mode=slot.mode,
@@ -749,13 +829,12 @@ class FoundryTextAdapter:
                 output_tokens=response.usage.output_tokens,
                 reasoning_tokens=_reasoning_tokens(response.usage),
             )
-        if not _answered(response) or not response.output:
-            raise PermissionError("model_unavailable")
 
     async def wait_for_greeting(self) -> bool:
         """Wait until no greeting's request holds the model slot; return whether it had to wait."""
-        if self._greeting_over.is_set():
+        if self._greeting_asked.is_set() and self._greeting_over.is_set():
             return False
+        await self._greeting_asked.wait()
         await self._greeting_over.wait()
         return True
 
@@ -770,36 +849,21 @@ class FoundryTextAdapter:
         observer: RequestObserver | None = None,
     ) -> str:
         """Ask for a short, tool-free greeting; cancelling the caller abandons the request."""
-        if self._closed:
-            raise PermissionError("model_unavailable")
-        self._settings(instructions, prompt, ModelSettings(), [], [], None, None, None)
-        deployment = self._deployment(fast)
-
-        async def request(client: AsyncOpenAI) -> Response:
-            return await client.responses.create(
-                model=deployment,
-                instructions=instructions,
-                input=prompt,
-                store=False,
-                reasoning={"effort": self.reasoning_effort},
-                max_output_tokens=GREETING_OUTPUT_TOKENS,
+        self._greeting_asked, self._greeting_over = asyncio.Event(), asyncio.Event()
+        self._greeting_over.set()  # Until a request holds the slot.
+        try:
+            return await self._line(
+                slot,
+                work,
+                instructions,
+                prompt,
+                self.reasoning_effort,
+                self._deployment(fast),
+                observer,
+                self._greeting_over,
             )
-
-        self._greeting_over = over = asyncio.Event()
-        response = await self._attempt(
-            slot, work, request, settled=over, deployment=deployment, observer=observer
-        )
-        if self._telemetry is not None and response.usage is not None:
-            self._telemetry.model_usage(
-                mode=slot.mode,
-                input_tokens=response.usage.input_tokens,
-                output_tokens=response.usage.output_tokens,
-                reasoning_tokens=_reasoning_tokens(response.usage),
-            )
-        text = response.output_text.strip() if response.status == "completed" else ""
-        if not text or len(text.encode("utf-8")) > 4096:
-            raise PermissionError("model_unavailable")
-        return text
+        finally:
+            self._greeting_asked.set()
 
     async def goodbye(
         self,
@@ -812,23 +876,44 @@ class FoundryTextAdapter:
         observer: RequestObserver | None = None,
     ) -> str:
         """Ask the Goodbye agent for a short, tool-free goodbye from the shared history (R9)."""
+        return await self._line(
+            slot, work, instructions, inputs, "low", self._deployment(fast), observer
+        )
+
+    async def _line(
+        self,
+        slot: TestSlot,
+        work: WorkBudget,
+        instructions: str,
+        inputs: str | list[TResponseInputItem],
+        effort: ReasoningEffort,
+        deployment: str,
+        observer: RequestObserver | None,
+        settled: asyncio.Event | None = None,
+    ) -> str:
+        """One short line without tools, from either model."""
         if self._closed:
             raise PermissionError("model_unavailable")
         self._settings(instructions, inputs, ModelSettings(), [], [], None, None, None)
-        deployment = self._deployment(fast)
 
-        async def request(client: AsyncOpenAI) -> Response:
+        async def request(client: AsyncOpenAI, deployment: str) -> Response:
             return await client.responses.create(
                 model=deployment,
                 instructions=instructions,
                 input=inputs,
                 store=False,
-                reasoning={"effort": "low"},
+                reasoning={"effort": effort},
                 max_output_tokens=GREETING_OUTPUT_TOKENS,
             )
 
         response = await self._attempt(
-            slot, work, request, deployment=deployment, observer=observer
+            slot,
+            work,
+            request,
+            settled=settled,
+            deployment=deployment,
+            observer=observer,
+            usable=lambda reply: bool(_short_line(reply)),
         )
         if self._telemetry is not None and response.usage is not None:
             self._telemetry.model_usage(
@@ -837,10 +922,7 @@ class FoundryTextAdapter:
                 output_tokens=response.usage.output_tokens,
                 reasoning_tokens=_reasoning_tokens(response.usage),
             )
-        text = response.output_text.strip() if response.status == "completed" else ""
-        if not text or len(text.encode("utf-8")) > 4096:
-            raise PermissionError("model_unavailable")
-        return text
+        return _short_line(response)
 
     async def condense(
         self,
@@ -855,9 +937,9 @@ class FoundryTextAdapter:
             raise PermissionError("model_unavailable")
         self._settings(instructions, inputs, ModelSettings(), [], [], None, None, None)
 
-        async def request(client: AsyncOpenAI) -> Response:
+        async def request(client: AsyncOpenAI, deployment: str) -> Response:
             return await client.responses.create(
-                model=self.deployment,
+                model=deployment,
                 instructions=instructions,
                 input=inputs,
                 store=False,
@@ -865,7 +947,7 @@ class FoundryTextAdapter:
                 max_output_tokens=CONDENSE_OUTPUT_TOKENS,
             )
 
-        response = await self._attempt(slot, work, request)
+        response = await self._attempt_once(slot, work, request, self.deployment)
         if self._telemetry is not None and response.usage is not None:
             self._telemetry.model_usage(
                 mode=slot.mode,
@@ -882,18 +964,59 @@ class FoundryTextAdapter:
         self,
         slot: TestSlot,
         work: WorkBudget,
-        call: Callable[[AsyncOpenAI], Awaitable[Reply]],
+        call: Callable[[AsyncOpenAI, str], Awaitable[Reply]],
         *,
         settled: asyncio.Event | None = None,
         deployment: str | None = None,
         observer: RequestObserver | None = None,
+        usable: Callable[[Response], bool] = _answered,
     ) -> Reply:
-        watch = _RequestWatch(observer)
+        """Ask the agent's model, and once the other one if it fails or takes too long."""
+        own, settled = deployment or self.deployment, settled or asyncio.Event()
+        order = self._order(slot, own)
+        for model in order[:-1]:
+            settled.clear()
+            try:
+                return await self._attempt_once(
+                    slot,
+                    work,
+                    call,
+                    model,
+                    observer,
+                    settled,
+                    follows=True,
+                    replaced=model != own,
+                    usable=usable,
+                )
+            except _ModelFailed as error:
+                # Only one request may be open, so one that could not be closed has no successor.
+                if not settled.is_set():
+                    raise
+                self._health.replaced(slot.mode, f"{self._name(model)}_failed", error.__cause__)
+        settled.clear()
+        return await self._attempt_once(
+            slot, work, call, order[-1], observer, settled, replaced=order[-1] != own, usable=usable
+        )
+
+    async def _attempt_once(
+        self,
+        slot: TestSlot,
+        work: WorkBudget,
+        call: Callable[[AsyncOpenAI, str], Awaitable[Reply]],
+        deployment: str,
+        observer: RequestObserver | None = None,
+        settled: asyncio.Event | None = None,
+        *,
+        follows: bool = False,
+        replaced: bool = False,
+        usable: Callable[[Response], bool] = _answered,
+    ) -> Reply:
+        watch = _RequestWatch(observer, replaced)
         client: AsyncOpenAI | None = None
         intent: AttemptIntent | None = None
         dispatched: list[asyncio.Task[Reply]] = []
         settled = settled or asyncio.Event()
-        stage = "admission"
+        stage, failed, limited = "admission", False, False
         cap = asyncio.get_running_loop().time() + self._request_cap
         self._active_operations += 1
         try:
@@ -902,7 +1025,8 @@ class FoundryTextAdapter:
             )
             remaining = work.remaining(utc(self.utc_now()))
             work.require(utc(self.utc_now()))
-            async with watch, asyncio.timeout(remaining):
+            ends = asyncio.get_running_loop().time() + remaining
+            async with watch, asyncio.timeout(remaining) as limit:
                 stage = "identity"
                 token = await self.credential.get_token("https://ai.azure.com/.default")
                 if (
@@ -920,7 +1044,7 @@ class FoundryTextAdapter:
                     slot.session_id,
                     slot.owner_epoch,
                     kind="model",
-                    binding_hash=self._binding_hash(deployment or self.deployment),
+                    binding_hash=self._binding_hash(deployment),
                     generation=slot.generation,
                     work=work,
                 )
@@ -929,7 +1053,7 @@ class FoundryTextAdapter:
                 async def request() -> Reply:
                     # Settles in this task, so a reply that lands after the budget still counts.
                     try:
-                        result = await call(opened)
+                        result = await call(opened, deployment)
                     except APIStatusError as error:
                         self._observe_call(False, deployment)
                         if await self._settle_refusal(recorded, error):
@@ -949,25 +1073,47 @@ class FoundryTextAdapter:
                         )
                     await self._settle(recorded)
                     settled.set()
+                    if isinstance(result, Response) and not usable(result):
+                        raise ValueError(WITHOUT_ANSWER)
                     return result
 
                 async def dispatch() -> asyncio.Task[Reply]:
+                    self.no_answer = True
                     dispatched.append(asyncio.create_task(request()))
                     watch.sent()
                     return dispatched[0]
 
                 pending = await self.admission.perform(intent, dispatch, work=work)
                 stage = "request"
-                return await asyncio.shield(pending)
+                limited = follows and self._limit_first_words(limit)
+                reply = await asyncio.shield(pending)
+                self._count(slot, deployment, True)
+                return reply
         except AdmissionError as error:
+            self.no_answer = False
             raise PermissionError(error.code) from None
-        except PermissionError:
+        except asyncio.CancelledError:
+            failed = stage == "request" and self._ran_out(slot, deployment, ends)
             raise
-        except TimeoutError:
+        except PermissionError:
+            self.no_answer = False
+            raise
+        except TimeoutError as error:
+            if stage == "request" and self.no_answer:
+                self._count(slot, deployment, False)
+                failed = self.fast_deployment is not None
+            if limited:
+                self.no_answer = failed = True
+                raise _ModelFailed("model_unavailable") from error
             # The work budget ran out; the logs must tell this apart from a failed model call.
             raise PermissionError("work_deadline_exceeded") from None
         except Exception as error:
             self._failed(slot, error, stage)
+            failed = stage == "request"
+            self.no_answer = failed and not _sign_in_refused(error)
+            if self.no_answer:
+                self._count(slot, deployment, False)
+                raise _ModelFailed("model_unavailable") from error
             raise PermissionError("model_unavailable") from None
         finally:
             try:
@@ -982,7 +1128,7 @@ class FoundryTextAdapter:
                     and client is not None
                 ):
                     assert intent is not None
-                    self._detach(dispatched[0], client, intent, cap, settled)
+                    await self._leave(dispatched[0], client, intent, cap, settled, failed)
                     client = None
                 if client is not None:
                     await self._dispose_client(client)
@@ -999,6 +1145,51 @@ class FoundryTextAdapter:
         self._clients.add(client)
         return client
 
+    @staticmethod
+    def _limit_first_words(limit: asyncio.Timeout) -> bool:
+        """Shorten the wait if more time is left than a model may take for its first words."""
+        first = asyncio.get_running_loop().time() + FIRST_WORDS_SECONDS
+        whole = limit.when()
+        if whole is None or whole <= first:
+            return False
+        limit.reschedule(first)
+        return True
+
+    async def _leave(
+        self,
+        pending: asyncio.Task[Any],
+        client: AsyncOpenAI,
+        intent: AttemptIntent,
+        cap: float,
+        settled: asyncio.Event,
+        failed: bool,
+    ) -> None:
+        """Close a failed request at once, since only one may be open; let any other one finish."""
+        closed = cut = False
+        try:
+            if failed:
+                async with asyncio.timeout(ABANDON_SECONDS):
+                    pending.cancel()
+                    await asyncio.wait({pending})
+                    if not pending.cancelled():
+                        pending.exception()
+                    await self._dispose_client(client)
+                    if not settled.is_set():
+                        await self._settle(intent, "model-abandoned-")
+                        settled.set()
+                    closed = True
+        except asyncio.CancelledError:
+            cut = True  # The turn is over, so it is closed in a task of its own.
+            raise
+        except Exception:
+            pass  # It stays open until the cap, as one that the caller left.
+        finally:
+            if not closed:
+                drain = self._detach(pending, client, intent, 0.0 if cut else cap, settled)
+                if cut:
+                    self._cuts.add(drain)
+                    drain.add_done_callback(self._cuts.discard)
+
     def _detach(
         self,
         pending: asyncio.Task[Any],
@@ -1006,7 +1197,7 @@ class FoundryTextAdapter:
         intent: AttemptIntent,
         cap: float,
         settled: asyncio.Event,
-    ) -> None:
+    ) -> asyncio.Task[None]:
         self._detached.add(client)
         self._active_operations += 1
         if not settled.is_set():
@@ -1015,6 +1206,7 @@ class FoundryTextAdapter:
         for tasks in (self._drains, _DRAINS):
             tasks.add(drain)
             drain.add_done_callback(tasks.discard)
+        return drain
 
     async def _drain(
         self,
@@ -1073,6 +1265,38 @@ class FoundryTextAdapter:
         self,
         slot: TestSlot,
         work: WorkBudget,
+        *request: Any,
+        deployment: str,
+        observer: RequestObserver | None,
+    ) -> AsyncIterator[TResponseStreamEvent]:
+        """Stream from the agent's model; the other one takes over only before the first words."""
+        order = self._order(slot, deployment)
+        for model in order:
+            settled, follows = asyncio.Event(), model != order[-1]
+            answer = self._stream_once(
+                slot,
+                work,
+                *request,
+                deployment=model,
+                observer=observer,
+                settled=settled,
+                follows=follows,
+                replaced=model != deployment,
+            )
+            try:
+                async with aclosing(answer) as events:
+                    async for event in events:
+                        yield event
+                return
+            except _ModelFailed as error:
+                if not follows or not settled.is_set():
+                    raise
+                self._health.replaced(slot.mode, f"{self._name(model)}_failed", error.__cause__)
+
+    async def _stream_once(
+        self,
+        slot: TestSlot,
+        work: WorkBudget,
         instructions: str | None,
         inputs: str | list[TResponseInputItem],
         settings: ModelSettings,
@@ -1082,9 +1306,13 @@ class FoundryTextAdapter:
         previous_response_id: str | None,
         conversation_id: str | None,
         prompt: ResponsePromptParam | None,
+        *,
         deployment: str,
         observer: RequestObserver | None,
-    ) -> AsyncIterator[TResponseStreamEvent]:
+        settled: asyncio.Event,
+        follows: bool,
+        replaced: bool,
+    ) -> AsyncGenerator[TResponseStreamEvent]:
         if self._closed:
             raise PermissionError("model_unavailable")
         checked = self._settings(
@@ -1097,13 +1325,13 @@ class FoundryTextAdapter:
             conversation_id,
             prompt,
         )
-        watch = _RequestWatch(observer)
+        watch = _RequestWatch(observer, replaced)
         client: AsyncOpenAI | None = None
         iterator: AsyncGenerator[TResponseStreamEvent] | None = None
         intent: AttemptIntent | None = None
         dispatched: list[asyncio.Task[None]] = []
-        settled = asyncio.Event()
-        stage = "admission"
+        stage, failed, limited, begun = "admission", False, False, False
+        held: list[TResponseStreamEvent] = []
         cap = asyncio.get_running_loop().time() + self._request_cap
         self._active_operations += 1
         try:
@@ -1112,7 +1340,8 @@ class FoundryTextAdapter:
             )
             remaining = work.remaining(utc(self.utc_now()))
             work.require(utc(self.utc_now()))
-            async with watch, asyncio.timeout(remaining):
+            ends = asyncio.get_running_loop().time() + remaining
+            async with watch, asyncio.timeout(remaining) as limit:
                 stage = "identity"
                 token = await self.credential.get_token("https://ai.azure.com/.default")
                 if not token.token or token.expires_on <= work.work_deadline_utc.timestamp():
@@ -1187,12 +1416,15 @@ class FoundryTextAdapter:
                             raise
 
                 async def dispatch() -> asyncio.Task[None]:
+                    self.no_answer = True
                     dispatched.append(asyncio.create_task(pump()))
                     watch.sent()
                     return dispatched[0]
 
                 await self.admission.perform(intent, dispatch, work=work)
                 stage = "request"
+                whole = limit.when()
+                limited = follows and self._limit_first_words(limit)
                 output_bytes = 0
                 while True:
                     item = await events.get()
@@ -1205,6 +1437,20 @@ class FoundryTextAdapter:
                     await self.admission.check_output(
                         slot.session_id, slot.owner_epoch, generation=slot.generation
                     )
+                    if not begun:
+                        # Until the answer begins, the other model can still take over.
+                        begun = _begins(event)
+                        if not begun:
+                            if event.type in FINISHED_EVENTS:
+                                raise ValueError(WITHOUT_ANSWER)
+                            held.append(event)
+                            continue
+                        if limited:
+                            limited = False
+                            limit.reschedule(whole)
+                        self._count(slot, deployment, True)
+                        for earlier in held:
+                            yield earlier
                     if event.type == "response.output_text.delta":
                         output_bytes += len(event.delta.encode("utf-8"))
                         if output_bytes > 64 * 1024:
@@ -1224,15 +1470,31 @@ class FoundryTextAdapter:
                     if event.type in FINISHED_EVENTS:
                         raise PermissionError("model_unavailable")
         except AdmissionError as error:
+            self.no_answer = False
             raise PermissionError(error.code) from None
-        except GeneratorExit, asyncio.CancelledError:
+        except asyncio.CancelledError:
+            failed = stage == "request" and self._ran_out(slot, deployment, ends)
+            raise
+        except GeneratorExit:
             raise
         except PermissionError:
+            self.no_answer = False
             raise
-        except TimeoutError:
+        except TimeoutError as error:
+            if stage == "request" and self.no_answer:
+                self._count(slot, deployment, False)
+                failed = self.fast_deployment is not None
+            if limited:
+                self.no_answer = failed = True
+                raise _ModelFailed("model_unavailable") from error
             raise PermissionError("work_deadline_exceeded") from None
         except Exception as error:
             self._failed(slot, error, stage)
+            failed = stage == "request"
+            self.no_answer = failed and not begun and not _sign_in_refused(error)
+            if self.no_answer:
+                self._count(slot, deployment, False)
+                raise _ModelFailed("model_unavailable") from error
             raise PermissionError("model_unavailable") from None
         finally:
             try:
@@ -1244,7 +1506,7 @@ class FoundryTextAdapter:
                     and client is not None
                 ):
                     assert intent is not None
-                    self._detach(dispatched[0], client, intent, cap, settled)
+                    await self._leave(dispatched[0], client, intent, cap, settled, failed)
                     client = None
                 elif not dispatched and iterator is not None:
                     try:
@@ -1341,6 +1603,6 @@ class _FoundryModel(Model):
             previous_response_id,
             conversation_id,
             prompt,
-            self._deployment,
-            self._observer,
+            deployment=self._deployment,
+            observer=self._observer,
         )

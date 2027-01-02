@@ -72,6 +72,8 @@ class TicketRequest(TestMetadata):
     voice: VoiceId | None = None
     language: Language | None = None
     revision: RevisionChoice | None = None
+    # The call that this text test goes on with.
+    conversation_id: Identifier | None = Field(default=None, alias="conversationId")
 
     @model_validator(mode="after")
     def speech_only(self) -> Self:
@@ -83,6 +85,10 @@ class TicketRequest(TestMetadata):
             raise ValueError("invalid_language_choice")
         if "revision" in self.model_fields_set and self.revision is None:
             raise ValueError("invalid_revision_choice")
+        if "conversation_id" in self.model_fields_set and (
+            self.conversation_id is None or self.mode != "text" or self.revision is None
+        ):
+            raise ValueError("invalid_conversation_choice")
         return self
 
 
@@ -324,6 +330,7 @@ class ConsoleSnapshot(TestMetadata):
             "inactivity",
             "time_limit",
             "ended_by_server",
+            "service_unavailable",
             "manager_busy",
             "unavailable",
             "permission_denied",

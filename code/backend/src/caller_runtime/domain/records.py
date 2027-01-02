@@ -74,6 +74,7 @@ EndReason = (
         "inactivity",
         "time_limit",
         "ended_by_server",
+        "service_unavailable",
         "goodbye",
         "idle",
         "runtime_restart",
@@ -270,6 +271,10 @@ class Record(RecordSummary):
     # The voice that answered a call (feature 606).
     voice: str | None = Field(
         default=None, pattern=r"^[a-z][a-z0-9_-]{0,63}$", exclude_if=lambda x: x is None
+    )
+    # The other entry of a call that went on by text (feature 121).
+    linked_id: Identifier | None = Field(
+        default=None, alias="linkedId", exclude_if=lambda x: x is None
     )
     first_community_offset_ms: Count | None = Field(default=None, alias="firstCommunityOffsetMs")
     first_community_order: TurnOrder | None = Field(

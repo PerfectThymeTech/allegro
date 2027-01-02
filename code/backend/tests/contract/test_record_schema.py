@@ -8,7 +8,7 @@ from jsonschema import Draft202012Validator
 
 ROOT = Path(__file__).resolve().parents[4]
 NAME = "conversation-records.openapi.json"
-SOURCE = ROOT / "specs/606-voice-per-language/contracts" / NAME
+SOURCE = ROOT / "specs/740-model-failure-fallback/contracts" / NAME
 PUBLISHED = ROOT / "code/contracts" / NAME
 BASE = "/v1/conversation-records"
 
@@ -41,7 +41,7 @@ def test_published_contract_matches_approved_source():
 
 def test_versioned_workload_reads_are_not_an_audit_trail(contract):
     assert contract["openapi"] == "3.1.0"
-    assert contract["info"]["version"] == "1.3.0"
+    assert contract["info"]["version"] == "1.5.0"
     assert "never an audit trail" in contract["info"]["description"]
     assert contract["security"] == [{"managementWorkload": []}]
     assert contract["components"]["securitySchemes"]["managementWorkload"]["scheme"] == "bearer"
@@ -183,6 +183,11 @@ def test_text_and_live_projections_are_closed(contract):
     assert not detail.is_valid({**text, "outcome": "resolved"})
     assert not detail.is_valid({**text, "voice": "nuri"})
     assert not detail.is_valid({**text, "channels": ["text", "voice"]})
+    ended = text | {key: VOICE[key] for key in ("endedAt", "lengthSeconds", "outcome")}
+    ended["status"] = "ended"
+    for reason in ("idle", "goodbye", "runtime_restart", "service_unavailable"):
+        detail.validate(ended | {"endReason": reason})
+    assert not detail.is_valid(ended | {"endReason": "time_limit"})
     live = response_validator(contract, "/live")
     summary = {**POSITION, "elapsedSeconds": 1}
     live.validate([summary])

@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Allegro runtime conversation records",
-    "version": "1.3.0",
-    "description": "HTTPS, management workload only. Content-free operational records can be dropped, truncated or expired; never an audit trail. All responses use Cache-Control: no-store. Unknown, malformed or repeated parameters return 400. No partial results. Times are UTC. Filters are exact and conjunctive, all origins by default. Latency of turns is returned only for `Prefer: turn-latency` (since 1.1.0). A runtime without a record store answers valid requests with 503 `records_off` (since 1.2.0). The voice that answered is returned only for `Prefer: call-voice` (since 1.3.0). Channel switching is a future minor version."
+    "version": "1.5.0",
+    "description": "HTTPS, management workload only. Content-free operational records can be dropped, truncated or expired; never an audit trail. All responses use Cache-Control: no-store. Unknown, malformed or repeated parameters return 400. No partial results. Times are UTC. Filters are exact and conjunctive, all origins by default. Latency of turns is returned only for `Prefer: turn-latency` (since 1.1.0). A runtime without a record store answers valid requests with 503 `records_off` (since 1.2.0). The voice that answered is returned only for `Prefer: call-voice` (since 1.3.0). The other entry of a call that went on by text is returned only for `Prefer: linked-record`, in the detail (since 1.4.0). A conversation can end with `service_unavailable` (since 1.5.0)."
   },
   "security": [{"managementWorkload": []}],
   "paths": {
@@ -90,7 +90,7 @@
     "parameters": {
       "Prefer": {
         "name": "Prefer", "in": "header", "required": false, "example": "turn-latency",
-        "description": "Send `turn-latency` to get `latency`. Send `call-voice` to get `voice` (since 1.3.0); a list such as `turn-latency, call-voice` gets both. Without them, the response has the same fields as in 1.0.0. Other preferences are ignored. Runtimes before 1.1.0 ignore this one too, so a missing `latency` means that the runtime can't report it.",
+        "description": "Send `turn-latency` to get `latency`. Send `call-voice` to get `voice` (since 1.3.0); a list such as `turn-latency, call-voice` gets both. Send `linked-record` to get `linkedId` in the detail (since 1.4.0). Without them, the response has the same fields as in 1.0.0. Other preferences are ignored. Runtimes before 1.1.0 ignore this one too, so a missing `latency` means that the runtime can't report it.",
         "schema": {"type": "string"}
       },
       "From": {"name": "from", "in": "query", "required": true, "schema": {"$ref": "#/components/schemas/Time"}},
@@ -239,13 +239,14 @@
           "interruptCount": {"$ref": "#/components/schemas/Count"},
           "latency": {"$ref": "#/components/schemas/Latency"},
           "voice": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}$", "description": "Only for `Prefer: call-voice`. The catalog id of the voice that answered. Missing for text, and in records from before 1.3.0."},
+          "linkedId": {"$ref": "#/components/schemas/Id", "description": "Only for `Prefer: linked-record` and only in the detail. The other entry of a call that went on by text. Missing without a switch and in records from before 1.4.0. The entry behind it can be missing or expired."},
           "switchCount": {"const": 0},
           "failedTurnCount": {"$ref": "#/components/schemas/Count"},
           "reopenCount": {"$ref": "#/components/schemas/Count"},
           "truncated": {"type": "boolean"},
           "endedAt": {"$ref": "#/components/schemas/Time"},
           "lengthSeconds": {"type": "number", "minimum": 0},
-          "endReason": {"anyOf": [{"enum": ["stopped", "inactivity", "time_limit", "ended_by_server", "goodbye", "idle", "runtime_restart"]}, {"$ref": "#/components/schemas/Failure"}]},
+          "endReason": {"anyOf": [{"enum": ["stopped", "inactivity", "time_limit", "ended_by_server", "service_unavailable", "goodbye", "idle", "runtime_restart"]}, {"$ref": "#/components/schemas/Failure"}]},
           "outcome": {"$ref": "#/components/schemas/Outcome"}
         },
         "allOf": [
@@ -260,7 +261,7 @@
           },
           {
             "if": {"properties": {"channels": {"const": ["text"]}}},
-            "then": {"required": ["lastReplyAt", "failedTurns", "reopenOffsetsMs", "failedTurnCount", "reopenCount"], "properties": {"voice": false, "endReason": {"enum": ["idle", "goodbye", "runtime_restart"]}}},
+            "then": {"required": ["lastReplyAt", "failedTurns", "reopenOffsetsMs", "failedTurnCount", "reopenCount"], "properties": {"voice": false, "endReason": {"enum": ["idle", "goodbye", "runtime_restart", "service_unavailable"]}}},
             "else": {"properties": {"lastReplyAt": false, "failedTurns": false, "reopenOffsetsMs": false, "failedTurnCount": false, "reopenCount": false, "endReason": {"not": {"enum": ["idle", "goodbye"]}}}}
           }
         ]

@@ -197,6 +197,7 @@ class _Record(_Position):
             "inactivity",
             "time_limit",
             "ended_by_server",
+            "service_unavailable",
             "goodbye",
             "idle",
             "runtime_restart",
@@ -208,6 +209,7 @@ class _Record(_Position):
     voice: Annotated[
         str | None, Field(pattern=r"^[a-z][a-z0-9_-]{0,63}$"), AfterValidator(_not_null)
     ] = None
+    linked_id: Annotated[Identifier | None, AfterValidator(_not_null)] = None
 
     @model_validator(mode="after")
     def conditional_fields(self) -> Self:
@@ -225,7 +227,7 @@ class _Record(_Position):
             raise ValueError
         if (
             ended
-            and self.end_reason != "runtime_restart"
+            and self.end_reason not in ("runtime_restart", "service_unavailable")
             and text != (self.end_reason in ("idle", "goodbye"))
         ):
             raise ValueError
@@ -379,7 +381,7 @@ class RecordClient:
                             "Authorization": "Bearer " + token.token,
                             "Accept": "application/json",
                             "Accept-Encoding": "identity",
-                            "Prefer": "turn-latency, call-voice",
+                            "Prefer": "turn-latency, call-voice, linked-record",
                         },
                     ) as response:
                         if (

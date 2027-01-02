@@ -1135,7 +1135,8 @@ arguments or results, or who called. Times are in the
   running conversation has no length. It shows channel, p50, p95, interruptions and tool calls,
   then every handover, tool call, interruption and failed turn in order. A refused handover and a failed or
   denied tool call say so in words. It doesn't update by itself; select the row again to read it
-  again. A selection survives new rows while its conversation is still listed.
+  again. A selection survives new rows while its conversation is still listed. If a call went on by
+  text, one more line in each of the two timelines opens the other entry.
 - **Copy id** copies the id of the selected conversation, for example for a bug report. If the
   browser refuses, the page shows the id so that it can be copied by hand.
 - **Turn into test case** opens the same dialog as **Save to dataset** in
@@ -2024,6 +2025,11 @@ goodbye included, and adds a status row that says why it ended:
 | `inactivity` | The call ended because there was no response. |
 | `time_limit` | The call reached its time limit and ended. |
 | `ended_by_server` | The call was ended by the service. |
+| `service_unavailable` | The conversation ended because no model was available. |
+
+If no model works at the start, this end comes before the call is ready. The relay then closes the
+connection with code 1000 and the reason `service_unavailable`, and the page shows the same row.
+A simulated call waits and tries again.
 
 The conversation stays until the next start or a mode change. A test that failed shows its error
 and "You can start a new test in a few seconds.", because the runtime frees a failed test's slot

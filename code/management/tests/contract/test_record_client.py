@@ -118,7 +118,7 @@ def test_bearer_only_reads_match_published_schema():
         assert request.method == "GET" and not request.content
         assert request.headers["authorization"].split() == ["Bearer", "workload-token"]
         assert "cookie" not in request.headers and "x-test-permit" not in request.headers
-        assert request.headers["prefer"] == "turn-latency, call-voice"
+        assert request.headers["prefer"] == "turn-latency, call-voice, linked-record"
 
 
 # The records and totals above have no latency, as from a runtime before 1.1.0.
@@ -167,6 +167,8 @@ def test_the_voice_of_a_call_is_returned_and_checked():
         return asyncio.run(reader.detail("c1"))
 
     assert detail(voice="nuri") == RECORD | {"voice": "nuri"}
+    no_model = {"endReason": "service_unavailable"}
+    assert detail(**no_model) == RECORD | no_model
     text = {
         "channels": ["text"],
         "endReason": "idle",
@@ -177,9 +179,22 @@ def test_the_voice_of_a_call_is_returned_and_checked():
         "reopenCount": 0,
     }
     assert detail(**text) == RECORD | text
+    assert detail(**text | no_model) == RECORD | text | no_model
     for broken in ({"voice": None}, {"voice": "Nuri"}, text | {"voice": "nuri"}):
         with pytest.raises(ValueError, match=r"^invalid_record_response$"):
             detail(**broken)
+
+
+def test_the_other_entry_of_a_switch_is_returned_and_checked():
+    def detail(**changes):
+        reader = client(lambda _: httpx.Response(200, json=RECORD | changes))
+        return asyncio.run(reader.detail("c1"))
+
+    assert detail(linkedId="c2") == RECORD | {"linkedId": "c2"}
+    assert "linkedId" not in detail()
+    for broken in (None, "", "c/2", 2):
+        with pytest.raises(ValueError, match=r"^invalid_record_response$"):
+            detail(linkedId=broken)
 
 
 @pytest.mark.parametrize("count", [0, 105])

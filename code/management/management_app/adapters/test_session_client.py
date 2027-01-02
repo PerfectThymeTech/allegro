@@ -12,8 +12,10 @@ import json
 import logging
 import math
 import re
+import secrets
 import ssl
 import struct
+from collections import deque
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 from typing import Any, Protocol, cast
@@ -115,7 +117,7 @@ class TestSessionClient:
             raise ValueError("invalid_test_relay_binding") from None
         self._origin = parts.netloc
         # What a voice test asks for. A text test asks only for the timing (`TextRelay`).
-        self._settings = {"turnTiming": True, "requestStatus": True} if v2 else None
+        self._v2, self._settings = v2, {"turnTiming": True, "requestStatus": True} if v2 else None
         # Told who started which test, for what a person may do only with their own.
         self._note = note
         self._text = (
@@ -143,6 +145,8 @@ class TestSessionClient:
         self._active = 0
         self._runners: set[asyncio.Task[Any]] = set()
         self._closed = False
+        # The calls that went on by text last. Nothing else may be named to go on with.
+        self._switched: deque[str] = deque(maxlen=256)
         self._telemetry = telemetry
         self._logger = logging.getLogger("management.test-relay.transport")
         self._logger.disabled = True
@@ -197,8 +201,11 @@ class TestSessionClient:
 
     def _ready(self, raw: str, permit: StartPermit) -> ConsoleSnapshot:
         envelope = parse_control(raw)
-        if envelope.get("type") == "error" and "sessionId" not in envelope:
-            raise BackendRefusal.from_message(envelope)
+        if "sessionId" not in envelope:
+            if envelope.get("type") == "error":
+                raise BackendRefusal.from_message(envelope)
+            if envelope.get("type") == "ended" and envelope.get("code") == "service_unavailable":
+                raise BackendRefusal("service_unavailable", None)
         expected = {
             "type",
             "sessionId",
@@ -336,6 +343,8 @@ class TestSessionClient:
                     if len(seen) > 64:
                         seen.pop(next(iter(seen)))
 
+        refusal = secrets.token_hex(16)
+
         async def from_browser() -> None:
             while True:
                 message = await browser.receive()
@@ -354,6 +363,7 @@ class TestSessionClient:
                 value = parse_control(raw)
                 fields = {
                     "stop": set(),
+                    "switch": set(),
                     "ping": {"nonce"},
                     "pong": {"nonce"},
                     "audio.played": {"audioSequence", "generation"},
@@ -373,6 +383,10 @@ class TestSessionClient:
                 frames.from_browser(raw)
                 if kind != "stop":
                     current()
+                if kind == "switch" and (not self._v2 or browser.headers.getlist("authorization")):
+                    # Only a person in Console v2 may switch. The ping keeps the order of both
+                    # directions, and its answer becomes the refusal.
+                    raw = json.dumps(value | {"type": "ping", "nonce": refusal})
                 async with asyncio.timeout(1):
                     await runtime.send(raw)
                 if kind == "stop":
@@ -398,6 +412,10 @@ class TestSessionClient:
                 if value.get("type") == "error" and "sessionId" not in value:
                     raise BackendRefusal.from_message(value)
                 envelope(value, server=True)
+                if value.get("type") == "pong" and value.get("nonce") == refusal:
+                    del value["nonce"]
+                    value |= {"type": "switch.failed", "mayBeKept": False}
+                    raw = json.dumps(value)
                 kind = value.get("type")
                 if kind == "turn.timing" and self._settings is not None:
                     if (
@@ -429,7 +447,9 @@ class TestSessionClient:
                     "audio.credit": {"availableSamples", "acceptedAudioSequence"},
                     "transcript.delta": {"speaker", "fragment", "start_ms", "end_ms"},
                     "progress": {"state", "text"},
+                    "switch.failed": {"mayBeKept"},
                 }
+                named = {"error": "messageId", "ended": "conversationId"}.get(str(kind), "")
                 if self._settings is not None and permit.mode == "speech":
                     fields["request.status"] = {"state"}
                 if kind not in fields or set(value) != {
@@ -437,19 +457,17 @@ class TestSessionClient:
                     "sequence",
                     "sessionId",
                     "generation",
-                } | fields[kind] | (
-                    {"messageId"} if kind == "error" and "messageId" in value else set()
-                ) | ({"reason"} if kind == "error" and "reason" in value else set()):
+                } | fields[kind] | ({named} if named in value else set()) | (
+                    {"reason"} if kind == "error" and "reason" in value else set()
+                ):
                     raise PermissionError("invalid_test_control")
                 if (
-                    kind == "error"
-                    and "messageId" in value
+                    named in value
                     and (
-                        not isinstance(value["messageId"], str)
-                        or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}", value["messageId"])
-                        is None
+                        not isinstance(value[named], str)
+                        or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}", value[named]) is None
                     )
-                ):
+                ) or (kind == "switch.failed" and type(value["mayBeKept"]) is not bool):
                     raise PermissionError("invalid_test_control")
                 if (
                     type(value["generation"]) is not int
@@ -503,6 +521,8 @@ class TestSessionClient:
                     raise PermissionError("invalid_test_control")
                 if kind == "request.status" and value["state"] not in ("started", "ended"):
                     raise PermissionError("invalid_test_control")
+                if kind == "ended" and named in value:
+                    self._switched.append(value[named])
                 if kind not in {"error", "ended"}:
                     current()
                 async with asyncio.timeout(1):
@@ -549,6 +569,7 @@ class TestSessionClient:
         signed_permit: str,
         validate_current: Callable[[], ServerSession],
         deadline: float,
+        conversation_id: str | None = None,
     ) -> None:
         if self._closed or self._active + len(self._cleanup) >= 5:
             await browser.close(code=1013, reason="test_unavailable")
@@ -564,12 +585,15 @@ class TestSessionClient:
             if permit.mode == "text":
                 if self._text is None:
                     raise PermissionError("test_text_unavailable")
+                if conversation_id is not None and conversation_id not in self._switched:
+                    raise PermissionError("conversation_not_found")
                 await self._text.run(
                     browser,
                     permit=permit,
                     validate_current=validate_current,
                     deadline=deadline,
                     current=lambda: self._current(permit, validate_current),
+                    conversation_id=conversation_id,
                 )
                 return
             async with asyncio.timeout_at(

@@ -101,8 +101,8 @@ def test_a_failed_voice_start_releases_its_slot(endpoint, live_case, monkeypatch
     monkeypatch.setattr(socket_type, "send", refusing)
     with endpoint.connect() as socket:
         socket.send_json(endpoint.message(1, actor="manager-start"))
-        errors, _code = refusal(socket)
-    assert errors and errors[0]["type"] == "error"
+        ended = next_event(socket, "ended")
+    assert ended["code"] == "service_unavailable"
     released(endpoint, failure="live_start", unconfirmed=True)
     monkeypatch.setattr(socket_type, "send", original)
     starts_again(endpoint, 2, "manager-start")
@@ -124,8 +124,8 @@ def test_a_lost_live_connection_releases_its_slot_as_unconfirmed(endpoint):
             await provider.events.put("{}")
 
         run(endpoint, lost)
-        errors, _code = refusal(socket)
-    assert errors
+        ended = next_event(socket, "ended")
+    assert ended["code"] == "service_unavailable"
     released(endpoint, failure="live_connection", unconfirmed=True)
     # The GPT-Live socket is closed even though the session had failed.
     assert endpoint.provider_sockets[0].closed == 1
@@ -173,8 +173,8 @@ def test_a_lost_live_connection_is_named_even_when_the_watcher_sees_the_fence_fi
             await provider.events.put("{}")
 
         run(endpoint, lost)
-        errors, _code = refusal(socket)
-    assert errors
+        ended = next_event(socket, "ended")
+    assert ended["code"] == "service_unavailable"
     assert watcher_done.is_set()
     released(endpoint, failure="live_connection", unconfirmed=True)
 
@@ -346,7 +346,8 @@ def test_a_failed_text_model_call_releases_its_slot_within_the_close_budget(
 
     run(endpoint, turn)
     assert any(message.get("code") == "work_unavailable" for message in messages)
-    released(endpoint, failure="model", unconfirmed=True)
+    # The failed request was closed and settled at once, so the close finds none open.
+    released(endpoint, failure="model", unconfirmed=False)
     endpoint.controls["stream_status"] = None
 
     async def again():

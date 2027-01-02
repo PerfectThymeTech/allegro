@@ -440,7 +440,9 @@ run "adds_the_second_voice_deployment_pinned" {
       azurerm_cognitive_deployment.live_alternate[0].sku[0].name == "GlobalStandard" &&
       azurerm_cognitive_deployment.live_alternate[0].sku[0].capacity == 5 &&
       azurerm_cognitive_deployment.live_alternate[0].version_upgrade_option == "NoAutoUpgrade" &&
-      output.live_deployment == "gpt-live-1"
+      output.live_deployment == "gpt-live-1" &&
+      output.live_other_deployment == "voice-next" &&
+      output.live_other_model == "gpt-live-1.1"
     )
     error_message = "The second voice deployment follows the variable file and changes nothing about the first."
   }
@@ -464,7 +466,9 @@ run "the_choice_names_the_voice_in_use" {
     condition = (
       azurerm_cognitive_deployment.live[0].name == "gpt-live-1" &&
       output.live_deployment == "voice-next" &&
-      output.live_model == "gpt-live-1.1"
+      output.live_model == "gpt-live-1.1" &&
+      output.live_other_deployment == "gpt-live-1" &&
+      output.live_other_model == "gpt-live-1"
     )
     error_message = "The choice changes only the outputs."
   }
@@ -489,7 +493,9 @@ run "the_first_voice_deployment_can_be_taken_out" {
     condition = (
       length(azurerm_cognitive_deployment.live) == 0 &&
       length(azurerm_cognitive_deployment.live_alternate) == 1 &&
-      output.live_deployment == "gpt-live-1.2"
+      output.live_deployment == "gpt-live-1.2" &&
+      output.live_other_deployment == null &&
+      output.live_other_model == null
     )
     error_message = "Either place works alone."
   }

@@ -76,6 +76,7 @@ TEST_OPERATIONS = frozenset(
         "test.turn",
         "test.model.request",
         "test.routing.offer",
+        "test.switch",
     }
 )
 TEST_MEASUREMENTS = {
@@ -106,6 +107,7 @@ TEST_MEASUREMENTS = {
     "test.wait": frozenset({"wait_seconds"}),
     "test.turn": frozenset({"turn_seconds"}),
     "test.routing.offer": frozenset({"agents_left_out"}),
+    "test.switch": frozenset({"switch_seconds"}),
     "history.store": frozenset({"store_seconds"}),
     "status.probe": frozenset({"text_probe_seconds", "voice_probe_seconds"}),
 }
@@ -117,6 +119,8 @@ DIAGNOSTICS = {
     "test.live.failure": frozenset(),
     "test.live.second_attempt": frozenset(),
     "test.model.failure": frozenset(),
+    "test.model.replaced": frozenset(),
+    "test.model.broken": frozenset(),
     "test.work.failure": frozenset(),
     "test.session.failure": frozenset({"since_played_ms", "since_client_ms", "pending_bytes"}),
     "test.speech.unobserved": frozenset({"end_ms", "since_first_frame_ms", "since_last_frame_ms"}),
@@ -143,6 +147,8 @@ TEST_REASONS = frozenset(
         "quota",
         "cleanup_uncertain",
         "dependency_failures",
+        "model_broken",
+        "service_unavailable",
         "latency_high",
         "fallback",
         "skipped",

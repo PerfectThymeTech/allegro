@@ -41,6 +41,7 @@ from caller_runtime.services.turn_timing import TurnTiming
 Emit = Callable[[dict[str, Any]], Awaitable[None]]
 T = TypeVar("T")
 STORE_BUDGET_SECONDS = 2
+MAX_UNANSWERED = 1000
 
 
 def turn_failure(error: BaseException) -> str:
@@ -130,6 +131,8 @@ class TextConversationService:
         self._runtime, self._history = runtime, history
         self._history_scripts = history_scripts
         self._telemetry, self._utc_now, self._monotonic = telemetry, utc_now, monotonic
+        # The conversations whose last message no model answered, the oldest first.
+        self._unanswered: dict[str, None] = {}
 
     async def _store(self, operation: Awaitable[T]) -> T:
         """Run one store call and record only its outcome and duration, never its content."""
@@ -152,6 +155,18 @@ class TextConversationService:
             value=min(self._monotonic() - started, 2**31),
         )
         return result
+
+    def _second_miss(self, identifier: str) -> bool:
+        """Count a message that no model answered; the second in a row ends the conversation."""
+        if identifier in self._unanswered:
+            del self._unanswered[identifier]
+            telemetry = self._telemetry() if callable(self._telemetry) else self._telemetry
+            telemetry.event("test.alert", "failure", mode="text", reason="service_unavailable")
+            return True
+        self._unanswered[identifier] = None
+        if len(self._unanswered) > MAX_UNANSWERED:
+            del self._unanswered[next(iter(self._unanswered))]
+        return False
 
     @staticmethod
     def _deadline() -> float:
@@ -199,6 +214,10 @@ class TextConversationService:
         failure: str | None = None
         try:
             policy = controller.policy
+            pinned = stored.conversation.policy_hash if stored else None
+            if pinned and pinned != policy.slot.policy_hash:
+                # A call goes on by text only with the version that it was held with.
+                raise PermissionError("conversation_not_found")
             observer = policy.observe(
                 getattr(self._runtime, "records", None), identifier, new=stored is None
             )
@@ -214,7 +233,11 @@ class TextConversationService:
                     await self._resume(controller, stored.conversation)
             finally:
                 if stored is not None and observer:
-                    observer.restored(policy.active_agent_id, policy.active_community_id)
+                    observer.restored(
+                        policy.active_agent_id,
+                        policy.active_community_id,
+                        linked=stored.conversation.continued_from,
+                    )
                 recording.attach(observer)
             if closed:
                 await emit({"type": "conversation", "conversationId": identifier})
@@ -229,13 +252,19 @@ class TextConversationService:
                 completed = completed or event.get("type") == "text.completed"
                 if observer and event["type"] == "text.completed":
                     observer.replied()
-                if observer and event["type"] == "error":
-                    observer.waiting(cast(Failure, public_error(str(event.get("code"))).code))
+                if event["type"] == "error":
+                    if controller.unanswered and self._second_miss(identifier):
+                        event = {"type": "ended", "code": "service_unavailable"}
+                        if observer:
+                            observer.end("service_unavailable")
+                    elif observer:
+                        observer.waiting(cast(Failure, public_error(str(event.get("code"))).code))
                 await emit(event)
 
             while await controller.process_next(emit=watch):
                 pass
             if completed:
+                self._unanswered.pop(identifier, None)
                 # A failed or cut-short turn writes nothing, so history never holds a half turn.
                 await self._save(
                     controller, owner, identifier, stored, emit=emit, recording=recording
@@ -399,6 +428,8 @@ class TextConversationService:
                 pendingDestination=policy.pending_destination,
                 createdAt=stored.conversation.created_at if stored is not None else now,
                 updatedAt=now,
+                continuedFrom=stored.conversation.continued_from if stored else None,
+                policyHash=stored.conversation.policy_hash if stored else None,
             )
         except ValidationError:
             # The model bounds the context, so overflow surfaces here, never as silent trimming.

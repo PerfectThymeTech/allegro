@@ -3,14 +3,17 @@
 ## Feature 002 Application Alerts
 
 Both services classify bounded metadata-only `test.alert` events locally. This is separate
-from the environment alerts below, which the deployment configures in the workspace. One of
-those reads these events: `dependency failures` fires on the reason `dependency_failures`.
+from the environment alerts below, which the deployment configures in the workspace. Two of
+those read these events: `dependency failures` fires on the reason `dependency_failures`, and
+`model failures` on `model_broken` and `service_unavailable`.
 
 | Fixed Reason | Trigger | Accountable Response |
 |--------------|---------|----------------------|
 | `cleanup_uncertain` | Unconfirmed cleanup strictly beyond ten seconds, using the earliest observed cleanup start | Repository runtime maintainer and reviewed environment owner inspect Strong authority/attempt watermarks and exact resource-specific proof. Since feature 008 the sweep releases such a slot 20 s after its fence; a slot still held after 30 s is a defect (see [slow slot release](#slow-slot-release)). |
 | `dependency_failures` | Three consecutive dependency-unavailable observations within sixty seconds; a success resets the streak | Owning service maintainer checks the reviewed dependency/identity/configuration boundary; do not retry an uncertain business attempt. |
 | `latency_high` | Backend first-text p95 exceeds two seconds with at least twenty samples within five minutes | Runtime maintainer reviews bounded timing counts and declared action waits; backend timing is not physical audible latency. |
+| `model_broken` | Runtime only: three failures of one model in a row within sixty seconds, with no success between them. `test.model.broken` names the model. While it stays broken, no second event follows | Runtime maintainer checks the deployment of this model in the Foundry account: its state, its quota and the error codes in `test.model.failure` or `test.live.failure`. New conversations already use the other model, if there is one. |
+| `service_unavailable` | Runtime only: a conversation ended because no model was available. One event for each such conversation | Runtime maintainer acts at once if there are several: callers can't be served. Check both models of the kind that failed, and the Foundry account. |
 
 Each event retains the closed service/environment/outcome/UTC/correlation/trace fields, mode
 and fixed reason, never session/actor labels, prompts, payloads, audio, transcript or credentials.
@@ -48,8 +51,8 @@ presence does not complete the actual delivery/recipient/recovery gate.
 
 ## Diagnostic Events
 
-Nine warning-level events name why a test session failed or, for `test.live.second_attempt`, why a voice start
-needed a second attempt. They use the same structured schema as the other events (UTC timestamp, severity
+Eleven warning-level events name why a test session failed or, for `test.live.second_attempt`, `test.model.replaced`
+and `test.model.broken`, why a start needed another attempt or another model, or which model new conversations avoid. They use the same structured schema as the other events (UTC timestamp, severity
 `WARNING`, service, environment, event, outcome, correlation, trace and span ids, mode). The outcome is `failure`;
 only `test.live.second_attempt` can have `success`. They add only a class name, a fixed code or bounded numbers. A class or code outside the closed
 shape `[A-Za-z][A-Za-z0-9_]{0,63}` is dropped rather than logged. `test.clock.refused` carries no mode, because it
@@ -60,7 +63,9 @@ feed the `test.alert` classification.
 |-------|---------|--------|--------------|
 | `test.admission.failure` | Runtime | `error_class`, `error_code` | A session start failed: for example `authority_unavailable` names a stalled authority read. A refused start (`manager_busy`, `capacity_unavailable`) also logs `test.admission` with reason `denied`; repeated `manager_busy` for one manager after its test ended points at a held slot (see [scaling](scaling.md)) |
 | `test.live.failure` | Runtime | `error_class`, `error_code` | A voice start failed before GPT-Live confirmed a session (`test.admission.failure` then says `live_unavailable`), or GPT-Live did not confirm the close when the session ended (`test.cleanup` `cleanup_pending`). For a start, `error_code` names the stage (`identity`, `connect`, `send_start`, `await_started`, `bind`), an HTTP status of the connect (`connect_http_429`), a rejected first event (`changed_live_configuration`) or the provider's error code (`provider_rate_limit_exceeded`). For a close it is the rejected event's code (`unsupported_live_event`, `live_provider_error`) or `close_send`, `close_await_closed` or `close_confirm`, with the socket's close code when the provider dropped it (`close_await_closed_ws_1006`). An unconfirmed close no longer holds the slot: after 5 s the runtime closes the socket itself and releases the slot as unconfirmed (`test.cleanup` reason `unconfirmed`, `test.slot` `failure` `live_unconfirmed`; see [slot release](scaling.md#slot-release-after-a-failure)). GPT-Live can also end a running voice test (`test.session.failure` `live_unavailable`): `error_code` is then the rejected event's code, `read` or `read_ws_<close code>` for a lost socket, or `closed_<reason>` when the provider closed the session (`closed_expired`). If sending to GPT-Live fails, `error_code` is `send` or `send_ws_<close code>`. This applies to every voice call, and a session names it only once. A broken connection can leave two entries: one for the send and one for the read. For the simulated caller of a voice test, `cause` in `evaluation.caller_voice` says why its side failed (see [conversation endpoints](../conversation-endpoints.md)) |
-| `test.live.second_attempt` | Runtime | `error_class`, `error_code` | GPT-Live refused a voice start, or its connection broke before the session began, and the runtime tried once more after one second. The outcome says whether the start then worked (`success`) or not (`failure`, also for a start that was cancelled). Class and code name the first failure, with the same codes as a start in `test.live.failure`; if both attempts fail, `test.live.failure` names the second one. Many of these entries mean that the voice model is unreliable, even if every call began. The entry is also the only record that the end of the first attempt wasn't confirmed: the runtime closed its connection, and no `live_unconfirmed` entry follows for that attempt. A refused sign-in, an invalid answer and a start without enough time left get no second attempt and no such entry |
+| `test.live.second_attempt` | Runtime | `error_class`, `error_code` | GPT-Live refused a voice start, or its connection broke before the session began, and the runtime tried once more after one second. The outcome says whether the start then worked (`success`) or not (`failure`, also for a start that was cancelled). Class and code name the first failure, with the same codes as a start in `test.live.failure`; if every attempt fails, `test.live.failure` names the last one. If the environment has another voice model, a third attempt with it can follow: then the outcome here is `failure`, and `test.model.replaced` follows. Many of these entries mean that the voice model is unreliable, even if every call began. The entry is also the only record that the end of the first attempt wasn't confirmed: the runtime closed its connection, and no `live_unconfirmed` entry follows for that attempt. A refused sign-in, an invalid answer and a start without enough time left get no second attempt and no such entry |
+| `test.model.replaced` | Runtime | `error_class`, `error_code` | Another model took the place of one that failed. `voice_failed`: the voice model of the environment refused two starts of a call, and the runtime tried the other voice model once, without a pause. The class names the failure of the second attempt. If the other model fails too, `test.live.failure` names its failure, and the call does not begin. Without another voice model this code never appears. `strong_failed` and `fast_failed`: this text model failed or had no first word after 6 seconds, and the other one got the same request once. The class names the failure, `TimeoutError` after 6 seconds. `voice_avoided`, `other_voice_avoided`, `strong_avoided` and `fast_avoided`: this model counts as broken, so the other one was asked first. Such an entry has no class |
+| `test.model.broken` | Runtime | `error_code` | A model failed three times in a row within 60 seconds. The code names it: `voice` (the voice model of the environment), `other_voice`, `strong` or `fast`. For the next 60 seconds, new calls and the next messages of text conversations ask the other model first and this one last. Then one conversation tries it again: a success ends this state, and a failure starts the 60 seconds again without a new entry. If both models of a kind are broken, the usual order applies. The runtime forgets this state when it restarts. The alarm `model failures` fires too |
 | `test.model.failure` | Runtime | `error_class`, `error_code` | A model call failed (`test.work.failure` then usually says `model_unavailable`). `error_code` is the provider's HTTP status with its error code when it answered (`http_503`, `http_400_content_filter`), a fixed code of the runtime (`model_response_limit`), or else the stage that failed: `identity` (token), `admission` (recording or dispatching the attempt) or `request` (no answer, for example `APIConnectionError`). Without a provider answer the attempt settles 60 s after the request started, or is cancelled when the test's close spends its 10 s budget (see [scaling](scaling.md)) |
 | `test.work.failure` | Runtime | `error_class`, `error_code` | A text or speech work item failed: for example `model_unavailable` names a failed model call. `model_unavailable`, `work_deadline_exceeded`, `work_busy` and `progress_unavailable` (an agent called `report_progress`, which agents don't have, in text or voice) end only that item; other codes end the session. In the first seconds of a voice session, `work_deadline_exceeded` can mean that the greeting's model request outlasted the caller's request; `work_busy` means that another model request still ran |
 | `test.speech.unobserved` | Runtime | `end_ms`, `since_first_frame_ms`, `since_last_frame_ms` | A call that the runtime seemed not to hear. The entry appears at most twice per call, once for each case. If `since_last_frame_ms` is missing or over 10000, the caller's words did not count, because no caller audio was forwarded in the last 10 s: no request, no renewed idle limit and no interruption. Otherwise the words counted, and the entry only says that GPT-Live's clock (`end_ms`) was more than 2 % plus 10 s ahead of `since_first_frame_ms`. That clock also moves forward with every text the runtime appends, so this is normal in longer calls |
@@ -272,6 +277,19 @@ ContainerAppConsoleLogs_CL
 A run can hold two calls at the same time, so entries of both can have the same second. Don't tell the
 calls apart by their time. `runtime.load` counts all conversations of the runtime, not those of one run.
 
+### Missing log lines
+
+The runtime writes its log in a thread, so a blocked output of the container never holds up a
+conversation. Up to 4,096 lines wait in their order. If more come, the new ones are dropped, and one
+line says how many are missing:
+
+```json
+{"event": "log.dropped", "severity": "WARNING", "outcome": "failure", "count": "12"}
+```
+
+It stands where the lines are missing. At a normal end, the runtime writes the waiting lines for at
+most two seconds. Alarms that read the log can miss what was dropped.
+
 ## Frontend and Status Events
 
 The management frontend and the status checks add these events (feature 005). Apart from the numbers in
@@ -366,6 +384,7 @@ are closed sets.
 | `test.latency` | success | `ready` | `path`; measurement `handover_seconds` | From the handoff to the destination's first output |
 | `test.latency` | success | `ready` | measurement `transcription_wait_seconds` | The transcription wait of a voice delegation |
 | `test.routing.offer` | success | `limited` | measurement `agents_left_out` (`0` to `200`) | Routing got a model request without this many of the agents it may hand over to, or an ordinary agent without the way back to the entry agent of its community (`1`), because the request would have become too large. `0`: an ordinary agent kept all its handovers, but not the text about what other communities do and the choice "not sure", which are left out first. Emitted again only when the number changes for the same agent. The event names no agent. If it comes often for Routing, link the entry agent to the agents of its community: an agent that is left out is then reached through the entry agent. That doesn't bring back a way back that is left out. There, shorten the prompts and descriptions of the agents, so that the request gets smaller |
+| `test.switch` | success / failure | `ready` / `unavailable` | measurement `switch_seconds` | A person chose **Switch to text** in a call: whether the words were stored and the call ended, and how long it took. After a failure the call went on, or it ended during the switch, for example because the person chose **End** |
 | `test.model.request` | success / failure | `ready`, `interrupted` / `unavailable`, `deadline` | `role`, `model` (`strong`, `fast`, `strong_for_fast`), `first` (`true`/`false`), `connection_reused` (`true`/`false`), `request_seconds`, `input_tokens`, `cached_tokens` | Each request of an agent to its text model ended, also for the greeting and the goodbye. `strong_for_fast`: the agent is set to "Fast", but the environment has no second model. `first`: the first request of this agent in the conversation. `interrupted`: the caller went on or the conversation ended. The two token fields are missing without an answer. A request that was never sent has no entry. The entry triggers no alert |
 
 Roles are `welcome`, `routing`, `goodbye` and `ordinary`; `path` is `peer` (within a community),
@@ -631,6 +650,7 @@ flowchart LR
 | `replicas` per app | Platform metric `Replicas` | The minimum drops below 1 | The app is not running; the revision is unhealthy or the environment is failing; run the environment check and roll back if needed |
 | `cpu` and `memory` per app | Platform metrics `CpuPercentage`, `MemoryPercentage` | The average exceeds `alerts.cpu_percent` or `alerts.memory_percent` | Check for a stuck session; the apps have one replica, so a sustained value means the container size needs review |
 | `dependency failures` | Log query over `test.alert` with `reason_code=dependency_failures` ([application alerts](#feature-002-application-alerts)) | The first such event in 15 minutes | Find the event in the workspace; `service` names the app, and its `test.*` events with `reason_code=unavailable` just before name the failed step. Then check the dependency (data store, vault, Foundry account) and the private endpoint state |
+| `model failures` | Log query over `test.alert` with `reason_code` `model_broken` or `service_unavailable` ([application alerts](#feature-002-application-alerts)) | The first such event in 15 minutes | The runtime maintainer finds the event in the workspace. `test.model.broken` names a broken model, and `test.model.failure` or `test.live.failure` just before names its error. Then check this model and its quota in the Foundry account. For `service_unavailable`, callers were turned away: check both models of that kind first |
 | `handover-failures` | Log query over `test.handover` | More than 20 % of at least 10 handovers refused | Follow [Handover failures](#handover-failures) |
 | `record-drops` | Runtime `conversation_record.write` with `reason_code=dropped` | More than one affected five-minute bin in 15 minutes | Follow [Conversation record drops](#conversation-record-drops) |
 | `budget-models` (optional) | Azure budget on the actual cost of the account with the models | The cost of the month reaches 80 % and 100 % of `monthly_model_budget` | Look at the cost of the account in Azure and decide whether to switch [evaluation](evaluation.md) off; nothing stops by itself |
@@ -738,9 +758,10 @@ durable receipt, an action-group acknowledgment or a live monitoring acceptance 
 2. Raise a threshold only with a recorded reason and a review of the plan. Never disable an alert to silence it
    without an incident record and replacement monitoring.
 3. After a deployment, run the environment check with `--test-alert` and record the receipt.
-4. Application-level events (`cleanup_uncertain`, `dependency_failures`, `latency_high`) are classified inside the
-   services as described at the top of this guide and reach the workspace through the console logs. Only
-   `dependency_failures` raises an environment alert; look up the other two in the logs. Latency has no alert,
+4. Application-level events (`cleanup_uncertain`, `dependency_failures`, `latency_high`, `model_broken`,
+   `service_unavailable`) are classified inside the services as described at the top of this guide and reach the
+   workspace through the console logs. `cleanup_uncertain` and `latency_high` raise no environment alert; look them
+   up in the logs. Latency has no alert,
    because no target is agreed for it. The first plan for `int` with this change (#618) contains one alarm changed
    (`dependency-failures`), one alarm deleted (`latency`) and nothing else from it.
 5. Expect up to three e-mails for one failure: the log-query alerts look at the last 15 minutes every 5 minutes.

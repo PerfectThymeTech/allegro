@@ -128,6 +128,10 @@ from caller_runtime.settings import (
 )
 
 # The caller hears this once when work fails.
+UNANSWERED = "The person's last request was not answered: the call ended first."
+TOOL_UNCLEAR = (
+    " The tool {tool} was still running and may have finished. Check before using it again."
+)
 WORK_FAILED_LINE = "I could not finish that, please try again."
 CLARIFY_LINE = "Please clarify your request."
 # The states of a `progress` message.
@@ -288,6 +292,23 @@ def heard_line(early: StepSpeech | None) -> list[Any]:
     ]
 
 
+@dataclass(frozen=True, slots=True)
+class CallCopy:
+    """What a call has understood so far, for going on by text (feature 121)."""
+
+    entries: list[HistoryEntry]
+    # Without the sentence that the agent is saying: more words of it aren't something new.
+    settled: list[HistoryEntry]
+    # Agent, community and the destination of a handover in progress.
+    position: tuple[str, str | None, str | None]
+
+    def same_as(self, other: CallCopy | None) -> bool:
+        return other is not None and (self.settled, self.position) == (
+            other.settled,
+            other.position,
+        )
+
+
 class ConversationExecutor:
     def __init__(
         self,
@@ -337,6 +358,9 @@ class ConversationExecutor:
         self.introduced = False
         # Transcript deltas of the turn or response in progress: (speaker, first start_ms, text).
         self._open_speech: tuple[str, float, list[str]] | None = None
+        # Words that are accepted but not recorded yet, and the tool that runs (feature 121).
+        self._words_arriving, self._words_there = 0, asyncio.Event()
+        self._running_tool: tuple[WorkItem, str] | None = None
         # How far the caller's transcript has come, for the transcription wait (FR-024).
         self._caller_end_ms = -1.0
         self._caller_heard = asyncio.Event()
@@ -390,6 +414,9 @@ class ConversationExecutor:
         self._closing_started = False
         # A voice conversation reached its size limit: the service ends it with a goodbye (R9).
         self.context_limit = False
+        # Requests in a row that no text model answered; the second one ends a call (feature 740).
+        self.unanswered = 0
+        self.no_model = False
         # What the close settled without the provider's confirmation (FR-016).
         self._unconfirmed: set[str] = set()
         # Open voice waits by task id, their remark runners, and the call's rotation of cues (R10).
@@ -673,7 +700,7 @@ class ConversationExecutor:
                 reason = "deadline"
             fields: dict[str, str | bool | float] = {
                 "role": str(agent["role"]),
-                "model": model,
+                "model": ("strong" if model == "fast" else "fast") if report.replaced else model,
                 "first": agent["agentId"] not in self._requested,
                 "connection_reused": report.connection_reused,
                 "request_seconds": report.seconds,
@@ -978,6 +1005,68 @@ class ConversationExecutor:
     async def accept_transcript(
         self, event: dict[str, Any], *, generation: int, input_audio_accepted: bool
     ) -> None:
+        self._words_arriving += 1
+        try:
+            await self._accept_transcript(
+                event, generation=generation, input_audio_accepted=input_audio_accepted
+            )
+        finally:
+            self._words_arriving -= 1
+            self._words_there.set()
+
+    async def words_arrived(self) -> None:
+        """Wait until every word that was accepted is recorded."""
+        while self._words_arriving:
+            self._words_there.clear()
+            await self._words_there.wait()
+
+    def spoken_copy(self) -> CallCopy:
+        """Everything that was understood, as entries of a text conversation (feature 121).
+
+        The call goes on unchanged: its half sentence and its open request stay its own.
+        """
+        if self._failed:
+            raise PermissionError("terminal")
+        copied = SharedHistory((*self.history.entries, *self._item_entries), timeline=True)
+        settled = copied.entries
+        if self._open_speech is not None:
+            speaker, at_ms, parts = self._open_speech
+            content = "".join(parts).strip()
+            if content and speaker == "caller":
+                copied.record_caller_speech(content, at_ms=at_ms, delivery="partial")
+                settled = copied.entries
+            elif content:
+                copied.record_assistant_speech(content, at_ms=at_ms)
+        policy, note = self.policy, None
+        if self.working:
+            content = UNANSWERED
+            if self._running_tool is not None and self._running_tool[0] is self._current_item:
+                content += TOOL_UNCLEAR.format(tool=self._running_tool[1])
+            note = HistoryEntry(
+                kind="progress",
+                content=content,
+                state="failed",
+                agentId=policy.active_agent_id,
+                communityId=policy.active_community_id,
+            )
+
+        def untimed(entries: Iterable[HistoryEntry]) -> list[HistoryEntry]:
+            timeless = [entry.model_copy(update={"at_ms": None}) for entry in entries]
+            return timeless if note is None else [*timeless, note]
+
+        return CallCopy(
+            entries=untimed(copied.entries),
+            settled=untimed(settled),
+            position=(
+                policy.active_agent_id,
+                policy.active_community_id,
+                policy.pending_destination,
+            ),
+        )
+
+    async def _accept_transcript(
+        self, event: dict[str, Any], *, generation: int, input_audio_accepted: bool
+    ) -> None:
         if (
             self._failed
             or self.policy.slot.mode != "speech"
@@ -1241,10 +1330,13 @@ class ConversationExecutor:
             self.history.record_assistant_speech(content, at_ms=at_ms)
 
     def _introduced(self) -> bool:
-        """Whether this conversation has said that it is an AI: a text greeting or answer has."""
+        """Whether this conversation has said that it is an AI: a text greeting or answer has,
+        and so has a call that went on by text, if its words say so."""
         if not self.introduced and self.policy.slot.mode == "text":
             self.introduced = any(
-                entry.kind in {"agent_answer", "condensed"} for entry in self.history.entries
+                entry.kind in {"agent_answer", "condensed"}
+                or (entry.kind == "assistant_speech" and says_ai(entry.content))
+                for entry in self.history.entries
             )
         return self.introduced
 
@@ -1358,6 +1450,7 @@ class ConversationExecutor:
                 await self._status_line(item, shown + using, emit)
             await self._send_tool_status(tool_id, "started", source, emit)
             started = self.timing.clock()
+            self._running_tool = (item, name)
             try:
                 result = await self.policy.capability(
                     self.capability_client,
@@ -1439,6 +1532,7 @@ class ConversationExecutor:
         self, item: WorkItem, name: str, call_id: str, arguments: str, output: str
     ) -> None:
         """Record one function tool call and its output, paired by `call_id`."""
+        self._running_tool = None
         self._record_item(item, "tool_call", arguments, name=name, call_id=call_id)
         self._record_item(item, "tool_result", output, name=name, call_id=call_id)
 
@@ -2647,11 +2741,13 @@ class ConversationExecutor:
             failed_here = False
             ending = False
             executed = False
+            self.text_adapter.no_answer = False
             if self.policy.observer:
                 self.policy.observer.facts(working=True, last_answer=False, tool_timeout=False)
             try:
                 await self._execute(item, emit)
                 executed = True
+                self.unanswered = 0
             except Exception as error:
                 code = (
                     error.args[0]
@@ -2677,6 +2773,9 @@ class ConversationExecutor:
                 if self._closing_started:
                     # Cancelled by the goodbye (R9): it ends quietly, the session goes on.
                     ending = False
+                elif self.text_adapter.no_answer:
+                    self.unanswered += 1
+                    self.no_model = self.policy.slot.mode == "speech" and self.unanswered > 1
                 if ending:
                     self._failed = True
                 failed_here = True
@@ -2694,7 +2793,7 @@ class ConversationExecutor:
                 ):
                     # The voice endpoint closes the call with this reason.
                     raise AdmissionError("session_expired") from None
-                if self._closing_started or self.context_limit:
+                if self._closing_started or self.context_limit or self.no_model:
                     return True
                 await self._work_error(
                     emit,

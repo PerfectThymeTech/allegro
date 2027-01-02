@@ -48,6 +48,7 @@ from caller_runtime.domain.records import EndReason
 from caller_runtime.domain.shared_history import HISTORY_LIMIT
 from caller_runtime.observability import Telemetry, sanitize_correlation_id, slot_failure
 from caller_runtime.services.admission import AdmissionError
+from caller_runtime.services.channel_switch import ChannelSwitch, SwitchFailed
 from caller_runtime.services.conversation import PROGRESS_STATES, ConversationExecutor
 from caller_runtime.services.greeting import VOICE_GREETING_SECONDS, GreetingState
 from caller_runtime.services.listening import ListeningState
@@ -68,8 +69,13 @@ PLAYBACK_QUEUE_BYTES = 120 * 48000
 # The browser streams capture audio and pings, so this long without any frame means it is gone
 # (feature 008, R7.4).
 CLIENT_SILENCE_SECONDS = 10.0
-# `ended` codes: the tester stopped, or the service ended the call after a goodbye (R9).
-ENDED_CODES = frozenset({"stopped", "inactivity", "time_limit", "ended_by_server"})
+# `ended` codes: the tester stopped, the service ended the call after a goodbye (R9), or no model
+# worked (feature 740).
+ENDED_CODES = frozenset(
+    {"stopped", "inactivity", "time_limit", "ended_by_server", "service_unavailable"}
+)
+# The start has its own limit, which also knows whether a model answered. This one comes later.
+START_MARGIN_SECONDS = 2.0
 # How often the voice session checks whether the service must end it.
 END_CHECK_SECONDS = 0.25
 # The caller's speech brings the history this close to its limit: the service says goodbye while
@@ -242,7 +248,8 @@ def server_control(event: dict[str, Any]) -> dict[str, Any]:
         "pong": ({"nonce"}, set()),
         "ping": ({"nonce"}, set()),
         "error": ({"code"}, {"reason", "cleanupStatus", "correlationId", "messageId"}),
-        "ended": ({"code", "cleanupStatus"}, {"correlationId"}),
+        "ended": ({"code", "cleanupStatus"}, {"correlationId", "conversationId"}),
+        "switch.failed": ({"mayBeKept"}, set()),
     }
     kind = event.get("type")
     if not isinstance(kind, str) or kind not in shapes:
@@ -255,6 +262,8 @@ def server_control(event: dict[str, Any]) -> dict[str, Any]:
         raise PermissionError("invalid_server_control")
     checked = dict(event)
     if kind == "request.status" and checked["state"] not in ("started", "ended"):
+        raise PermissionError("invalid_server_control")
+    if kind == "switch.failed" and type(checked["mayBeKept"]) is not bool:
         raise PermissionError("invalid_server_control")
     if kind == "error":
         public = public_error(str(checked["code"]))
@@ -274,7 +283,7 @@ def server_control(event: dict[str, Any]) -> dict[str, Any]:
         or not 1 <= len(checked["text"]) <= 200
     ):
         raise PermissionError("invalid_server_control")
-    for field in ("messageId", "agentId", "revisionId", "communityId"):
+    for field in ("messageId", "agentId", "revisionId", "communityId", "conversationId"):
         value = checked.get(field)
         if field in checked and not (field == "communityId" and value is None):
             if (
@@ -482,6 +491,7 @@ class VoiceWire:
     # The fields of each client message besides `type`, `sequence` and `sessionId`.
     COMMANDS: ClassVar[dict[str, frozenset[str]]] = {
         "stop": frozenset(),
+        "switch": frozenset(),
         "ping": frozenset({"nonce"}),
         "pong": frozenset({"nonce"}),
         "audio.played": frozenset({"audioSequence", "generation"}),
@@ -631,9 +641,10 @@ class VoiceWire:
                 if self.session is None:
                     raise PermissionError("conversation_not_ready")
                 kind = json.loads(raw)["type"] if isinstance(raw, str) else None
-                # The timing of the last turn goes out between the fence of a stop and `ended`.
+                # The timing of the last turn goes out between the fence of a stop and `ended`, and
+                # so does the agent that a switch goes on with.
                 terminal = kind in {"error", "ended"} or (
-                    kind == "turn.timing" and self.session.ended
+                    kind in {"turn.timing", "agent.changed"} and self.session.ended
                 )
                 if self.session.ended and not terminal:
                     continue
@@ -747,6 +758,7 @@ def create_router(
     permits: PermitVerifier,
     telemetry: Telemetry | Callable[[], Telemetry],
     recording: RecordingPolicy = DISABLED,
+    channel_switch: ChannelSwitch | None = None,
     utc_now: Callable[[], datetime] = lambda: datetime.now(UTC),
     max_clock_skew_seconds: float = 1,
 ) -> APIRouter:
@@ -767,7 +779,7 @@ def create_router(
         observer: Observer | None = None
         decision: Decision | None = None
         wire = VoiceWire(socket)
-        tasks: set[asyncio.Task[Any]] = set()
+        tasks: set[asyncio.Future[Any]] = set()
         cancelled: set[asyncio.Task[Any]] = set()
         # The greeting request ends on its own, so it is kept out of the tasks the handler awaits.
         greeters: set[asyncio.Task[None]] = set()
@@ -806,7 +818,11 @@ def create_router(
         async def refuse(error: Exception) -> None:
             """Send one `error` message and close with the code assigned to that error."""
             public: PublicError = public_error_for(error)
-            reason = public.reason or public.code
+            reason, close_code = public.reason or public.code, public.close_code
+            message = {"type": "error"} | public.body()["error"]
+            if error.args == ("service_unavailable",):
+                reason, close_code = "service_unavailable", 1000
+                message = {"type": "ended", "code": reason, "cleanupStatus": "pending"}
             state = socket.application_state
             if state == WebSocketState.CONNECTED:
                 for task in tasks:
@@ -815,13 +831,11 @@ def create_router(
                     await asyncio.wait(tasks)
                 try:
                     async with asyncio.timeout(1):
-                        await socket.send_text(
-                            json.dumps({"type": "error"} | public.body()["error"])
-                        )
+                        await socket.send_text(json.dumps(message))
                 except Exception:
                     pass
             if state != WebSocketState.DISCONNECTED:
-                await socket.close(code=public.close_code, reason=reason)
+                await socket.close(code=close_code, reason=reason)
 
         try:
             if socket.scope.get("scheme") != "wss" or socket.query_params:
@@ -876,7 +890,7 @@ def create_router(
             if remaining <= 0:
                 raise TimeoutError("admission_deadline_exceeded")
             admission_deadline = asyncio.get_running_loop().time() + remaining
-            async with asyncio.timeout_at(admission_deadline):
+            async with asyncio.timeout_at(admission_deadline + START_MARGIN_SECONDS):
                 session = await service.start(permit, emit=wire.emit)
             first = ""
             del assertion
@@ -974,7 +988,7 @@ def create_router(
                 """
                 while True:
                     await asyncio.sleep(END_CHECK_SECONDS)
-                    if session.context_limit and not end_requested:
+                    if (session.context_limit or session.no_model) and not end_requested:
                         end_requested.append("other")
                     reason = (
                         end_requested[0]
@@ -1003,6 +1017,8 @@ def create_router(
                         if step != "goodbye":
                             continue
                         reason = "inactivity"
+                    # From here on, this end wins over a switch to text.
+                    end_requested[:] = [reason]
                     return await end_session(
                         session=session,
                         segment=segments.current,
@@ -1081,7 +1097,7 @@ def create_router(
 
             def skip_greeting() -> None:
                 if greeting.user_input(asyncio.get_running_loop().time()):
-                    for task in greeters:
+                    for task in greeters - {switching}:
                         task.cancel()
                     greeting_event("success", "skipped")
 
@@ -1336,7 +1352,77 @@ def create_router(
             # After ready, outside the admission budget; later segments never greet.
             greeters.add(asyncio.create_task(greet()))
 
+            # The id of the stored conversation, once the call goes on by text (feature 121).
+            switched: asyncio.Future[str] = asyncio.get_running_loop().create_future()
+            tasks.add(switched)
+            switching: asyncio.Task[None] | None = None
+
+            async def end_call() -> None:
+                """Only queues messages, so nothing new can arrive in between."""
+                if observer:
+                    observer.facts(working=session.working)
+                session.timing.finish()
+                await session.send_timing(wire.emit)
+                # Before the fence, or running work would report the stop as its failure.
+                worker.cancel()
+                cancelled.add(worker)
+                terminate_local()
+
+            async def switch_to_text() -> None:
+                """Store the call for text and end it. After a failure it goes on."""
+
+                def ends() -> bool:
+                    return bool(closing or end_requested or session.context_limit or session.ended)
+
+                clock = asyncio.get_running_loop().time
+                began, identifier, kept, done = clock(), None, False, False
+                try:
+                    # Only a person in Test Lab can go on by text, and never while the call ends.
+                    if channel_switch is not None and permit.origin is None and not ends():
+                        try:
+                            identifier, kept = await channel_switch.save(session), True
+                        except SwitchFailed as error:
+                            kept = error.may_be_kept
+                    if ends():
+                        identifier = None
+                    if identifier:
+                        # A handover can be stored before its own notice has gone out.
+                        await wire.emit(
+                            {
+                                "type": "agent.changed",
+                                "agentId": session.policy.active_agent_id,
+                                "communityId": session.policy.active_community_id,
+                                "generation": wire.audio.generation,
+                            }
+                        )
+                        await end_call()
+                        switched.set_result(identifier)
+                        done = True
+                    else:
+                        await wire.emit(
+                            {
+                                "type": "switch.failed",
+                                "mayBeKept": kept,
+                                "generation": wire.audio.generation,
+                            }
+                        )
+                except Exception as error:
+                    if not switched.done():
+                        switched.set_exception(error)
+                finally:
+                    # Also if the call ended during the save: the words may be stored by then.
+                    activity.event(
+                        "test.switch",
+                        "success" if done else "failure",
+                        reason="ready" if done else "unavailable",
+                        mode="text",
+                        measurement="switch_seconds",
+                        value=clock() - began,
+                    )
+
             async def read() -> None:
+                nonlocal switching
+
                 async def reply(event: dict[str, Any]) -> None:
                     await wire.emit(event | {"generation": wire.audio.generation})
 
@@ -1384,15 +1470,14 @@ def create_router(
                         )
                         continue
                     if message["type"] == "stop":
-                        if observer:
-                            observer.facts(working=session.working)
-                        session.timing.finish()
-                        await session.send_timing(wire.emit)
-                        # Before the fence, or running work would report the stop as its failure.
-                        worker.cancel()
-                        cancelled.add(worker)
-                        terminate_local()
+                        await end_call()
                         return
+                    if message["type"] == "switch":
+                        # Saving is a task of its own, so that `stop` and playback work meanwhile.
+                        if switching is None or switching.done():
+                            switching = asyncio.create_task(switch_to_text())
+                            greeters.add(switching)
+                        continue
                     if message["type"] == "ping":
                         await reply({"type": "pong", "nonce": message["nonce"]})
                     elif message["type"] == "audio.played":
@@ -1416,7 +1501,12 @@ def create_router(
             tasks.add(asyncio.create_task(browser_alive()))
             completed, _pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             ended_code = "stopped"
-            if reader in completed and not reader.cancelled() and reader.exception() is None:
+            ended: dict[str, str] = {}
+            if switched in completed and switched.exception() is None:
+                ended = {"conversationId": switched.result()}
+                if observer:
+                    observer.link(ended["conversationId"])
+            elif reader in completed and not reader.cancelled() and reader.exception() is None:
                 # The reader returns only after a handled stop. The stop fences the call, so
                 # another task may fail or finish with it: that is an effect, not the result.
                 pass
@@ -1424,18 +1514,43 @@ def create_router(
                 # The service ended the call after its goodbye.
                 ended_code = ending.result().code
             else:
-                if watcher in completed and reader not in completed:
-                    watcher.result()
-                    raise AdmissionError("terminal")
-                for finished in finished_in_priority(completed, reader=reader, watcher=watcher):
-                    finished.result()
-                if reader not in completed:
-                    raise AdmissionError("terminal")
+                try:
+                    if watcher in completed and reader not in completed:
+                        watcher.result()
+                        raise AdmissionError("terminal")
+                    for finished in finished_in_priority(completed, reader=reader, watcher=watcher):
+                        finished.result()
+                    if reader not in completed:
+                        raise AdmissionError("terminal")
+                except (AdmissionError, PermissionError) as error:
+                    segments = session.speech_segments
+                    if (
+                        error.args[0] not in {"terminal", "live_unavailable"}
+                        or segments is None
+                        or not segments.lost
+                    ):
+                        raise
+                    # GPT-Live failed and fenced the slot before its relay task raised (T116).
+                    ended_code = "service_unavailable"
+                    failure, failed_at = "live_connection", asyncio.get_running_loop().time()
+                    activity.diagnostic(
+                        "test.session.failure",
+                        mode="speech",
+                        error="PermissionError",
+                        code="live_unavailable",
+                    )
+                    session.fence()
+                    if writer.done():
+                        # The fenced slot stopped it, but `ended` still has to go out.
+                        writer = asyncio.create_task(wire.write())
+                        tasks.add(writer)
             recording_failure = None
             if decision is not None and decision.reservation is not None:
                 # The recording is complete, however the connection closes.
                 with suppress(Exception):
                     decision.reservation.release(recording_failure)
+            if ended_code == "service_unavailable":
+                activity.event("test.alert", "failure", mode="speech", reason=ended_code)
             end_record(cast(EndReason, ended_code))
             stopped.set()
             background = (tasks | greeters) - {writer, reader}
@@ -1444,7 +1559,7 @@ def create_router(
                 task.cancel()
             if background:
                 await asyncio.wait(background)
-            released = await session.close()
+            released = await session.close(failure=failure, failed_at=failed_at)
             try:
                 if socket.application_state == WebSocketState.CONNECTED:
                     await wire.emit(
@@ -1453,6 +1568,7 @@ def create_router(
                             "code": ended_code,
                             "cleanupStatus": "complete" if released else "pending",
                         }
+                        | ended
                     )
                     async with asyncio.timeout(1):
                         await wire._outbound.join()
@@ -1471,18 +1587,8 @@ def create_router(
             if failure is None:
                 failure, failed_at = "browser", asyncio.get_running_loop().time()
             raise
-        except Exception as raised:
+        except Exception as error:
             terminate_local()
-            error: Exception = raised
-            segments = session.speech_segments if session is not None else None
-            if (
-                isinstance(raised, AdmissionError)
-                and raised.code == "terminal"
-                and segments is not None
-                and segments.lost
-            ):
-                # GPT-Live failed and fenced the slot before its relay task re-raised (T116).
-                error = PermissionError("live_unavailable")
             failure, failed_at = (
                 slot_failure(error.code if isinstance(error, AdmissionError) else error.args[0])
                 if isinstance(error, AdmissionError) or error.args
