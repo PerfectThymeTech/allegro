@@ -740,6 +740,19 @@ Test Lab only records who owns a ready session when turn judging is enabled.
 | The text or a reason reaches a log or an audit record | The event has exact types, so a malformed one is refused before it could be logged. Records hold no text and no reason. |
 | Clicks cause too many model calls | At most ten judges are asked, 20 turns of a session can be judged, and each click counts toward the limit of **Try it**. |
 
+### Identities of simulated callers
+
+Two fixed technical identities may open the caller's side of a simulated call, so that a run can hold
+two calls at the same time. The second one may do exactly what the first one may, and nothing else.
+
+| Risk | Control |
+| --- | --- |
+| Someone else speaks as a simulated caller | The runtime accepts only the workload identity of the management app, with a signed permit for one of the two identities that works once. The list is fixed in the code of both apps. Every other identity is refused. |
+| A permit is used for another caller | It is signed over the hash of the exact description of the caller. Another description is refused. |
+| The permit opens another conversation | The address for conversations of people refuses a permit with this hash. |
+| One call takes more than its share | Each identity has one session at a time. |
+| Two calls are mixed up | Both sides of each call have identities, permits and sessions of their own. |
+
 ### Sound of simulated calls
 
 A **Speech and tone** judge sends the agent's voice of a simulated call to the speech model. Both sides

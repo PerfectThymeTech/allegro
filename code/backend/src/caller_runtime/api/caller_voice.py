@@ -63,8 +63,8 @@ from caller_runtime.services.speech_parts import PART_BYTES, split_reply
 
 PATH = "/v1/evaluation/caller-voice"
 SUBPROTOCOL = "caller.simulated.v1"
-# Only this technical caller has the caller's side, so there is one such session at a time.
-ACTOR = "evaluation-voice-caller"
+# Only these technical callers have the caller's side. Each holds one such session at a time.
+ACTORS = ("evaluation-voice-caller", "evaluation-voice-caller-2")
 MAX_TURN_BYTES = 64 * 1024
 MAX_MODEL_REQUESTS = 200
 # Connections whose first message isn't verified yet.
@@ -148,7 +148,7 @@ def create_router(
         permit = await verify_permit(permits, start.permit)
         digest = hashlib.sha256(start.caller.encode("utf-8")).hexdigest()
         if (
-            permit.actor_id != ACTOR
+            permit.actor_id not in ACTORS
             or permit.caller_sha256 is None
             or not hmac.compare_digest(permit.caller_sha256, digest)
         ):
