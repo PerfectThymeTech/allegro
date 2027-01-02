@@ -69,6 +69,7 @@ from caller_runtime.observability import Telemetry, slot_failure
 from caller_runtime.recovery import Released
 from caller_runtime.services import modality_defaults
 from caller_runtime.services.admission import AdmissionError, RecordSource, TestAdmissionService
+from caller_runtime.services.channel_switch import ChannelSwitch
 from caller_runtime.services.cleanup import CleanupObservations, ResourceCleanupVerifier
 from caller_runtime.services.conversation import ConversationExecutor
 from caller_runtime.services.conversation_policy import ConversationPolicy, SpeechSegments
@@ -392,6 +393,7 @@ class ConversationRuntime:
             create_voice_router(
                 service=self,
                 recording=self.recording,
+                channel_switch=self._channel_switch(),
                 workload_identity=self._workload_identity,
                 permits=self._permits,
                 telemetry=telemetry,
@@ -501,15 +503,18 @@ class ConversationRuntime:
         )
         return router
 
-    def _text_service(self, telemetry: Callable[[], Telemetry]) -> TextConversationService:
-        def history() -> TextHistoryRepository:
-            if self.history is None:
-                raise AdmissionError("history_unavailable")
-            return self.history
+    def _stored_history(self) -> TextHistoryRepository:
+        if self.history is None:
+            raise AdmissionError("history_unavailable")
+        return self.history
 
+    def _channel_switch(self) -> ChannelSwitch:
+        return ChannelSwitch(history=self._stored_history, utc_now=self._utc_now)
+
+    def _text_service(self, telemetry: Callable[[], Telemetry]) -> TextConversationService:
         return TextConversationService(
             runtime=self,
-            history=history,
+            history=self._stored_history,
             history_scripts=self._history_scripts,
             telemetry=telemetry,
             utc_now=self._utc_now,

@@ -275,6 +275,10 @@ class Record(RecordSummary):
     voice: str | None = Field(
         default=None, pattern=r"^[a-z][a-z0-9_-]{0,63}$", exclude_if=lambda x: x is None
     )
+    # The other entry of a call that went on by text (feature 121).
+    linked_id: Identifier | None = Field(
+        default=None, alias="linkedId", exclude_if=lambda x: x is None
+    )
     first_community_offset_ms: Count | None = Field(default=None, alias="firstCommunityOffsetMs")
     first_community_order: TurnOrder | None = Field(
         default=None, alias="firstCommunityOrder", exclude_if=lambda v: v is None

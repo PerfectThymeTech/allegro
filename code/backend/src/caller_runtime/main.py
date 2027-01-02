@@ -15,6 +15,7 @@ from starlette.responses import JSONResponse, Response
 
 from caller_runtime.adapters.agents_sdk import initialize_sdk
 from caller_runtime.api.health import router as health_router
+from caller_runtime.background_log import background_log
 from caller_runtime.composition import ConversationRuntime
 from caller_runtime.domain.ports import LocalDependencies, ReadinessPort
 from caller_runtime.metrics import METHODS, RuntimeMetrics
@@ -44,24 +45,26 @@ def create_app(
         )
         application.state.telemetry = telemetry
         application.state.metrics = metrics_port
-        scope = AsyncExitStack()
-        try:
-            initialize_sdk(configuration, telemetry)
-            if configuration_activation is not None:
-                await scope.enter_async_context(configuration_activation.running())
-            if runtime is not None:
-                await scope.enter_async_context(runtime.running(telemetry))
-            application.state.ready = True
-            telemetry.event("startup", "success")
-            yield
-        finally:
-            application.state.ready = False
+        # The telemetry sets the log up, so it comes first.
+        with background_log():
+            scope = AsyncExitStack()
             try:
-                await scope.aclose()
+                initialize_sdk(configuration, telemetry)
+                if configuration_activation is not None:
+                    await scope.enter_async_context(configuration_activation.running())
+                if runtime is not None:
+                    await scope.enter_async_context(runtime.running(telemetry))
+                application.state.ready = True
+                telemetry.event("startup", "success")
+                yield
             finally:
-                telemetry.event("shutdown", "success")
-                telemetry.close()
-                metrics_port.close()
+                application.state.ready = False
+                try:
+                    await scope.aclose()
+                finally:
+                    telemetry.event("shutdown", "success")
+                    telemetry.close()
+                    metrics_port.close()
 
     application = FastAPI(
         title="Allegro Runtime",

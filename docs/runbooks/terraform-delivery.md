@@ -14,7 +14,8 @@ it has not planned, and no run uses a stored credential.
 Each workflow is a manual `workflow_dispatch` caller of the reusable
 [terraform-deploy.yml](../../.github/workflows/terraform-deploy.yml). Inputs: `environment`, `apply_changes`,
 `expect_no_changes`, and for `bootstrap` and `app_environment` also `destroy`. `apply_changes` is off by
-default: without it, nothing is deployed and the run is still green.
+default: without it, nothing is deployed and the run is still green. For the order of the runs for a new stage, see
+[Create a stage](../stages.md#create-a-stage).
 
 ## What a run does
 
@@ -141,7 +142,8 @@ run changes nothing, and periodically to find drift.
 ## Teardown
 
 `destroy: true` plans the removal of `app_environment` or `bootstrap` and still needs the protected apply. It is
-refused for `state`. Remove `app_environment` before `bootstrap`.
+refused for `state`. Remove `app_environment` before `bootstrap`. A stage
+that shares with `int` also leaves containers and rights there: [Take a stage down](../stages.md#take-a-stage-down).
 
 ## Administrative steps
 

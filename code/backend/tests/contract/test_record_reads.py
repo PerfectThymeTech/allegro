@@ -350,6 +350,24 @@ def test_a_summary_is_returned_only_when_asked_for_and_switched_on(contract, on)
     assert [plain, live, totals] == unasked[2:]
 
 
+def test_the_other_entry_is_named_only_in_the_detail_and_only_when_asked_for(endpoint, contract):
+    client, store, _ = endpoint
+    asyncio.run(seed(store, start(store, "spoken").model_copy(update={"linked_id": "text-1"})))
+
+    def read(path, prefer=None, **params):
+        headers = AUTH | ({"Prefer": prefer} if prefer else {})
+        response = client.get(BASE + path, params=params, headers=headers)
+        assert response.status_code == 200
+        response_validator(contract, "/{id}" if path else "").validate(response.json())
+        return response.json()
+
+    plain = read("/spoken")
+    assert "linkedId" not in plain and read("/spoken", "call-voice") == plain
+    assert read("/spoken", "Linked-Record") == plain | {"linkedId": "text-1"}
+    assert read("/c1", "linked-record") == read("/c1")
+    assert read("", "linked-record", **RANGE) == read("", **RANGE)
+
+
 @pytest.mark.parametrize("path,params", [(BASE, RANGE), (BASE + "/c1", {})])
 def test_store_failure_does_not_leak_or_return_partial_data(endpoint, path, params):
     client, _, factory = endpoint

@@ -106,9 +106,9 @@ switching on again shows them again. If one has to go, for example because of a 
    failure or delete retained data, access, the procedure or the alert to make a plan pass.
 2. **To go back to an older runtime image,** switch off first and let open conversations end. Check calls, chats
    and `/v1/status`. The oldest image to go back to is the first one with summaries (#736): older ones refuse the
-   optional field `summary` in stored records and answer 503. If no record has a summary, the oldest image is the
-   first one with the voice of a call (#606), and once all records with a voice have expired, any image from
-   `193448c` (#410, waiting times) on. Never delete history or
+   optional field `summary` in stored records and answer 503. Those before #121 do so for the link between a call
+   and its text, those before #606 for the voice of a call, and those before `193448c` (#410) for the waiting
+   times. An older image works again once all records with such a field have expired. Never delete history or
    reset admission to go back further. Stay on the current image with recording off instead.
 3. **For exceptional deletion** obtain written approval and use temporary, narrowly scoped
    privileges; revoke them and verify absence through the runtime.

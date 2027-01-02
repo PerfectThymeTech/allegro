@@ -52,6 +52,7 @@ variable "state" {
   type = object({
     resource_group_name  = string
     storage_account_name = string
+    container_name       = optional(string, "tfstate")
   })
 }
 

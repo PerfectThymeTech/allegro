@@ -186,4 +186,6 @@ def fixture_conversations(now, revision):
         "toolCalls": [tool_call(at=12000), tool_call(at=15000)],
     }
     rows[40] |= {"toolCallCount": 2, "interruptCount": 3}
+    # A call that went on by text.
+    rows[5]["linkedId"], rows[0]["linkedId"] = rows[0]["id"], rows[5]["id"]
     return rows

@@ -104,6 +104,7 @@ def endpoint(
     )
     recording = {}
     recorder = Mock()
+    scripts = SimpleNamespace()
     if isinstance(getattr(request, "param", None), tuple):
         from caller_runtime.services.recording import RecordingPolicy
 
@@ -126,6 +127,7 @@ def endpoint(
         configuration_transport=httpx.MockTransport(configuration),
         text_transport=adapter._transport,
         live_socket_factory=connect,
+        history_scripts=lambda: scripts,
         **recording,
     )
 
@@ -163,6 +165,7 @@ def endpoint(
             message=authenticate_message,
             provider_sockets=provider_sockets,
             records=records,
+            scripts=scripts,
             requests=requests,
             runtime=runtime,
             recorder=recorder,

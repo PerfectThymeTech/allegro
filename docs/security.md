@@ -988,15 +988,16 @@ review is attested here; #198 is neither approval nor a dependency.
 
 Feature 003 deliberately narrows the earlier guarantee that no conversation content is persisted:
 text history is stored so follow-up turns work on any backend instance.
-Voice history remains volatile; test recordings are separate, and so is the
+Voice history remains volatile, with one exception: when a person in Test Lab goes on by text, the
+words of the call are stored like a text conversation. Test recordings are separate, and so is the
 [short summary](#conversation-records-and-model-last-calls) of a voice or text conversation. This section is
 the threat assessment for that exception; the operational procedure is in the
 [text history runbook](runbooks/text-history.md).
 
 | Topic | Control |
 |-------|---------|
-| Data stored | The shared history of the conversation (history version 2, feature 007): user text, agent answers, tool calls and their results, handover records and condensed summaries (conversations stored before feature 660 can also hold progress updates), each with its agent and community; the active agent, community and pending Routing destination, and timestamps, in one item per conversation. Never audio, voice transcripts, instructions or prompts, tool definitions, delegation updates, tokens or provider bodies. Items stored before version 2 are never read again: a request for one starts a new conversation |
-| Access | Only the backend runtime identity uses item read, create, replace and the read-only `textOrder` projection on `text-conversations`; no application delete. Management never reads it. Items are addressed by the owner's key (partition) and conversation id, so a foreign, unknown or expired id is indistinguishable (`conversation_not_found`) |
+| Data stored | The shared history of the conversation (history version 2, feature 007): user text, agent answers, tool calls and their results, handover records and condensed summaries (conversations stored before feature 660 can also hold progress updates), each with its agent and community; the active agent, community and pending Routing destination, and timestamps, in one item per conversation. When a call goes on by text, also what was said in it until then, as text, including unfinished sentences, with the id of the call and a fingerprint of the revision. Never audio, transcripts of other calls, instructions or prompts, tool definitions, delegation updates, tokens or provider bodies. Items stored before version 2 are never read again: a request for one starts a new conversation |
+| Access | Only the backend runtime identity uses item read, create, replace and the read-only `textOrder` projection on `text-conversations`; no application delete. Management never reads it. Items are addressed by the owner's key (partition) and conversation id, so a foreign, unknown or expired id is indistinguishable (`conversation_not_found`). This also applies to a call that went on by text: only the person who talked can go on, and only with the same revision. Simulated callers can't switch |
 | Recording order | The existing history save carries only saved and first-goodbye orders in addition to the previous fields. The primary check returns ETag equality and orders only. The bounded admission window links opaque conversation and turn keys for 22 seconds after release, never content or proof of persistence. No key identifying the owner, ETag or history entry enters record storage or telemetry. |
 | At rest | Cosmos encryption at rest with platform-managed keys, continuous backup; no local key authentication on the account |
 | In transit | TLS 1.2 or later over a private endpoint; the account has no public network access |

@@ -485,6 +485,56 @@ def test_an_editor_reads_a_timeline_and_copies_the_id_with_the_keyboard(
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
+def test_the_keyboard_leads_from_a_call_to_its_text_and_back(browser: Browser, host, theme):
+    context, page = signed_in(browser, host, target=PATH)
+    try:
+        page.emulate_media(color_scheme=theme)
+        expect_theme(page, theme)
+        events = panel(page).get_by_role("list", name="Timeline").get_by_role("listitem")
+        other = panel(page).get_by_role("button", name="Open the other part", exact=True)
+
+        def open_other(key: str) -> None:
+            tab_to(page, other)
+            page.keyboard.press(key)
+            expect(panel(page)).to_be_focused()
+
+        rows(page).nth(1).click()
+        expect(events.last).to_contain_text("Ended")
+        expect(other).to_have_count(0)
+
+        rows(page).nth(5).click()
+        expect(events.last).to_have_text("Went on by textOpen the other part")
+        check_axe(page)
+        open_other("Enter")
+        expect(events.first).to_have_text("Began as a callOpen the other part")
+        expect(events.last).to_contain_text("Still running")
+        expect(rows(page).first).to_have_attribute("aria-selected", "true")
+        check_axe(page)
+        open_other("Space")
+        expect(events.last).to_have_text("Went on by textOpen the other part")
+        expect(rows(page).nth(5)).to_have_attribute("aria-selected", "true")
+
+        # The text isn't in the filtered list.
+        choose(page, "Channel", "Voice")
+        expect(rows(page).filter(has_text="Text")).to_have_count(0)
+        expect(events.last).to_contain_text("Went on by text")
+        open_other("Enter")
+        expect(events.first).to_contain_text("Began as a call")
+        expect(page.locator("tr[aria-selected=true]")).to_have_count(0)
+        page.set_viewport_size({"width": 320, "height": 800})
+        check_axe(page)
+        assert page.evaluate("document.documentElement.scrollWidth") <= 320
+
+        fixture_call(host, "/_test/fault", path="conversations-detail", nothing=True)
+        open_other("Enter")
+        expect(panel(page).get_by_role("alert")).to_have_text(
+            "This conversation is no longer available."
+        )
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
 def test_an_editor_exports_whole_files_with_the_keyboard(browser: Browser, host, theme):
     context, page = signed_in(browser, host, target=PATH)
     saved = []
