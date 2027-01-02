@@ -64,8 +64,6 @@ def test_a_call_begins_after_one_refusal_and_ends_as_normal(endpoint, refuse):
     wait_for(lambda: not authority_slots(endpoint), timeout=10)
     first, second = endpoint.provider_sockets
     assert [event["type"] for event in first.sent] == ["session.start"] and first.closed
-    # Until the service has accepted the wait of issue 704, the second attempt goes without it.
-    assert first.sent[0]["session"]["delegation"].pop("acknowledgement_delay_ms") == 800
     assert second.sent[0] == first.sent[0]
     wait_for(lambda: log_entries(endpoint, "test.cleanup"))
     (cleanup,) = log_entries(endpoint, "test.cleanup")

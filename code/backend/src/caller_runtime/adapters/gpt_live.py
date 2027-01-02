@@ -69,33 +69,6 @@ SIGN_IN_REJECTIONS = frozenset(
         "forbidden",
     )
 )
-# GPT-Live waits this long before it asks the voice for its own "let me check". A quiet note in that
-# time cancels it. 800 is the longest wait that OpenAI's reference allows.
-DELAY = "acknowledgement_delay_ms"
-DELAY_MS = 800
-# A refusal that names one of these parts can mean the wait; any other part has its own fault.
-DELAY_PARTS = frozenset({"", "session", "session.delegation", "delegation"})
-# Azure writes codes in two forms (`RateLimitExceeded`), so they are compared in `plain` form.
-OTHER_REFUSALS = frozenset(
-    {
-        "modelnotdeployed",
-        "modelnotfound",
-        "deploymentnotfound",
-        "ratelimitexceeded",
-        "ratelimitreached",
-        "toomanyrequests",
-        "insufficientquota",
-        "quotaexceeded",
-        "servererror",
-        "internalerror",
-        "internalservererror",
-        "serviceunavailable",
-    }
-    | {code.removeprefix("provider_").replace("_", "") for code in SIGN_IN_REJECTIONS}
-)
-INVALID_REQUEST = re.compile(
-    "invalid|badrequest|unknown|unrecognized|unsupported|notsupported|unexpected"
-)
 # Close codes that this side sends when a frame is malformed, not text, or too large.
 INVALID_FRAME_CODES = frozenset({1002, 1007, 1009})
 # Fixed codes only: a rejection reason or a provider error code, never provider text.
@@ -124,26 +97,6 @@ def timeline(document: dict[str, Any]) -> None:
         raise ValueError("invalid_live_timeline")
 
 
-def refuses_delay(detail: dict[str, Any]) -> bool:
-    """Whether an error refuses the wait, for a start that asked for it."""
-
-    def text(name: str) -> str:
-        value = detail.get(name)
-        return value if isinstance(value, str) else ""
-
-    def plain(value: str) -> str:
-        return re.sub("[^a-z0-9]", "", value.lower())
-
-    if DELAY in text("param") or DELAY in text("message"):
-        return True
-    code = plain(text("code"))
-    return (
-        text("param") in DELAY_PARTS
-        and code not in OTHER_REFUSALS
-        and INVALID_REQUEST.search(plain(text("type")) + " " + code) is not None
-    )
-
-
 class GptLiveProtocol:
     def __init__(
         self,
@@ -152,7 +105,6 @@ class GptLiveProtocol:
         voice: str,
         deployment: str = LIVE_MODEL,
         model: LiveModel = LIVE_MODEL,
-        acknowledgement_delay: bool = False,
     ) -> None:
         if (
             not isinstance(instructions, str)
@@ -168,8 +120,6 @@ class GptLiveProtocol:
         self.voice_seconds = 0.0
         self.closed = False
         self.rejection: str | None = None
-        self.asks_for_delay = acknowledgement_delay
-        self.delay_refused = self.delay_confirmed = False
         self._delegations: set[str] = set()
         # The pieces of the two speakers come in turn, so each has its own.
         self._sound_marks = {
@@ -178,16 +128,13 @@ class GptLiveProtocol:
         }
 
     def start_event(self) -> dict[str, Any]:
-        delegation: dict[str, Any] = {"type": "client"}
-        if self.asks_for_delay:
-            delegation[DELAY] = DELAY_MS
         return {
             "type": "session.start",
             "session": {
                 "model": self._deployment,
                 "instructions": self._instructions,
                 "audio": {"output": {"voice": self._voice}},
-                "delegation": delegation,
+                "delegation": {"type": "client"},
             },
         }
 
@@ -276,8 +223,6 @@ class GptLiveProtocol:
             kind = event["type"]
             if kind == "error":
                 detail = event.get("error")
-                if self.asks_for_delay and isinstance(detail, dict):
-                    self.delay_refused = refuses_delay(detail)
                 code = detail.get("code") if isinstance(detail, dict) else None
                 if isinstance(code, str) and PROVIDER_CODE.fullmatch(code):
                     raise ValueError("provider_" + code)
@@ -295,19 +240,16 @@ class GptLiveProtocol:
                 )
                 if not isinstance(session["id"], str) or not IDENTIFIER.fullmatch(session["id"]):
                     raise ValueError("invalid_live_session")
-                audio, delegation = session["audio"], session["delegation"]
-                if not isinstance(audio, dict) or not isinstance(delegation, dict):
+                audio = session["audio"]
+                if not isinstance(audio, dict):
                     raise ValueError("changed_live_configuration")
                 keys(audio, {"output"}, {"format"})
                 if (
                     any(
                         session[key] != expected[key]
                         for key in expected
-                        if key not in {"model", "audio", "delegation"}
+                        if key not in {"model", "audio"}
                     )
-                    # A call never ends because of the wait: any time, or none, is fine.
-                    or {key: value for key, value in delegation.items() if key != DELAY}
-                    != {"type": "client"}
                     # Foundry doesn't document which of the two names it returns.
                     or session["model"] not in (self._deployment, self._model)
                     or audio["output"] != expected["audio"]["output"]
@@ -322,7 +264,6 @@ class GptLiveProtocol:
                 ):
                     raise ValueError("invalid_live_expiry")
                 self.provider_session_id = session["id"]
-                self.delay_confirmed = delegation.get(DELAY) == DELAY_MS
                 return event
             if self.provider_session_id is None:
                 raise ValueError("live_not_started")
@@ -479,24 +420,6 @@ async def sdk_socket(base_url: str, *, token: str, **options: Any) -> LiveSocket
 
 
 @dataclass
-class AcknowledgementDelay:
-    """What the service did with the wait, for all voice starts of this replica."""
-
-    refused: bool = False
-    accepted: bool = False
-
-    def asked_for(self, *, second: bool) -> bool:
-        """The last attempt of a start takes no risk until the service has accepted the wait."""
-        return not self.refused and (self.accepted or not second)
-
-    def learn(self, protocol: GptLiveProtocol) -> None:
-        if protocol.delay_refused:
-            self.refused = True
-        elif protocol.asks_for_delay and protocol.provider_session_id is not None:
-            self.accepted = True
-
-
-@dataclass
 class _Attempt:
     """One attempt to start a session, and how far it got."""
 
@@ -514,9 +437,6 @@ class _Attempt:
         if isinstance(error, (AdmissionError, PermissionError, TimeoutError)):
             return False
         if self.answered:
-            if self.protocol.delay_refused:
-                # Also with a code for a refused sign-in, which then isn't what was refused.
-                return True
             rejection = self.protocol.rejection or ""
             return rejection not in SIGN_IN_REJECTIONS and (
                 rejection.startswith("provider_") or rejection == "live_provider_error"
@@ -559,7 +479,6 @@ class GptLiveAdapter:
         call_observer: Callable[[bool], None] | None = None,
         deployment: str = LIVE_MODEL,
         model: LiveModel = LIVE_MODEL,
-        acknowledgement_delay: AcknowledgementDelay | None = None,
     ) -> None:
         try:
             parts = urlsplit(endpoint)
@@ -588,7 +507,6 @@ class GptLiveAdapter:
         self._credential, self.admission, self.utc_now = credential, admission, utc_now
         self._voice, self._factory = voice, socket_factory
         self._deployment, self._model = deployment, model
-        self._delay = acknowledgement_delay or AcknowledgementDelay()
         self._settlement_observer = settlement_observer
         self._call_observer = call_observer
         self._telemetry = telemetry
@@ -665,7 +583,7 @@ class GptLiveAdapter:
                     second = await record(replaces=first.intent)
                 except AdmissionError:
                     raise failure from None
-                attempt = _Attempt(self._protocol(instructions, second=True), second)
+                attempt = _Attempt(self._protocol(instructions), second)
                 return await send(attempt, second, work=work)
         except AdmissionError as error:
             raise PermissionError(error.code) from None
@@ -695,13 +613,12 @@ class GptLiveAdapter:
                     # settles the attempt as unconfirmed (FR-016).
                     self._failed_starts.append(attempt.intent)
 
-    def _protocol(self, instructions: str, *, second: bool = False) -> GptLiveProtocol:
+    def _protocol(self, instructions: str) -> GptLiveProtocol:
         return GptLiveProtocol(
             instructions=instructions,
             voice=self._voice,
             deployment=self._deployment,
             model=self._model,
-            acknowledgement_delay=self._delay.asked_for(second=second),
         )
 
     async def _send(
@@ -742,13 +659,7 @@ class GptLiveAdapter:
             attempt.stage = "await_started"
             raw = await socket.recv()
             attempt.answered = True
-            try:
-                event = protocol.accept(raw)
-            finally:
-                # Here, so that it also counts for a start that ends now and for other calls.
-                self._delay.learn(protocol)
-                self._log_delay(protocol)
-            if event["type"] != "session.started":
+            if protocol.accept(raw)["type"] != "session.started":
                 raise ValueError("live_not_started")
             return socket
 
@@ -784,26 +695,6 @@ class GptLiveAdapter:
             )
         except Exception:
             pass
-
-    def _log_delay(self, protocol: GptLiveProtocol) -> None:
-        """Report a wait that was refused or not confirmed, with a fixed code only."""
-        if protocol.delay_refused:
-            code = "refused"
-        elif (
-            protocol.asks_for_delay
-            and protocol.provider_session_id is not None
-            and not protocol.delay_confirmed
-        ):
-            code = "unconfirmed"
-        else:
-            return
-        if self._telemetry is not None:
-            try:
-                self._telemetry.diagnostic(
-                    "test.live.acknowledgement_delay", mode="speech", code=code
-                )
-            except Exception:
-                pass
 
     def _observe_call(self, success: bool) -> None:
         if self._call_observer is not None:

@@ -490,18 +490,7 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
   instruction as `session.thinking.append` with that delegation id, before backend work starts:
   never read it aloud, don't answer the request, don't guess its result. It has no sentence for
   the caller, because GPT-Live can repeat one. `conversationSettings.quietHandover: false`
-  switches it off; a missing value means on. The note also cancels the automatic spoken
-  acknowledgement ("let me check") that GPT-Live otherwise asks the voice for, see the next point.
-- **Wait before the acknowledgement** (feature 704). `session.start` asks GPT-Live with
-  `acknowledgement_delay_ms: 800` in the delegation to wait 0.8 seconds before it requests that
-  acknowledgement. Without the setting it does so at once, and the quiet note comes too late. The
-  time isn't configurable. Azure may refuse the setting, and a call must not fail because of it:
-  - If the service refuses a start because of it, the second attempt goes without it. So do all
-    later starts of this replica, for real and simulated callers, until the replica restarts.
-  - Until a session that asked for it has begun on this replica, a second attempt goes without it,
-    whatever the first one failed for. Afterwards the second attempt keeps it, unless it was refused.
-  - If the service leaves the setting out of its answer or confirms another time, the call begins.
-    The rest of the answer is checked as strictly as before.
+  switches it off; a missing value means on.
 - **Transcription wait.** A delegation can arrive before the caller's transcript has caught up.
   Before its work starts, the runtime waits up to `CALLER_TRANSCRIPTION_WAIT_SECONDS` (default
   0.5 s, 0 to 2) for the transcript to reach the delegation's offset. If it does not, the work

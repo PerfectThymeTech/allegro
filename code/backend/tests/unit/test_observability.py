@@ -518,22 +518,6 @@ def test_only_a_second_voice_attempt_can_be_a_diagnostic_event_with_success():
         telemetry.close()
 
 
-def test_the_entry_about_the_wait_is_a_warning_with_a_fixed_code_only():
-    telemetry = Telemetry("caller-runtime", "local")
-    try:
-        for code in ("refused", "unconfirmed"):
-            telemetry.diagnostic("test.live.acknowledgement_delay", mode="speech", code=code)
-            event = telemetry.events[-1]
-            assert (event["severity"], event["outcome"]) == ("WARNING", "failure")
-            assert event["error_code"] == code and "error_class" not in event
-        with pytest.raises(ValueError, match="unsafe_diagnostic"):
-            telemetry.diagnostic(
-                "test.live.acknowledgement_delay", mode="speech", numbers={"delay_ms": 800}
-            )
-    finally:
-        telemetry.close()
-
-
 def test_diagnostic_events_follow_the_event_schema_and_drop_free_text(caplog):
     telemetry = Telemetry("caller-runtime", "live")
     try:

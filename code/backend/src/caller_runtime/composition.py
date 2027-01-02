@@ -32,12 +32,7 @@ from caller_runtime.adapters.configuration_client import ConfigurationClient
 from caller_runtime.adapters.foundry_judge import FoundryJudge
 from caller_runtime.adapters.foundry_speech import FoundrySpeech
 from caller_runtime.adapters.foundry_text import FoundryTextAdapter
-from caller_runtime.adapters.gpt_live import (
-    AcknowledgementDelay,
-    GptLiveAdapter,
-    LiveSocket,
-    sdk_socket,
-)
+from caller_runtime.adapters.gpt_live import GptLiveAdapter, LiveSocket, sdk_socket
 from caller_runtime.adapters.identity import JudgePermitVerifier, TestPermitVerifier
 from caller_runtime.adapters.record_repository import RecordRepository
 from caller_runtime.adapters.recording_store import RecordingStore
@@ -330,8 +325,6 @@ class ConversationRuntime:
             )
             for path in ("/judge", "/caller", "/speech", "/listen")
         )
-        # Each call has its own adapter, but all learn from one refusal.
-        self._acknowledgement_delay = AcknowledgementDelay()
         self._running = False
         self._used = False
         self.repository: TestAdmissionRepository | None = None
@@ -803,7 +796,6 @@ class ConversationRuntime:
                         settlement_observer=observations,
                         telemetry=telemetry,
                         call_observer=lambda ok: self.status.record_call("voice", ok),
-                        acknowledgement_delay=self._acknowledgement_delay,
                     )
                     controller.live_adapter = live
                     segment = await live.start(
