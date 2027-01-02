@@ -12,11 +12,12 @@ Today, only tests with made-up data are allowed. What is still due before real p
 
 - **Allegro keeps neither the sound nor the words of a real call.** Both are gone when the call ends.
 - The words of a chat stay for one day, so that the chat can go on.
+- An environment can switch on a short summary of each conversation. It is off everywhere today.
 - What Allegro stores is in the customer's own Azure subscription, in the region that the environment
   names. `int` is in Sweden. The storage has no public address. The models may work elsewhere, see
   [which Microsoft services get data](#which-microsoft-services-get-data).
 - Allegro has no list of customers or phone numbers. Only the words of a chat can contain such
-  details, for one day. Nobody is recognized by voice.
+  details, for one day. A summary can name a person by mistake. Nobody is recognized by voice.
 
 ## Data about callers
 
@@ -25,9 +26,10 @@ This table is about what Allegro keeps and shows. The models also get the sound 
 
 | Data | What for | How long | Who can see it |
 | --- | --- | --- | --- |
-| Sound and words of a voice call | Hold the call | Until the call ends, only in memory | Nobody in the console. In Test Lab, testers see their own call |
+| Sound and words of a voice call | Hold the call | Until the call ends, only in memory. With a summary, up to 30 seconds longer | Nobody in the console. In Test Lab, testers see their own call |
 | Words of a chat, and what tools answered | Go on with the chat | 1 day after the last message | Nobody in the console |
 | Record of a conversation: times, channel, agents, handovers, tools by name, errors. No words | See how well it works | 90 days, tests 30 days | Editors and testers |
+| Short summary of a conversation: reason, result, mood, next step and open question. A text model writes it, without digits. Only if the environment has it switched on | Find a conversation again | As long as its record: 90 days, tests 30 days | Editors |
 
 ## Data from tests
 
@@ -37,6 +39,7 @@ Only made-up data is allowed here.
 | --- | --- | --- |
 | Recordings in Test Lab, if a tester switches them on | 30 days, or until they are deleted | The tester who made them |
 | Recordings of simulated callers, if the starter switches them on | 30 days, or until they are deleted | Editors and testers |
+| Words of a call in Test Lab, if the tester chooses **Switch to text** | 1 day after the last message | Only this tester, in Test Lab |
 | Runs on Quality: conversations and the verdicts of the judges | 30 days after the last change | Editors and testers |
 | Datasets, judges and simulated callers | No limit. Editors archive them | Editors and testers |
 | The sound of test cases | As long as a dataset uses it. Unused sound goes about a day later | Editors and testers |
