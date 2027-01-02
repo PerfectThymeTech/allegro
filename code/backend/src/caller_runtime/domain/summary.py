@@ -64,6 +64,7 @@ INVISIBLE: Final = re.compile(
 FORBIDDEN: Final = re.compile(
     r"-----BEGIN\b"
     r"|\b(?:password|pwd|accountkey|sharedaccesskey|sig|signature)\s*=\s*\S"
+    r"|\b(?:password|passwort|kennwort|pwd)\s*:\s*\S"
     r"|\bbearer\s+\S{16}|\beyJ[\w-]+\.|\b(?:sk-|ghp_|AKIA)\w|\S{32}"
     r"|@|://|\bwww\.|\bmailto:|\w[.。][^\W\d_]{2}",
     re.IGNORECASE,

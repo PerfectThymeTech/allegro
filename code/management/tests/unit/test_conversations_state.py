@@ -965,10 +965,15 @@ def test_the_reasons_go_when_the_role_is_lost_before_a_later_page(tab):
     tab.records.items = [record(n, summary=SUMMARY) for n in range(60)]
     tab.go(LOAD)
     assert tab.state.summaries and len(tab.state.rows) == 50
+    tab.go((ConversationsState.select, tab.state.rows[0].key))
+    assert tab.state.timeline.summarized and tab.state.timeline.summary
+    shown = tab.state.timeline
     tab.sign_in(TESTER)
     tab.go(MORE)
     assert not tab.state.summaries and len(tab.state.rows) == 60
-    assert not any(row.reason for row in tab.state.rows[50:])
+    browser = json.dumps(tab.state.dict(), default=str)
+    assert not [text for text in SUMMARY.values() if text != "bad" and text in browser]
+    assert tab.state.timeline == dataclasses.replace(shown, summary=[], summarized=False)
 
 
 def test_a_detail_names_the_voice_and_opens_without_the_catalog(tab):

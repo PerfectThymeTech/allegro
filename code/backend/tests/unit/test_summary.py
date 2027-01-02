@@ -62,6 +62,8 @@ def test_an_answer_becomes_a_summary_without_empty_values() -> None:
         "-----begin rsa private key-----",
         "Password" + "=" + "hunter",
         "pwd = hunter",
+        "Password" + ": hunter",
+        "Das Kennwort" + ": hunter",
         "AccountKey=abc",
         "SharedAccessKey=abc",
         "sig=abc",

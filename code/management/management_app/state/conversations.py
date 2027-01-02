@@ -524,6 +524,10 @@ class ConversationsState(ConversationPanel, rx.State):
         self.count = f"{'At least ' if self.incomplete else ''}{self._total:,} {noun}"
 
     def _add(self, page: Page) -> None:
+        if not page.summaries:
+            # Who may not see summaries any more keeps none that an earlier read has brought.
+            self.rows = [replace(row, reason="") for row in self.rows]
+            self.timeline = replace(self.timeline, summary=[], summarized=False)
         self.rows = [*self.rows, *page.rows]
         self.summaries = self.summaries and page.summaries
         self._list(page.ids)
