@@ -11,7 +11,7 @@ ledger, not here.
 
 **Independent test**: The regression of T001.
 
-- [ ] T001 [US1] Reproduce the fault in `tools-of-servers-from-the-console` (FR-001, FR-002, FR-003) with `code/backend/tests/unit/test_tool_failure.py::test_a_failed_tool_never_ends_the_conversation`; expected failure: in all six cases the turn ends with the error `work_unavailable` instead of an answer; fix task T002
+- [X] T001 [US1] Reproduce the fault in `tools-of-servers-from-the-console` (FR-001, FR-002, FR-003) with `code/backend/tests/unit/test_tool_failure.py::test_a_failed_tool_never_ends_the_conversation`; expected failure: in all six cases the turn ends with the error `work_unavailable` instead of an answer; fix task T002
   The new file uses the fixtures of `test_console_tools.py`, but the real `ConversationCapabilityClient` with a transport that fails. The cases are a time limit, an error response and an unreachable console, each by text and by voice. Each case expects an answer, the first text of the plan as the result of the call, and no word from the failure in it. Then a second question with the same tool gets its result (SC-001).
   Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/unit/test_tool_failure.py`. All six cases fail because of the error.
 

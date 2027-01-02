@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -59,3 +59,4 @@ as a person's answer or approval.
 - 2027-01-02 — approved for implementation by @marvinbuss
 - 2027-01-02 — approval source: https://github.com/PerfectThymeTech/allegro/pull/776#issuecomment-8312800940, answer A to Q8 for the design at 77ec6af4; agent decisions Q4 to Q7 confirmed, the limit stays at 250 new lines, and one push for each group of tasks
 - 2027-01-02 — scope compared before the implementation: issue 764 is unchanged, spec, plan and tasks are as approved, the branch holds only this feature directory. Same impacts, standard track
+- 2027-01-02 — reproduction {"requirement":"docs/conversation-endpoints.md#tools-of-servers-from-the-console","test":"code/backend/tests/unit/test_tool_failure.py::test_a_failed_tool_never_ends_the_conversation","revision":"snapshot:be1a4c3bdb58d0285b2a3421acaad9eb82258a70df09f1c0482c789857eb735c","expected":"A tool call that fails or takes too long never ends the conversation. The agent is told that there is no result, answers in time and goes on. A tool that only reads can be called again in the same conversation.","actual":"In all six cases, by text and by voice, the turn ended with the error work_unavailable and no answer came.","result":"fail"}
