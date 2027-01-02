@@ -179,6 +179,7 @@ def test_the_voice_of_a_call_is_returned_and_checked():
         "reopenCount": 0,
     }
     assert detail(**text) == RECORD | text
+    assert detail(**text | no_model) == RECORD | text | no_model
     for broken in ({"voice": None}, {"voice": "Nuri"}, text | {"voice": "nuri"}):
         with pytest.raises(ValueError, match=r"^invalid_record_response$"):
             detail(**broken)

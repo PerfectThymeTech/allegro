@@ -260,7 +260,7 @@
           },
           {
             "if": {"properties": {"channels": {"const": ["text"]}}},
-            "then": {"required": ["lastReplyAt", "failedTurns", "reopenOffsetsMs", "failedTurnCount", "reopenCount"], "properties": {"voice": false, "endReason": {"enum": ["idle", "goodbye", "runtime_restart"]}}},
+            "then": {"required": ["lastReplyAt", "failedTurns", "reopenOffsetsMs", "failedTurnCount", "reopenCount"], "properties": {"voice": false, "endReason": {"enum": ["idle", "goodbye", "runtime_restart", "service_unavailable"]}}},
             "else": {"properties": {"lastReplyAt": false, "failedTurns": false, "reopenOffsetsMs": false, "failedTurnCount": false, "reopenCount": false, "endReason": {"not": {"enum": ["idle", "goodbye"]}}}}
           }
         ]
