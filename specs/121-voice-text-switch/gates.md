@@ -1,13 +1,13 @@
 ---
 feature: 121-voice-text-switch
 issue: 121
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 4
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 6
+analyze: passed
+analyze_passes: 7
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -95,3 +95,5 @@ as a person's answer or approval.
 - 2027-01-02 — analyze pass 6: the independent agent found nothing; my own check found one MEDIUM point, F25, because the evaluation runs exist by now and the plan did not say why they are not used
 - 2027-01-02 — agent decision Q29 (F25, MEDIUM): written conversations with pass criteria, done by hand in int before the release, are the evaluation of the agent behavior — the evaluation runs know only one channel for each conversation, and the issue leaves out simulated callers that switch
 - 2027-01-02 — tasks checked against the changed plan: nothing to change, because no product code, test or line count is affected
+- 2027-01-02 — analyze passed after 7 pass(es); waiting for approval
+- 2027-01-02 — approval question Q30 posted for the design at cb441ee7
