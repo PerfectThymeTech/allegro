@@ -187,22 +187,23 @@ reading its numbers in the job summary. Without `apply_changes`, the run is gree
 
 - [ ] Open an issue for the stage. For `tst`, it is [#769](https://github.com/PerfectThymeTech/allegro/issues/769).
 - [ ] **Only if the stage shares:** review security, access and cost of [sharing](#risks-of-sharing), and finish what
-  #769 asks for before the first stage shares.
+  #769 lists under *Before the first step*. Its other two proofs can only be made while the stage is created; the steps
+  below say where. Nobody uses the stage before they are there.
 - [ ] **For every stage:** decide who may reach the apps, because step 5 needs it
   ([public access](runbooks/public-access.md)):
 
   | `public_access` | Who gets in | How you see that the stage works |
   | --- | --- | --- |
   | On, for some addresses. **Best for a stage with few users** | Only these addresses | Two observations together, see below |
-  | Off, as in the example | Nobody from the internet, only a computer inside the network of the stage | The same two, from a computer in this network |
+  | Off, as in the example | Nobody, because no other computer reaches the apps | You don't: **the checklist ends after step 9.** Before step 10, change the file to one of the other two in a reviewed pull request and repeat step 9 |
   | On, for `0.0.0.0/0`, as in `int` | Everybody reaches the sign-in page. Only sign-in and roles protect the apps | The check after the deployment does everything |
 
-  With the first two, GitHub's own machines are refused. So `functional-journey` can't pass, and these two
+  With some addresses only, GitHub's own machines are refused. So `functional-journey` can't pass, and these two
   observations replace it: **an allowed person** signs in and gets an answer on the page **Test** (step 10), and **the
   refused machine** of GitHub is seen by the check `public-access-matches`, which passes.
 
-**Worked when:** the issue has the decision and, if the stage shares, the three results. Two proofs in #769 come later:
-the plan of `int` in step 6, and the role for the zones in steps 6, 7 and 9.
+**Worked when:** the issue has the decision and, if the stage shares, the results of *Before the first step*. The plan of
+`int` is proven in step 6, and the role for the zones in steps 6, 7 and 9.
 
 ### 2. Subscription and deployment identity
 
