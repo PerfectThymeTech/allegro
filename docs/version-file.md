@@ -129,14 +129,14 @@ each of its tools has `allowed` with the `description` that an editor allowed an
 `readOnly`. The address is public and the same everywhere, so it is part of the content.
 
 The file doesn't say who allowed a tool, and when. The editor who imports the file allows its tools in the
-new environment. An import never contacts a server. If a tool has changed on the server, its calls are
+new environment, except those that its live version already has unchanged. An import never contacts a server. If a tool has changed on the server, its calls are
 refused until an editor allows it again.
 
 An environment that doesn't allow such servers leaves them out with their tools and names them.
 
 ## Later fields of a server
 
-An item of `mcpConnections` can get a new optional field later without a new `formatVersion`: a reader that doesn't know the field leaves this server out and names it.
+An item of `mcpConnections` can get a new optional field later without a new `formatVersion`: a reader that doesn't know the field leaves this server out and names it. This doesn't count for a new field inside one of its tools: that needs a new `formatVersion`.
 
 ## Check the checksum
 
