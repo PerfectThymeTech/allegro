@@ -46,15 +46,16 @@ dependency, setting, stored field or message. All product code is in
    known state, remember the time of the activity and return. Next to them, one write with a limit of
    1 second stores it, at most every 2 seconds for each call. After a failed write, the next activity
    tries again at once. Every check and the end for silence use the later of the stored and the
-   remembered time. In `closing` and after a fence, the clock stays frozen, as today. A refusal that the
+   remembered time; words at the very moment the call starts count too. In `closing` and after a fence, the
+   clock stays frozen, as today. A refusal that the
    write finds ends the call with the next check.
 
 **One difference from the issue**: the start of a call (`reserve`) takes its turn too, but still reads
 first. A known state can be 5 seconds old and still show calls that another copy has ended since. A new
 call would then be refused although there is room.
 
-**Size**: the trial adds 118 lines and removes 121, comments and blank lines included, counted with
-`git diff --numstat`. The limit is 120.
+**Size**: the trial adds 120 lines and removes 121, with the corrections of Q4 and Q5. Comments and blank lines
+count too, by `git diff --numstat`. The limit is 120, so nothing is left for additions.
 
 ## Risks
 
@@ -77,7 +78,7 @@ use its capacity test. Otherwise they use a smaller test with a store that is 0.
 checks the limits of Q3 either way.
 
 These existing tests describe what changes here. Their rules stay. Only their setup, or the waiting that
-the issue removes, changes. All are in `tests/unit/test_admission.py`:
+the issue removes, changes. All but the last two are in `tests/unit/test_admission.py`:
 
 - **Three tests of feature 709**:
   - `test_the_last_confirmed_state_counts_for_less_than_five_seconds` also expects that sound waits
@@ -96,6 +97,12 @@ the issue removes, changes. All are in `tests/unit/test_admission.py`:
   `test_stop_during_intent_confirmation_prevents_dispatch_without_clearing_slot`,
   `test_caller_activity_written_during_intent_confirmation_keeps_the_attempt`.
 - **Changes that collide**: `test_five_calls_in_step_each_settle_and_release` needs several copies now.
+- **An outage of reads only**: in `tests/integration/test_slot_release_failures.py`,
+  `test_a_store_outage_ends_the_test_and_the_sweep_releases_its_slot_afterwards` lets writes through. The
+  end of a call now starts from the known state, so its slot is free before the sweep runs. The outage
+  must cover writes too.
+- **Words stored 1 second after the last write**: in `tests/integration/test_voice_session_end.py`,
+  `test_a_question_is_withheld_when_the_caller_speaks_before_it_is_sent` moves its clock by 2 seconds.
 
 `test_slow_state_read.py` and `test_slow_state_read_limits.py` of feature 709 stay as they are.
 
@@ -125,6 +132,8 @@ Checked before and after the design; no violations.
 code/backend/src/caller_runtime/services/admission.py    # the four points
 code/backend/tests/
 ├── integration/test_slower_database.py                  # new: the regression and five calls
+├── integration/test_slot_release_failures.py            # the setup of one test
+├── integration/test_voice_session_end.py                # the setup of one test
 └── unit/test_admission.py                               # new cases, and the setup named above
 docs/architecture.md, docs/conversation-endpoints.md, docs/runbooks/scaling.md
 ```

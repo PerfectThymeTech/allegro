@@ -5,9 +5,9 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
-analyze: pending
-analyze_passes: 0
+tasks: done
+analyze: in-progress
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -49,3 +49,8 @@ as a person's answer or approval.
 - 2027-01-02 — plan created or updated
 - 2027-01-02 — trial outside the branch adds 118 lines and holds five calls with the slower database; numbers are in research.md
 - 2027-01-02 — agent decision: the start of a call keeps reading first, because a state up to 5 seconds old could refuse a call although there is room; listed for the approval
+- 2027-01-02 — tasks created or updated
+- 2027-01-02 — the wider tests on the trial found one fault, words at the moment the call starts were not stored; it is corrected and the trial still adds 118 lines
+- 2027-01-02 — analyze pass 1 with an independent check found two HIGH faults, F1 and F2, and two small ones in the heading of phase 3 and in step 2 of the quickstart
+- 2027-01-02 — agent decision Q6 (F3 and F4, LOW): name the user story in the heading of phase 3 and the two missing test files in the quickstart — the size check and the plan need them
+- 2027-01-02 — the trial with the corrections for F1 and F2 adds 120 lines; a test for each fails without its correction and passes with it

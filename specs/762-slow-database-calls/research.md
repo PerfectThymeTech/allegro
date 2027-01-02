@@ -19,7 +19,18 @@ run each. Computer: AMD EPYC 7763 with 4 processors and 16 GB; the runtime limit
 The tool still says that a copy carries no call at this speed, because the time added to an answer misses
 the tool's own limit. That limit isn't part of this issue.
 
-After these runs, the trial only lost a few lines without a change in what it does.
+After these runs, the trial only lost a few lines and got one correction: words at the very moment the
+call starts weren't stored. `test_user_speech_renews_idle_although_capture_forwarded_less_audio_than_live_counted`
+in `tests/contract/test_voice_endpoint.py` found it, and passes unchanged since.
+
+**Independent check**: a separate agent read the design and the trial, without running tests. It found two
+faults. Both are corrected in the trial only, and a test for each fails without its correction. Whether the
+design takes the corrections is asked as Q4 and Q5:
+
+- A late answer of a write could hide a refusal that another copy stored with the same time. In the trial, a write with an equal time
+  only replaces the state that it started from.
+- The sweep could hold the turn for longer than 10 seconds, because each of its steps had its own limit. In the
+  trial, one limit counts for all steps.
 
 **Single cases**, with a store in memory:
 

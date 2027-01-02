@@ -13,7 +13,7 @@ services.
 2. All tests of the change, and those of feature 709:
 
    ```bash
-   uv run --no-sync python -m pytest -q tests/integration/test_slower_database.py tests/unit/test_admission.py tests/integration/test_slow_state_read.py tests/integration/test_slow_state_read_limits.py
+   uv run --no-sync python -m pytest -q tests/integration/test_slower_database.py tests/unit/test_admission.py tests/integration/test_slot_release_failures.py tests/integration/test_voice_session_end.py tests/integration/test_slow_state_read.py tests/integration/test_slow_state_read_limits.py
    ```
 
 3. Five calls, in a branch that has the capacity test of #735:
