@@ -2614,6 +2614,10 @@ class ConversationExecutor:
                     raise AdmissionError("session_expired") from None
                 if self._closing_started or self.context_limit:
                     return True
+                if self.policy.admission.given_up(self.policy.slot.session_id):
+                    # An agent's work turns every error into a general one; the call keeps this one.
+                    self._failed = True
+                    raise AdmissionError("authority_unavailable") from None
                 await self._work_error(
                     emit,
                     item.receipt.task_id,

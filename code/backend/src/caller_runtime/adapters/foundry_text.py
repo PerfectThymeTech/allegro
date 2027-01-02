@@ -1107,8 +1107,8 @@ class FoundryTextAdapter:
         cap = asyncio.get_running_loop().time() + self._request_cap
         self._active_operations += 1
         try:
-            await self.admission.check_output(
-                slot.session_id, slot.owner_epoch, generation=slot.generation
+            await self.admission.check_work(
+                slot.session_id, slot.owner_epoch, generation=slot.generation, work=work
             )
             remaining = work.remaining(utc(self.utc_now()))
             work.require(utc(self.utc_now()))

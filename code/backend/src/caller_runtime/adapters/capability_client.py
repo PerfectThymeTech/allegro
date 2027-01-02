@@ -180,8 +180,8 @@ class ConversationCapabilityClient:
             if len(content) > 64 * 1024:
                 raise PermissionError("invalid_capability_input")
             async with asyncio.timeout_at(deadline):
-                current = await self._admission.check_output(
-                    slot.session_id, slot.owner_epoch, generation=slot.generation
+                current = await self._admission.check_work(
+                    slot.session_id, slot.owner_epoch, generation=slot.generation, work=work
                 )
                 if (
                     current.active_agent_id != slot.active_agent_id

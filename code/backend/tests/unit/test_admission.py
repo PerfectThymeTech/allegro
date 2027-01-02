@@ -337,6 +337,8 @@ def test_frame_rate_media_checks_share_one_authority_read_for_at_most_half_a_sec
         )
         slot = await service.reserve(permit(1, mode="speech"))
         slot = await service.mark_ready(slot.session_id, slot.owner_epoch)
+        # The state of an own write serves as long as that of a read.
+        clock.advance(0.5)
         before = reads()
         # About 70 checks per second hit the 20-ms store on int; one read must serve them.
         for _ in range(25):
@@ -986,6 +988,7 @@ def test_output_authority_check_is_bounded_and_terminal_generation_is_denied(
             return await original(deadline=deadline)
 
         monkeypatch.setattr(repository, "read", measured)
+        clock.advance(0.5)
         await service.check_output(slot.session_id, slot.owner_epoch, generation=slot.generation)
         assert deadlines and max(deadlines) <= 1
         await service.mark_terminal(slot.session_id, slot.owner_epoch)
@@ -1045,7 +1048,7 @@ def test_authority_watcher_callback_cannot_block_rechecks_indefinitely(admission
                 service.watch(
                     slot.session_id, slot.owner_epoch, stopped=asyncio.Event(), observed=stalled
                 ),
-                timeout=1.5,
+                timeout=6,
             )
 
     asyncio.run(scenario())

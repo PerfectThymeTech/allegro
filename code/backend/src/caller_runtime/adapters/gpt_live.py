@@ -852,8 +852,11 @@ class GptLiveSession:
 
     @staticmethod
     def _raise_expiry(error: Exception) -> None:
-        """An expired session keeps its reason, whichever part notices it first."""
-        if isinstance(error, AdmissionError) and error.code == "session_expired":
+        """An expired or given-up session keeps its reason, whichever part notices it first."""
+        if isinstance(error, AdmissionError) and error.code in {
+            "session_expired",
+            "authority_unavailable",
+        }:
             raise error
 
     async def send_audio(self, pcm: bytes) -> None:
@@ -933,8 +936,10 @@ class GptLiveSession:
                 return event_id
             self._acks.pop(event_id, None)
             return ""
-        except Exception:
+        except Exception as error:
             self._acks.pop(event_id, None)
+            if isinstance(error, AdmissionError) and error.code == "authority_unavailable":
+                raise
             raise PermissionError("live_context_unavailable") from None
 
     async def acknowledged(self, event_id: str, *, within: float = 2.0) -> bool:
