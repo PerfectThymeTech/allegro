@@ -2,7 +2,7 @@
 feature: 722-prompt-review
 gate: analyze
 round: 4
-status: open
+status: answered
 ---
 
 # Approval: analyze round 4

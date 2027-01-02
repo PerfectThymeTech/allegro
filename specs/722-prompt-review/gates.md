@@ -1,7 +1,7 @@
 ---
 feature: 722-prompt-review
 issue: 722
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 4
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -83,3 +83,7 @@ as a person's answer or approval.
 - 2027-01-02 — analyze pass 4 on commit 73928dd7: no findings. All artifacts read in full again, also by the independent review agent; saving was checked too and never changes the text of a prompt
 - 2027-01-02 — analyze passed after 4 pass(es); waiting for approval
 - 2027-01-02 — approval question Q18 posted for the design of commit 73928dd7
+- 2027-01-02 — scope compared on resume: issue 722, the design of commit 73928dd7 and the full diff with main agree. Only the files of this feature differ. main has one new commit without a conflict and without a reason to merge it
+- 2027-01-02 — approved for implementation by @marvinbuss: the design of commit 73928dd7 with the agent decisions Q4 to Q8, Q15 and Q17 and the correction of F13, https://github.com/PerfectThymeTech/allegro/pull/724#issuecomment-8303699961
+- 2027-01-02 — terms that the approval changes: the limit is 600 new lines of product code in total instead of 560, and above it the work stops and asks. Issue 297 replaces the closed issue 273 wherever spec, plan and tasks name it. The ledger records both, and the approved files stay as they are
+- 2027-01-02 — principle X, exception for an increment that is off: approved with the design, because int runs pinned images and a merge activates nothing. Before the merge the results of T002 and T005 are due. Deferred to before the first images with this feature go to int: the security and privacy review of the built code by an independent review agent, and the activation. Owner marvinbuss, tracked in issue 297
