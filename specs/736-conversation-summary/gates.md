@@ -88,3 +88,4 @@ as a person's answer or approval.
 - 2027-01-02 — before T006: issue, approved design and full diff compared, scope unchanged
 - 2027-01-02 — T006: a text conversation gets its summary after the end. The tests failed first because the module did not exist. The named check passes with 356 tests, the two files that depend on time passed ten times beside other tests, and the quick check passes. 490 new lines of product code so far.
 - 2027-01-02 — scope before T007: the issue, the approved design and the diff agree, and the scope is unchanged
+- 2027-01-02 — paused after T006: session time budget. T007 is unfinished and not ticked: its code and tests are in and the new tests passed once, but the full named check, ten repeats of the time-dependent tests and the quick check are open. Main was merged because it conflicted; the output limit of the prompt review now passes through the counted request, and one test double got the usage field.
