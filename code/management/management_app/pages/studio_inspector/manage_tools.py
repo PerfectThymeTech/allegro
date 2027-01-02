@@ -4,6 +4,7 @@ from typing import cast
 
 import reflex as rx
 
+from management_app.pages.studio_inspector.mcp_servers import mcp_servers
 from management_app.pages.tools import tools
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
 from management_app.theme import var
@@ -32,6 +33,7 @@ def manage_tools(opener: rx.Component | None = None) -> rx.Component:
                     Editor.error != "",
                     rx.text(Editor.error, role="alert", color=var("danger-ink")),
                 ),
+                rx.cond(Editor.mcp_servers & Editor.authorized, mcp_servers()),
                 tools(),
                 # The badges of today's section have too little contrast on the light dialog.
                 style={

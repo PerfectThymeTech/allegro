@@ -87,6 +87,7 @@ class ConfigurationEditorState(rx.State):
     notice_revision: int = 0
     loading: bool = False
     has_fast_model: bool = False
+    mcp_servers: bool = False
     _models_request: int = 0
     _draft: EditorDraft | None = None
     _stamps: dict[str, Document] = {}
@@ -880,6 +881,7 @@ class ConfigurationEditorState(rx.State):
             self.actor_ref = services.guard.authorize(sid, token)
             if saved is not None:
                 body = saved._remember("studio", body)
+            self.mcp_servers = services.mcp_servers
             self._draft = EditorDraft.from_revision(
                 body, response.headers["ETag"], reviewed=services.reviewed, v2=services.v2
             )

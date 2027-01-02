@@ -76,3 +76,9 @@ as a person's answer or approval.
 - 2027-01-02 — size after T004: 596 new lines of product code, 139 removed, so 457 more than before. The plan still expects about 570 for the rest, which would be about 1,170 new lines or 1,020 more than before. Work stops and asks the maintainer when the new lines pass 1,050
 - 2027-01-02 — T003 and T004: the docs check passed. CodeQL was skipped here because its database is too large, so it says nothing about this code; the review in T011 must not rely on it
 - 2027-01-02 — paused after T004: session time budget
+- 2027-01-02 — resumed: T005
+- 2027-01-02 — T005 scope check: same issue, approved design and impacts; main has two new commits without a conflict and without a change of the rules for agents. CodeQL ran in CI for the last pushed commit and passed
+- 2027-01-02 — T005: two browser tests were run before the button existed and failed; afterwards all 11 passed in 10 of 10 full runs, the last 7 after the buttons got the look of the dialog. The existing tests of the inspector and of the draft pass (113). The quick check passes. The pictures at 1440 and 320 pixels look right
+- 2027-01-02 — T005 also needed two files that its list does not name, for wiring only: the state of the editor and the composition. The plan stays as it is
+- 2027-01-02 — Size after T005: 955 new lines and 141 removed in product code. The limit for a question is 1050 new lines
+- 2027-01-02 — Ten existing tests for health, entry point, security and settings fail here because the prepared frontend is missing, also without the change of T004. CI has to confirm them

@@ -1,0 +1,175 @@
+"""Add an MCP server in the console: the steps, their problems and keyboard use (#723)."""
+
+import re
+
+import pytest
+from playwright.sync_api import Browser, Locator, Page, expect
+
+from tests.browser.test_configuration_editor import api_client, keyboard_reach, publish_graph
+from tests.browser.test_frame import DISPLAY, signed_in
+from tests.browser.test_releases import check_axe
+from tests.browser.test_studio import studio_graph
+
+pytestmark = pytest.mark.browser
+
+EDITOR = "servers-one"
+TITLE = "Manage tools and connections"
+SERVER = "https://docs.example.invalid"
+
+
+@pytest.fixture(scope="module")
+def servers_host(editor_host_factory):
+    with editor_host_factory(
+        graph=studio_graph(), identities=(EDITOR,), mode="local", shell_v2=DISPLAY
+    ) as host:
+        yield host
+
+
+def servers(host: dict, mode: str) -> None:
+    with api_client(host, next(iter(host["sessions"]))) as client:
+        client.get(f"/_test/mcp-servers/{mode}").raise_for_status()
+
+
+@pytest.fixture
+def page(browser: Browser, servers_host):
+    publish_graph(servers_host, studio_graph(), EDITOR)
+    servers(servers_host, "on")
+    context, page = signed_in(browser, servers_host, user=EDITOR, target="/studio")
+    page.set_viewport_size({"width": 1440, "height": 900})
+    expect(page.get_by_test_id("studio-canvas")).to_be_visible()
+    yield page
+    context.close()
+
+
+def open_dialog(page: Page) -> Locator:
+    page.get_by_role("button", name=TITLE, exact=True).click()
+    return page.get_by_role("dialog", name=TITLE, exact=True)
+
+
+def connect(page: Page, path: str = "/mcp", name: str = "Docs") -> Locator:
+    dialog = open_dialog(page)
+    dialog.get_by_role("button", name="Add MCP server", exact=True).click()
+    dialog.get_by_label("Server name", exact=True).fill(name)
+    dialog.get_by_role("textbox", name="Address", exact=True).fill(SERVER + path)
+    dialog.get_by_role("button", name="Connect", exact=True).click()
+    return dialog
+
+
+def row(dialog: Locator, name: str) -> Locator:
+    tools = dialog.get_by_role("list", name="Tools of this server", exact=True)
+    return tools.get_by_role("listitem").filter(
+        has=dialog.page.get_by_role("checkbox", name=name, exact=True)
+    )
+
+
+def test_an_editor_adds_an_address_and_sees_the_tools_by_keyboard(page: Page):
+    opener = page.get_by_role("button", name=TITLE, exact=True)
+    keyboard_reach(page, opener)
+    page.keyboard.press("Enter")
+    dialog = page.get_by_role("dialog", name=TITLE, exact=True)
+    keyboard_reach(page, dialog.get_by_role("button", name="Add MCP server", exact=True))
+    page.keyboard.press("Enter")
+    expect(dialog.get_by_role("heading", name="Address", exact=True)).to_be_focused()
+    page.keyboard.press("Tab")
+    page.keyboard.type("Docs")
+    page.keyboard.press("Tab")
+    page.keyboard.type(SERVER + "/mcp")
+    page.keyboard.press("Enter")
+    expect(dialog.get_by_role("heading", name="Tools of docs.example.invalid")).to_be_focused()
+
+    search = row(dialog, "search_docs")
+    expect(search).to_contain_text("Only reads")
+    expect(row(dialog, "read_page")).to_contain_text("Not stated")
+    for name, reason in {
+        "delete_page": "The server says that this tool changes or deletes data.",
+        "long_page": "Its description or inputs are too long.",
+    }.items():
+        refused = row(dialog, name).get_by_role("checkbox")
+        expect(refused).to_be_disabled()
+        expect(refused).to_have_accessible_description("Can't be chosen. " + reason)
+    expect(row(dialog, "delete_page")).to_contain_text("Changes data")
+
+    keyboard_reach(page, search.get_by_role("checkbox"))
+    page.keyboard.press("Space")
+    expect(search.get_by_role("checkbox")).to_be_checked()
+    details = search.get_by_role("button", name="Details of search_docs", exact=True)
+    expect(details).to_have_attribute("aria-expanded", "false")
+    keyboard_reach(page, details)
+    page.keyboard.press("Enter")
+    expect(details).to_have_attribute("aria-expanded", "true")
+    # Text of the server stays text.
+    expect(search).to_contain_text("Searches the <b>public</b> documentation.")
+    expect(search).to_contain_text(re.compile("query.*text, required.*What to look for"))
+    expect(search).to_contain_text(re.compile("limit.*whole number"))
+    expect(dialog).not_to_contain_text("MARKED-SERVER-INSTRUCTIONS")
+
+
+@pytest.mark.parametrize(
+    "path,sentence",
+    [
+        ("/down", "The server can't be reached. Check the address."),
+        ("/sign-in", "The server needs a sign-in. Only servers without one can be added."),
+        ("/page", "There is no MCP server at this address."),
+        ("/many", "The server offers more than 128 tools, which is too many."),
+        ("/none", "The server offers no tools."),
+        ("/mcp?key=1", "This address can't be used. Enter a public https address without a key."),
+    ],
+)
+def test_each_problem_is_one_sentence_next_to_the_address(page: Page, path: str, sentence: str):
+    dialog = connect(page, path)
+    expect(dialog.get_by_role("alert")).to_have_text(sentence)
+    address = dialog.get_by_role("textbox", name="Address", exact=True)
+    expect(address).to_have_accessible_description(re.compile(re.escape(sentence)))
+    expect(address).to_have_value(SERVER + path)
+    expect(dialog.get_by_role("list", name="Tools of this server", exact=True)).to_have_count(0)
+    address.fill(SERVER + "/mcp")
+    address.press("Enter")
+    expect(row(dialog, "search_docs")).to_be_visible()
+    expect(dialog.get_by_role("alert")).to_have_count(0)
+
+
+def test_a_slow_server_is_announced_and_a_cancelled_answer_is_ignored(page: Page, servers_host):
+    dialog = connect(page, "/slow")
+    expect(dialog.get_by_role("status").filter(has_text="Connecting")).to_have_count(1)
+    add = dialog.get_by_role("button", name="Add MCP server", exact=True)
+    add.click()
+    expect(dialog.get_by_role("textbox", name="Address", exact=True)).to_have_count(0)
+    add.click()
+    servers(servers_host, "release")
+    dialog.get_by_label("Server name", exact=True).fill("Docs")
+    dialog.get_by_role("textbox", name="Address", exact=True).fill(SERVER + "/down")
+    dialog.get_by_role("button", name="Connect", exact=True).click()
+    expect(dialog.get_by_role("alert")).to_contain_text("can't be reached")
+    expect(dialog.get_by_role("list", name="Tools of this server", exact=True)).to_have_count(0)
+
+
+def test_another_address_drops_the_tools_of_the_first(page: Page):
+    dialog = connect(page)
+    row(dialog, "search_docs").get_by_role("checkbox").click()
+    expect(row(dialog, "search_docs").get_by_role("checkbox")).to_be_checked()
+    address = dialog.get_by_role("textbox", name="Address", exact=True)
+    expect(address).to_have_attribute("readonly", "")
+    dialog.get_by_role("button", name="Use another address", exact=True).click()
+    expect(row(dialog, "search_docs")).to_have_count(0)
+    expect(address).to_be_editable()
+    dialog.get_by_role("button", name="Connect", exact=True).click()
+    expect(row(dialog, "search_docs").get_by_role("checkbox")).not_to_be_checked()
+
+
+def test_the_button_is_missing_if_the_setting_is_off(browser: Browser, servers_host):
+    servers(servers_host, "off")
+    context, page = signed_in(browser, servers_host, user=EDITOR, target="/studio")
+    dialog = open_dialog(page)
+    expect(dialog.get_by_role("button", name="Add MCP connection", exact=True)).to_be_visible()
+    expect(dialog.get_by_role("button", name="Add MCP server", exact=True)).to_have_count(0)
+    context.close()
+
+
+def test_the_steps_fit_320_pixels(page: Page):
+    dialog = connect(page)
+    details = row(dialog, "search_docs").get_by_role("button", name="Details of search_docs")
+    details.click()
+    page.set_viewport_size({"width": 320, "height": 800})
+    expect(details).to_have_attribute("aria-expanded", "true")
+    assert dialog.evaluate("element => element.scrollWidth <= element.clientWidth")
+    check_axe(page, "[role=dialog]")

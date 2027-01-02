@@ -1,0 +1,166 @@
+"""The steps that add a public MCP server by its address (#723).
+
+Names, descriptions and inputs come from a stranger's server. They are only shown as text, and a
+problem is one of the fixed sentences here.
+"""
+
+import asyncio
+from typing import Any
+from urllib.parse import urlsplit
+
+import reflex as rx
+
+from management_app.state.configuration_editor import ConfigurationEditorState as Editor
+from management_app.state.editor_draft import Document
+
+# The request itself ends after 15 seconds.
+SECONDS = 20
+PROBLEMS = {
+    "mcp_servers_off": "Servers can't be added in this environment.",
+    "mcp_address_refused": (
+        "This address can't be used. Enter a public https address without a key."
+    ),
+    "mcp_sign_in_needed": "The server needs a sign-in. Only servers without one can be added.",
+    "mcp_not_a_server": "There is no MCP server at this address.",
+    "mcp_no_tools": "The server offers no tools.",
+    "mcp_too_many_tools": "The server offers more than 128 tools, which is too many.",
+    "mcp_busy": "Other editors are using servers right now. Try again in a moment.",
+    "mcp_not_reachable": "The server can't be reached. Check the address.",
+    "mcp_too_slow": "The server didn't answer within 10 seconds. Try again.",
+    "permission_denied": "Only editors can add servers.",
+}
+FAILED = "The console can't do this right now. Try again."
+MARKS = {"reads": "Only reads", "changes": "Changes data", "unknown": "Not stated"}
+REASONS = {
+    "changes_data": "Can't be chosen. The server says that this tool changes or deletes data.",
+    "too_large": "Can't be chosen. Its description or inputs are too long.",
+    "invalid_inputs": "Can't be chosen. Its inputs aren't a valid JSON Schema.",
+}
+KINDS = {"string": "text", "integer": "whole number", "boolean": "true or false"}
+
+
+def _inputs(schema: Document) -> list[dict[str, str]]:
+    properties, required = schema.get("properties"), schema.get("required")
+    found = []
+    for name, value in properties.items() if isinstance(properties, dict) else ():
+        field = value if isinstance(value, dict) else {}
+        kind = str(field.get("type", "any value"))
+        needed = isinstance(required, list) and name in required
+        found.append(
+            {
+                "name": name,
+                "kind": KINDS.get(kind, kind) + (", required" if needed else ""),
+                "description": str(field.get("description", "")),
+            }
+        )
+    return found
+
+
+class McpServersState(Editor):
+    adding_server: bool = False
+    server_name: str = ""
+    server_address: str = ""
+    connecting: bool = False
+    connected: bool = False
+    server_problem: str = ""
+    open_offer: str = ""
+    _chosen: list[str] = []
+    _offers: list[Document] = []
+    # Only the answer to the latest request counts.
+    _server_request: int = 0
+
+    @rx.var(cache=False)
+    def offers(self) -> list[dict[str, Any]]:
+        if not self.authorized:
+            return []
+        return [
+            {
+                "index": str(index),
+                "name": tool["name"],
+                "mark": MARKS[tool["mark"]],
+                "reason": REASONS.get(tool.get("problem", ""), ""),
+                "chosen": tool["name"] in self._chosen,
+                "open": tool["name"] == self.open_offer,
+                # Only for the open tool, because all of them can be half a megabyte.
+                "description": tool["description"] if tool["name"] == self.open_offer else "",
+                "inputs": _inputs(tool["inputSchema"]) if tool["name"] == self.open_offer else [],
+            }
+            for index, tool in enumerate(self._offers)
+        ]
+
+    @rx.var
+    def server_host(self) -> str:
+        return urlsplit(self.server_address).hostname or "" if self.connected else ""
+
+    def _forget_offers(self) -> None:
+        self._server_request += 1
+        self.connecting, self.connected, self.server_problem = False, False, ""
+        self._offers, self._chosen, self.open_offer = [], [], ""
+
+    @rx.event
+    def toggle_server(self) -> None:
+        self._forget_offers()
+        self.adding_server = not self.adding_server
+        self.server_name, self.server_address = "", ""
+
+    @rx.event
+    def change_address(self) -> None:
+        self._forget_offers()
+
+    @rx.event
+    def name_server(self, name: str) -> None:
+        self.server_name = name
+
+    # In the background, so that a slow server can't hold up the editor.
+    @rx.event(background=True)
+    async def connect_server(self, form: dict[str, Any]) -> None:
+        async with self:
+            if self.connecting or self.connected:
+                return
+            self._forget_offers()
+            self.server_name = str(form.get("name", "")).strip()
+            self.server_address = str(form.get("address", "")).strip()
+            if not self.server_name or not self.server_address:
+                self.server_problem = "Enter a name and an address."
+                return
+            self.connecting = True
+            number = self._server_request
+        answer, problem = await self._ask("tools", {"address": self.server_address})
+        async with self:
+            if number == self._server_request:
+                self.connecting, self.server_problem = False, problem
+                self.connected = not problem
+                self._offers = answer.get("tools", [])
+
+    async def _ask(self, request: str, body: Document) -> tuple[Document, str]:
+        """The answer of the console's own API, or the sentence for its problem."""
+        try:
+            async with self:
+                services, session = self._services(), self.router.session
+            response = await services.request(
+                session.session_id,
+                session.client_token,
+                "POST",
+                graph=body,
+                path="/v2/mcp-servers/" + request,
+                seconds=SECONDS,
+            )
+            answer = response.json()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            return {}, FAILED
+        if response.status_code == 200:
+            return answer, ""
+        return {}, PROBLEMS.get(answer.get("code"), FAILED)
+
+    @rx.event
+    def open_tool(self, name: str) -> None:
+        self.open_offer = "" if self.open_offer == name else name
+
+    @rx.event
+    def choose_offer(self, name: str, chosen: bool) -> None:
+        self._editing()
+        allowed = [tool["name"] for tool in self._offers if "problem" not in tool]
+        picked = {*self._chosen, name} if chosen else {*self._chosen} - {name}
+        self._chosen = [tool for tool in allowed if tool in picked]

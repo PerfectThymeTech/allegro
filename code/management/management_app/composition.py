@@ -914,6 +914,7 @@ async def compose_management(
                 reviewed=resolved.reviewed,
                 v2=registry.v2,
                 destinations=frozenset(resolved.destinations),
+                mcp_servers=request.mcp_servers_enabled,
             )
             choices = RevisionChoices(repository, audit, copies) if registry.v2 else None
             if registry.v2:

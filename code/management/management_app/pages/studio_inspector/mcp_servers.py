@@ -1,0 +1,183 @@
+"""The part of the tools dialog that adds a public MCP server by its address (#723)."""
+
+from typing import Any, cast
+
+import reflex as rx
+
+from management_app.components.controls import chip
+from management_app.components.display import row_group
+from management_app.pages.tools import INPUT
+from management_app.state.mcp_servers import McpServersState as Servers
+from management_app.theme import var
+
+GAP = f"{var('v-8')} {var('sp-8')}"
+STACK = {"display": "grid", "grid_template_columns": "minmax(0, 1fr)", "gap": GAP}
+
+
+def _button(*children: Any, **props: Any) -> rx.Component:
+    """A button as in the rest of this dialog."""
+    defaults = {"type": "button", "variant": "outline", "justify_self": "start"}
+    return cast(rx.Component, rx.button(*children, **(defaults | props)))
+
+
+def _step(element: str, title: Any, *children: rx.Component) -> rx.Component:
+    """A new step gets the focus on its heading."""
+    return cast(
+        rx.Component,
+        rx.el.section(
+            rx.heading(title, as_="h3", size="3", id=element, custom_attrs={"tabIndex": -1}),
+            *children,
+            aria_labelledby=element,
+            on_mount=rx.set_focus(element),
+            **STACK,
+        ),
+    )
+
+
+def _address() -> rx.Component:
+    return _step(
+        "mcp-address",
+        "Address",
+        rx.el.form(
+            rx.el.label("Server name", html_for="mcp-server-name"),
+            rx.el.input(
+                id="mcp-server-name",
+                name="name",
+                default_value=Servers.server_name,
+                on_change=Servers.name_server,
+                max_length=128,
+                required=True,
+                **INPUT,
+            ),
+            rx.el.label("Address", html_for="mcp-server-address"),
+            rx.el.input(
+                id="mcp-server-address",
+                name="address",
+                default_value=Servers.server_address,
+                max_length=2048,
+                required=True,
+                read_only=Servers.connected,
+                aria_invalid=Servers.server_problem != "",
+                aria_describedby="mcp-server-hint mcp-server-problem",
+                **INPUT,
+            ),
+            rx.text(
+                "A public https address of a server without a sign-in. Don't enter an address "
+                "with a key or a password in it.",
+                id="mcp-server-hint",
+                size="2",
+                color=var("fg-muted"),
+            ),
+            rx.cond(
+                Servers.server_problem != "",
+                rx.text(
+                    Servers.server_problem,
+                    id="mcp-server-problem",
+                    role="alert",
+                    color=var("danger-ink"),
+                ),
+            ),
+            rx.cond(
+                Servers.connected,
+                _button("Use another address", on_click=Servers.change_address),
+                # Never disabled while it works, so that it keeps the focus.
+                _button("Connect", type="submit"),
+            ),
+            rx.el.span(rx.cond(Servers.connecting, "Connecting…", ""), role="status"),
+            on_submit=Servers.connect_server,
+            **STACK,
+        ),
+    )
+
+
+def _details(tool: Any) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.text(tool["description"].to(str), white_space="pre-wrap", size="2"),
+            rx.foreach(
+                tool["inputs"].to(list[dict[str, str]]),
+                lambda field: rx.text(
+                    rx.el.strong(field["name"]),
+                    f" ({field['kind']}) ",
+                    field["description"],
+                    size="2",
+                ),
+            ),
+            overflow_wrap="anywhere",
+            **STACK,
+        ),
+    )
+
+
+def _tool(tool: Any) -> rx.Component:
+    name, reason = tool["name"].to(str), tool["reason"].to(str)
+    element = "mcp-tool-" + tool["index"].to(str)
+    return cast(
+        rx.Component,
+        rx.el.li(
+            rx.flex(
+                rx.el.label(
+                    rx.el.input(
+                        type="checkbox",
+                        checked=tool["chosen"].to(bool),
+                        disabled=reason != "",
+                        aria_describedby=element,
+                        on_change=cast(Any, Servers.choose_offer)(name),
+                    ),
+                    rx.el.span(name, overflow_wrap="anywhere"),
+                    display="flex",
+                    gap=GAP,
+                    flex="1 1 12rem",
+                    min_width="0",
+                ),
+                chip(tool["mark"].to(str), size="sm"),
+                _button(
+                    "Details",
+                    size="1",
+                    aria_label="Details of " + name,
+                    aria_expanded=tool["open"].to(bool),
+                    on_click=cast(Any, Servers.open_tool)(name),
+                ),
+                wrap="wrap",
+                align="center",
+                gap=GAP,
+            ),
+            rx.cond(reason != "", rx.text(reason, id=element, size="2", color=var("fg-muted"))),
+            rx.cond(tool["open"].to(bool), _details(tool)),
+            key=element,
+        ),
+    )
+
+
+def mcp_servers() -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.div(
+            _button(
+                rx.icon("plus", size=16),
+                "Add MCP server",
+                on_click=Servers.toggle_server,
+                aria_expanded=Servers.adding_server,
+            ),
+            rx.cond(Servers.adding_server, _address()),
+            rx.cond(
+                Servers.connected,
+                _step(
+                    "mcp-tools",
+                    "Tools of " + Servers.server_host,
+                    rx.text(
+                        "The names and descriptions come from the server. Choose only tools that "
+                        "read.",
+                        size="2",
+                    ),
+                    row_group(
+                        "Tools of this server",
+                        rx.foreach(Servers.offers, _tool),
+                        variant="bordered",
+                    ),
+                ),
+            ),
+            **STACK,
+        ),
+    )

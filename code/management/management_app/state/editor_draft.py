@@ -75,6 +75,8 @@ class EditorServices:
     v2: bool = False
     # The names of the destinations that calls can reach, never their addresses.
     destinations: frozenset[str] = frozenset()
+    # Whether editors can add MCP servers by their address (#723).
+    mcp_servers: bool = False
 
     async def request(
         self,
@@ -86,11 +88,12 @@ class EditorServices:
         etag: str | None = None,
         path: str = "/v2/configuration",
         headers: dict[str, str] | None = None,
+        seconds: float = 10,
     ) -> httpx.Response:
-        sent = self.guard.request_headers(sid, token, mutation=method == "PUT") | (headers or {})
+        sent = self.guard.request_headers(sid, token, mutation=method != "GET") | (headers or {})
         if etag is not None:
             sent["If-Match"] = etag
-        async with asyncio.timeout(10):
+        async with asyncio.timeout(seconds):
             async with httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=self.api),
                 base_url=self.guard.identity.policy.origin,

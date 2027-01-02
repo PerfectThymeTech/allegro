@@ -1,6 +1,7 @@
 """Owned HTTPS browser-test host; fixture sessions cannot be loaded by the shipped app."""
 
 import asyncio
+import copy
 import json
 import os
 import secrets
@@ -17,6 +18,7 @@ from types import SimpleNamespace
 from uuid import NAMESPACE_URL, uuid5
 
 import httpx
+import httpx2
 import jwt
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -38,6 +40,7 @@ from management_app.adapters.configuration_repository import (
 )
 from management_app.adapters.evaluation_store import EvaluationStore
 from management_app.adapters.judge_client import JudgeFailed
+from management_app.adapters.mcp import McpTransport
 from management_app.adapters.notification_store import NotificationStore
 from management_app.adapters.test_session_client import TestSessionClient, direct_socket
 from management_app.adapters.text_relay import ActiveRevision
@@ -47,6 +50,7 @@ from management_app.api.caller_audio import create_router as caller_audio_router
 from management_app.api.capabilities import create_router as capability_router
 from management_app.api.clips import create_router as clip_router
 from management_app.api.configuration import create_router
+from management_app.api.mcp_servers import create_router as mcp_servers_router
 from management_app.api.notifications import create_router as notifications_router
 from management_app.api.releases import create_router as releases_router
 from management_app.api.runtime_configuration import create_router as runtime_router
@@ -92,6 +96,7 @@ from management_app.services.answer_times import judged_by
 from management_app.services.audit import AuditService
 from management_app.services.caller_runs import CallerConversation, Latest, Overview, Score
 from management_app.services.caller_tries import Conversation
+from management_app.services.capability_gateway import CapabilityGateway
 from management_app.services.configuration_publication import runtime_projection
 from management_app.services.configuration_validation import ConfigurationValidator
 from management_app.services.conversation_insights import Finding as Insight
@@ -143,6 +148,9 @@ from tests.evaluation_double import (
 from tests.gallery import gallery
 from tests.integration.test_evaluation_speech import Speaking
 from tests.notifications_double import Log, NotificationsDouble
+from tests.unit.test_mcp_servers import FakeServer
+from tests.unit.test_mcp_servers import resolver as mcp_resolver
+from tests.unit.test_mcp_servers import tool as mcp_tool
 
 get_config().app_module_import = "tests.editor_app"
 fixture_path = Path(os.environ["CALLER_EDITOR_TEST_FIXTURE"])
@@ -470,6 +478,80 @@ if registry.v2:
             folder=SAMPLES,
         )
     )
+
+
+# Each address of this local server shows one problem; "/mcp" works and "/slow" answers on release.
+mcp_release = asyncio.Event()
+MCP_TOOLS = [
+    mcp_tool(
+        "search_docs",
+        description="Searches the <b>public</b> documentation.",
+        annotations={"readOnlyHint": True},
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "What to look for"},
+                "limit": {"type": "integer"},
+            },
+            "required": ["query"],
+        },
+    ),
+    mcp_tool("read_page", description="Reads a page."),
+    mcp_tool("delete_page", annotations={"destructiveHint": True, "readOnlyHint": False}),
+    mcp_tool("long_page", description="x" * 5000),
+]
+
+
+class McpPages:
+    def __init__(self):
+        self.server = FakeServer(tools=copy.deepcopy(MCP_TOOLS))
+
+    async def __call__(self, request):
+        path = request.url.path
+        if path == "/slow":
+            await mcp_release.wait()
+        if path == "/sign-in":
+            return httpx2.Response(401)
+        if path == "/page":
+            return httpx2.Response(200, text="<html></html>")
+        if path == "/down":
+            raise httpx2.ConnectError("unreachable")
+        if path == "/many":
+            return await FakeServer(tools=[mcp_tool(f"tool_{n}") for n in range(129)])(request)
+        if path == "/none":
+            return await FakeServer(tools=[])(request)
+        return await self.server(request)
+
+
+mcp_pages = McpPages()
+mcp_gateway = CapabilityGateway(
+    repository=None,
+    policy=None,
+    transport=None,
+    telemetry=None,
+    servers=McpTransport(resolver=mcp_resolver(), network=httpx2.MockTransport(mcp_pages)),
+)
+api.include_router(
+    mcp_servers_router(
+        gateway=mcp_gateway,
+        identity=identity,
+        audit=AuditService(repository=LocalAuditRepository()),
+    )
+)
+
+
+@api.get("/_test/mcp-servers/{mode}")
+async def fixture_mcp_servers(mode: str):
+    """Switch the setting, or let the slow address answer."""
+    if mode == "release":
+        mcp_release.set()
+    elif mode in {"on", "off"}:
+        mcp_release.clear()
+        mcp_pages.server = FakeServer(tools=copy.deepcopy(MCP_TOOLS))
+        api.state.editor_services = replace(api.state.editor_services, mcp_servers=mode == "on")
+    else:
+        raise HTTPException(400, "unknown_fixture_mcp_servers")
+    return {"mode": mode}
 
 
 @api.get("/_test/voice-samples/{mode}")
