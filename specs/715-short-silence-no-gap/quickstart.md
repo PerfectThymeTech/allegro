@@ -16,9 +16,11 @@ Run steps 1 and 2 from `code/backend` in the prepared
    uv run --no-sync python -m pytest -q tests/integration/test_voice_delegation_context.py tests/integration/test_conversation.py tests/unit/test_observability.py
    ```
 
-3. The repository check and the docs check, from the repository root:
+3. The repository check and the docs check, from the repository root. The first command prepares the
+   browser that the docs check needs:
 
    ```bash
+   uv run --project code/tools --locked python code/tools/scripts/ci.py frontend
    uv run --project code/tools --locked python code/tools/scripts/ci.py check
    uv run --project code/tools --locked python code/tools/scripts/verify_docs.py
    ```

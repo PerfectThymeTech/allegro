@@ -7,7 +7,7 @@ clarify_rounds: 0
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -49,3 +49,5 @@ as a person's answer or approval.
 - 2027-01-02 — analyze pass 1: 1 finding, LOW. F1: T002 and the plan move the times of cut-off requests only, but the existing test of words that arrive during the wait also has a gap below the limit
 - 2027-01-02 — agent decision Q1 (F1, LOW): T002 moves the times of every test that expects the mark or a wait — otherwise the test of words that arrive during the wait could no longer show a wait
 - 2027-01-02 — tasks checked again after the wording change in the plan: still two tasks with the same scope
+- 2027-01-02 — analyze pass 2: 1 finding, LOW. F2: the docs check that T002 names stops in a new environment, because no step prepares its browser. F1 is resolved
+- 2027-01-02 — agent decision Q2 (F2, LOW): T002 and the quickstart name the step that prepares the browser — with it, the docs check passed on this branch
