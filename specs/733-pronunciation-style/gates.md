@@ -1,9 +1,9 @@
 ---
 feature: 733-pronunciation-style
 issue: 733
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -45,3 +45,5 @@ as a person's answer or approval.
 - 2027-01-02 — spec created from the issue
 - 2027-01-02 — agent decision (visual): two cards below the voice as the issue describes them, a plain table and one text field with three examples; no diagram, because the flow of a call does not change
 - 2027-01-02 — clarify round 1: 2 question(s) posted
+- 2027-01-02 — scope compared on resume: the issue, main and the agents' rules are unchanged, and the diff has only this feature directory; the reply adds a limit of about 400 new product lines for the plan, which the issue already names
+- 2027-01-02 — clarify round 1: 2 answered by the maintainer marvinbuss, both A, 0 deferred

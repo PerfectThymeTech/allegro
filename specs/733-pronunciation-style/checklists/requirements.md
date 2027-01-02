@@ -13,8 +13,8 @@
 
 ## Requirement Completeness
 
-- [ ] No open clarifications remain (Q1 and Q2 are open)
-- [x] Requirements are testable and unambiguous, except FR-003 and FR-011 until Q1 and Q2 are answered
+- [x] No open clarifications remain
+- [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic
 - [x] All acceptance scenarios are defined

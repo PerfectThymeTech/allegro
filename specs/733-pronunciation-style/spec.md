@@ -37,9 +37,20 @@
 
 Acceptance scenarios: User Story 1 covers the list and its use in a call, User Story 2 the style, User Story 3 the limits and refusals, and User Story 4 versions.
 
-Visual decision: two cards below the choice of the voice on Channels. "Pronunciation" is a plain table with the fields "Word" and "Say it like", a language and **Remove** in each row, **Add a word** below it, and one line with the number of entries that still fit. "Speaking style" is one text field with a counter and the three examples as buttons below it.
+Visual decision: two cards below the choice of the voice on Channels. "Pronunciation" is a plain table with the fields "Word" and "Say it like", a language and **Remove** in each row, **Add a word** below it, and one line with the number of entries and how many fit, for example "12 of 50 words". "Speaking style" is one text field with a counter and the three examples as buttons below it.
 
 Diagram decision: not required
+
+## Clarifications
+
+### Session 2027-01-02
+
+Answers of @marvinbuss to `P733C1`, all in [this comment](https://github.com/PerfectThymeTech/allegro/pull/750#issuecomment-8305593447).
+
+- Q: Which entries does the voice use when a caller changes the language during a call? → A: Q1, option A: those of the language in which the call starts and those without a language, for the whole call. (FR-003)
+- Q: How many entries may the list have at most? → A: Q2, option A: 50, shown for example as "12 of 50 words". If a long voice text of the editor leaves less room, the page shows the smaller number. (FR-011, FR-012)
+
+The same comment confirms the three examples for the style (FR-005), the lengths of 40 and 60 characters (FR-001), the order after #723 (FR-015) and that the recordings with the new settings follow the merge (FR-018). It also sets a limit for the plan: at most about 400 new lines of product code without tests, named for each file.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -87,7 +98,7 @@ An editor sees how much room is left and learns in one sentence why something is
 
 **Acceptance Scenarios**:
 
-1. **Given** some entries, **When** the editor looks at the card, **Then** it says how many more fit.
+1. **Given** some entries, **When** the editor looks at the card, **Then** it says how many it has and how many fit, for example "12 of 50 words".
 2. **Given** a full list, **When** the editor tries to add one more, **Then** it can't be saved, and one sentence says why.
 3. **Given** an entry or a style with a secret, or one that is too long, **When** the editor saves, **Then** nothing is saved, and one sentence says why without repeating the secret.
 
@@ -110,6 +121,7 @@ Both settings go through draft, comparison, publish and going back like all othe
 
 ### Edge Cases
 
+- A caller changes from English to German: the entries of the English start go on, and those only for German aren't used.
 - A word is listed once for German and once without a language: in a German call, the German entry counts.
 - The same word is listed twice for the same language, or twice without one: it can't be saved. Capital letters don't make a difference.
 - A row with only one of its two texts can't be saved. An empty row is ignored.
@@ -127,7 +139,7 @@ Both settings go through draft, comparison, publish and going back like all othe
 
 - **FR-001**: An editor MUST be able to add, change and remove entries under **Pronunciation** on Channels. An entry has the word as it is written (up to 40 characters), how it is said (up to 60 characters) and optionally one language from the list that Channels already offers.
 - **FR-002**: A word MUST be listed at most once per language and once without a language. In a call, the entry for its language MUST win over the one without.
-- **FR-003**: A call MUST use the entries for its language and those without a language, and no others. Which language counts when the caller changes it during the call is open (Q1).
+- **FR-003**: A call MUST use the entries for its language and those without a language, and no others. The language in which the call starts MUST count for the whole call, also when the caller changes it (Q1).
 
 **Style**
 
@@ -144,7 +156,7 @@ Both settings go through draft, comparison, publish and going back like all othe
 
 **Limits and refusals**
 
-- **FR-011**: The page MUST show how many more entries fit, and one more MUST NOT be saved. How that number is set is open (Q2).
+- **FR-011**: The list MUST have at most 50 entries (Q2). The page MUST show how many it has and how many fit, for example "12 of 50 words". If the other instructions of the voice leave less room, it MUST show the smaller number. One entry more than fits MUST NOT be saved.
 - **FR-012**: The list and the style MUST NOT shorten any other part of the instructions of the voice, and a call MUST NOT fail because of them.
 - **FR-013**: The server MUST refuse an entry or a style that is too long, has a line break or contains a secret. One sentence MUST say why and MUST NOT repeat the secret.
 
@@ -189,4 +201,4 @@ Both settings go through draft, comparison, publish and going back like all othe
 - The style changes how the voice speaks, not the texts that agents write for it.
 - The older Settings page doesn't get the new cards. It keeps both settings unchanged when it saves.
 - The recordings in `int` need a deployment, so those with the new settings follow the merge.
-- The plan stops and names what could be left out if it needs more than about 400 new lines of product code.
+- The plan needs at most about 400 new lines of product code, without tests. It names them for each file, and if it needs more, it says what could be left out.

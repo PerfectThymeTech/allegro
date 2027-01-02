@@ -2,11 +2,11 @@
 feature: 733-pronunciation-style
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P733C1
 ---
 
-# Open questions: clarify round 1
+# Clarify round 1 (answered)
 
 Presentation ID: **P733C1**. The [spec](https://github.com/PerfectThymeTech/allegro/blob/c7e4b0116e5c53b1b4807b7777e7b0e1eb9436ef/specs/733-pronunciation-style/spec.md) is written. These two decisions are
 yours. Answer with one comment on the pull request, for example:
@@ -86,7 +86,12 @@ None.
 
 ## Settled
 
-None.
+Both answered by @marvinbuss on 2027-01-02 in [this comment](https://github.com/PerfectThymeTech/allegro/pull/750#issuecomment-8305593447), to the spec at `c7e4b011`:
+
+- Q1: A, the entries of the language in which the call starts and those without a language, for the whole call. Covers FR-003.
+- Q2: A, 50 entries, and the smaller number if less room is left. Covers FR-011 and FR-012.
+
+Everything under *Worth knowing* is confirmed there too.
 
 ## Presentation record
 
