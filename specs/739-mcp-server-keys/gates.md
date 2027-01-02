@@ -1,13 +1,13 @@
 ---
 feature: 739-mcp-server-keys
 issue: 739
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 4
+analyze: in-progress
+analyze_passes: 5
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -77,3 +77,4 @@ as a person's answer or approval.
 - 2027-01-02 — analyze pass 4 on commit 76e77249: 3 findings; A1 and A2 stay with the maintainer; C1 is fixed as an agent decision
 - 2027-01-02 — agent decision Q20 (C1, LOW): T005 and T007 name the section Time, and a slow change is tested on the page — otherwise no task covered the longer wait of the page
 - 2027-01-02 — tasks updated after analyze pass 4, still 14
+- 2027-01-02 — analyze pass 5 on commit 42ec860a: 2 finding(s) posted as questions; list P739-2 with Q9 and Q10
