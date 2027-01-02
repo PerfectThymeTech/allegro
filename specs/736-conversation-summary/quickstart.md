@@ -25,8 +25,8 @@ uv run --directory code/backend --no-sync python -m pytest -q tests/unit/test_su
 
 ## In `int`, after the second privacy review
 
-Use made-up names, numbers and addresses, and say them on purpose. Until the result of the count is recorded,
-there are no other conversations in `int`, also no quality runs except the one in the table.
+Use made-up names, numbers and addresses, and say them on purpose. Other conversations and quality runs go on
+meanwhile, because `int` has only made-up data.
 
 About 20 conversations: the ones in the table, and others with a full name, a street, a spelled-out e-mail
 address, an illness, a debt, a date of birth in words and a name that is spelled letter by letter, by voice
@@ -45,6 +45,7 @@ and by text, in English and German.
 A text conversation without a goodbye ends after its waiting time. The 30 seconds start then.
 
 Then open Conversations as an editor, read the column, the card and its note, and export the list. An independent agent counts
-the summaries that have a name or other personal data. One hit means: switch off and ask @marvinbuss. As a tester
+the summaries that have a name or other personal data, and records the number in #297. It switches nothing off, but decides
+what has to be better before real callers. As a tester
 without the editor role, the page is as before. In the logs there are only `written` or `failed`,
 duration and tokens.

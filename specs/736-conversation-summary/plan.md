@@ -106,9 +106,9 @@ Diagram index: The flow goes under "Conversation records" in `docs/architecture.
 
 Impact: For the first time a record holds content about a caller. Editors and holders of an exported file can read it, and so can operators who restore a backup. Neither a browser nor an operator gets access to the database. The text of a text conversation expires one day after its last message, but its summary stays 90 days, or 30 for tests. The model service gets the words of each conversation once more, as it does for judges. Each conversation costs one short request to the fast model, which may share its capacity with live agents in `int`. If the summary fails, only the summary is missing.
 
-Rollout: This pull request leaves the setting off in every environment. After its merge, an independent agent reviews the privacy of the merged code, checks whether the model service may keep flagged text of this account (abuse monitoring), and records the result here and in #297. @marvinbuss accepts the status of the monitoring. Only then does a second small pull request set `summaries_enabled` in `int`, followed by about 20 made-up conversations, see the [quickstart](quickstart.md). Until the same agent has counted how many of their summaries have a name or other personal data, and has added that to the result, `int` has no other conversations, also no quality runs. One hit means: switch off and ask @marvinbuss. This can't happen earlier, because no model writes a summary before the switch. The runtime is deployed before the console.
+Rollout: This pull request leaves the setting off in every environment. After its merge, an independent agent reviews the privacy of the merged code and records the result here and in #297. Only then does a second small pull request set `summaries_enabled` in `int`, followed by about 20 made-up conversations, see the [quickstart](quickstart.md). The same agent counts how many of their summaries have a name or other personal data. Other conversations and quality runs go on meanwhile, because `int` has only made-up data, and a hit switches nothing off. The number of hits goes into #297 and decides what has to be better before real callers. This can't happen earlier, because no model writes a summary before the switch. Whether the model service may keep flagged text of this account (abuse monitoring) is also a point for #297, due before real callers; in `int`, it is the same as for agents and judges today. The runtime is deployed before the console.
 
-Success and failure checks: After the switch, each conversation of the quickstart with content has a summary within 30 seconds, and the log shows `written`. Switch it off if more than one of ten ends with `failed` while no quality run is going, if a caller is refused or waits longer, or if a summary has any personal data.
+Success and failure checks: After the switch, each conversation of the quickstart with content has a summary within 30 seconds, and the log shows `written`. Switch it off if more than one of ten ends with `failed` while no quality run is going, or if a caller is refused or waits longer. A name in a summary is counted for #297 and isn't a reason to switch off in `int`.
 
 Recovery: Setting `summaries_enabled` to false stops new requests with the next deployment, and the runtime no longer sends stored summaries to the page or into an export. Files that were exported before stay. Stored summaries expire with their records, after 90 days, or 30 for tests. Switching on again shows the stored ones again, so remove a bad one with the exceptional deletion first. An older runtime can't read a record with a summary, so the runbook names this feature as the oldest version to go back to. Going further back needs the steps for records there.
 
@@ -131,7 +131,7 @@ Recovery: Setting `summaries_enabled` to false stops new requests with the next 
 | --- | --- | --- | --- |
 | Words of a voice call | Memory of the runtime | nobody | until the request is over, at most 30 seconds after the end |
 | Words of a text conversation | Saved conversation | as today | one day after the last message, as today |
-| Words of both | Request to the model service | the service, as for judges | `store` is off. The service may still keep flagged text for its [abuse monitoring](https://learn.microsoft.com/en-us/azure/foundry/responsible-ai/openai/data-privacy), as it may today for live agents and judges; the status of our account isn't checked yet |
+| Words of both | Request to the model service | the service, as for judges | `store` is off. The service may still keep flagged text for its [abuse monitoring](https://learn.microsoft.com/en-us/azure/foundry/responsible-ai/openai/data-privacy), as it may today for live agents and judges; the status of our account isn't checked yet, a point for #297 before real callers |
 | Summary | Record in Cosmos DB | the runtime, which alone has standing access | 90 days, tests 30, also if the text of the conversation expired after one day |
 | Summary | Memory of the console and open pages | editors | about one hour after the last use, because Reflex keeps the state of a page that long |
 | Summary | Backups of the database | operators who restore it | until the backup ends, 7 days in `int`, also after the record has expired |
@@ -141,7 +141,7 @@ Recovery: Setting `summaries_enabled` to false stops new requests with the next 
 
 ## Size
 
-The limit is **650** new lines. I wrote the feature as a trial outside the repository, formatted it and
+The limit is **700** new lines. I wrote the feature as a trial outside the repository, formatted it and
 counted 608 added lines ([what was checked on it](research.md#limits-of-the-trial)). The numbers below
 start from that count. The changes since then are estimates, because the trial no longer exists: about 25
 lines less for the two parts that are left out, and about 20 more for the findings of both looks of the review.
@@ -171,9 +171,9 @@ lines less for the two parts that are left out, and about 20 more for the findin
 | Terraform 8, `check_environment.py` 3 (estimates, not in the trial) | 11 |
 | **Total** | **603** |
 
-Tests, documents and the JSON contract (about 20 lines) aren't counted. That leaves about 45 lines.
+Tests, documents and the JSON contract (about 20 lines) aren't counted. That leaves about 95 lines.
 Tests and reviews usually add some, so the limit can still be reached. The lines are counted after each
-task, as added lines against `main` in the files above. Above 650, the work stops and a person is asked.
+task, as added lines against `main` in the files above. Above 700, the work stops and a person is asked.
 
 Left out by the answer to Q12: a judge doesn't stop a running summary, and a summary that can't be stored
 isn't tried a second time. What could still be left out (estimates): tokens in the log (22), the separate
@@ -188,7 +188,7 @@ MEDIUM and two LOW findings, none critical or high. This is how each one is foll
 | --- | --- |
 | P1: switching off left stored summaries readable | The runtime doesn't send them while the setting is off (*Runtime* 9, *Recovery*) |
 | P2: the spec promised too much | The spec says what is certain and what depends on the model; the gaps are under [What can't be promised](#what-cant-be-promised) |
-| P3: the model service may keep flagged text | Named in the table of access; checked before the switch (*Rollout*) |
+| P3: the model service may keep flagged text | Named in the table of access; checked for #297 before real callers (*Rollout*) |
 | P4: a summary lives longer than its text | Named under *Impact*, in the table of access and in `docs/security.md` |
 | P5: access described inexactly, and a log entry with the usual ids | The table names each place; the entry has an id and a trace of its own (*Runtime* 8) |
 | P6: nothing says that a model wrote the text | A note on the card (*Layout*) |
@@ -199,14 +199,15 @@ high is left, and there are two new MEDIUM and four LOW points. These are settle
 | Point | Follow-up |
 | --- | --- |
 | N1 (MEDIUM): texts in the Test Lab say that only the owner sees a text test | The three texts name the summary (*Layout*). The sentence on Conversations changes only for editors, not for everyone as proposed, because the page of a tester stays as it is |
-| N2 (MEDIUM): the count of names after the switch was too small and had no consequence | About 20 conversations, no others until the result, one hit switches off; @marvinbuss accepts the monitoring status (*Rollout*) |
+| N2 (MEDIUM): the count of names after the switch was too small and had no consequence | About 20 conversations; the number of hits goes into #297 and decides what has to be better before real callers, as does the monitoring status. @marvinbuss replaced my stricter proposal with this (*Rollout*) |
 | N3 (LOW): three missing tests | Invisible characters (T001), a log search after a success (T006), a role lost while the list is read (T009) |
 | N4 (LOW): times missing or too short | The table names the console, backups and logs |
 | N5 (LOW): switching on again shows a bad summary again | Remove it first (*Recovery*) |
 | N6 (LOW): "stored nowhere" was too broad | The spec and the table name the separate recording of a test |
 
 Not checked by the review: the real settings in `int` (abuse monitoring, backups, log retention, access to
-the database), and how often the model lets a name through. Both belong to the second review.
+the database), and how often the model lets a name through. Both belong to the second review, except the
+monitoring, which is a point for #297 before real callers.
 
 ## Fit with other issues
 
@@ -233,7 +234,7 @@ Checked before and after the design. One point needs the approval: the deferral 
   tests prove that the setting is off everywhere and that nothing is asked or written then.
 - **XI, XIII, XIV**: a person approves before any code, other agents review, and a person merges. No
   shared asset changes.
-- **XVI**: one place, one field, one request. About 603 of 650 lines, see [Size](#size).
+- **XVI**: one place, one field, one request. About 603 of 700 lines, see [Size](#size).
 - **XVII**: existing components, checked with the keyboard, at 320 px and with the WCAG test.
 - **XVIII**: the instructions are new agent behavior. Before the switch is kept on: the conversations
   of the quickstart in `int`, with their results linked from the pull request that switches it on.

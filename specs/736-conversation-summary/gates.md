@@ -1,12 +1,12 @@
 ---
 feature: 736-conversation-summary
 issue: 736
-awaiting: human
-clarify: passed
+awaiting: agent
+clarify: pending
 clarify_rounds: 1
-plan: done
-tasks: done
-analyze: passed
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 2
 accepted_risks: 0
 approval: pending
@@ -72,3 +72,6 @@ as a person's answer or approval.
 - 2027-01-02 — plan and tasks updated for Q12 to Q15; estimate 603 of 650 new lines of product code
 - 2027-01-02 — analyze passed after 2 pass(es); waiting for approval
 - 2027-01-02 — approval of the design at 39f3181a asked as Q16, which replaces the answered analyze round 1 kept at 354eded
+- 2027-01-02 — resumed: answer to the approval question Q16 by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/751 (comment 8306652378), given on the design at 39f3181a: approved, with one change to Q14 and a limit of 700 new lines of product code; above it, stop and ask
+- 2027-01-02 — scope comparison: the issue is unchanged and the branch has only documents. The change concerns FR-014 and the limit, so the gates are checked again. No impact is added or dropped and every evidence item stays due
+- 2027-01-02 — the agent decision Q14 is replaced by the answer of marvinbuss in comment 8306652378, prompted at 39f3181a: about 20 conversations are checked after the switch while others go on, a hit switches nothing off, the number of hits goes into issue 297 and decides what must be better before real callers, and whether the model service may keep flagged text is a point of issue 297 due before real callers

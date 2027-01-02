@@ -2,7 +2,7 @@
 feature: 736-conversation-summary
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval
@@ -45,3 +45,5 @@ Approval doesn't authorize a merge.
 
 The answers so far are in the [spec](spec.md#clarifications). The question about the eight findings is kept
 [as it was answered](https://github.com/PerfectThymeTech/allegro/blob/354eded/specs/736-conversation-summary/questions.md).
+
+**Answered:** @marvinbuss chose A (approve) in [this comment](https://github.com/PerfectThymeTech/allegro/pull/751#issuecomment-8306652378), with one change to Q14 and a limit of 700 new lines of product code. The change is in the [spec](spec.md#clarifications).

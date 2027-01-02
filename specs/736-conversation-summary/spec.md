@@ -34,7 +34,7 @@ the whole summary in the details.
 
 **Created**: 2027-01-02
 
-**Status**: Draft; clarify round 1 and analyze round 1 are answered
+**Status**: Approved; clarify round 1 and analyze round 1 are answered
 
 **Input**: "[Feature]: Console v2 · A short summary after each conversation"
 
@@ -66,7 +66,7 @@ Diagram decision: required. The maintained documentation gets one diagram of the
   new one replaces it at the next end. ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/751#issuecomment-8305593810); covers FR-001)
 - Q6: In which language is a summary written? → A: always English. ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/751#issuecomment-8305593810); covers FR-013)
 - Limits from the same comment: the plan names the new lines of product code for each file, tests not
-  counted, and says what could be left out. The limit itself is now 650 lines, see Q12. An
+  counted, and says what could be left out. The limit itself is now 700 lines, see Q14. An
   independent review agent checks the privacy of the design before the approval: what is kept, for how
   long, who can read it, and what a log or an error can contain. Its result goes into the pull request.
 - Q7: How long may a text of the summary be? → A: the reason at most five words and 60 characters,
@@ -82,17 +82,21 @@ Diagram decision: required. The maintained documentation gets one diagram of the
   that was recognized. A greeting of Allegro alone isn't content. (agent decision Q11)
 - Q12: How are the findings of the independent privacy review and of the first analysis followed up?
   → A: all eight are fixed as described. Two parts are left out: a judge doesn't stop a running
-  summary, and a summary that can't be stored isn't tried a second time. The limit is 650 new lines of
-  product code; above it, the work stops and a person is asked. ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/751#issuecomment-8306319256); covers FR-004, FR-005, FR-007,
+  summary, and a summary that can't be stored isn't tried a second time. The limit was 650 new
+  lines of product code and is now 700, see Q14; above it, the work stops and a person is asked. ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/751#issuecomment-8306319256); covers FR-004, FR-005, FR-007,
   FR-009, FR-011, FR-012 and FR-014)
 - Q13: Three texts in the Test Lab say that only the owner can see a text test. What do they say now?
   → A: that editors can see a short summary for 30 days if summaries are on. The sentence above the list
   of Conversations changes only for editors, because the page of a tester stays as it is (Q1). (agent
   decision Q13)
-- Q14: How are summaries with a name counted after the switch, and what follows? → A: about 20 made-up
-  conversations with names, streets, spelled-out addresses and illnesses, and no others in `int` until the
-  result is recorded. One hit switches the feature off, and the owner is asked. The owner also accepts
-  the abuse-monitoring status before the switch. (agent decision Q14)
+- Q14: How are summaries with a name counted after the switch, and what follows? → A, changed: about 20
+  made-up conversations with names, streets, spelled-out addresses and illnesses are checked after the
+  switch, while other conversations and runs go on, because `int` has only made-up data. A hit switches
+  nothing off. The number of hits is recorded in #297 and decides what has to be better before real
+  callers. Whether the model service may keep flagged text is a point for #297 too, due before real
+  callers. The limit is 700 new lines of product code; above it, the work stops and a person is asked.
+  ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/751#issuecomment-8306652378), who replaced the agent
+  decision Q14; covers FR-014)
 - Q15: How are the four small points of the second look settled? → A: invisible characters drop the
   summary; the plan names how long the console, backups and logs keep something; a bad summary is removed
   before the feature is switched on again; and the spec says that a chosen test recording is separate.
@@ -206,7 +210,7 @@ Callers notice nothing of the summaries, whatever happens to them.
 - **FR-011**: One setting MUST switch the feature. It is off by default and on in `int`. While it is off, the system MUST NOT ask or write anything for summaries, and MUST NOT send a stored one to the page or into an export.
 - **FR-012**: The logs MUST have only success, duration and tokens of a summary, and nothing that links the entry to its conversation.
 - **FR-013**: Every summary MUST be in English, whatever the language of the conversation.
-- **FR-014**: An independent review agent MUST check privacy before the design is approved and again before the feature is switched on in `int`. Both results are recorded in the pull request and in #297. The second one ends right after the switch, when it counts how many summaries of about 20 made-up conversations have a name or other personal data, because no model writes a summary before. Until then, `int` has no other conversations. One hit switches the feature off, and the owner is asked.
+- **FR-014**: An independent review agent MUST check privacy before the design is approved and again before the feature is switched on in `int`. Both results are recorded in the pull request and in #297. The second one ends right after the switch, when it counts how many summaries of about 20 made-up conversations have a name or other personal data, because no model writes a summary before. Other conversations and runs go on meanwhile, because `int` has only made-up data, and a hit switches nothing off. The number of hits is recorded in #297 and decides what MUST be better before real callers. Whether the model service may keep flagged text MUST be settled in #297 before real callers.
 
 ### Key Entities
 
@@ -231,7 +235,7 @@ Callers notice nothing of the summaries, whatever happens to them.
 - The text of a text conversation expires one day after its last message. Its summary stays as long as the record, and so longer than the text.
 - The sentence on Conversations that promises "Events, timings and outcomes only" changes for editors, because it would no longer be true. For testers it stays true and as it is.
 - The fixed words on the page are in English, as everywhere in the console.
-- The limit is 650 new lines of product code, tests not counted. Above it, the work stops and a person is asked.
+- The limit is 700 new lines of product code, tests not counted. Above it, the work stops and a person is asked.
 - The setting is switched on in `int` by a small pull request of its own, after the second privacy review.
 
 ## Out of Scope
