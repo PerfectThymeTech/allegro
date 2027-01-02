@@ -34,9 +34,11 @@ REASON_CODES = (
     "approval_needs_drafts",
     "quality_gate_needs_evaluation",
     "quality_gate_needs_drafts",
+    "version_move_needs_drafts",
 )
 GUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 ORIGIN = re.compile(r"https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?/?")
+REPOSITORY = re.compile(r"[A-Za-z0-9-]{1,39}/[A-Za-z0-9_.-]{1,100}")
 ROLE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 DATABASE = IDENTIFIER
@@ -109,6 +111,7 @@ class LiveSettings:
     draft_approval: str | None = None
     quality_gate: str | None = None
     mcp_servers: str | None = None
+    version_move: str | None = None
     display: Display | None = field(default=None, repr=False)
 
     @property
@@ -202,6 +205,7 @@ class Settings(BaseSettings):
     draft_approval: str | None = Field(default=None, repr=False)
     quality_gate: str | None = Field(default=None, repr=False)
     mcp_servers: str | None = Field(default=None, repr=False)
+    version_move: str | None = Field(default=None, repr=False)
     management_shell: str = Field(default="legacy", repr=False)
     environment_code: str | None = Field(default=None, repr=False)
     environment_name: str | None = Field(default=None, repr=False)
@@ -248,7 +252,12 @@ class Settings(BaseSettings):
             # Only the disposable test host serves approvals, also where drafts are on.
             raise StartupError("approval_needs_drafts" if role else "approval_needs_role")
 
-    def _check_quality_gate(self, *, drafts: bool) -> None:
+    def _check_drafts(self, *, drafts: bool) -> None:
+        if self.version_move is not None:
+            if REPOSITORY.fullmatch(self.version_move) is None:
+                raise StartupError("settings_invalid")
+            if not drafts:
+                raise StartupError("version_move_needs_drafts")
         if self.quality_gate is None:
             return
         if self.quality_gate != "required":
@@ -303,8 +312,8 @@ class Settings(BaseSettings):
         self._check_optional_settings()
         self._check_approval()
         selected = registry if registry is not None else self.release_registry()
-        # The older console has no drafts, so it can't require the result.
-        self._check_quality_gate(drafts=selected.v2 and self.draft_storage is not None)
+        # The older console has no drafts, so it can't require the result or move a version.
+        self._check_drafts(drafts=selected.v2 and self.draft_storage is not None)
         return LiveSettings(
             azure_client_id=client,
             review_reference=reference,
@@ -339,6 +348,7 @@ class Settings(BaseSettings):
             draft_approval=self.draft_approval,
             quality_gate=self.quality_gate,
             mcp_servers=self.mcp_servers if selected.v2 else None,
+            version_move=self.version_move,
             display=self._display() if selected.v2 else None,
         )
 
@@ -354,7 +364,7 @@ class Settings(BaseSettings):
         else:
             self._check_optional_settings()
             self._check_approval()
-            self._check_quality_gate(drafts=False)
+            self._check_drafts(drafts=False)
             self.release_registry()
 
     def composition_fingerprint(self, manifest: Mapping[str, Any]) -> str:

@@ -263,6 +263,20 @@ Only the first configuration of a new environment needs no result. If an approva
 too, the answer names each condition that isn't met. The new live version starts as "Not run",
 because publishing can write the same content in a newer format.
 
+## Moving a Version with GitHub Actions
+
+A console can let the workflow **Move a version** export, check and publish a version. It is off by
+default, and no environment selects it yet.
+
+| Setting | Value |
+| --- | --- |
+| `CALLER_VERSION_MOVE` | Absent, or the repository that has the workflow, as `owner/name`. Terraform sets it from `app_environment.version_move`. |
+
+The start is refused with `version_move_needs_drafts` while [drafts](#draft-storage) are off or with
+the older console, and with `settings_invalid` for any other value. The setting is part of the
+reviewed fingerprint. [Platform security](runbooks/platform-security.md#identities-to-move-a-version)
+describes the two identities that come with it, and [Move a version](runbooks/move-version.md) how to switch it on and off.
+
 ## Notification Storage
 
 `CALLER_NOTIFICATION_STORAGE` turns on the [notifications](architecture.md#notifications) of the
@@ -1355,6 +1369,8 @@ A revision that was published from an imported file says where it came from, for
 "From INT, R28". It says "From INT, R28, changed" if its content differs from that revision, for
 example because you edited the draft, the file was changed by hand or something isn't available in
 this environment. Other addresses and sign-ins don't count as a difference.
+If the workflow **Move a version** published it, the link **Workflow run** in the details opens that
+run in GitHub.
 
 ## Personal drafts in the disposable host
 

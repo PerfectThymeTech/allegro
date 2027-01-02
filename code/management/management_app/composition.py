@@ -81,6 +81,7 @@ from management_app.api.runtime_configuration import create_router as runtime_ro
 from management_app.api.runtime_test_revision import create_router as named_revision_router
 from management_app.api.status import CACHE_SECONDS
 from management_app.api.status import create_router as status_router
+from management_app.api.version_move import create_router as move_router
 from management_app.api.voice_samples import create_router as voice_samples_router
 from management_app.clock import SteadyClock
 from management_app.health import create_health_api
@@ -90,6 +91,7 @@ from management_app.observability import Telemetry
 from management_app.page_registry import RELEASE, Registry
 from management_app.reflex_security import DraftEventGuard, LiveDraftGuard, ReflexEventGuard
 from management_app.security import (
+    MOVE_PATHS,
     DraftAccess,
     EntraPolicy,
     IdentityService,
@@ -134,6 +136,7 @@ from management_app.services.session_caller import SessionCaller
 from management_app.services.single_runs import SingleRuns
 from management_app.services.test_revisions import NamedRevisions, RevisionChoices
 from management_app.services.turn_judging import OwnSessions, TurnJudging
+from management_app.services.version_move import VersionMove
 from management_app.settings import Display, Settings
 from management_app.state.conversation_export import ConversationExport
 from management_app.state.conversations import ConversationsServices
@@ -306,6 +309,7 @@ def compose_live_drafts(
     approval: ApprovalPolicy = NO_APPROVAL,
     quality: QualityGate | None = None,
     environment: str = "",
+    version_move: str | None = None,
 ) -> LiveDrafts:
     """The draft service over the real container, with its recovery task returned unstarted."""
     if not isinstance(repository.writer.container, DraftPartition):
@@ -334,6 +338,8 @@ def compose_live_drafts(
     )
     api.include_router(draft_router(service))
     api.include_router(draft_review_router(DraftReview(access, DraftReader(repository), approval)))
+    if version_move is not None:
+        api.include_router(move_router(VersionMove(service, version_move), access.identity))
     return LiveDrafts(LiveDraftGuard(access=access), recovery, DraftCopies(access, repository))
 
 
@@ -400,6 +406,7 @@ class ManagementRequest(BaseModel):
     drafts_enabled: bool = False
     mcp_servers_enabled: bool = False
     approver_role: str | None = None
+    version_move: str | None = None
 
     @model_validator(mode="after")
     def distinct_boundaries(self) -> ManagementRequest:
@@ -841,6 +848,7 @@ async def compose_management(
                     if resolved.evaluation is not None and resolved.evaluation_runs is not None
                     else None,
                     environment=resolved.display.code if resolved.display is not None else "",
+                    version_move=request.version_move,
                 )
                 guard, startup.recovery = live_drafts.guard, live_drafts.recovery
             api.include_router(
@@ -1184,6 +1192,7 @@ async def compose_management(
                     }
                 )
                 | (frozenset({"/v1/console/tickets"}) if request.tests is not None else frozenset())
+                | (MOVE_PATHS if request.version_move is not None else frozenset())
                 | (
                     frozenset({"/v1/recordings"})
                     if resolved.recordings is not None and request.tests is not None

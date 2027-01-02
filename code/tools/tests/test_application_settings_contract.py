@@ -32,6 +32,8 @@ DRAFT_APPROVAL = "CALLER_DRAFT_APPROVAL"
 # Off in every environment until the reviews in #273. Terraform sets it only behind its switch.
 QUALITY_GATE = "CALLER_QUALITY_GATE"
 MCP_SERVERS = "CALLER_MCP_SERVERS"
+# Terraform sets it only for an environment that names `version_move`.
+VERSION_MOVE = "CALLER_VERSION_MOVE"
 # Terraform sets it only for an environment that names a speech model.
 AUDIO_DEPLOYMENT = "CALLER_AUDIO_DEPLOYMENT"
 # Terraform sets it only for an environment that names a second, faster text model.
@@ -177,7 +179,7 @@ def test_management_names_match_in_the_contract_terraform_and_application() -> N
     assert expected, "the contract table was not found"
     optional = RECORDING_STORE | SHELL_SETTINGS
     optional |= {EVALUATION_STORAGE, NOTIFICATION_STORAGE, DRAFT_STORAGE, APPROVER_ROLE}
-    optional |= {QUALITY_GATE, MCP_SERVERS}
+    optional |= {QUALITY_GATE, MCP_SERVERS, VERSION_MOVE}
     assert terraform_names("management_app") == expected | optional
     management = application_names(ROOT / "code/management/management_app/settings.py")
     assert management == expected | optional | {DRAFT_APPROVAL}

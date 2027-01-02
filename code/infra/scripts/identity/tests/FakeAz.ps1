@@ -2,9 +2,10 @@
 $statePath = $env:FAKE_AZ_STATE
 $state = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json -AsHashtable -Depth 30
 $arguments = @($args)
-Add-Content -LiteralPath $env:FAKE_AZ_LOG -Value ($arguments -join ' ') -Encoding utf8
+# The script's preview mode also reaches this fake, which must record every call all the same.
+Add-Content -LiteralPath $env:FAKE_AZ_LOG -Value ($arguments -join ' ') -Encoding utf8 -WhatIf:$false
 
-function Save-State { $state | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $statePath -Encoding utf8 }
+function Save-State { $state | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $statePath -Encoding utf8 -WhatIf:$false }
 function Out-Json { param($Value) ConvertTo-Json -InputObject $Value -Depth 30 -Compress }
 function Get-Option { param([string] $Name) $i = [array]::IndexOf($arguments, $Name); if ($i -ge 0 -and $i + 1 -lt $arguments.Count) { return $arguments[$i + 1] } }
 function Fail { exit 1 }
@@ -60,7 +61,11 @@ switch -Regex ($command) {
         $app = $state.apps | Where-Object { $_.appId -eq (Get-Option '--id') } | Select-Object -First 1
         if (-not $app) { Fail }
         $roles = Get-Option '--app-roles'
-        if ($roles) { $app.appRoles = @(Get-Content -LiteralPath $roles.TrimStart('@') -Raw | ConvertFrom-Json -AsHashtable -Depth 20) }
+        if ($roles) {
+            $app.appRoles = @(Get-Content -LiteralPath $roles.TrimStart('@') -Raw | ConvertFrom-Json -AsHashtable -Depth 20)
+            # Entra copies the roles of a registration to its service principal.
+            if ($state.servicePrincipals[$app.appId]) { $state.servicePrincipals[$app.appId].appRoles = $app.appRoles }
+        }
         # The real CLI rejects generic --set on app registrations ("Couldn't find 'api' in ''").
         if (Get-Option '--set') { Fail }
         $uris = Get-Option '--identifier-uris'

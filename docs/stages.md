@@ -101,8 +101,8 @@ The owner reviews security, access and cost in
 
 An editor can take a published version as a file out of one stage and import it in another
 ([#720](https://github.com/PerfectThymeTech/allegro/issues/720)).
-[#721](https://github.com/PerfectThymeTech/allegro/issues/721) plans a workflow that does the same with checks
-and an approval. It isn't built yet.
+The workflow [Move a version](runbooks/move-version.md) does the same with checks and an approval
+([#721](https://github.com/PerfectThymeTech/allegro/issues/721)). It is off in every stage.
 
 **No stage other than `int` can take a version today.** Export and import are on the page *Releases*, which
 only Console v2 has, and Terraform refuses Console v2 outside `int`. That has to be opened first, see below. The
@@ -112,7 +112,7 @@ Stages and versions fit together like this:
 
 | | What | How |
 | --- | --- | --- |
-| **Moves** | A published version | With the file of #720, later with the workflow of #721. The target checks it first |
+| **Moves** | A published version | With the file of #720 or the workflow of #721, once it is switched on. The target checks it first |
 | **Moves separately** | The images | A pull request writes their tags into the file of the target. Do this first, so that the target understands the version |
 | **Stays** | Conversations, recordings, users, rights, secrets, keys, logs and the Terraform state | Never leaves its stage |
 | **Stays** | Names, addresses, model deployments and other values that differ | The target uses its own. The file of a version has only fingerprints of addresses and sign-ins, which tell that something differs |

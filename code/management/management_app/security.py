@@ -41,6 +41,9 @@ OPAQUE = re.compile(r"^[A-Za-z0-9_-]{43}$")
 SESSION_SECONDS = 900
 ACCOUNT_SESSIONS = 20
 PENDING_SIGN_INS = 10_000
+MOVE_PATHS = frozenset({"/v1/move/export", "/v1/move/check", "/v1/move/publish"})
+# A withdrawn role counts after this time, also for a token that is valid for longer.
+MOVE_TOKEN_SECONDS = 1800
 # Tester-only test access; turned on only by a reviewed change that records the security review.
 TESTER_ONLY_TESTS: bool = False
 # Sidebar order; `returnTo` accepts exactly these paths.
@@ -142,6 +145,7 @@ class TokenVerifier:
         application_role: str | None = None,
         application_only: bool = False,
         any_role: bool = False,
+        max_age: int | None = None,
     ) -> Principal:
         if not isinstance(token, str) or not 1 <= len(token) <= 16384:
             raise unauthorized()
@@ -207,6 +211,8 @@ class TokenVerifier:
                 or any(type(claims[name]) is not int for name in ("exp", "iat", "nbf"))
             ):
                 raise ValueError("invalid_claims")
+            if max_age is not None and time.time() - claims["iat"] > max_age:
+                raise ValueError("token_too_old")
             actor = str(UUID(claims["oid"]))
             if nonce is not None:
                 if not isinstance(claims.get("nonce"), str) or not hmac.compare_digest(
@@ -262,6 +268,23 @@ class TokenVerifier:
             application_only=True,
             application_role=role,
         )
+
+    async def verify_move(self, request: Request, *, role: str) -> Principal:
+        """A new app-only token that holds only this role, without any cookie."""
+        values = request.headers.getlist("authorization")
+        if len(values) != 1 or not values[0].startswith("Bearer ") or "cookie" in request.headers:
+            raise unauthorized()
+        principal = await self._verify(
+            values[0][7:],
+            audience=self.policy.api_audience,
+            nonce=None,
+            application_only=True,
+            application_role=role,
+            max_age=MOVE_TOKEN_SECONDS,
+        )
+        if principal.roles != (role,):
+            raise HTTPException(403, "permission_denied")
+        return principal
 
     async def verify_identity(self, token: str, *, nonce: str) -> Principal:
         """Sign-in accepts any role mix; each page and API checks the roles it needs."""
@@ -767,6 +790,23 @@ class DraftScope:
     # Stored with the draft, and with the revision that its owner publishes, for their readers.
     # Never printed, and never part of an access decision.
     author: str = field(default="", repr=False, compare=False)
+
+
+@dataclass(frozen=True, slots=True)
+class MoveAccess:
+    """Stands in for a session in one request of the workflow that moves a version."""
+
+    environment_ref: str
+    principal: Principal
+
+    @property
+    def scope(self) -> DraftScope:
+        actor, tenant = self.principal.actor_id, self.principal.tenant_id
+        return DraftScope(self.environment_ref, tenant, actor, "", "GitHub Actions")
+
+    def recheck(self, scope: DraftScope) -> None:
+        if scope != self.scope or self.principal.expires_at <= time.time():
+            raise unauthorized()
 
 
 @dataclass(frozen=True, slots=True)

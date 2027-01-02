@@ -71,6 +71,9 @@ variable "app_environment" {
       enabled      = optional(bool, false)
     }))
 
+    # Lets the workflow move-version.yml publish here; absent creates nothing. The subject has the IDs of owner and repository.
+    version_move = optional(object({ repository = string, subject = string }))
+
     container_apps = object({
       environment_name = string
       runtime = object({
@@ -308,6 +311,15 @@ variable "app_environment" {
   validation {
     condition     = !var.app_environment.application.quality_gate_required || var.app_environment.application.management_shell == "v2"
     error_message = "app_environment.application.management_shell must be v2, because app_environment.application.quality_gate_required is true."
+  }
+
+  validation {
+    condition = var.app_environment.version_move == null ? true : (
+      can(regex("^repo:[A-Za-z0-9-]+@[0-9]+/[A-Za-z0-9._-]+@[0-9]+$", var.app_environment.version_move.subject)) &&
+      replace(var.app_environment.version_move.subject, "/@[0-9]+/", "") == "repo:${var.app_environment.version_move.repository}" &&
+      var.app_environment.data_store.drafts_enabled && var.app_environment.application.management_shell == "v2"
+    )
+    error_message = "version_move needs repository as owner/name, subject as repo:owner@ID/name@ID of the same repository, drafts_enabled and management_shell v2."
   }
 
   validation {

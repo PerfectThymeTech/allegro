@@ -145,6 +145,8 @@ class DraftService:
     # The code of this environment in exported files, and the log that names each export.
     environment: str = ""
     log: AuditService | None = None
+    # The run of the workflow that acts here. None for an editor.
+    run: str | None = None
 
     def _scan(self, note: str, content: Document) -> None:
         # Whole texts, because a secret can have several lines.
@@ -162,11 +164,10 @@ class DraftService:
             raise ConfigurationRejected([issue])
         return file
 
-    async def export(self, scope: DraftScope, identifier: str, correlation: str) -> Document:
-        revision = await self.repository.writer.read_revision(identifier)
-        if revision is None:
-            raise ValueError("unknown_revision")
-        file = await asyncio.to_thread(self._file, revision)
+    async def record(
+        self, scope: DraftScope, identifier: str, correlation: str, *, checked: bool = False
+    ) -> None:
+        """Record an export or a check of the workflow before anybody gets its answer."""
         if self.log is None:
             raise RuntimeError("audit_store_unavailable")
         self.access.recheck(scope)
@@ -174,15 +175,22 @@ class DraftService:
             AuditRecord(
                 id="audit-version-" + uuid4().hex,
                 timestamp=datetime.fromtimestamp(self.repository.clock(), UTC),
-                action="configuration.export",
+                action="configuration.check" if checked else "configuration.export",
                 outcome="success",
                 actor_ref=scope.actor_id,
                 revision_id=identifier,
                 correlation_id=correlation,
-                reason_code="version_exported",
+                reason_code="version_checked" if checked else "version_exported",
             )
         )
         self.access.recheck(scope)
+
+    async def export(self, scope: DraftScope, identifier: str, correlation: str) -> Document:
+        revision = await self.repository.writer.read_revision(identifier)
+        if revision is None:
+            raise ValueError("unknown_revision")
+        file = await asyncio.to_thread(self._file, revision)
+        await self.record(scope, identifier, correlation)
         name = f"allegro-{self.environment}-r{revision['revisionNumber']}.json".lower()
         return {"name": name, "file": file.decode()}
 
@@ -213,6 +221,7 @@ class DraftService:
             revisionNumber=file["revisionNumber"],
             content=None if file["changed"] else portable_digest(file["configuration"]),
             note=file["releaseNote"] or None,
+            run=self.run,
         )
         shown |= {"result": digest([graph, shown])}
         # After the digest, because the time differs at the next check.

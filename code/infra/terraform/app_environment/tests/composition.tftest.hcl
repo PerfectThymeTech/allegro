@@ -1200,6 +1200,148 @@ run "the_release_gate_needs_the_v2_console" {
   expect_failures = [var.app_environment]
 }
 
+run "a_version_move_is_off_without_a_value" {
+  command = plan
+  assert {
+    condition = (
+      length(azurerm_user_assigned_identity.version_move) == 0 &&
+      length(azapi_resource.version_move_trust) == 0 &&
+      !contains(keys(module.management_app.settings), "CALLER_VERSION_MOVE")
+    )
+    error_message = "Without the value, there must be no identity, no trust and no setting."
+  }
+}
+
+run "a_version_move_gets_two_accesses" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      version_move = {
+        repository = "PerfectThymeTech/allegro"
+        subject    = "repo:PerfectThymeTech@98260977/allegro@1430241032"
+      }
+      data_store = merge(var.app_environment.data_store, { drafts_enabled = true })
+      application = merge(var.app_environment.application, {
+        management_shell = "v2"
+        shell_v2 = {
+          environment_name        = "Fixture environment"
+          environment_description = "Isolated · test only"
+          tenant_display_name     = "Fixture organization"
+        }
+      })
+    })
+  }
+  assert {
+    condition = { for access, identity in azurerm_user_assigned_identity.version_move : access => identity.name } == {
+      check   = "id-ca-caller-int-management-move-check"
+      publish = "id-ca-caller-int-management-move-publish"
+    }
+    error_message = "There must be exactly one identity to check and one to publish."
+  }
+  assert {
+    condition = { for access, trust in azapi_resource.version_move_trust : access => trust.body.properties.claimsMatchingExpression.value } == {
+      check   = "claims['sub'] matches 'repo:PerfectThymeTech@98260977/allegro@1430241032:*' and claims['repository_id'] eq '1430241032' and claims['job_workflow_ref'] eq 'PerfectThymeTech/allegro/.github/workflows/move-version.yml@refs/heads/main'"
+      publish = "claims['sub'] eq 'repo:PerfectThymeTech@98260977/allegro@1430241032:environment:int' and claims['repository_id'] eq '1430241032' and claims['job_workflow_ref'] eq 'PerfectThymeTech/allegro/.github/workflows/move-version.yml@refs/heads/main'"
+    }
+    error_message = "Each rule must have exactly the claims of the contract."
+  }
+  assert {
+    condition = alltrue([
+      for trust in azapi_resource.version_move_trust :
+      trust.body.properties.issuer == "https://token.actions.githubusercontent.com" &&
+      trust.body.properties.audiences == ["api://AzureADTokenExchange"] &&
+      !can(trust.body.properties.subject)
+    ])
+    error_message = "Only GitHub may sign in, and only with the rule."
+  }
+  assert {
+    condition = (
+      module.management_app.settings["CALLER_VERSION_MOVE"] == "PerfectThymeTech/allegro" &&
+      !contains(keys(module.runtime_app.settings), "CALLER_VERSION_MOVE")
+    )
+    error_message = "The value must add one setting, and only to the console."
+  }
+}
+
+run "a_version_move_needs_the_v2_console" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      version_move = {
+        repository = "PerfectThymeTech/allegro"
+        subject    = "repo:PerfectThymeTech@98260977/allegro@1430241032"
+      }
+      data_store = merge(var.app_environment.data_store, { drafts_enabled = true })
+    })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "a_version_move_needs_drafts" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      version_move = {
+        repository = "PerfectThymeTech/allegro"
+        subject    = "repo:PerfectThymeTech@98260977/allegro@1430241032"
+      }
+      application = merge(var.app_environment.application, {
+        management_shell = "v2"
+        shell_v2 = {
+          environment_name        = "Fixture environment"
+          environment_description = "Isolated · test only"
+          tenant_display_name     = "Fixture organization"
+        }
+      })
+    })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "a_version_move_needs_the_subject_of_its_repository" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      version_move = {
+        repository = "PerfectThymeTech/allegro"
+        subject    = "repo:PerfectThymeTech@98260977/other@1430241032"
+      }
+      data_store = merge(var.app_environment.data_store, { drafts_enabled = true })
+      application = merge(var.app_environment.application, {
+        management_shell = "v2"
+        shell_v2 = {
+          environment_name        = "Fixture environment"
+          environment_description = "Isolated · test only"
+          tenant_display_name     = "Fixture organization"
+        }
+      })
+    })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "a_version_move_needs_a_subject_with_both_ids" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      version_move = {
+        repository = "PerfectThymeTech/allegro"
+        subject    = "repo:PerfectThymeTech/allegro"
+      }
+      data_store = merge(var.app_environment.data_store, { drafts_enabled = true })
+      application = merge(var.app_environment.application, {
+        management_shell = "v2"
+        shell_v2 = {
+          environment_name        = "Fixture environment"
+          environment_description = "Isolated · test only"
+          tenant_display_name     = "Fixture organization"
+        }
+      })
+    })
+  }
+  expect_failures = [var.app_environment]
+}
+
 run "the_bootstrap_state_is_read_from_tfstate_by_default" {
   command = plan
 

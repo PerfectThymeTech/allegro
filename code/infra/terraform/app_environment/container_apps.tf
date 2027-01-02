@@ -152,6 +152,8 @@ module "management_app" {
     CALLER_QUALITY_GATE = "required"
     } : {}, var.app_environment.application.mcp_servers_enabled ? {
     CALLER_MCP_SERVERS = "enabled"
+    } : {}, var.app_environment.version_move != null ? {
+    CALLER_VERSION_MOVE = var.app_environment.version_move.repository
   } : {})
 
   # Secrets reach the container only as Key Vault references.

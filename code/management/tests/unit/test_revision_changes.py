@@ -69,7 +69,12 @@ def test_an_imported_version_says_where_it_came_from(configuration_graph, change
         "revisionNumber": 28,
         "changed": changed,
     }
-    assert revision_row(revision, "revision-13")["origin"] == text
+    row = revision_row(revision, "revision-13")
+    assert row["origin"] == text and "run" not in row
+    revision["publication"]["origin"]["run"] = "https://github.com/a/b/actions/runs/1"
+    assert revision_row(revision, "revision-13") == row | {
+        "run": "https://github.com/a/b/actions/runs/1"
+    }
 
 
 @pytest.mark.parametrize("number", [1, 12])

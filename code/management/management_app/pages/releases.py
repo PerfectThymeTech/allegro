@@ -249,6 +249,9 @@ def _detail(
     revision = ReleasesState.revision
     title = "Import version" if end else ""
     changes = rx.cond(ReleasesState.against != "", _changes()) if end else _loaded_changes()
+    run = rx.link(
+        "Workflow run", href=revision["run"].to(str), underline="always", is_external=True
+    )
     return cast(
         rx.Component,
         rx.el.section(
@@ -280,6 +283,7 @@ def _detail(
                     time_display(revision["publishedAt"].to(str), mode="zone"),
                     " · ",
                     _author(revision),
+                    rx.cond(revision["run"].to(bool), rx.fragment(" · ", run)),
                 ),
                 right=action,
                 wraps=True,

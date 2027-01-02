@@ -11,6 +11,7 @@ are in [Security](../security.md).
 | Runtime identity | The identity script (a user-assigned identity) | Runs the runtime app |
 | Management identity | The `workload-identity` module | Runs the management app |
 | Management sign-in registration | The identity script | The management app's own Entra sign-in; a confidential client with a client secret valid for at most 90 days |
+| Version move identities, only where `version_move` is set | The `app_environment` root | GitHub's sign-in of the workflow `move-version.yml`: `id-<management app>-move-check` and `id-<management app>-move-publish` |
 
 No other client secret, certificate or key exists. Federated credentials and managed identities are used
 wherever the platform supports them.
@@ -23,6 +24,26 @@ runs in that protected environment of this repository gets a token. `Set-Deploym
 removes it (Managed Identity Contributor on the identity); during a repository rename or move the credentials of the old
 and the new address exist side by side for a short time (see
 [Renaming the repository](terraform-delivery.md#renaming-the-repository)).
+
+### Identities to move a version
+
+No environment has them unless its variable file sets `app_environment.version_move`:
+
+```json
+"version_move": {
+  "repository": "PerfectThymeTech/allegro",
+  "subject": "repo:PerfectThymeTech@98260977/allegro@1430241032"
+}
+```
+
+Terraform then creates both identities and gives the console the setting `CALLER_VERSION_MOVE`. It refuses the
+value without Console v2 or without stored drafts. Each identity trusts GitHub with one rule about three claims:
+the subject, the ID of the repository, and the workflow `move-version.yml` on `main`. For the publish identity, the
+subject also names the GitHub environment of the stage. These rules are a preview of Entra (*flexible federated
+identity credentials*).
+
+The identity script creates the two application roles in the phase `registration` and gives one to each identity in
+the phase `redirect`. So deploy the app environment before the second phase, and preview each phase with `-WhatIf`.
 
 ## Roles
 
@@ -51,6 +72,10 @@ also gets data access to `notifications`. No other identity does.
 With [evaluation](evaluation.md#switch-it-on) switched on, the management identity also gets data access
 to `evaluation-control`, `evaluation-records` and `evaluation-audit`, and `Storage Blob Data
 Contributor` on the Blob container `evaluation` only. No other identity does.
+
+With `version_move` set, the check identity holds only the application role `Caller.Version.Check` on the
+management registration, and the publish identity only `Caller.Version.Publish`. Neither has an Azure role, and
+people can't get these two roles.
 
 Data roles are scoped to single containers, and the data store has no key or connection string in use.
 

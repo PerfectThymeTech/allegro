@@ -29,7 +29,14 @@ from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from management_app.security import COOKIE, DraftAccess, DraftScope, IdentityService, unauthorized
+from management_app.security import (
+    COOKIE,
+    MOVE_PATHS,
+    DraftAccess,
+    DraftScope,
+    IdentityService,
+    unauthorized,
+)
 
 if TYPE_CHECKING:
     from reflex.app import App
@@ -351,6 +358,7 @@ class ProtectedReflexBoundary:
             "/v1/evaluation/clips",
             "/v2/mcp-servers/tools",
             "/v2/mcp-servers/try",
+            *MOVE_PATHS,
         }:
             raise ValueError("unreviewed_business_ingress")
         self.app = app

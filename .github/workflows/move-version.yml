@@ -1,0 +1,68 @@
+# A person moves a published version to another stage: docs/runbooks/move-version.md
+name: Move a version
+
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Stage that has the version
+        type: choice
+        options: [int]
+      target:
+        description: Stage that gets it. To go back, choose the same stage twice
+        type: choice
+        options: [int]
+      version:
+        description: Number of the version in the source, for example 28. Empty for the live one
+      check_only:
+        description: Check only. Nothing is published
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  # By stage: address of the console, audience and tenant of its API, client IDs of both accesses.
+  # Whoever can change this can receive tokens, so it isn't a variable.
+  MOVE_STAGES: '{}'
+  SOURCE: ${{ inputs.source }}
+  TARGET: ${{ inputs.target }}
+
+jobs:
+  check:
+    if: github.repository == 'PerfectThymeTech/allegro' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # What the publish compares. Empty if nothing is left to publish.
+    outputs:
+      number: ${{ steps.check.outputs.number }}
+      result: ${{ steps.check.outputs.result }}
+      liveEtag: ${{ steps.check.outputs.liveEtag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Show what would change
+        id: check
+        env:
+          VERSION: ${{ inputs.version }}
+          CHECK_ONLY: ${{ inputs.check_only }}
+        run: python3 code/tools/scripts/move_version.py check
+
+  publish:
+    needs: check
+    if: needs.check.outputs.result != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: ${{ inputs.target }}
+    concurrency: { group: "move-version-${{ inputs.target }}", queue: max }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Publish and check that it is live
+        env:
+          VERSION: ${{ needs.check.outputs.number }}
+          RESULT: ${{ needs.check.outputs.result }}
+          LIVE_ETAG: ${{ needs.check.outputs.liveEtag }}
+        run: python3 code/tools/scripts/move_version.py publish

@@ -6,6 +6,12 @@ to be kept in Git and to be read, checked and compared without the console.
 [Move a version to another environment](configuration-guide.md#move-a-version-to-another-environment)
 shows the way of a file through both consoles.
 
+The workflow that [moves a version with GitHub Actions](runbooks/move-version.md) uses the same file. Its routes
+`POST /v1/move/export`, `POST /v1/move/check` and `POST /v1/move/publish` exist only if an
+administrator [switched them on](configuration-guide.md#moving-a-version-with-github-actions).
+Their [contract](../specs/721-move-version-stages/contracts/move-version.md#routes) lists each
+field and status. A version that the workflow published also keeps the address of its run.
+
 ## The file
 
 One JSON file in UTF-8 with an indentation of two spaces, a line feed at the end and a

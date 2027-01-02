@@ -129,6 +129,7 @@ def management_request(live: LiveSettings) -> ManagementRequest:
             drafts_enabled=live.draft_storage is not None,
             mcp_servers_enabled=live.mcp_servers is not None,
             approver_role=live.approver_role,
+            version_move=live.version_move,
             tests=ManagementTestRequest(
                 runtime_endpoint=live.runtime_endpoint.rstrip("/"),
                 runtime_audience=live.runtime_audience,

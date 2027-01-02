@@ -10,7 +10,8 @@ registration with its service principal and the application roles named in the v
 assignment of the runtime identity, the tester role and the read-only Graph permission Application.Read.All
 of the deployment identity, the editor and tester roles of the user group, and a client secret that is valid
 for at most 90 days. Phase "redirect" registers the management app's callback address after the first app
-environment deployment.
+environment deployment. If the variable file has version_move, the first phase also creates its two roles and
+the second one gives them to its two identities.
 
 The only secret is the client secret. It is written to code/.local/identity/<env>/management-signin-secret
 (ignored by git, owner-only access) and is never printed or logged. No other secret, certificate or key is
@@ -109,6 +110,7 @@ function Read-Inputs {
             UserGroup     = $identity.user_group_id
             ManagementApp = $document.app_environment.container_apps.management.app_name
             AppsGroup     = $document.app_environment.resource_group_name
+            VersionMove   = $document.app_environment.version_move
         }
     }
     catch { Stop-Script 2 'Invalid input: the identity or environment settings are missing.' }
@@ -386,6 +388,10 @@ function Invoke-Registration {
         if ($null -ne $Inputs.Approver) {
             $definitions += @{ Value = $Inputs.Approver; Types = @('User'); Text = "Approve colleagues' drafts, together with the editor role" }
         }
+        if ($null -ne $Inputs.VersionMove) {
+            $definitions += @{ Value = 'Caller.Version.Check'; Types = @('Application'); Text = 'Export a version and check it' },
+                @{ Value = 'Caller.Version.Publish'; Types = @('Application'); Text = 'Publish a checked version' }
+        }
         $merged = @($current)
         $added = @()
         foreach ($definition in $definitions) {
@@ -506,6 +512,18 @@ function Invoke-Redirect {
         $role = @($fresh.appRoles) | Where-Object { $_.value -eq $Inputs.Management } | Select-Object -First 1
         Set-RoleAssignment -ResourceId $runtimeSp.id -PrincipalId $identity.principalId -RoleId $role.id `
             -Description "the $($Inputs.Management) role to the management identity"
+    }
+    if ($null -eq $Inputs.VersionMove) { return }
+    Invoke-Step 'roles of the version move' {
+        $sp = Invoke-Az -Arguments @('ad', 'sp', 'show', '--id', $app.appId, '--output', 'json')
+        foreach ($access in 'Check', 'Publish') {
+            $name = "id-$($Inputs.ManagementApp)-move-$($access.ToLowerInvariant())"
+            $identity = Invoke-Az -Arguments @('identity', 'show', '--name', $name, '--resource-group', $Inputs.AppsGroup,
+                '--subscription', $Inputs.Subscription, '--output', 'json') -AllowFailure
+            $role = $sp.appRoles | Where-Object { $_.value -eq "Caller.Version.$access" } | Select-Object -First 1
+            if (-not $identity -or -not $role) { Stop-Script 1 'Preflight failed: an identity or role of the version move is missing. Run the registration phase and deploy the app environment first.' }
+            Set-RoleAssignment -ResourceId $sp.id -PrincipalId $identity.principalId -RoleId $role.id -Description "the $($role.value) role to $name"
+        }
     }
 }
 

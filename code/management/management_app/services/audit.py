@@ -44,6 +44,7 @@ class AuditRecord(ConfigurationModel):
         "test.revision",
         "conversations.export",
         "configuration.export",
+        "configuration.check",
     ]
     outcome: Literal["success", "denied", "error"]
     actor_ref: Identifier
@@ -62,6 +63,7 @@ class AuditRecord(ConfigurationModel):
         "test_content_rejected",
         "conversations_exported",
         "version_exported",
+        "version_checked",
     ]
     # Only on exports; other records stay without them. Names of filters, never their values.
     filter_names: (
