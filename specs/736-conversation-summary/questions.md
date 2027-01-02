@@ -2,11 +2,13 @@
 feature: 736-conversation-summary
 gate: analyze
 round: 1
-status: open
+status: answered
 presentation_id: P736A1
 ---
 
 # Open questions: analyze round 1
+
+**Answered** by @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/751#issuecomment-8306319256): Q12: A, all eight findings, without a judge stopping a running summary and without the second try, with a limit of 650 new lines of product code.
 
 An independent review agent read the design at `8aa8eccc`: **OK after changes**, four MEDIUM and two LOW
 findings, none critical or high. My own check of the design added E1 and C1. Nothing of this is changed
@@ -48,7 +50,7 @@ Why it matters: you asked for this review before you approve, and P1 means that 
 | Finding | What is wrong | Change with A |
 | --- | --- | --- |
 | [P1](plan.md#impact-and-recovery) (MEDIUM) | Switching off stops new summaries, but stored ones stay readable and exportable for up to 90 days. The plan also says wrongly that nobody can delete one: the runbook has an exceptional deletion. | While the setting is off, the runtime also sends no stored summary, with a test. The plan links the exceptional deletion and says that backups keep a summary until they end. |
-| [P2](spec.md#user-story-3---nothing-personal-is-kept-priority-p1) (MEDIUM) | The spec promises that nothing personal is kept, but a name can pass the check, and so can a spelled-out e-mail address or a sensitive reason such as an illness or a debt. | The spec says what is removed for certain and what is only asked of the model, and names these gaps. The second review counts how many test summaries have a name. |
+| [P2](https://github.com/PerfectThymeTech/allegro/blob/8aa8eccc/specs/736-conversation-summary/spec.md#user-story-3---nothing-personal-is-kept-priority-p1) (MEDIUM) | The spec promises that nothing personal is kept, but a name can pass the check, and so can a spelled-out e-mail address or a sensitive reason such as an illness or a debt. | The spec says what is removed for certain and what is only asked of the model, and names these gaps. The second review counts how many test summaries have a name. |
 | [P3](plan.md#who-can-see-what-and-for-how-long) (MEDIUM) | The model service may keep flagged text for its abuse monitoring, although the request asks it to store nothing. Live agents and judges have this today. | The plan says so, and the status of the account is checked before the switch. |
 | [P4](plan.md#who-can-see-what-and-for-how-long) (MEDIUM) | The text of a conversation expires after 1 day, but its summary stays 30 or 90 days for every editor. The plan doesn't say so. | The plan and the security page say it. |
 | [P5](data-model.md#log-entry) (LOW) | Who has access is described inexactly, and the log entry would carry the usual correlation and trace ids, which can link it to other entries of the conversation. | The plan names the runtime, the console and open pages. The log entry gets an id of its own and no link to the conversation. |
