@@ -1369,6 +1369,8 @@ A revision that was published from an imported file says where it came from, for
 "From INT, R28". It says "From INT, R28, changed" if its content differs from that revision, for
 example because you edited the draft, the file was changed by hand or something isn't available in
 this environment. Other addresses and sign-ins don't count as a difference.
+If the workflow **Move a version** published it, the link **Workflow run** in the details opens that
+run in GitHub.
 
 ## Personal drafts in the disposable host
 

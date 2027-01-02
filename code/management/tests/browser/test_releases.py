@@ -244,6 +244,44 @@ def test_keyboard_journey_through_history_and_comparison(browser: Browser, relea
         context.close()
 
 
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_a_moved_version_links_to_the_run_that_published_it(browser: Browser, releases_host, theme):
+    fault(releases_host, "/v2/revisions", moved=True)
+    stored = [
+        {"name": "theme", "value": theme},
+        {"name": "last_compiled_theme", "value": "system"},
+    ]
+    context, page = open_releases(
+        browser,
+        releases_host,
+        storage_state={"origins": [{"origin": releases_host["ui"], "localStorage": stored}]},
+    )
+    try:
+        expect_theme(page, theme)
+        detail = page.get_by_role("region", name="Revision details", exact=True)
+        link = page.get_by_role("link", name="Workflow run", exact=True)
+        expect(detail).to_contain_text("From TST, R28 \u00b7 Workflow run")
+        expect(link).to_have_count(1)
+        expect(link).to_have_attribute(
+            "href", "https://github.com/PerfectThymeTech/allegro/actions/runs/123"
+        )
+        tab_to(page, link)
+        ring = link.evaluate("e => [getComputedStyle(e).outlineStyle, e.matches(':focus-visible')]")
+        assert ring == ["solid", True]
+        _check_visual_contrast(page.locator("#caller-content"))
+        check_axe(page)
+
+        rows(page).nth(1).click()
+        expect(detail).to_contain_text("From TST, R27")
+        expect(link).to_have_count(0)
+        rows(page).nth(2).click()
+        expect(detail.get_by_role("heading")).to_contain_text("R23")
+        expect(link).to_have_count(0)
+    finally:
+        fault(releases_host, "/v2/revisions")
+        context.close()
+
+
 def test_history_failure_offers_retry(browser: Browser, releases_host):
     fault(releases_host, "/v2/revisions", fail=True)
     context, page = open_releases(browser, releases_host)

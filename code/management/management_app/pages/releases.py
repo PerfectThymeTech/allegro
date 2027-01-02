@@ -280,6 +280,18 @@ def _detail(
                     time_display(revision["publishedAt"].to(str), mode="zone"),
                     " · ",
                     _author(revision),
+                    rx.cond(
+                        revision["run"].to(bool),
+                        rx.fragment(
+                            " · ",
+                            rx.link(
+                                "Workflow run",
+                                href=revision["run"].to(str),
+                                underline="always",
+                                is_external=True,
+                            ),
+                        ),
+                    ),
                 ),
                 right=action,
                 wraps=True,

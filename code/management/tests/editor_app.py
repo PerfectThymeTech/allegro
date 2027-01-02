@@ -607,6 +607,7 @@ sent_faults: list[str] = []
 live_now = {"running": 0, "since": 0.0, "later": 0.0, "fail": False, "off": False, "reads": 0}
 
 
+MOVE_RUN = "https://github.com/PerfectThymeTech/allegro/actions/runs/123"
 FAULTY_PREFIXES = ("/v2/revisions", "/v2/agents/", "/v2/voices/", "/v2/runtime/test-revisions/")
 
 
@@ -626,6 +627,13 @@ async def fixture_faults(request, call_next):
             graph = json.loads(b"".join([part async for part in response.body_iterator]))
             graph["agents"] = [row for row in graph["agents"] if row["role"] != "routing"]
             return JSONResponse(graph, headers={"ETag": response.headers["ETag"]})
+        if fault.get("moved"):
+            # Only the workflow publishes with a run, so only the response gets two origins.
+            response = await call_next(request)
+            page = json.loads(b"".join([part async for part in response.body_iterator]))
+            page["revisions"][0] |= {"origin": "From TST, R28", "run": MOVE_RUN}
+            page["revisions"][1] |= {"origin": "From TST, R27"}
+            return JSONResponse(page)
         response = await call_next(request)
         tasks = BackgroundTasks([response.background] if response.background else None)
         tasks.add_task(sent_faults.append, request.url.path)
@@ -654,6 +662,7 @@ async def fixture_fault(
     incomplete: bool = False,
     no_waits: bool = False,
     off: bool = False,
+    moved: bool = False,
 ):
     known = {
         "/v2/configuration",
@@ -670,7 +679,7 @@ async def fixture_fault(
     # Past the ten seconds after which the pages give up.
     if not (path in known or path.startswith(FAULTY_PREFIXES)) or not 0 <= delay <= 12:
         raise HTTPException(400, "unknown_fixture_fault")
-    if delay == 0 and not any((fail, nothing, unrouted, incomplete, no_waits, off)):
+    if delay == 0 and not any((fail, nothing, unrouted, incomplete, no_waits, off, moved)):
         faults.pop(path, None)
     else:
         faults[path] = {
@@ -681,6 +690,7 @@ async def fixture_fault(
             "incomplete": float(incomplete),
             "no_waits": float(no_waits),
             "off": float(off),
+            "moved": float(moved),
         }
     return {"faults": faults}
 
