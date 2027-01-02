@@ -2,26 +2,25 @@
 
 **Issue**: [#740](https://github.com/PerfectThymeTech/allegro/issues/740)
 
-**Observed behavior**: If the voice model refuses a start twice, or its connection breaks during
-a call, the call ends with an error and the caller hears nothing. If the text model fails, the
-caller hears that the request couldn't be finished. Nothing tries another model, although `int`
-has two voice models and two text models.
+**Observed behavior**: If the voice model refuses a start twice, the call ends with an error. If a
+text model fails, the caller hears that the request couldn't be finished. Nothing tries another
+model, although `int` has two voice models and two text models. If no model works, the end looks
+like any other fault, so that a contact center can't act on it.
 
-**Expected behavior**: The conversation goes on with the other model. A broken voice connection
-starts again once. If nothing works, the caller hears a recorded sentence, and the call ends in
-an orderly way with a reason of its own.
+**Expected behavior**: The conversation goes on with the other model. If nothing works, it ends in
+an orderly way with a reason of its own, "service not available".
 
 ```sdd-scope
 {
   "repair": false,
-  "expected": "When a voice or text model fails, the conversation goes on with the other model or a new voice connection. If nothing works, the caller hears a recorded sentence and the call ends with the reason that the service is not available. Operators see it in the log, an alarm and on Overview, and testers can pretend each failure.",
+  "expected": "When a voice or text model fails, the conversation goes on with the other model. If nothing works, it ends in an orderly way with the reason that the service is not available. Operators see it in the log, an alarm and on Overview, and testers can pretend each failure.",
   "source": null,
   "impact": {
-    "internalOnly": {"value": "no", "fact": "Callers hear new sentences, testers get a new choice in Test Lab, and operators get a notice and an alarm."},
-    "intentChanged": {"value": "yes", "fact": "Feature 696 rules out another voice model and a new start of a running call, and feature 605 rules out a second text model after a failure. This feature changes these rules."},
+    "internalOnly": {"value": "no", "fact": "Callers get an answer or an orderly end instead of an error, testers get a new choice in Test Lab, and operators get a notice and an alarm."},
+    "intentChanged": {"value": "yes", "fact": "Feature 696 rules out another voice model, and feature 605 rules out a second text model after a failure. This feature changes these rules."},
     "interaction": {"value": "yes", "fact": "Test Lab gets a choice for a pretended failure, and Overview gets a notice."},
     "interface": {"value": "yes", "fact": "The end of a call gets a new reason, the start of a test can name a pretended failure, and the service status and the log say which model is replaced."},
-    "data": {"value": "yes", "fact": "The stored record of a running call can hold more than two voice starts, and the stored end of a conversation can have the new reason."},
+    "data": {"value": "yes", "fact": "The stored state of a running call can hold a third voice start, and the stored end of a conversation can have the new reason."},
     "access": {"value": "no", "fact": "Sign-in and roles stay. Only people who may start a test today can pretend a failure."},
     "security": {"value": "no", "fact": "The other models are in the same account and are reached with the same identity and the same checks."},
     "privacy": {"value": "no", "fact": "What was said goes again only to models of the same environment that already process it. The log gets fixed codes and no words of the call."},
@@ -32,9 +31,9 @@ an orderly way with a reason of its own.
 }
 ```
 
-Acceptance scenarios: User Story 1 covers the voice model, User Story 2 the text model, User Story 3 the last sentence, and User Story 4 the switch to the other model after many failures, the notices and Test Lab.
+Acceptance scenarios: User Story 1 covers the voice model, User Story 2 the text model, User Story 3 the orderly end, and User Story 4 the switch to the other model after many failures, the notices and Test Lab.
 
-**Feature Branch**: `copilot/feature-conversation-falls-back-to-other-models` | **Created**: 2027-01-02 | **Status**: Draft, waiting for the answers to clarify round 1
+**Feature Branch**: `copilot/feature-conversation-falls-back-to-other-models` | **Created**: 2027-01-02 | **Status**: Clarified
 
 **Input**: "A conversation goes on when a model fails"
 
@@ -45,28 +44,51 @@ Acceptance scenarios: User Story 1 covers the voice model, User Story 2 the text
 
 **Earlier rules that this feature changes**:
 
-- Feature 696: no third attempt, no other voice model, and no new start of a call that has begun.
-- Feature 605: if a request to the fast model fails, the main model doesn't step in. Whether this
-  changes is Q9.
+- Feature 696: no third attempt and no other voice model. Its rule that a call which has begun
+  isn't started again stays until PerfectThymeTech/allegro#758.
+- Feature 605: if a request to the fast model fails, the main model doesn't step in. Now it does.
 
-A value marked with a question, such as *(Q2)*, is the agent's proposal until that question in
-[questions.md](questions.md) is answered.
+**Differences from the issue**, decided in the clarifications:
+
+- The new start of a voice that breaks during a call is PerfectThymeTech/allegro#758.
+- The recorded sentence is left out **on purpose**. allegro becomes a part of a contact center that
+  exists already (PerfectThymeTech/allegro#730). Its platform gets the call back with the reason and
+  speaks to the caller itself.
 
 ## Clarifications
 
-No answers yet.
+### Session 2027-01-02
+
+- Q: Should everything in the issue come in one pull request? → A: No. The new start of a broken voice is #758. This feature has the other voice model at the start, the other text model in both directions, the avoidance of a broken model, the orderly end, the log, the alarm, the notice and the pretended failures (Q1, [answer](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8306667040))
+- Q: Should the other voice model only be tried within the ten seconds that a start has today? → A: Yes (Q2, [answer](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8306667040))
+- Q: Should the three seconds count from the moment the runtime notices the break? → A: Yes, for #758 (Q3, [answer](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8306667040))
+- Q: Which voice model should a broken call start again with? → A: The same one first, then the other, for #758 (Q4, [answer](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8306667040))
+- Q: Should a restarted voice get the newest part of a long call word for word? → A: Yes, for #758 (Q5, [answer](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8306667040))
+- Q: Should a request in progress during a break be finished and then answered? → A: Yes, for #758 (Q6, [answer](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8306667040))
+- Q: After how many seconds without a first word should the fast model take over? → A: 6 seconds for each request. In `int`, the first text came after 1.9 seconds for half and 4.9 seconds for 99 % of 442 voice answers, and after 2.1 and 8.5 seconds for 97 text answers, 30 December to 2 January (Q7, [answer](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8306667040))
+- Q: If a model fails after the person received the first words of an answer, should the other one stay out? → A: Yes (Q8, [answer](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8306667040))
+- Q: Should the main model also step in once for an agent set to "Fast"? → A: Yes, with the same limits (Q9, [answer](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8306667040))
+- Q: Should a conversation only end if both text models fail for two requests in a row? → A: Yes. If they already fail when a call starts, it ends at once (Q10, [answer](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8306667040))
+- Q: When does a model count as broken? → A: After three failures in a row within one minute; a success starts the count again (Q11, [answer](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8306667040))
+- Q: In which languages should the last sentence be recorded? → A: No recording. The platform of the contact center speaks to the caller, and in Test Lab one sentence on the page is enough (Q12, [answer](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8306667040))
+- Q: Should a pretended failure only affect the test that it was chosen for? → A: Yes. It is marked in the log, doesn't count and raises no alarm (Q13, [answer](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8306667040))
+- Q: When do the alarm and the notice come? → A: When a model counts as broken or a conversation ended for this reason. The notice stays until one hour after the last such event and is for everyone who can open Overview (Q14, [answer](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8306667040))
+- Q: What happens to a call whose voice connection breaks, until #758? → A: It ends in the same orderly way with the reason "service not available", because no voice is left and the platform can then act (agent decision Q15)
+- Q: What counts as one failure of a model? → A: One start of a call that the voice model didn't manage, or one request that a text model didn't answer or not within its limit. A break during a call, a caller who interrupts and a fault of the store don't count (agent decision Q16)
+- Q: Is a broken model left out completely? → A: No, it only loses the first place. It is still tried last, so a conversation never ends while one model might work (agent decision Q17)
+- Q: Does a running conversation change its first text model? → A: A call keeps the one it started with, and its start already picks the one that passed the check. In a text conversation each message picks anew, because each is a start of its own (agent decision Q18)
+- Q: Does a call that ends because of the text models get a spoken goodbye? → A: No. Nothing could write it, and the platform speaks to the caller (agent decision Q19)
 
 ## User Scenarios & Testing
 
-### User Story 1 - The voice comes back (Priority: P1)
+### User Story 1 - The call begins (Priority: P1)
 
-As a caller, I want my call to begin and to go on although the voice model has a fault, so that I
-don't hear silence or lose what I already said.
+As a caller, I want my call to begin although the voice model refuses it, so that I don't hear
+silence.
 
 **Why this priority**: Without a voice there is no call.
 
-**Independent Test**: Use a voice model that refuses two starts, and one whose connection breaks
-after some sentences. Listen to both calls.
+**Independent Test**: Use a voice model that refuses two starts, and listen to the call.
 
 **Acceptance Scenarios**:
 
@@ -75,15 +97,6 @@ after some sentences. Listen to both calls.
    greeting and no error.
 2. **Given** the same refusals and no other voice model, **When** a call starts, **Then** User
    Story 3 applies.
-3. **Given** a running call, **When** its voice connection breaks, **Then** the voice is back
-   within three seconds *(counted as in Q3)* and says "Sorry, I lost you for a moment" in the
-   language of the call.
-4. **Given** a call that came back, **When** the caller refers to something said before the
-   break, **Then** the answer takes it into account.
-5. **Given** a request that an agent was working on during the break, **When** the voice is back,
-   **Then** the caller hears its answer, and nothing was done twice *(Q6)*.
-6. **Given** a call that already came back once, **When** the connection breaks again, **Then**
-   User Story 3 applies.
 
 ### User Story 2 - The answer still comes (Priority: P1)
 
@@ -100,7 +113,7 @@ by voice and by text.
 
 1. **Given** a main text model that fails, **When** a person asks something, **Then** the same
    request goes to the fast model once, and the person gets its answer.
-2. **Given** a main text model without a first word within its limit *(Q7)*, **When** a caller
+2. **Given** a main text model without a first word after 6 seconds, **When** a caller
    asks something, **Then** the fast model answers, and the caller hears at most the usual short
    remark before.
 3. **Given** a tool that already ran for this request, **When** the fast model takes over,
@@ -108,11 +121,13 @@ by voice and by text.
 4. **Given** a main text model that fails, **When** a voice call starts, **Then** it begins.
 5. **Given** an environment without a fast model, **When** the main one fails, **Then** there is
    no second request.
+6. **Given** an agent that is set to "Fast" and a fast model that fails or is too slow, **When** a
+   person asks something, **Then** the main model answers in the same way.
 
-### User Story 3 - A clear last sentence (Priority: P1)
+### User Story 3 - An orderly end (Priority: P1)
 
-As a caller, I want to hear that the service isn't available, so that I don't wait in silence. As
-the operator of a connector, I want a reason that I can act on.
+As the operator of a contact center, I want a call that can't go on to come back with a clear
+reason, so that my platform speaks to the caller and sends the call elsewhere.
 
 **Why this priority**: It is what remains when the other stories can't help.
 
@@ -120,16 +135,18 @@ the operator of a connector, I want a reason that I can act on.
 
 **Acceptance Scenarios**:
 
-1. **Given** that no voice model can be reached, **When** a call starts or its voice can't come
-   back, **Then** the caller hears the recorded sentence in the language of the call, and the
-   call ends.
-2. **Given** that the text models fail as described in Q10, **When** a caller asks something,
-   **Then** the same happens.
-3. **Given** such an end, **When** a connector reads it, **Then** it is an orderly end with the
-   reason "service not available", which no other end has.
-4. **Given** a text conversation in which both text models fail as described in Q10, **When** it
-   ends, **Then** the person reads the same sentence, and the end has the same reason.
-5. **Given** such an end, **When** the next call starts, **Then** nothing of the ended call
+1. **Given** that no voice model starts, or that neither text model passes the check before a
+   call, **When** a call starts, **Then** it ends at once with the reason "service not available".
+2. **Given** a running call, **When** its voice connection breaks, **Then** it ends with the same
+   reason.
+3. **Given** a running conversation, **When** both text models fail for a request, **Then** the
+   person hears or reads "I could not finish that, please try again." and can ask again. **When**
+   both fail for the next request too, **Then** the conversation ends with the same reason.
+4. **Given** such an end, **When** the caller's side reads it, **Then** it is an orderly end, not an
+   error, and no other end has this reason.
+5. **Given** such an end of a test, **When** the tester looks at Test Lab, **Then** one sentence on
+   the page says that no model was available.
+6. **Given** such an end, **When** the next call starts, **Then** nothing of the ended one
    occupies a place.
 
 ### User Story 4 - Operators see it, and testers can try it (Priority: P2)
@@ -144,31 +161,33 @@ often, and look at the next call, the log, the alarm and Overview.
 
 **Acceptance Scenarios**:
 
-1. **Given** many failures of a model in a short time *(Q11)*, **When** a new call starts,
-   **Then** it uses the other model at once, without trying the broken one.
+1. **Given** a model that failed three times in a row within one minute, **When** a new call
+   starts, **Then** it uses the other model at once, without trying the broken one first.
 2. **Given** a model that was avoided for a minute, **When** the next call starts, **Then** the
    model is tried again. If it works, all calls use it again; if not, the minute starts again.
-3. **Given** a conversation that went on with another model or connection, or ended with the last
-   sentence, **When** an operator reads the log, **Then** it says what failed and what replaced it.
-4. **Given** a broken model or a call that ended with the last sentence, **When** this happens,
-   **Then** an alarm is raised, and Overview shows a notice *(Q14)*.
+3. **Given** a conversation that went on with another model, or ended because none worked, **When**
+   an operator reads the log, **Then** it says what failed and what replaced it.
+4. **Given** a broken model or a conversation that ended for this reason, **When** this happens,
+   **Then** an alarm is raised, and Overview shows a notice until one hour after the last event. It
+   says since when, and whether the model works again.
 5. **Given** Test Lab, **When** a tester chooses a pretended failure and starts a test, **Then**
-   this test behaves as if the failure were real, and no other conversation does *(Q13)*.
+   this test behaves as if the failure were real, and no other conversation does.
 
 ### Edge Cases
 
-- A voice start gets no answer at all: the time of the start is over, so the other model isn't
-  tried *(Q2)*. The failure counts for FR-012.
+- A voice start gets no answer at all: the ten seconds are over, so the other model isn't tried. The
+  call ends with the reason, and the failure counts.
 - The sign-in is refused: the other model uses the same sign-in, so nothing else is tried.
-- The caller hangs up, or the call reaches its time limit, while another model is being tried:
-  the call ends as today, without the last sentence.
-- The voice connection breaks during the goodbye: the call ends as today and isn't started again.
-- The other model is marked as broken too: the one whose minute ends first is tried once.
-- The main model answers after the fast one took over: its late answer is dropped.
+- The caller hangs up, or the call reaches its time limit, while another model is being tried: the
+  call ends as today.
+- A request has less than 6 seconds in total, such as the greeting of a text conversation: the other
+  model only steps in after a failure, within the same time.
+- Both models of a kind count as broken: they are tried in the usual order.
+- The main model answers after the other one took over: its late answer is dropped.
+- The shortening of a long conversation fails: it stays as today, because it needs the main model.
 - A tool or the store of the conversations fails, not a model: nothing in this feature applies.
 - The environment is restarted: the knowledge about broken models is lost, and the first calls
-  find out again.
-- The language of the call has no recording *(Q12)*: the English one is played.
+  find out again. The notice disappears.
 
 ## Requirements
 
@@ -179,50 +198,49 @@ often, and look at the next call, the log, the alarm and Overview.
 - **FR-001**: If both attempts of a voice start fail, the runtime MUST make one attempt with the
   other voice model of the environment, if there is one. The cases in which feature 696 makes no
   second attempt MUST NOT lead to one with the other model either.
-- **FR-002**: All attempts together MUST fit in the ten seconds that a start has today *(Q2)*.
-- **FR-003**: If the voice connection of a running call breaks, the runtime MUST start the voice
-  again once per call, within three seconds after it notices the break *(Q3)*, with the model
-  that Q4 decides.
-- **FR-004**: The voice MUST then say "Sorry, I lost you for a moment" in the language of the
-  call, and MUST NOT greet again.
-- **FR-005**: The restarted voice MUST know what was said before the break *(extent: Q5)*. The
-  agents MUST keep the whole history, the current agent and the results of tools.
-- **FR-006**: A request in progress during the break MUST be finished and answered once *(Q6)*.
+- **FR-002**: All attempts together MUST fit in the ten seconds that a start has today.
+- **FR-003** to **FR-006**: moved to PerfectThymeTech/allegro#758.
 
 **Text model**
 
-- **FR-007**: If a request of an agent to the main text model fails or exceeds its limit *(Q7)*,
-  the same request MUST go to the fast model once. This includes the greeting, the goodbye and the
-  check of the text model before a voice call.
-- **FR-008**: The fast model MUST NOT take over once the person has received words of this answer
-  *(Q8)*. Tools that ran MUST NOT run again because of the change.
-- **FR-009**: Whether the main model steps in for an agent set to "Fast" is open *(Q9)*.
+- **FR-007**: If a request of an agent to its text model fails, or has no first word after 6 seconds,
+  the same request MUST go to the other text model once. This includes the greeting, the goodbye and
+  the check of the text model before a voice call.
+- **FR-008**: The other model MUST NOT take over once the first words of this answer were passed on;
+  the person then hears or reads today's sentence. Tools that ran MUST NOT run again because of the
+  change.
+- **FR-009**: FR-007 MUST apply in both directions: the fast model steps in for the main one, and the
+  main one for an agent that is set to "Fast".
 
-**Last sentence**
+**Orderly end**
 
-- **FR-010**: If nothing works *(Q10)*, the caller MUST hear a fixed, recorded sentence in the
-  language of the call *(Q12)* that needs no model. A person in a text conversation MUST read it.
-- **FR-011**: The conversation MUST then end in an orderly way with the reason "service not
-  available", and release its place. The contract MUST describe the reason for connectors.
+- **FR-010**: If no voice model starts, a voice connection breaks, neither text model passes the check
+  before a call, or both text models fail for two requests in a row, the conversation MUST end in
+  an orderly way with the reason "service not available", and release its place. A call ends
+  without a spoken sentence. Test Lab MUST show one sentence on the page.
+- **FR-011**: The contract MUST describe this reason for the platform that handed over the call. No
+  other end may have it, and a fault of the store or the configuration MUST NOT lead to it.
 
 **Many failures**
 
-- **FR-012**: After many failures in a short time *(Q11)*, new calls MUST use the other model at
-  once. After one minute, one call MUST try the first model again. Voice and text MUST be counted
-  separately.
+- **FR-012**: After three failures of a model in a row within one minute, new conversations MUST use
+  the other model first. After one minute, one conversation MUST try the first model again. Each
+  model MUST be counted on its own, and a success MUST start its count again.
 
 **Operators and testers**
 
-- **FR-013**: The log MUST have an entry for every change of a model, every new start of the
-  voice and every last sentence, with fixed codes and without words of the call or text of the
+- **FR-013**: The log MUST have an entry for every change of a model, every model
+  that counts as broken and every end for this reason, with fixed codes and without words of the call or text of the
   service. The runbook MUST explain them.
-- **FR-014**: An alarm MUST be raised and Overview MUST show a notice *(when: Q14)*.
+- **FR-014**: An alarm MUST be raised and Overview MUST show a notice when a model counts as broken or
+  a conversation ends for this reason. The notice MUST stay until one hour after the last such event,
+  say since when and whether the model works again, and be visible to everyone who can open Overview.
 - **FR-015**: Test Lab MUST offer a pretended failure for each case: the voice model refuses the
-  start, the voice connection breaks during the call, the main text model fails, the main text
-  model is too slow, a model is marked as broken, and nothing works. A test with one MUST be
-  recognizable in the log, and the choice MUST NOT be possible outside a test *(Q13)*.
+  start, the main text model fails, the main text model is too slow, the main models count as
+  broken, and nothing works. It MUST only affect this test, be recognizable in the log, not count as a
+  failure and raise no alarm. It MUST NOT be possible outside a test.
 - **FR-016**: The other voice model of an environment MUST be named in its configuration. An
-  environment without one MUST keep working as today, apart from the last sentence.
+  environment without one MUST keep working as today, apart from the reason of its end.
 
 ### Visual and reading order
 
@@ -234,7 +252,7 @@ Diagram decision: required
 
 - **Other model**: the second voice or text model of the same environment.
 - **Broken model**: a model that new calls avoid for a minute after many failures.
-- **Last sentence**: a recorded sentence for each language, which plays without any model.
+- **Service not available**: the reason of an end because no model worked.
 - **Pretended failure**: a choice for one test that makes a model look broken for this test only.
 
 ## Success Criteria
@@ -244,31 +262,30 @@ Diagram decision: required
 - **SC-001**: In automated tests, each failure of User Stories 1 and 2 ends in a conversation
   that goes on, if the environment has another model. Before the change, each ends with an error
   or a request that isn't finished.
-- **SC-002**: In automated tests, the voice is back within three seconds after the break is
-  noticed, and never more than once per call.
-- **SC-003**: In automated tests, no conversation ends because of a failed model without the last
-  sentence and the reason "service not available".
-- **SC-004**: In automated tests, a new call makes no attempt with a broken model until its minute
-  is over.
+- **SC-002**: In automated tests, a call with a voice model that refuses twice is ready with the other
+  one within the ten seconds of a start.
+- **SC-003**: In automated tests, every conversation that ends because of its models has the reason
+  "service not available", and no other one has it.
+- **SC-004**: In automated tests, a new call tries the other model first until the minute of the
+  broken one is over.
 - **SC-005**: A tester can cause every case of FR-015 in `int` without changing the environment.
 - **SC-006**: Every existing test of starts, answers and ends passes unchanged, except those that
   state a rule named under *Earlier rules that this feature changes*.
 
 ## Assumptions
 
-- The last sentence is "I'm sorry, our service isn't available right now." It doesn't ask the
-  caller to call again, because a connector may send the call elsewhere. The recordings are made
-  once, checked by a person and delivered with the application.
-- The sentence after a break is spoken by the voice model in the language of the call, so the
-  English words of the issue stand for their meaning.
 - The same voices exist for both voice models, so the caller keeps the chosen voice.
-- There is no connector yet. This feature only provides the reason that one can act on.
+- There is no connector yet (PerfectThymeTech/allegro#730). This feature only provides the reason.
 - One copy of the service runs today, so it can count failures on its own.
 - Judges, simulated callers and the shortening of a long conversation keep the main model.
 
 ## Out of scope
 
+- The new start of a voice that breaks during a call, and everything it needs to know
+  (PerfectThymeTech/allegro#758).
+- A recorded or spoken last sentence, on purpose: the platform of the contact center speaks to the
+  caller (PerfectThymeTech/allegro#730).
 - A second region (PerfectThymeTech/allegro#732) and a failing database.
 - A connector that sends the call elsewhere.
-- More than one new start of the voice per call, and a third model of a kind.
-- A change back to the first model during a running call.
+- A third model of a kind.
+- A change of the voice model during a running call.

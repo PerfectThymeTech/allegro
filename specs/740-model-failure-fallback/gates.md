@@ -1,7 +1,7 @@
 ---
 feature: 740-model-failure-fallback
 issue: 740
-awaiting: human
+awaiting: agent
 clarify: in-progress
 clarify_rounds: 1
 plan: pending
@@ -45,3 +45,10 @@ as a person's answer or approval.
 - 2027-01-02 — specified from issue 740; standard evidence because the intent, the pages, the end of a call and the stored record of a call change
 - 2027-01-02 — agent decision (visual): the notice joins the existing card for things that need attention, and Test Lab gets one list for a pretended failure — both pages already have a place for this; a flow diagram is required because the order of the attempts is hard to follow in text
 - 2027-01-02 — clarify round 1: 14 questions posted
+- 2027-01-02 — scope compared on resume: the answers of round 1 move the new start of a broken voice to issue 758 and leave out the recorded sentence; the evidence track stays standard
+- 2027-01-02 — clarify round 1: 14 answered, 0 deferred
+- 2027-01-02 — agent decision Q15: a call whose voice breaks ends with the reason service not available until issue 758 — no voice is left, and the platform can act on the reason
+- 2027-01-02 — agent decision Q16: one failure is one voice start that did not work or one text request without an answer within its limit — a break, an interruption or a fault of the store says little about the model
+- 2027-01-02 — agent decision Q17: a broken model is tried last instead of never — a conversation should not end while one model might work
+- 2027-01-02 — agent decision Q18: a call keeps its first text model, and each message of a text conversation picks anew — this follows the consequences that question 11 named, and each message is a start of its own
+- 2027-01-02 — agent decision Q19: a call that ends because of the text models has no spoken goodbye — nothing could write it, and the platform speaks to the caller

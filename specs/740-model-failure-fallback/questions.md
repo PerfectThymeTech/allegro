@@ -2,7 +2,7 @@
 feature: 740-model-failure-fallback
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P757C1
 ---
 
@@ -277,3 +277,10 @@ None.
 ## Settled
 
 None.
+
+## Answers
+
+@marvinbuss answered every question in
+[one comment](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8306667040): Q1 is B,
+Q12 is "no recording for now", and every other one is A. Q3 to Q6 now count for
+PerfectThymeTech/allegro#758. The [spec](spec.md#clarifications) has each answer.
