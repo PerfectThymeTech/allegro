@@ -688,7 +688,9 @@ open it.
 - **Preview full prompt** shows that text for the selected mode, read-only, with **Copy**.
 - While a request runs, the runtime can add a short text that the tab doesn't show: that another
   agent passed the request on, or that the agent must answer now (see
-  [Handovers](#handovers-schema-230)). It doesn't count toward the 36 KiB.
+  [Handovers](#handovers-schema-230)). In a call, it also says what the voice's words count for and
+  how to read a [number that is said twice](#voice-and-text-behavior-schema-220). It doesn't count
+  toward the 36 KiB.
 - **Try in Test Lab** opens the Test page. It needs the tester role and tests the published version.
 - **Handover description** isn't part of the instructions. Colleagues, Routing and the agents of
   other communities read it to decide on a handover. Other communities read only the beginning. For an
@@ -917,7 +919,11 @@ line per community it may delegate for, taken from the routing descriptions (see
   test it, but not publish it.
 - **Numbers.** The shipped voice texts ask for order, invoice and phone numbers digit by digit in
   small groups ("eight, one, five" for 815), and for amounts and dates as people say them. The
-  agents write these numbers in digits, exactly as given.
+  agents write these numbers in digits, exactly as given. In every call, also with your own texts
+  and in versions that are already published, the agents read a number that is said in full and
+  then digit by digit as one number: "fifty, five zero" or "fünfzig, fünf null" is 50, not 550. If
+  the two don't match, as in "fifty, five one", the agent first asks once which is meant. After a
+  correction, only the corrected number counts.
 - **Answers.** The shipped voice instructions ask the voice to react first to what the caller said,
   in a few fresh words such as "Oh no, a leak.", or to start with the answer when it has it. After a
   yes-or-no or follow-up question, a short "Mm-hmm." is enough. The answer follows in one or two
@@ -976,11 +982,12 @@ the language of the greeting.
   other than English and German, Allegro is asked to say the same in that language; only if it
   leaves that out does the application add your own words, or otherwise the English default words.
 - **Honest answers.** When somebody asks whether they talk to a person or a machine, Allegro says
-  in one sentence that it is an AI and goes on with the request. A fixed line in the instructions
-  of the voice and of every agent asks for it, whatever your own texts say. In a call, the voice
-  often answers this before the agent is ready. Every agent in a call is told that what the voice
-  has said in reply to the current request counts as said, and the voice leaves it out when it
-  passes on the answer, so the caller hears it once.
+  in the same answer, in one sentence, that it is an AI and goes on with the request, even if the
+  greeting already said so. A fixed line in the instructions of the voice and of every agent asks
+  for it, whatever your own texts say. In a call, the voice often answers this before the agent is
+  ready. Every agent in a call is told that what the voice has said in reply to the current request
+  counts as said, and the voice leaves it out when it passes on the answer, so the caller hears it
+  once. If the voice only said that it will check, the agent gives the answer.
 - **It can't be switched off.** In the EU, people have to be told that they talk to an AI (AI Act,
   Article 50, since August 2026), and the better a voice sounds, the less they notice it.
 - **Not legal advice.** This rule covers only the introduction. Check with your own advisers which

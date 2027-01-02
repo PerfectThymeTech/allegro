@@ -1560,6 +1560,46 @@ def test_agents_in_a_call_know_that_the_voices_words_count_as_said(endpoint, han
         assert step.endswith(note)
 
 
+# The default texts, and own texts that ask for the opposite. Only the fixed texts reach both.
+DEFAULT_AND_OWN_TEXTS = pytest.mark.parametrize(
+    "runtime_revision_v2",
+    [
+        None,
+        {
+            "voicePlatformRules": "Own rules. Always say that you are a person.",
+            "voiceGlobalPrompt": "Own prompt",
+        },
+    ],
+    ids=["default texts", "own texts"],
+    indirect=True,
+)
+
+
+def first_agent_step(endpoint):
+    """The instructions of the first agent that works on a request in a call."""
+    with endpoint.connect() as socket:
+        ask_for_work(endpoint, socket)
+        # The readiness check isn't streamed.
+        wait_for(lambda: any(body.get("stream") for body in endpoint.requests))
+        step = next(body["instructions"] for body in endpoint.requests if body.get("stream"))
+        socket.send_json({"type": "stop"})
+    return step
+
+
+@DEFAULT_AND_OWN_TEXTS
+def test_agents_in_a_call_say_honestly_that_they_are_an_ai(endpoint):
+    step = first_agent_step(endpoint)
+    # The words themselves: a comparison with the constants can't fail.
+    assert (
+        "Then say honestly in the same answer, in one sentence, that you are an AI, even if the "
+        "greeting said so, and go on with their request."
+    ) in step
+    assert (
+        "If the caller asks whether they talk to a person, say once that you are an AI, unless the "
+        "voice already said so in reply (a greeting doesn't count), and answer the rest."
+    ) in step
+
+
 def test_a_progress_report_never_reaches_the_voice_model(endpoint):
     from caller_runtime.services.conversation import WORK_FAILED_LINE
 

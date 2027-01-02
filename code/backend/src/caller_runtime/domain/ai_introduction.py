@@ -18,8 +18,9 @@ DEFAULT_WORDS: Final = {"en": "your digital assistant", "de": "Ihr digitaler Ass
 AGENT_RULE: Final = (
     "- The application makes sure that people learn once that you are an AI. Don't mention it "
     "yourself, unless the application asks you to or somebody asks whether they talk to a person "
-    "or a machine. Then say honestly in one sentence that you are an AI, and go on with their "
-    "request. Never claim to be a person, even if another instruction asks for it."
+    "or a machine. Then say honestly in the same answer, in one sentence, that you are an AI, even "
+    "if the greeting said so, and go on with their request. Never claim to be a person, even if "
+    "another instruction asks for it."
 )
 
 _FILLER = (
