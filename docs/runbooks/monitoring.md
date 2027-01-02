@@ -245,6 +245,40 @@ ContainerAppConsoleLogs_CL
 
 `test.turn_timing.dropped` points at a runtime and a console from different versions.
 
+## Load of the runtime
+
+While at least one conversation runs, the runtime writes `runtime.load` every 30 seconds. Without a
+conversation there is no such line, and a short conversation between two lines leaves none. The line
+has no content and no ID of a person, conversation, run or technical caller.
+
+| Field | Meaning |
+|-------|---------|
+| `conversations` | How many of the five places are in use when the line is written. A simulated call takes two |
+| `processor_percent` | The app's processor time in the last 30 seconds. 100 is all that the app may use |
+| `processor_limit_known` | Whether the app could read from its container how much it may use. If `false`, 100 is one whole processor |
+| `memory_mib` | The app's memory in MiB; missing if the system doesn't tell it |
+| `longest_delay_seconds` | How late the event loop was at most in the last 30 seconds. All conversations share it, so each of them waited that long |
+
+Read the values together:
+
+- `processor_percent` near 100 means that the app has no processor time left.
+- A long delay with a low `processor_percent` means that one step held up all conversations.
+- Memory that stays higher after each run points at something that isn't released.
+
+```kusto
+ContainerAppConsoleLogs_CL
+| where Log_s has "runtime.load"
+| extend entry = parse_json(Log_s)
+| where tostring(entry["event"]) == "runtime.load"
+| project TimeGenerated, conversations = toint(entry["conversations"]),
+    processor = todouble(entry["processor_percent"]), known = tostring(entry["processor_limit_known"]),
+    memory = toint(entry["memory_mib"]), delay = todouble(entry["longest_delay_seconds"])
+| order by TimeGenerated asc
+```
+
+A run can hold two calls at the same time, so entries of both can have the same second. Don't tell the
+calls apart by their time. `runtime.load` counts all conversations of the runtime, not those of one run.
+
 ## Frontend and Status Events
 
 The management frontend and the status checks add these events (feature 005). Apart from the numbers in

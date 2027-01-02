@@ -12,6 +12,8 @@ from collections.abc import Iterable, Iterator
 from difflib import SequenceMatcher
 from typing import Any, Final
 
+from management_app.models.capabilities import shown
+
 Document = dict[str, Any]
 
 # Kind, section of the graph and the field that identifies an object in it, in reading order.
@@ -35,6 +37,7 @@ LABELS: Final = {
     "languageVoices": "Voices for single languages",
     "maxOutputTokens": "Reply length limit",
     "mcpConnectionId": "Connection",
+    "reviewedCapabilityCatalog": "Allowed tools",
     "aiIntroduction": "Introduction as an AI",
 }
 DEFAULTS: Final = {"communities": {"routable": True}}
@@ -238,6 +241,8 @@ def _lines(key: str, value: Any, names: Document) -> list[str]:
     elif value in ("Default", "None"):
         # Quotes tell this text apart from an unset or empty value.
         value = json.dumps(value)
+    if key in ("description", "reviewedCapabilityCatalog"):
+        value = shown(str(value))
     return str(value).split("\n")
 
 

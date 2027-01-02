@@ -13,14 +13,25 @@ import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
-from urllib.parse import urlsplit
 
-from jsonschema import Draft202012Validator
+from referencing.exceptions import Unresolvable
 
-from management_app.models.capabilities import ApprovedCapabilities
+from management_app.models.capabilities import (
+    RESULT_FIELDS,
+    ApprovedCapabilities,
+    allowed_offer,
+    public_destination,
+    same_offer,
+    server_identifier,
+)
 from management_app.models.configuration import ConfigurationGraph
 from management_app.models.permissions import CapabilityAttempt, PermissionAuthority
-from management_app.services.configuration_validation import GRAPH_FIELDS, encoded, invalid_schema
+from management_app.services.configuration_validation import (
+    GRAPH_FIELDS,
+    encoded,
+    fits,
+    invalid_schema,
+)
 from management_app.services.secret_detection import SecretDetector
 
 
@@ -28,35 +39,31 @@ class CapabilityInputRejected(PermissionError):
     """Input violates an approved schema; values must not be reflected in errors."""
 
 
-def public_destination(value: str) -> str:
+# Python counts these as global, but they're inner Azure, relay or special-purpose addresses.
+SPECIAL_NETWORKS = tuple(
+    ipaddress.IPv4Network(network)
+    for network in (
+        "168.63.129.16/32",
+        "192.0.0.0/24",
+        "192.31.196.0/24",
+        "192.52.193.0/24",
+        "192.88.99.0/24",
+        "192.175.48.0/24",
+    )
+)
+
+
+def public_address(value: str) -> bool:
+    """Say whether a looked-up address is public IPv4; every IPv6 form is refused."""
     try:
-        parts = urlsplit(value)
-        host = parts.hostname
-        if (
-            parts.scheme != "https"
-            or not host
-            or parts.username is not None
-            or parts.password is not None
-            or parts.fragment
-            or parts.query
-            or parts.port not in {None, 443}
-            or "\\" in value
-            or any(ord(character) < 33 for character in value)
-        ):
-            raise ValueError("unsafe_destination")
-        try:
-            address = ipaddress.ip_address(host)
-        except ValueError:
-            normalized = host.lower().rstrip(".")
-            if "." not in normalized or normalized.endswith((".localhost", ".local", ".internal")):
-                raise ValueError("unsafe_destination") from None
-            host.encode("idna")
-        else:
-            if not address.is_global:
-                raise ValueError("unsafe_destination")
-        return value
-    except TypeError, ValueError, UnicodeError:
-        raise ValueError("invalid_capability_destination") from None
+        address = ipaddress.IPv4Address(value)
+    except ValueError:
+        return False
+    return (
+        address.is_global
+        and not address.is_multicast
+        and not any(address in network for network in SPECIAL_NETWORKS)
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,11 +75,20 @@ class AuthorizedCapability:
     credential_ref: str | None = field(repr=False)
     output_allowlist: tuple[str, ...]
     _inputs: bytes = field(repr=False)
+    # Only for a server from the console: what it must still offer.
+    allowed: dict[str, Any] | None = field(default=None, repr=False)
 
     @property
     def inputs(self) -> dict[str, Any]:
         result: dict[str, Any] = json.loads(self._inputs)
         return result
+
+
+def editor_request(address: str) -> AuthorizedCapability:
+    """An editor's own request to a server, which no published version has to allow."""
+    return AuthorizedCapability(
+        "", "", address, server_identifier(address), None, RESULT_FIELDS, b"{}"
+    )
 
 
 class CapabilityPolicy:
@@ -82,8 +98,9 @@ class CapabilityPolicy:
         reviewed: ApprovedCapabilities,
         destinations: Mapping[str, str],
         detector: SecretDetector | None = None,
+        console_servers: bool = False,
     ) -> None:
-        self._reviewed = reviewed
+        self._reviewed, self._console_servers = reviewed, console_servers
         self._destinations = {key: public_destination(value) for key, value in destinations.items()}
         self._detector = detector
 
@@ -114,6 +131,9 @@ class CapabilityPolicy:
                 graph = ConfigurationGraph.model_validate(
                     {key: value for key, value in snapshot.items() if key in GRAPH_FIELDS}
                 )
+                reviewed = self._reviewed
+                if self._console_servers:
+                    reviewed = reviewed.including(snapshot)
                 agent = next(agent for agent in graph.agents if agent.agent_id == request.agent_id)
                 if (
                     agent.role != "ordinary"
@@ -134,14 +154,15 @@ class CapabilityPolicy:
                 tool = next(tool for tool in graph.tools if tool.tool_id == request.tool_id)
                 if (
                     not tool.enabled
-                    or not self._reviewed.permits_tool(tool)
-                    or request.action_id not in self._reviewed.actions(tool.tool_id)
+                    or not reviewed.permits_tool(tool)
+                    or request.action_id not in reviewed.actions(tool.tool_id)
                 ):
                     raise ValueError("denied")
                 schemas.extend((tool.input_schema, grant.allowed_input_constraints))
                 connection = None
                 output = set(tool.output_allowlist)
                 destination_ref = tool.approved_destination_ref
+                address, allowed = None, None
                 if tool.mcp_connection_id is not None:
                     connection = next(
                         item
@@ -151,7 +172,7 @@ class CapabilityPolicy:
                     if (
                         not connection.enabled
                         or connection.connection_id in authority.disabled_connection_ids
-                        or not self._reviewed.permits_connection(connection)
+                        or not reviewed.permits_connection(connection)
                     ):
                         raise ValueError("denied")
                     action = next(
@@ -162,18 +183,23 @@ class CapabilityPolicy:
                     schemas.append(action.input_schema)
                     output &= set(action.output_allowlist)
                     destination_ref = connection.approved_endpoint_ref
+                    address = connection.address
+                    if address is not None:
+                        allowed = allowed_offer(action.model_dump(mode="json", by_alias=True))
                 candidate = AuthorizedCapability(
                     tool.tool_id,
                     request.action_id,
-                    self._destinations[destination_ref],
+                    address or self._destinations[destination_ref],
                     connection.connection_id if connection else None,
                     connection.credential_ref if connection else None,
                     tuple(sorted(output)),
                     encoded(request.inputs),
+                    allowed,
                 )
                 if selected is not None and (
                     selected.destination != candidate.destination
                     or selected.connection_id != candidate.connection_id
+                    or not same_offer(selected.allowed, candidate.allowed)
                 ):
                     raise ValueError("denied")
                 selected = (
@@ -187,6 +213,7 @@ class CapabilityPolicy:
                         candidate.credential_ref,
                         tuple(sorted(set(selected.output_allowlist) & output)),
                         candidate._inputs,
+                        candidate.allowed,
                     )
                 )
             if (
@@ -198,12 +225,12 @@ class CapabilityPolicy:
             for schema in schemas:
                 if invalid_schema(schema):
                     raise ValueError("denied")
-                if not Draft202012Validator(schema).is_valid(request.inputs):
+                if not fits(schema, request.inputs):
                     raise CapabilityInputRejected("invalid_capability_input")
             return selected
         except CapabilityInputRejected:
             raise
-        except ValueError, KeyError, TypeError, StopIteration, RecursionError:
+        except ValueError, KeyError, TypeError, StopIteration, RecursionError, Unresolvable:
             raise PermissionError("capability_not_allowed") from None
 
     def filter_result(

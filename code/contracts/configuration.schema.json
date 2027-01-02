@@ -141,6 +141,47 @@
       "title": "AgentStamp",
       "type": "object"
     },
+    "AllowedTool": {
+      "additionalProperties": false,
+      "description": "What an editor allowed (schema 2.7.0): the text on the server, its mark, who and when.",
+      "properties": {
+        "description": {
+          "maxLength": 4096,
+          "title": "Description",
+          "type": "string"
+        },
+        "readOnly": {
+          "anyOf": [
+            {
+              "const": true,
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Readonly"
+        },
+        "allowedBy": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$",
+          "title": "Allowedby",
+          "type": "string"
+        },
+        "allowedAt": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+          "title": "Allowedat",
+          "type": "string"
+        }
+      },
+      "required": [
+        "description",
+        "allowedBy",
+        "allowedAt"
+      ],
+      "title": "AllowedTool",
+      "type": "object"
+    },
     "CapabilityAssignment": {
       "additionalProperties": false,
       "properties": {
@@ -531,8 +572,29 @@
           "type": "boolean"
         },
         "credentialRef": {
-          "title": "Credentialref",
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Credentialref"
+        },
+        "address": {
+          "anyOf": [
+            {
+              "maxLength": 2048,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Address"
         },
         "reviewedCapabilityCatalog": {
           "items": {
@@ -547,7 +609,6 @@
         "name",
         "approvedEndpointRef",
         "enabled",
-        "credentialRef",
         "reviewedCapabilityCatalog"
       ],
       "title": "MCPConnection",
@@ -692,6 +753,17 @@
           "const": "public",
           "title": "Classification",
           "type": "string"
+        },
+        "allowed": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AllowedTool"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -836,7 +908,8 @@
         "2.3.0",
         "2.4.0",
         "2.5.0",
-        "2.6.0"
+        "2.6.0",
+        "2.7.0"
       ],
       "title": "Schemaversion",
       "type": "string"

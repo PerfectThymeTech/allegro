@@ -271,3 +271,68 @@ class Voices:
         task = asyncio.create_task(coroutine)
         self.tasks.add(task)
         task.add_done_callback(self.tasks.discard)
+
+
+class Apart(Voices):
+    """A runtime for calls at the same time: each one is a conversation of its own.
+
+    `made` gives what a conversation says to a caller with these instructions.
+    """
+
+    def __init__(self, made):
+        super().__init__()
+        self.made, self.calls, self.most = made, [], 0
+        self._begun = {}
+
+    async def connect(self, url, **_):
+        # One task opens both sides of a call, the one of the caller first.
+        task = asyncio.current_task()
+        if url.endswith("/caller-voice"):
+            self._begun[task] = _OfOneCall(self)
+            self.calls.append(self._begun[task])
+        session = await self._begun[task].connect(url)
+        self.sessions.append(session)
+        self.most = max(self.most, len(self.open()))
+        return session
+
+    def open(self):
+        return [side for side in self.sessions if side.closed_at is None and not side.ended]
+
+    def speaking(self):
+        """The names of the callers who Allegro is in the middle of a long answer to."""
+        return {
+            call.name
+            for call in self.calls
+            if len(call.sessions) == 2 and call.allegro in self.open() and call.allegro.played > 200
+        }
+
+
+class _OfOneCall(Voices):
+    def __init__(self, runtime):
+        super().__init__()
+        self.runtime, self.name, self.actors, self.moment = runtime, None, [], None
+
+    async def greet(self):
+        if self.moment:
+            await self.moment(SimpleNamespace(voices=self))
+        else:
+            await super().greet()
+
+    def begin(self, session):
+        if session.simulated:
+            self.name = json.loads(session.start["caller"])["instructions"]
+            for field, value in self.runtime.made(self.name).items():
+                setattr(self, field, value)
+        actor = json.loads(session.start["permit"])["actorId"]
+        # Like the runtime, which lets each identity have one session at a time.
+        used = [
+            name
+            for call in self.runtime.calls
+            for name, side in call.actors
+            if side in self.runtime.open()
+        ]
+        self.actors.append((actor, session))
+        if actor in used:
+            session.put("error", code="identity_busy")
+            return
+        super().begin(session)

@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient
 from caller_runtime.adapters.foundry_judge import Tokens
 from caller_runtime.services import conversation_summary
 from caller_runtime.services.conversation import ConversationExecutor
+from tests.contract.test_permit_vector import CONTRACT
 from tests.doubles import LOOKUP, ContainerDouble, answer_lookup, parse_sse
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
 from tests.record_doubles import RecordStore
@@ -358,6 +359,13 @@ def test_voice_permit_is_forbidden_on_the_text_endpoint(endpoint):
     response = endpoint.post(1, mode="speech")
     assert response.status_code == 403
     assert response.json() == {"error": {"code": "forbidden", "reason": "mode_mismatch"}}
+    assert not endpoint.requests and not endpoint.history.records
+
+
+@pytest.mark.parametrize("actor", CONTRACT["CALLER_IDENTITIES"])
+def test_an_identity_of_a_simulated_caller_has_no_text_conversation(endpoint, actor):
+    response = endpoint.post(1, actor=actor)
+    assert response.status_code == 401 and error_of(response)["reason"] == "permit_invalid"
     assert not endpoint.requests and not endpoint.history.records
 
 
