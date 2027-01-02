@@ -1,9 +1,9 @@
 ---
 feature: 764-tool-failure-goes-on
 issue: 764
-awaiting: agent
+awaiting: human
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2027-01-02 — specified from issue 764. Its start condition is met, because issue 723 is merged. Issue 170, the tools that change something, is still open
+- 2027-01-02 — clarify round 1: 3 questions posted as P764C1, about the time kept free for the answer, the kinds of failure that are covered, and reading after an unclear change
