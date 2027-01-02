@@ -8,6 +8,7 @@ import pytest
 from reflex.istate.data import RouterData
 
 from management_app.page_registry import LEGACY, V2
+from management_app.services.brand_voice import STYLE_EXAMPLES
 from management_app.services.default_prompts import SHIPPED
 from management_app.state.settings import (
     SECTION_FIELDS,
@@ -478,6 +479,33 @@ def test_a_refused_word_is_named_by_its_row_and_nothing_typed_is_lost(
         assert [row["word"] for row in state.pronunciations] == ["Nuvia", "Brisa"]
         assert "ntry 2" in state.field_errors["pronunciations"]
         assert state.section == "voice" and state.dirty
+
+    asyncio.run(scenario())
+
+
+def test_a_style_is_written_or_taken_from_an_example_and_published(
+    monkeypatch, configuration_graph
+) -> None:
+    mock_settings_load(monkeypatch, {"speakingStyle": "Calm."})
+    state = SettingsState(_reflex_internal_init=True)
+
+    async def scenario() -> None:
+        await drain(SettingsState.load.fn(state))
+        sent = mock_publication(monkeypatch, state, configuration_graph, [])
+        assert (state.speaking_style, state.style_length) == ("Calm.", 5)
+        shown = state.reset_id
+        SettingsState.set_speaking_style.fn(state, "  Warm,\ncalm. ")
+        # Typing never replaces the text in the field; an example does.
+        assert (state.style_length, state.reset_id, state.dirty) == (11, shown, True)
+        await drain(SettingsState.publish.fn(state))
+        for example in STYLE_EXAMPLES:
+            shown = state.reset_id
+            SettingsState.set_speaking_style.fn(state, example, True)
+            assert (state.speaking_style, state.reset_id) == (example, shown + 1)
+        SettingsState.set_speaking_style.fn(state, " ")
+        await drain(SettingsState.publish.fn(state))
+        assert sent[0]["conversationSettings"]["speakingStyle"] == "Warm, calm."
+        assert "conversationSettings" not in sent[1]
 
     asyncio.run(scenario())
 

@@ -536,6 +536,10 @@ class SettingsState(rx.State):
         return list(dict.fromkeys([*self.languages, *used]))
 
     @rx.var
+    def style_length(self) -> int:
+        return len(" ".join(self.speaking_style.split()))
+
+    @rx.var
     def word_limit(self) -> int:
         """How many words fit beside the voice text and the style as they are on the page."""
         texts = {"voiceInstructions": self._overrides.get("voiceInstructions")}
@@ -800,6 +804,12 @@ class SettingsState(rx.State):
         """Back to the default words: the field is removed from the published settings."""
         self.introduction, self.message, self.dirty = "", "", True
         self.reset_id += 1
+
+    @rx.event
+    def set_speaking_style(self, value: str, example: bool = False) -> None:
+        """What was typed, or an example, which also has to fill the field."""
+        self.speaking_style, self.message, self.dirty = value, "", True
+        self.reset_id += example
 
     @rx.event
     def add_word(self) -> None:

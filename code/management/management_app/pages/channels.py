@@ -22,6 +22,7 @@ from management_app.components.service_health import service_health
 from management_app.components.states import inline_notice
 from management_app.components.voice_sample import voice_sample
 from management_app.pages.community_agent import NOTICE_SECONDS
+from management_app.services.brand_voice import STYLE_EXAMPLES, STYLE_LIMIT
 from management_app.services.default_prompts import TEXT_LIMITS
 from management_app.state.settings import (
     ADD_WORD,
@@ -577,6 +578,44 @@ def _receiver(symbol: IconName, name: str, family: str, note: str, *layers: Any)
     )
 
 
+def _speaking_style() -> rx.Component:
+    return card(
+        rx.el.div(
+            text_field(
+                "channels-speakingStyle",
+                "How the brand speaks",
+                textarea(
+                    STATE.speaking_style,
+                    mode="prose",
+                    on_change=lambda value, _edit, _reset: STATE.set_speaking_style(value),
+                    reset_id=STATE.reset_id,
+                    read_only=STATE.read_only,
+                ),
+                chip=_marks("speakingStyle"),
+                hint="The tone of the voice in every call. It can't change the voice's rules.",
+                error=_error_text("speakingStyle"),
+            ),
+            rx.el.p(f"{STATE.style_length} of {STYLE_LIMIT} characters", style=MUTED),
+            rx.el.div(
+                *(
+                    button(
+                        text,
+                        size="sm",
+                        on_click=STATE.set_speaking_style(text, True),
+                        disabled=STATE.read_only,
+                    )
+                    for text in STYLE_EXAMPLES
+                ),
+                role="group",
+                aria_label="Examples",
+                style=ROW,
+            ),
+            style={"display": "grid", "gap": var("v-10")},
+        ),
+        title=SETTING_LABELS["speakingStyle"],
+    )
+
+
 def _voice_explainer() -> rx.Component:
     return card(
         rx.el.div(
@@ -586,7 +625,8 @@ def _voice_explainer() -> rx.Component:
                 "voice",
                 "Listens, speaks and manages turn-taking. It never sees the agents' instructions.",
                 _layer("A", SETTING_LABELS["voiceInstructions"], "this page"),
-                _layer("B", "What each community handles", "Studio"),
+                _layer("B", "Speaking style and pronunciation", "this page"),
+                _layer("C", "What each community handles", "Studio"),
             ),
             rx.el.p(
                 icon("i-handover", size=14),
@@ -637,6 +677,7 @@ def _voice_section() -> rx.Component:
         rx.fragment(
             _voices(),
             rx.el.div(_pronunciation(), container="words / inline-size", min_width="0"),
+            _speaking_style(),
             _languages(),
             _timing(),
             _text(

@@ -5,6 +5,7 @@ import re
 import pytest
 from playwright.sync_api import Browser, Locator, Page, Route, expect
 
+from management_app.services.brand_voice import STYLE_EXAMPLES
 from management_app.services.configuration_validation import GRAPH_FIELDS as PUBLISHED_FIELDS
 from tests.browser.test_overview import HEALTHY, expect_states, health, refresh
 from tests.browser.test_releases import check_axe
@@ -14,7 +15,7 @@ from tests.conftest import EXPECT_TIMEOUT_MS
 
 pytestmark = pytest.mark.browser
 
-USERS = tuple(f"channels-{number}" for number in range(1, 36))
+USERS = tuple(f"channels-{number}" for number in range(1, 38))
 DISPLAY = {
     "code": "INT",
     "name": "Synthetic test",
@@ -324,7 +325,11 @@ def test_voice_and_text_explain_the_order_of_the_instruction_layers(channels: Pa
     explainer = page.get_by_role("heading", name="How a voice turn is built", exact=True)
     expect(explainer).to_be_visible()
     expect(page.locator("section[aria-label='Frontend model'] li")).to_contain_text(
-        ["Frontend model instructions", "What each community handles"]
+        [
+            "Frontend model instructions",
+            "Speaking style and pronunciation",
+            "What each community handles",
+        ]
     )
     expect(page.locator("section[aria-label='Backend agent'] li")).to_contain_text(
         ["Voice platform rules", "Voice global prompt", "Agent prompt", "Voice addition"]
@@ -995,6 +1000,47 @@ def test_words_are_added_changed_and_removed_by_keyboard(channels: Page, service
     ]
 
 
+def test_an_example_of_the_style_is_chosen_changed_and_published(channels: Page, service) -> None:
+    page = channels
+    style = page.get_by_role("textbox", name="How the brand speaks", exact=True)
+    examples = page.get_by_role("group", name="Examples").get_by_role("button")
+    expect(examples).to_have_text(list(STYLE_EXAMPLES))
+    for number, text in enumerate(STYLE_EXAMPLES):
+        examples.nth(number).click()
+        expect(style).to_have_value(text)
+        expect(page.get_by_text(f"{len(text)} of 300 characters", exact=True)).to_be_visible()
+    tab_to(page, style, "Shift+Tab")
+    page.keyboard.press("ControlOrMeta+a")
+    page.keyboard.type("Warm and brief.")
+    expect(page.get_by_text("15 of 300 characters", exact=True)).to_be_visible()
+    check_axe(page)
+    publish(page)
+    published(page)
+    expect(style).to_have_value("Warm and brief.")
+    assert settings(service)["speakingStyle"] == "Warm and brief."
+
+
+@pytest.mark.parametrize("refused", ["x" * 301, " ".join(("Bearer", "a1B2c3D4" * 4))])
+def test_a_refused_style_has_one_sentence_under_the_field(
+    channels: Page, service, refused: str
+) -> None:
+    page = channels
+    before = settings(service).get("speakingStyle")
+    style = page.get_by_role("textbox", name="How the brand speaks", exact=True)
+    style.fill(refused)
+    expect(page.get_by_text(f"{len(refused)} of 300 characters", exact=True)).to_be_visible()
+    publish(page)
+    expect(style).to_have_attribute("aria-invalid", "true")
+    sentence = style.evaluate(
+        """node => node.getAttribute("aria-describedby").split(" ")
+            .map(id => document.getElementById(id)).filter(node => node?.matches(".allegro-error"))
+            .map(node => node.textContent).join("|")"""
+    )
+    assert sentence.count(".") >= 1 and "|" not in sentence and refused not in sentence
+    expect(style).to_have_value(refused)
+    assert settings(service).get("speakingStyle") == before
+
+
 def test_a_full_list_takes_no_more_words_until_one_is_removed(browser: Browser, service) -> None:
     store(service, pronunciations=words(50))
     context, page = open_page(browser, service, next(service["unused"]), "/channels")
@@ -1035,7 +1081,7 @@ def test_the_words_are_readable_and_fit_in_both_themes(
 
 
 def test_unreachable_service_makes_every_section_read_only(browser: Browser, service) -> None:
-    store(service, pronunciations=words(1))
+    store(service, pronunciations=words(1), speakingStyle=STYLE_EXAMPLES[0])
     status(service, "down")
     context, page = open_page(browser, service, next(service["unused"]), "/channels")
     try:
@@ -1048,6 +1094,11 @@ def test_unreachable_service_makes_every_section_read_only(browser: Browser, ser
         card = group(page, "Pronunciation")
         expect(card.get_by_role("textbox", name="How to say Nuvia 1")).not_to_be_editable()
         for control in card.locator("select, button").all():
+            expect(control).to_be_disabled()
+        style = page.get_by_role("textbox", name="How the brand speaks", exact=True)
+        expect(style).to_have_value(STYLE_EXAMPLES[0])
+        expect(style).not_to_be_editable()
+        for control in page.get_by_role("group", name="Examples").get_by_role("button").all():
             expect(control).to_be_disabled()
         section(page, "Text").click()
         limit = page.get_by_label("Reply length limit (tokens)", exact=True)

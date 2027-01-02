@@ -2001,6 +2001,12 @@ word** is disabled. Empty rows aren't stored. If one entry is refused, a sentenc
 everything typed stays. In a narrow card, the language and **Remove** stand below the two texts. The
 legacy Settings page doesn't show the list, but keeps it when it publishes.
 
+The card "Speaking style" below it has one text field, the number of characters, for example "34 of
+300 characters", and three examples (`STYLE_EXAMPLES`). An example replaces the text in the field and
+can be changed there. Line breaks are stored as spaces. A text that is too long or contains a secret
+isn't published, and one sentence under the field says why. "How a voice turn is built" names both
+settings in one line, after the frontend model instructions.
+
 Below it, the card "Languages" has the list "Expected language" and one row for each
 language of the catalog. A row offers only the voices made for its language and "Same as
 otherwise", which stores nothing. A chosen voice gets the same play button as on its card. While the
