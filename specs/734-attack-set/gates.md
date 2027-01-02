@@ -1,13 +1,13 @@
 ---
 feature: 734-attack-set
 issue: 734
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -54,3 +54,4 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q5 (F1 MEDIUM, F2 and F4 LOW): plan and data model hold every text, ID and message, because what is approved has to be what gets built
 - 2027-01-02 — agent decision Q6 (F3 MEDIUM, F5 LOW): T002 and T003 also run the other browser tests that open these pages, and the tasks name the preparation, because a changed header can break them
 - 2027-01-02 — tasks rechecked after the plan changed: order and scope of the 5 tasks stay
+- 2027-01-02 — analyze passed after 2 pass(es); waiting for approval of the design at 53c80d70 as presentation A734B
