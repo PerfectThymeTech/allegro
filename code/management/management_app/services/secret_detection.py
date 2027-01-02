@@ -18,8 +18,7 @@ from management_app.models.configuration import ConfigurationGraph
 RULE_IDS = frozenset(
     {"private_key_pem", "uri_userinfo", "connection_string", "sas_signature", "bearer_token"}
 )
-# It begins only where such letters begin: else a long text without spaces takes seconds.
-URI = re.compile(r"(?<![a-z0-9+.-])[0-9+.-]*([a-z][a-z0-9+.-]*://[^\s<>\"']+)", re.IGNORECASE)
+URI = re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s<>\"']+", re.IGNORECASE)
 FIELD = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,63}$")
 PATH_SCHEMA = ConfigurationGraph.model_json_schema(by_alias=True)
 KNOWN_FIELDS = frozenset(
@@ -95,9 +94,9 @@ class SecretDetector:
     def text(self, value: str, path: str) -> list[Issue]:
         matched = {rule for rule, pattern in self.patterns.items() if pattern.search(value)}
         issues: list[Issue] = []
-        for uri in URI.findall(value):
+        for match in URI.finditer(value):
             try:
-                parts = urlsplit(uri)
+                parts = urlsplit(match.group())
                 if parts.username is not None or parts.password is not None:
                     matched.add("uri_userinfo")
                 if any(
@@ -106,9 +105,9 @@ class SecretDetector:
                 ):
                     matched.add("sas_signature")
                 if parts.scheme == "secret":
-                    issues.extend(self.reference(uri, path))
+                    issues.extend(self.reference(match.group(), path))
             except ValueError:
-                if "@" in uri:
+                if "@" in match.group():
                     matched.add("uri_userinfo")
         issues.extend(
             self.issue(path, "credential_literal_prohibited", rule) for rule in sorted(matched)
