@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -54,4 +54,11 @@ as a person's answer or approval.
 - 2027-01-02 — plan created or updated
 - 2027-01-02 — trial counted again: 348 new and 30 removed lines of product code in 24 files, limit 350
 - 2027-01-02 — independent security and privacy review of the design: 1 high, 3 medium and 4 low findings, all closed after the fixes, verdict acceptable
+- 2027-01-02 — tasks created or updated
+- 2027-01-02 — analyze pass 1 at b7102e89: 4 findings, F1 and F2 medium, F3 and F4 low, all settled as agent decisions
+- 2027-01-02 — agent decision Q7 (F1, MEDIUM): the plan names owner, planned proof and activation checkpoint 176 for the deferred reviews, and that the feature has no switch of its own — constitution X asks for it
+- 2027-01-02 — agent decision Q8 (F2, MEDIUM): both applications test the signed caller against the same data in code/contracts/permit_vector.py — they cannot import each other
+- 2027-01-02 — agent decision Q9 (F3, LOW): the test of the signed start also looks at the audit record — FR-012 names it
+- 2027-01-02 — agent decision Q10 (F4, LOW): the plan no longer counts the finished tasks of 729 — the number goes out of date
+- 2027-01-02 — plan created or updated
 - 2027-01-02 — tasks created or updated

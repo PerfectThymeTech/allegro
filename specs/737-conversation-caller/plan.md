@@ -22,8 +22,7 @@ conversations and details stay in Cosmos DB, hosting stays in Azure Container Ap
 framework, store, dependency or Azure resource.
 
 **Starts after #121 (#729) is merged.** Both change the start of a conversation. The trial below is
-built on the current state of #729, which has 4 of 8 tasks done. Before the first task, the merged code
-is compared with it.
+built on an unfinished state of #729. Before the first task, the merged code is compared with it.
 
 ## New lines of product code
 
@@ -152,12 +151,15 @@ Before design: no violation. After design: no violation.
 - Security and privacy (II, X): the track is high-risk, so each affected owner has to review the design
   before the approval, or a person defers that explicitly with the approval. Done: the review by an
   independent agent, with all findings closed. **The approval is asked to defer the reviews by the
-  owners for security and privacy.** Why that is allowed: the feature can be reverted, and merging
-  switches nothing on, because `int` runs the images whose tags are pinned in
-  `code/infra/environments/int/int.tfvars.json`, and this feature doesn't change them. Due before the
-  merge: the independent review of the real code (T007). Due before the change of these tags: a review
-  agent without a part in the work, under the rule *One person in `int`*. Due before other people,
-  real callers or another environment: the owners' review in #297.
+  owners for security and privacy.** Owner of both is the maintainer, @marvinbuss. Why that is allowed:
+  the feature can be undone by reverting the pull request, and merging switches nothing on, because
+  `int` runs the images whose tags are pinned in `code/infra/environments/int/int.tfvars.json`, and the
+  workflows that deploy start only by hand. Planned proof before the merge: this pull request changes
+  nothing in `code/infra`, and the tests show that nothing changes without a caller. The feature has no
+  switch of its own: the separate change of the image tags, tracked in #176, makes **Calls as** visible.
+  Due before the merge: the independent review of the real code (T007). Due before the change of the
+  tags: a review agent without a part in the work, under the rule *One person in `int`*. Due before
+  other people, real callers or another environment: the owners' review in #297.
 - Agent behavior (XVIII): due before the release. The instructions change only with a caller. The
   evaluation runs can't name one (out of scope), so the conversations with their pass criteria in the
   [quickstart](quickstart.md#by-hand-in-int) are done by hand and linked in the pull request.
@@ -172,4 +174,5 @@ Before design: no violation. After design: no violation.
 ## Project Structure
 
 New: `components/lab_caller.py` and the tests named in the [quickstart](quickstart.md). Changed: the
-files in the table, the published schema with its README, and the documents named in the tasks.
+files in the table, the published schema with its README, the shared test data in
+`code/contracts/permit_vector.py`, and the documents named in the tasks.
