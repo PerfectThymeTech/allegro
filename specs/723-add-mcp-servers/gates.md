@@ -4,7 +4,7 @@ issue: 723
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -50,3 +50,4 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q6: a blocked server or tool can't be tried either — the strict reading of the rule that blocks stop every call
 - 2027-01-02 — scope reassessed: the answers stay within issue 723 and add no new impact; nothing was approved or built before
 - 2027-01-02 — clarify rescan after round 1: no question left; function, data, interface, limits, failures, privacy and terms are clear
+- 2027-01-02 — plan written with the new lines for each file, about 900 together, and a section in plain words on how an address is checked; the independent review of that section is running
