@@ -179,7 +179,7 @@ def test_a_client_that_leaves_during_a_tool_causes_no_error(endpoint, slow_tool,
     assert "test.session" in logged and "test.work.failure" not in logged
 
 
-def test_a_failed_tool_ends_before_the_error(endpoint, monkeypatch):
+def test_a_failed_tool_ends_before_the_answer(endpoint, monkeypatch):
     async def capability(self, *args, **kwargs):
         raise RuntimeError("capability_unavailable")
 
@@ -187,7 +187,9 @@ def test_a_failed_tool_ends_before_the_error(endpoint, monkeypatch):
     endpoint.controls["wire_actions"] = [HANDOVER, CALL]
     events = parse_sse(endpoint.post(1, settings=ASK).text)
     assert statuses(events) == [STARTED, ENDED]
-    assert events[-2] == ENDED and events[-1][0] == "error"
+    kinds = [kind for kind, _ in events]
+    assert "error" not in kinds and "text.completed" in kinds
+    assert events.index(ENDED) < kinds.index("text.delta")
 
 
 def test_the_failure_of_a_tool_counts_when_its_end_cannot_be_sent(text_execution_case, monkeypatch):
@@ -196,7 +198,7 @@ def test_the_failure_of_a_tool_counts_when_its_end_cannot_be_sent(text_execution
 
     monkeypatch.setattr(ConversationPolicy, "capability", capability)
     setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
-    tried, causes = [], []
+    tried = []
 
     async def full(event):
         if event["type"] == "tool.status":
@@ -209,26 +211,17 @@ def test_the_failure_of_a_tool_counts_when_its_end_cannot_be_sent(text_execution
         controller = await setup()
         controller.capability_client = object()
         controller.tool_status = True
-        execute = controller._execute
-
-        async def watched(item, emit):
-            try:
-                await execute(item, emit)
-            except Exception as error:
-                # The agents' library wraps whatever a tool raises.
-                causes.append(str(error.__cause__))
-                raise
-
-        monkeypatch.setattr(controller, "_execute", watched)
         controls["wire_actions"] = [CALL]
         await controller.submit_text("text-1", "Synthetic order question")
         await controller.process_next(emit=full)
+        results = [entry for entry in controller.history.entries if entry.kind == "tool_result"]
         await controller.close()
+        return results
 
-    asyncio.run(scenario())
+    (result,) = asyncio.run(scenario())
     assert tried == ["started", "ended"]
-    assert messages[-1]["type"] == "error"
-    assert causes == ["capability_unavailable"]
+    assert messages[-1]["type"] == "text.completed"
+    assert result.content.startswith("failed: capability_unavailable. ")
 
 
 def test_a_voice_call_accepts_the_setting_and_sends_no_such_event(voice_endpoint, monkeypatch):

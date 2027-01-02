@@ -4,7 +4,9 @@ Input: the active session slot, a tool id, an action and arguments. The runtime 
 enabled, read-only, public tools granted to the active ordinary agent and validates the arguments
 against the tool and grant schemas before any request. Management re-checks current authority, so
 this is not the permission decision. Each attempt is recorded before dispatch and settled after,
-with zero retries; failures surface as fixed codes without response content.
+with zero retries; failures surface as fixed codes without response content. A failed attempt of a
+read-only tool is closed as "no answer"; that of any other tool stays open, so that no tool of this
+session is called while the outcome is unknown.
 """
 
 import asyncio
@@ -12,6 +14,7 @@ import hashlib
 import json
 import math
 from collections.abc import Callable
+from contextlib import suppress
 from datetime import datetime
 from typing import Any
 from urllib.parse import urlsplit
@@ -79,11 +82,24 @@ class ConversationCapabilityClient:
         self._credential, self._admission, self._utc_now = credential, admission, utc_now
         self._transport = transport
         self._settlement_observer = settlement_observer
+        # The failed attempt that is being closed.
+        self._closing: tuple[AttemptIntent, str, asyncio.Task[None]] | None = None
+        # A tool that changes something was called, and its result never arrived.
+        self._unclear = False
 
     async def _settle(self, intent: AttemptIntent, reference: str) -> None:
         if self._settlement_observer is not None:
             self._settlement_observer.record(intent, reference)
         await self._admission.settle_attempt(intent, settlement_ref=reference)
+
+    def _close(self, intent: AttemptIntent, reference: str) -> None:
+        """Close a failed attempt in its own task; the next call waits for it or tries again."""
+
+        async def settle() -> None:
+            with suppress(Exception):
+                await self._settle(intent, reference)
+
+        self._closing = intent, reference, self._admission.finish_unsent(settle())
 
     @staticmethod
     def _select(
@@ -92,7 +108,8 @@ class ConversationCapabilityClient:
         tool_id: str,
         action_id: str,
         inputs: dict[str, Any],
-    ) -> set[str]:
+    ) -> tuple[set[str], bool]:
+        """The result fields that the agent may see, and whether the tool only reads."""
         try:
             graph = snapshot.for_runtime()
             agent = next(
@@ -143,7 +160,7 @@ class ConversationCapabilityClient:
                 Draft202012Validator.check_schema(schema)
                 if not Draft202012Validator(schema, registry=Registry()).is_valid(inputs):
                     raise ValueError("denied")
-            return output
+            return output, tool["effect"] == "read_only"
         except Exception:
             raise PermissionError("capability_not_allowed") from None
 
@@ -157,8 +174,10 @@ class ConversationCapabilityClient:
         inputs: dict[str, Any],
         work: WorkBudget,
     ) -> dict[str, Any]:
+        opened: AttemptIntent | None = None
+        reads, reference = True, "no-answer-" + uuid4().hex
         try:
-            output = self._select(snapshot, slot, tool_id, action_id, inputs)
+            output, reads = self._select(snapshot, slot, tool_id, action_id, inputs)
             if slot.revision_id != snapshot.revision_id or slot.policy_hash != snapshot.policy_hash:
                 raise PermissionError("capability_not_allowed")
             remaining = (work.work_deadline_utc - self._utc_now()).total_seconds()
@@ -181,6 +200,8 @@ class ConversationCapabilityClient:
             if len(content) > 64 * 1024:
                 raise PermissionError("invalid_capability_input")
             async with asyncio.timeout_at(deadline):
+                if self._closing is not None:
+                    await asyncio.wait({self._closing[2]})
                 current = await self._admission.check_output(
                     slot.session_id, slot.owner_epoch, generation=slot.generation
                 )
@@ -189,15 +210,19 @@ class ConversationCapabilityClient:
                     or current.agent_epoch != slot.agent_epoch
                 ):
                     raise PermissionError("stale_agent_epoch")
-                if (
+                if self._unclear or (
                     current.resources["capability"].attempted
                     != current.resources["capability"].settled
                 ):
-                    raise PermissionError("capability_outcome_unknown")
+                    if self._closing is None:
+                        raise PermissionError("capability_outcome_unknown")
+                    self._close(*self._closing[:2])
+                    raise RuntimeError("capability_unavailable")
+                self._closing = None
                 token = await self._credential.get_token(f"api://{self._audience}/.default")
                 if not token.token or token.expires_on <= work.work_deadline_utc.timestamp():
                     raise PermissionError("capability_token_expired")
-                intent = await self._admission.begin_attempt(
+                intent = opened = await self._admission.begin_attempt(
                     slot.session_id,
                     slot.owner_epoch,
                     kind="capability",
@@ -205,6 +230,7 @@ class ConversationCapabilityClient:
                     generation=slot.generation,
                     work=work,
                 )
+                self._unclear = not reads
 
                 async def dispatch() -> tuple[int, bytes]:
                     async with httpx.AsyncClient(
@@ -237,10 +263,12 @@ class ConversationCapabilityClient:
 
                 status, body = await self._admission.perform(intent, dispatch, work=work)
                 if status in {401, 403, 413, 422}:
-                    await self._settle(intent, "denied-" + uuid4().hex)
+                    reference = "denied-" + uuid4().hex
+                    await self._settle(intent, reference)
+                    opened, self._unclear = None, False
                     raise PermissionError("capability_not_allowed")
                 if status == 504:
-                    # Management's gateway deadline; the attempt stays unsettled, so no replay.
+                    # Management's gateway deadline.
                     raise TimeoutError("capability_gateway_deadline")
                 if status != 200:
                     raise RuntimeError("capability_outcome_unknown")
@@ -266,20 +294,29 @@ class ConversationCapabilityClient:
                     )
                 ):
                     raise ValueError("invalid_capability_response")
-                await self._settle(intent, "completed-" + uuid4().hex)
+                reference = "completed-" + uuid4().hex
+                await self._settle(intent, reference)
                 if self._utc_now() >= work.work_deadline_utc:
                     raise TimeoutError("work_deadline_exceeded")
                 await self._admission.check_output(
                     slot.session_id, slot.owner_epoch, generation=slot.generation
                 )
+                self._unclear = False
                 return dict(result["result"])
-        except PermissionError:
+        except asyncio.CancelledError:
+            if opened is not None and reads:
+                self._close(opened, reference)
             raise
-        except TimeoutError, httpx.TimeoutException:
-            raise CapabilityTimeout("capability_unavailable") from None
-        except AdmissionError as error:
-            if error.code == "work_deadline_exceeded":
-                raise CapabilityTimeout("capability_unavailable") from None
-            raise RuntimeError("capability_unavailable") from None
-        except Exception:
-            raise RuntimeError("capability_unavailable") from None
+        except Exception as error:
+            code = "capability_unavailable"
+            if opened is not None and reads:
+                self._close(opened, reference)
+            elif opened is not None:
+                code = "capability_outcome_unknown"
+            elif isinstance(error, PermissionError):
+                raise
+            late = isinstance(error, (TimeoutError, httpx.TimeoutException)) or (
+                isinstance(error, (AdmissionError, PermissionError))
+                and error.args[:1] == ("work_deadline_exceeded",)
+            )
+            raise (CapabilityTimeout if late else RuntimeError)(code) from None
