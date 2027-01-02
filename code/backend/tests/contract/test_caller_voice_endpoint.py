@@ -206,6 +206,13 @@ def logged(endpoint):
     return line["outcome"], line["reason_code"]
 
 
+def caused(endpoint):
+    """The cause that the one event of a call names, if it has one."""
+    events = endpoint.client.app.state.telemetry.events
+    (line,) = [e for e in events if e["event"] == "evaluation.caller_voice"]
+    return line.get("cause")
+
+
 def released(endpoint):
     wait_for(lambda: not authority_slots(endpoint), timeout=10)
     assert endpoint.provider_sockets[-1].closed
@@ -604,8 +611,24 @@ def test_the_longest_messages_are_accepted_and_longer_ones_refused(endpoint, ask
     released(endpoint)
 
 
-@pytest.mark.parametrize("cause", ["answer", "silent", "lost", "sound", "two_turns", "voice"])
-def test_every_failure_frees_the_place(endpoint, asked, cause, monkeypatch):
+@pytest.mark.parametrize(
+    ("cause", "named"),
+    [
+        ("answer", "caller_failed"),
+        ("no_sound", "caller_silent"),
+        ("silent", "browser"),
+        ("lost", "browser"),
+        ("sound", "other"),
+        ("two_turns", "other"),
+        ("voice", "live_connection"),
+        ("sending", "live_connection"),
+    ],
+)
+def test_every_failure_frees_the_place_and_names_its_cause(
+    endpoint, asked, cause, named, monkeypatch
+):
+    if cause == "no_sound":
+        monkeypatch.setattr(caller_voice, "SOUND_SECONDS", 0.1)
     if cause == "silent":
         monkeypatch.setattr(caller_voice, "CLIENT_SILENCE_SECONDS", 0.2)
     if cause == "answer":
@@ -628,8 +651,18 @@ def test_every_failure_frees_the_place(endpoint, asked, cause, monkeypatch):
         elif cause == "voice":
             provider_event(endpoint, {"type": "error", "error": {"type": "server_error"}})
             until(socket, "error")
+        elif cause == "sending":
+            endpoint.provider_sockets[0].send = AsyncMock(side_effect=OSError("private detail"))
+            until(socket, "error")
+        elif cause == "no_sound":
+            turn(socket, ready)
+            until(socket, "turn")
+            turn(socket, ready, 2)
+            assert until(socket, "error")["reason"] == "caller_silent"
     released(endpoint)
     assert logged(endpoint) == ("failure", "disconnected" if cause == "lost" else "failed")
+    assert caused(endpoint) == named
+    assert "private detail" not in str(endpoint.client.app.state.telemetry.events)
 
 
 GOOD = json.dumps({"message": WORDS, "next": "go_on", "interruptNext": False})
@@ -666,6 +699,7 @@ def test_the_model_is_asked_once_more_before_the_call_ends(
             assert until(socket, "error")["reason"] == "caller_failed"
     released(endpoint)
     assert logged(endpoint) == (("success", "stopped") if goes_on else ("failure", "failed"))
+    assert caused(endpoint) == (None if goes_on else "caller_failed")
     assert len(requests) == sent
     for _, document in requests:
         assert json.loads(document)["conversation"] == [{"speaker": "agent", "text": "Hello"}]
@@ -766,6 +800,7 @@ def test_a_regular_ending_stays_when_the_console_is_gone_before_ended(endpoint, 
         end(endpoint, socket, ready, result)
         released(endpoint)
     assert logged(endpoint) == ("success", result)
+    assert caused(endpoint) is None
 
 
 @pytest.mark.parametrize("result", ["stopped", "time_limit"])
@@ -782,6 +817,7 @@ def test_a_slow_goodbye_still_closes_normally(endpoint, result):
     assert (closed.value.code, closed.value.reason) == (1000, result)
     released(endpoint)
     assert logged(endpoint) == ("success", result)
+    assert caused(endpoint) is None
 
 
 def test_a_regular_ending_stays_when_the_runtime_stops_during_the_goodbye(endpoint):
@@ -820,6 +856,7 @@ def test_a_call_that_is_cancelled_before_the_goodbye_is_still_a_failure(endpoint
         assert closing.wait(10)
     released(endpoint)
     assert logged(endpoint) == ("failure", "disconnected")
+    assert caused(endpoint) == "browser"
 
 
 def test_a_silent_caller_stays_connected_and_the_call_ends_at_ten_minutes(endpoint, monkeypatch):

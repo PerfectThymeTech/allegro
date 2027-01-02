@@ -169,6 +169,7 @@ def create_router(
         longest_start: float | None = None
         refusal: str | None = None
         failure: str | None = None
+        cause: str | None = None
         saying_goodbye = False
 
         def opened() -> None:
@@ -483,10 +484,10 @@ def create_router(
             with suppress(Exception):
                 await socket.close(code=1000, reason=result)
         except WebSocketDisconnect:
-            result, failure = "disconnected", "browser"
+            result, failure, cause = "disconnected", "browser", "browser"
         except asyncio.CancelledError:
             if not saying_goodbye:
-                result, failure = "disconnected", "browser"
+                result, failure, cause = "disconnected", "browser", "browser"
             raise
         except Exception as raised:
             error: Exception = raised
@@ -495,6 +496,7 @@ def create_router(
                 error = PermissionError("live_unavailable")
             code = error.args[0] if error.args and isinstance(error.args[0], str) else "other"
             failure = slot_failure(error.code if isinstance(error, AdmissionError) else code)
+            cause = code if code in {"caller_silent", "caller_failed"} else failure
             result = "refused" if session is None else "failed"
             if code == "caller_failed":
                 refusal = error.args[1]
@@ -535,7 +537,8 @@ def create_router(
                                 if longest_start is None
                                 else {"longest_start_seconds": round(longest_start, 1)}
                             )
-                            | ({} if refusal is None else {"refusal": refusal}),
+                            | ({} if refusal is None else {"refusal": refusal})
+                            | ({} if cause is None else {"cause": cause}),
                         )
                 if closing is not None:
                     await asyncio.shield(closing)

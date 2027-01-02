@@ -38,7 +38,7 @@ other failure is repeated.
 
 **Independent test**: The tests of T004.
 
-- [ ] T004 [US4] Write the cause (FR-009, FR-010) from `code/backend/src/caller_runtime/api/caller_voice.py`, `code/backend/src/caller_runtime/adapters/gpt_live.py` and `code/backend/src/caller_runtime/observability.py` as in contracts/caller-side-cause.md, and explain it in `docs/conversation-endpoints.md` and `docs/runbooks/monitoring.md`
+- [X] T004 [US4] Write the cause (FR-009, FR-010) from `code/backend/src/caller_runtime/api/caller_voice.py`, `code/backend/src/caller_runtime/adapters/gpt_live.py` and `code/backend/src/caller_runtime/observability.py` as in contracts/caller-side-cause.md, and explain it in `docs/conversation-endpoints.md` and `docs/runbooks/monitoring.md`
   Write the tests first. In `code/backend/tests/contract/test_caller_voice_endpoint.py`: the cause for a silent voice, an unusable answer, a broken voice connection and an app that went away, and none for a stopped call. In `code/backend/tests/unit/test_admission.py`: a send that fails with and without a close code, one entry for more failed sends of a session, the entry of today for a read that fails after it, none for a session that has ended or was refused, and no text of the error.
   Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/contract/test_caller_voice_endpoint.py tests/unit/test_admission.py` and the quick check pass. After the change of the documentation, `uv run --project code/tools --locked python code/tools/scripts/verify_docs.py` passes; it needs Chromium from `ci.py frontend`, otherwise Project checks runs it.
 
