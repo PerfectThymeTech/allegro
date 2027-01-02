@@ -39,7 +39,7 @@ work stops and you decide.
 
 Why it matters: Before the voice ends, the conversation is saved, which can take up to 4 seconds. Meanwhile the agents work on, and the last spoken words can still arrive. The plan saves only once. Text could then go on without a tool result, without the last words, or with the wrong agent.
 
-**Recommended:** Option A: The person presses once, and text has everything that was understood until the voice ends. It needs only a few lines more than option B.
+**Recommended:** Option A: Compare just before the voice ends, and save again if something is new. So the person presses once, and text has everything that was understood. It needs only a few lines more than option B.
 
 | Option | Description |
 | --- | --- |
@@ -56,7 +56,7 @@ Consequences: The plan, the data model and the first and third task get the comp
 
 Why it matters: In the plan, all tries of a call use the same id. The second try could then find the copy of the first one and take it as its own. Everything said in between would be missing in text, and nobody would notice.
 
-**Recommended:** Option A: Text can never start with an old copy, and it is the simplest solution: it needs about 10 lines less than the plan, because nothing is read back.
+**Recommended:** Option A: Each try saves a new copy, and an unclear answer counts as failed. So text can never start with an old copy, and it needs about 10 lines less than the plan.
 
 | Option | Description |
 | --- | --- |
@@ -73,7 +73,7 @@ Consequences: With A, several copies of one call can exist for up to 1 day, each
 
 Why it matters: The words may then be saved although no switch took place. The spec says that they are gone in this case, which would be untrue. The plan also doesn't say what the page does then, so it could start text with the wrong conversation.
 
-**Recommended:** Option A: It fits your answer to Q3 (the test ends as today), it is honest before the person presses, and it needs no extra code.
+**Recommended:** Option A: The test ends as today, and the notice next to the button says in advance that the words are kept from the moment of pressing. This fits your answer to Q3 and needs no extra code.
 
 | Option | Description |
 | --- | --- |
@@ -150,7 +150,7 @@ Settled by the agent. The approval question will name them again, and you can ch
     "Short": "A different short answer (at most 10 words)"
    },
    "recommendation": "A",
-   "rationale": "The person presses once, and text has everything that was understood until the voice ends. It needs only a few lines more than option B.",
+   "rationale": "Compare just before the voice ends, and save again if something is new. So the person presses once, and text has everything that was understood. It needs only a few lines more than option B.",
    "requirements": [
     "spec.md#functional-requirements",
     "plan.md#design"
@@ -202,7 +202,7 @@ Settled by the agent. The approval question will name them again, and you can ch
     "Short": "A different short answer (at most 10 words)"
    },
    "recommendation": "A",
-   "rationale": "Text can never start with an old copy, and it is the simplest solution: it needs about 10 lines less than the plan, because nothing is read back.",
+   "rationale": "Each try saves a new copy, and an unclear answer counts as failed. So text can never start with an old copy, and it needs about 10 lines less than the plan.",
    "requirements": [
     "spec.md#functional-requirements",
     "data-model.md"
@@ -245,7 +245,7 @@ Settled by the agent. The approval question will name them again, and you can ch
     "Short": "A different short answer (at most 10 words)"
    },
    "recommendation": "A",
-   "rationale": "It fits your answer to Q3 (the test ends as today), it is honest before the person presses, and it needs no extra code.",
+   "rationale": "The test ends as today, and the notice next to the button says in advance that the words are kept from the moment of pressing. This fits your answer to Q3 and needs no extra code.",
    "requirements": [
     "spec.md#edge-cases",
     "contracts/switch.md"
