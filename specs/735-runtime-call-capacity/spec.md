@@ -20,7 +20,7 @@
   "expected": "One command without Azure holds 5, 20, 50 and 100 simulated voice calls against the real runtime and reports for each step the load, the delays, the database traffic and the calls that ended too early",
   "source": null,
   "impact": {
-    "internalOnly": {"value": "yes", "fact": "Only maintainers run the command; callers, testers and editors see no difference"},
+    "internalOnly": {"value": "no", "fact": "Maintainers get a new command; callers, testers and editors see no difference"},
     "intentChanged": {"value": "yes", "fact": "The repository gets a new capability, a repeatable capacity measurement; the limit of five stays in every environment"},
     "interaction": {"value": "no", "fact": "No page, text or control of the console and nothing in a call changes"},
     "interface": {"value": "yes", "fact": "Adds one command for maintainers with its options and its result table; no address, message or setting of the runtime changes"},
