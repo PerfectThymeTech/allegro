@@ -181,14 +181,16 @@ class TestAdmissionService:
     async def _read_for_work(self, *, deadline: float) -> AuthoritySnapshot:
         """Repeat a failed read while the work has time, for a few seconds at most."""
         loop = asyncio.get_running_loop()
-        last = min(deadline, loop.time() + CONFIRMED_SECONDS)
+        repeated = False
         while True:
             try:
                 return await self._read(deadline=deadline)
             except AuthorityUnavailable:
-                if loop.time() + CHECK_RETRY_SECONDS >= last:
+                if not repeated:
+                    # The first read has all the time of the work, and only its repeats have less.
+                    repeated, deadline = True, min(deadline, loop.time() + CONFIRMED_SECONDS)
+                if loop.time() + CHECK_RETRY_SECONDS >= deadline:
                     raise
-            deadline = last
             await asyncio.sleep(CHECK_RETRY_SECONDS)
 
     def _last_confirmed(self) -> AuthoritySnapshot | None:

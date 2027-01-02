@@ -4607,3 +4607,23 @@ def test_a_late_answer_of_an_older_read_does_not_bring_back_a_released_slot(runn
             await running.media(slot)
 
     asyncio.run(scenario())
+
+
+def test_a_first_read_that_fails_late_is_repeated_too(running, monkeypatch):
+    from caller_runtime.services import admission
+
+    monkeypatch.setattr(admission, "CONFIRMED_SECONDS", 0.5)
+
+    async def failed_late():
+        await asyncio.sleep(0.6)
+        await failed()
+
+    async def scenario():
+        slot = await running.begin()
+        running.next, reads = [failed_late], running.reads
+        checked = await running.service.check_work(
+            slot.session_id, slot.owner_epoch, generation=slot.generation, work=running.budget()
+        )
+        assert (checked, running.reads) == (slot, reads + 2)
+
+    asyncio.run(scenario())
