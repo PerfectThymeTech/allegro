@@ -35,7 +35,9 @@ In the file of `int`, only when `tst` is really created:
 | `state.azurerm.tfbackend.json` in a sharing stage | that file, `unknown_key` |
 | `state` is `null`, a text, a number or a list | the fields of `state`, `missing`, as today |
 
-`load_inputs` refuses the `state` root for a sharing stage. Terraform refuses `shared_with` and shared
+`load_inputs` refuses the `state` root for a sharing stage. Before a plan or an apply, the delivery script
+doesn't ask for the settings of the account in a sharing stage, but checks there, as for every stage, that the
+two containers in use aren't public. Terraform refuses `shared_with` and shared
 zones for stages that may not use them, and an identity that occurs twice, also without the validator.
 
 Compatibility: All fields are optional. A file without them, such as the one of int, is valid as before and gives the same plan. A file with them isn't valid before this change.

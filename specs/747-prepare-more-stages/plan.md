@@ -47,9 +47,9 @@ Counted in the trial with `git diff --numstat`, below `code/infra/terraform/`:
 | **Shared zones** | **37** | **4** |
 | **Together** | **85** | **5** |
 
-Not Terraform: 80 new lines in `validate_environment.py`, 5 in `check_environment.py`, 1 to 3 in
-`terraform_delivery.py` depending on Q6, and about 180 in the three JSON files of the example. Tests and documents
-aren't written yet.
+Not Terraform: 80 new lines in `validate_environment.py`, 5 in `check_environment.py`, 3 in
+`terraform_delivery.py`, where about 30 more lines only move to the right, and about 180 in the three
+JSON files of the example. Tests and documents aren't written yet.
 
 ## Design
 
@@ -63,8 +63,9 @@ Blob Data Contributor* on those two only. An identity may occur only once, also 
 reads the outputs of `bootstrap` from a container that is fixed to `tfstate` today; that becomes
 `state.container_name` with the same default.
 
-Before every plan, `terraform_delivery.py` reads the settings of the account, such as whether keys are
-off. The identity of a sharing stage has no right for that. What happens instead is open (Q6).
+Before every plan and apply, `terraform_delivery.py` reads the settings of the account, such as whether
+keys are off. The identity of a sharing stage has no right for that. So only `int` checks the account, and a
+sharing stage checks that its own two containers aren't public (Q6).
 
 **2. Shared zones (FR-003, FR-004, FR-008).** A test stage names the resource group with the zones of
 `int` in `bootstrap.shared_private_dns_resource_group_id`. The module then creates no zone, derives
@@ -105,6 +106,7 @@ Rejected alternatives and sources are in the [research](research.md).
 | --- | --- | --- |
 | The deployment of `tst` can disturb the names of `int` in the zones | Only test stages share, `int` has made-up data, and a person grants an own role that can't change records | The role can remove the link of `int`. `int` then loses the way to its database, vault and models until `bootstrap` is applied again. Whether the role is enough is proven only when `tst` is created |
 | The deployment of `tst` reads the state of `int`, which can hold two secrets | Its rights on data are only on two containers of its own, and no identity may belong to two stages | Whoever manages the account of `int` can reach all of them |
+| Somebody changes a setting of the shared account by hand, for example turns keys on | `int` checks the settings before each of its own plans | A deployment of `tst` doesn't notice it. It is found at the next plan of `int` (Q6) |
 | The account or the zones of `int` are gone | A delete lock on the account. A zone can't be deleted while a network is linked | Without the account, no sharing stage can be deployed. Running stages go on |
 | A stage gets a private connection for logs | The document says that it needs its own zones first | These names are the same in every stage, so the last one would redirect the logs of the others |
 | Somebody lets production share | Terraform and the validator both refuse it | None known |
@@ -113,7 +115,7 @@ Rejected alternatives and sources are in the [research](research.md).
 
 Impact: Maintainers can describe a test stage that shares. Nothing in Azure changes, no right is granted, and no file of a real stage uses the new values.
 
-Rollout: The merge deploys nothing. Afterwards a maintainer can plan the three roots of int from main with expect_no_changes. Creating tst is a later decision with its own issue.
+Rollout: The merge deploys nothing. Afterwards a maintainer can plan the three roots of int from main with expect_no_changes. Creating tst is a later decision in issue #769.
 
 Success and failure checks: Before the merge, the plans of int with mocked providers are identical before and after. After it, the plan of a maintainer shows nothing to add, change or destroy. Anything else is a failure, and nothing is applied.
 
@@ -129,7 +131,7 @@ and, as far as I can tell from the documentation, its containers. The document s
 
 ## Constitution Check
 
-Checked before and after the design; no violations. Principle X needs a decision by a person.
+Checked before and after the design; no violations. A person deferred the reviews of Principle X.
 
 - **I, V**: hosting, storage and regions stay as they are. Nothing is created.
 - **II, VII**: no secret in a file. Each stage reaches only its own state.
@@ -139,15 +141,16 @@ Checked before and after the design; no violations. Principle X needs a decision
   the security scan. Nothing is applied here, so no plan review for an apply is due.
 - **IX**: every task starts with its tests, for allowed, default and refused values.
 - **X Enhanced**: the trust between stages changes as soon as one shares. Threats, failures, cost and
-  recovery are in this plan. It asks for the *disabled increment exception*: the change is reversible,
+  recovery are in this plan. It uses the *disabled increment exception*: the change is reversible,
   has no live effect and is inactive everywhere, because no file of a real stage uses it.
-  - **Due before approval**: the review of the design for security, access and cost by its owner, or
-    its explicit deferral by a person. For a deferral the ledger records the reason, the proof below,
-    the deferred reviews, the owner @marvinbuss and the linked activation issue. That issue doesn't
-    exist yet (Q7).
+  - **Due before approval**: done. @marvinbuss, who owns security, access and cost, deferred the three
+    reviews to [#769](https://github.com/PerfectThymeTech/allegro/issues/769) in
+    [this answer](https://github.com/PerfectThymeTech/allegro/pull/765#issuecomment-8308415109) (Q7).
+    The ledger has the reason, the planned proof, the owner and the issue.
   - **Due before the merge**: proof that `int` is unchanged, that no file of a real stage shares, and
     that missing values keep today's behavior (T001, T002, T003). The ledger gets the results.
-  - **Due before the first stage shares**: the deferred reviews, on the built code.
+  - **Due before the first stage shares**: the deferred reviews, on the built code, and the proof that the
+    role for the zones is enough. Both are in #769.
 - **XI, XIII, XIV**: a person approves before any code, and merges. Copilot code review and the
   spec-conformance review are due before the merge.
 - **XV**: no dependency or action changes. Secret scan before each push.

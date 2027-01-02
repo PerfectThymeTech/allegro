@@ -1,7 +1,7 @@
 ---
 feature: 747-prepare-more-stages
 issue: 747
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -58,3 +58,8 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q8 (F6, MEDIUM): an own role that can use the zones and manage links, but not records — it protects the names of int better than the built-in role. Whether it is enough can be proven only when tst is created
 - 2027-01-02 — analyze pass 2, same review agent: the four fixes hold, 2 new findings. F8 MEDIUM: a broken list of writers still crashed the validator. F9 LOW: the plan read as if all checks had passed already. Both had one possible fix and are closed
 - 2027-01-02 — analyze pass 3: only F5 and F7 are left. Every requirement has a task. 2 finding(s) posted as questions Q6 and Q7 with the list M747B
+- 2027-01-02 — resumed: answers to the list M747B. Scope compared with the issue, the new issue 769 and the diff: unchanged. Source https://github.com/PerfectThymeTech/allegro/pull/765#issuecomment-8308415109, matched with the presented list by decisions.py, no open reply
+- 2027-01-02 — Q6 (F5, HIGH) answered A by marvinbuss: only int checks the settings of the shared account, a sharing stage checks its two containers. In plan, research, contract and T003
+- 2027-01-02 — Q7 (F7, CRITICAL) answered A by marvinbuss. Deferred under Principle X, disabled increment exception: the owner reviews of security, access and cost. Reason: no stage shares yet and nothing in Azure changes. Owner: marvinbuss. Activation issue: https://github.com/PerfectThymeTech/allegro/issues/769. Planned proof before the merge: identical plans of int, no real file that shares, and missing values keep the behavior of today, from T001 to T003. Undo: revert the merge
+- 2027-01-02 — marvinbuss confirmed in the same answer: agent decision Q8, and that one identity can not be named for two stages
+- 2027-01-02 — the plan changed for Q6 and Q7, so tasks were reopened: T003 tests the delivery script in a sharing stage, T006 starts with the reviews of issue 769

@@ -43,6 +43,10 @@ pull request and not during the first deployment.
 **An own role for the zones instead of *Private DNS Zone Contributor* (Q8).** It can't change or delete
 records of `int`. A person creates it once, with the command in the checklist.
 
+**Only `int` checks the settings of the account (Q6, decided by @marvinbuss).** A sharing stage would need
+*Reader* on the account for it, which is a right outside its own containers. The price is that a setting
+changed by hand is found only at the next plan of `int`.
+
 **No check that `int` names the stage.** A forgotten entry stops the first step of the new stage with
 a refused access, before anything is created. The checklist has the order.
 
@@ -70,7 +74,7 @@ with region and date. Durations that nobody measured are marked as estimates.
   subscription and resource group only if it has to look up the address
   ([azurerm backend](https://developer.hashicorp.com/terraform/language/backend/azurerm)). So a stage in
   another subscription can use the account, and Terraform needs no right on the account itself. The delivery
-  script does: it reads the settings of the account before every plan (Q6).
+  script does: it reads the settings of the account before every plan. In a sharing stage it leaves this out (Q6).
 - A delete lock also prevents deleting role assignments, and stops deletions that go through Azure
   Resource Manager
   ([locks](https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/lock-resources)).
