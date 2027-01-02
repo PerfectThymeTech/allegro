@@ -96,6 +96,7 @@ the stage.
 | X doesn't let the workflow in | An administrator checks that `version_move` is applied in X and [who has the roles](#look-at-the-access) |
 | X has no version with this number | Look up the number on **Releases** in the source |
 | X can't publish this version | Fix each point below *What is missing*, then start again. If X requires a quality check or a second person, an editor [moves the file in the console](../configuration-guide.md#move-a-version-to-another-environment). The workflow can't publish there, also not after a passed check |
+| An MCP server doesn't say whether its tools only read | It is named below *What is missing*. An editor checks the tools and [moves the file in the console](../configuration-guide.md#move-a-version-to-another-environment). While that server and its tools stay live in X unchanged, the workflow doesn't stop for them |
 | X can't use this version | Fix the points that are named, in the source, and publish a new version there |
 | X runs an older release that can't read this version | [Deploy the newer images](image-publishing.md) in X first |
 | The version arrived damaged in X | Start the workflow again |
@@ -104,6 +105,9 @@ the stage.
 | X can't be reached, or something that it needs is away | Start again later |
 | The publish in X can't be confirmed | Run **Check only** for the same version. "Nothing would change." means that it is live |
 | Something that it uses is missing in X | The version is live, but something was removed meanwhile. Restore it in X, or [go back](#go-back-to-an-earlier-version) |
+
+MCP servers from the console [move with the version](../version-file.md). If the workflow brings one to X,
+it is recorded there as the one who allowed the tools.
 
 Starting the workflow again never publishes the same content twice in a row. A publish that fails
 halfway can leave a draft that belongs to the workflow. It is never published by itself, and the

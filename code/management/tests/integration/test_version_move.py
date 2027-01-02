@@ -31,7 +31,7 @@ from management_app.services.quality_gate import QualityGate
 from management_app.services.release_approval import ApprovalPolicy
 from management_app.services.revision_changes import compare
 from management_app.services.version_file import portable
-from tests.conftest import CosmosStandIn
+from tests.conftest import CosmosStandIn, with_console_server
 from tests.contract.test_drafts import command
 from tests.contract.test_drafts import publish as publish_draft
 from tests.contract.test_version_transfer import (
@@ -147,13 +147,12 @@ def moved(console, step, **fields):
     return answer.json()
 
 
-def release(console, note=None, **settings):
-    """An editor publishes settings in the console."""
+def release(console, note=None, graph=None, **settings):
+    """An editor publishes settings or a whole graph in the console."""
     confirmed = console.auth | {CONFIRMATION_HEADER: "confirmed"}
     view = console.client.get(PATH, headers=console.auth).json()
-    saved = console.client.put(
-        PATH, headers=console.auth, json=command(view, conversationSettings=settings)
-    )
+    fields = {"graph": graph} if graph else {"conversationSettings": settings}
+    saved = console.client.put(PATH, headers=console.auth, json=command(view, **fields))
     assert saved.status_code == 200, saved.text
     review = console.client.get(PATH + "/review", headers=console.auth).json()
     answer = publish_draft(console.client, confirmed, review, **({"note": note} if note else {}))
@@ -669,3 +668,31 @@ def test_the_workflow_stops_at_a_problem_and_an_unknown_version(stages, workflow
     ends, summary = workflow(source, target, version="999")
     assert ends == [1] and "SOURCE has no version R999." in summary
     assert target.store.items == before
+
+
+@pytest.mark.parametrize("read_only", [True, False])
+def test_a_server_from_the_console_moves_only_if_its_tools_only_read(
+    stages, workflow, configuration_graph, read_only
+):
+    source, target = stages
+    graph = with_console_server(configuration_graph)
+    view = source.client.get(PATH, headers=source.auth).json()
+    graph = {name: graph[name] for name in graph.keys() & view["graph"].keys()}
+    graph.pop("conversationSettings", None)
+    if not read_only:
+        del graph["mcpConnections"][-1]["reviewedCapabilityCatalog"][0]["allowed"]["readOnly"]
+    release(source, graph=graph)
+    before = copy.deepcopy(target.store.items)
+    ends, summary = workflow(source, target)
+    if not read_only:
+        # Somebody has to look at the tool first, which the workflow can't do for a person.
+        assert ends == [1] and "whether these tools only read: search." in summary
+        assert target.store.items == before
+        return
+    assert ends == [0, 0] and "The version is live in TARGET" in summary
+    (server,) = live(target)["mcpConnections"]
+    (action,) = server["reviewedCapabilityCatalog"]
+    # The access of the workflow is on record as the one who allowed the tool here.
+    assert action["allowed"]["allowedBy"] == ACTOR
+    ends, summary = workflow(source, target)
+    assert ends == [0] and "Nothing would change." in summary
