@@ -213,6 +213,7 @@ def compose_synthetic_drafts(
     notifications: Sender | None = None,
     approval: ApprovalPolicy = NO_APPROVAL,
     quality: QualityGate | None = None,
+    environment: str = "",
 ) -> SyntheticDrafts:
     """Only the owned test fixture supplies a disposable partition, sink and synthetic authority.
 
@@ -255,7 +256,12 @@ def compose_synthetic_drafts(
         tenant_id=access.identity.policy.tenant_id,
         parameters=RecoveryParameters() if parameters is None else parameters,
     )
-    service = DraftService(access, repository, audit, notifications, approval, quality)
+    log = AuditService(
+        repository=CosmosAuditRepository(container=sink, retention_seconds=repository.audit_seconds)
+    )
+    service = DraftService(
+        access, repository, audit, notifications, approval, quality, environment, log
+    )
     api.include_router(draft_router(service))
     api.include_router(draft_review_router(DraftReview(access, DraftReader(repository), approval)))
     return SyntheticDrafts(
@@ -298,6 +304,7 @@ def compose_live_drafts(
     notifications: Sender | None = None,
     approval: ApprovalPolicy = NO_APPROVAL,
     quality: QualityGate | None = None,
+    environment: str = "",
 ) -> LiveDrafts:
     """The draft service over the real container, with its recovery task returned unstarted."""
     if not isinstance(repository.writer.container, DraftPartition):
@@ -318,7 +325,12 @@ def compose_live_drafts(
         tenant_id=access.identity.policy.tenant_id,
         parameters=RecoveryParameters(),
     )
-    service = DraftService(access, repository, audit, notifications, approval, quality)
+    log = AuditService(
+        repository=CosmosAuditRepository(container=sink, retention_seconds=repository.audit_seconds)
+    )
+    service = DraftService(
+        access, repository, audit, notifications, approval, quality, environment, log
+    )
     api.include_router(draft_router(service))
     api.include_router(draft_review_router(DraftReview(access, DraftReader(repository), approval)))
     return LiveDrafts(LiveDraftGuard(access=access), recovery, DraftCopies(access, repository))
@@ -822,6 +834,7 @@ async def compose_management(
                     )
                     if resolved.evaluation is not None and resolved.evaluation_runs is not None
                     else None,
+                    environment=resolved.display.code if resolved.display is not None else "",
                 )
                 guard, startup.recovery = live_drafts.guard, live_drafts.recovery
             api.include_router(

@@ -508,7 +508,7 @@ def compose_drafts(app, access, repository, sink, clock, **policies):
 
     memory = isinstance(repository.writer.container, SyntheticPartition)
     build = composition.compose_synthetic_drafts if memory else composition.compose_live_drafts
-    return build(app, access, repository, sink, clock, **policies)
+    return build(app, access, repository, sink, clock, **{"environment": "INT"} | policies)
 
 
 @pytest.fixture

@@ -85,6 +85,11 @@ def invalid_schema(schema: Mapping[str, object]) -> bool:
         Draft202012Validator.check_schema(schema)
     except SchemaError:
         return True
+    return foreign_reference(schema)
+
+
+def foreign_reference(schema: Mapping[str, object]) -> bool:
+    """Whether a schema refers to another document."""
     pending: list[object] = [schema]
     while pending:
         item = pending.pop()
@@ -371,6 +376,9 @@ class ConfigurationValidator:
                     set(assignment.permitted_action_names)
                 ):
                     reject(assignment_path, rule="assignment_actions")
+                # A stored revision from before this rule still loads.
+                if publishing and foreign_reference(assignment.allowed_input_constraints):
+                    reject(assignment_path, rule="input_schema")
                 if tool is not None and tool.mcp_connection_id in connections:
                     catalog = {
                         item.action_name

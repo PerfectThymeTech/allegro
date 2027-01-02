@@ -283,6 +283,18 @@ class AgentStamp(ConfigurationModel):
     changed_by_name: str = Field(alias="changedByName", max_length=256)
 
 
+Environment = Literal["DEV", "TST", "INT", "PRD"]
+RevisionNumber = Annotated[int, Field(ge=1, le=1_000_000_000)]
+
+
+class VersionOrigin(ConfigurationModel):
+    """The exported version that a revision came from, and whether its content differs from it."""
+
+    environment: Environment
+    revision_number: RevisionNumber = Field(alias="revisionNumber")
+    changed: bool
+
+
 class PublicationRecord(ConfigurationModel):
     """Editor-only publication metadata; outside both hashes and the runtime projection."""
 
@@ -294,6 +306,7 @@ class PublicationRecord(ConfigurationModel):
     release_note: Annotated[str, Field(min_length=1, max_length=NOTE_LIMIT)] | None = Field(
         default=None, alias="releaseNote", exclude_if=_absent
     )
+    origin: VersionOrigin | None = Field(default=None, exclude_if=_absent)
 
 
 class ConfigurationRevision(ConfigurationGraph):

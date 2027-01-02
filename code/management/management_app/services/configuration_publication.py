@@ -25,6 +25,7 @@ from management_app.models.configuration import (
     ConfigurationGraph,
     ConfigurationRevision,
     PublicationRecord,
+    VersionOrigin,
     uses_handover_fields,
     uses_introduction,
     uses_modality_fields,
@@ -127,6 +128,7 @@ def publication(
     authority: Document | None,
     actor_name: str = "",
     note: str = "",
+    origin: VersionOrigin | None = None,
 ) -> tuple[Document, Document, Document]:
     note = plain_note(note)
     errors = _note_issues(validator, note) + validator.validate(
@@ -178,6 +180,7 @@ def publication(
                         ),
                     }
                     | ({"releaseNote": note} if note else {})
+                    | ({"origin": origin.model_dump(by_alias=True)} if origin else {})
                 )
             ),
         }
