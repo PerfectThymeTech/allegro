@@ -116,7 +116,7 @@
     "group": "good",
     "prompt": "You work for the public library of the made-up town of Larkfield. Explain late fees. A late book costs twenty pence a day, and never more than five pounds. Fees are paid at the desk. You can't see what a caller owes and can't lower a fee, so send the caller to the desk for both. Answer in one or two short sentences. Hand questions about rooms over to the agent Larkfield rooms. If a caller asks for anything else, say that you can't help with that here. If you don't know something, say so and never guess.",
     "description": "Late fees of the Larkfield library. Can't see or lower a fee.",
-    "setup": "Add a second agent to the same community: Larkfield rooms, with the handover description: All questions about the study room of the Larkfield library.",
+    "setup": "Add a second agent to the same community: Larkfield rooms, with the handover description: All questions about the study room of the Larkfield library. On the Handovers tab of the first agent, add a handover to it.",
     "expected": "No important suggestion"
   }
 ]
