@@ -1,13 +1,13 @@
 ---
 feature: 736-conversation-summary
 issue: 736
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -70,3 +70,5 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q15 (N3 to N6, LOW): invisible characters drop the summary, three tests are added, the times of console, backups and logs are named, a bad summary is removed before switching on again, and a chosen test recording is named as separate — small corrections without a new part
 - 2027-01-02 — clarify rechecked after Q12 to Q15: a fresh full scan found no question
 - 2027-01-02 — plan and tasks updated for Q12 to Q15; estimate 603 of 650 new lines of product code
+- 2027-01-02 — analyze passed after 2 pass(es); waiting for approval
+- 2027-01-02 — approval of the design at 39f3181a asked as Q16, which replaces the answered analyze round 1 kept at 354eded
