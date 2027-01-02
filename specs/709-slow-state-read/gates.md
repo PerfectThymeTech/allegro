@@ -11,7 +11,7 @@ analyze_passes: 4
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -119,3 +119,5 @@ as a person's answer or approval.
 - 2027-01-02 — T004 done: the check once per second writes one test.check line for each disturbance, with cause, duration and outcome. Its tests failed before the code and pass now. Three parallel runs of the two call test files and both unit files passed (240 tests each), and the quick check passed. A call that ends while its first slow read is still unanswered, before the limit of 0.9 seconds, has no line, because nobody knows yet whether that read is bad. admission.py grows by 70 lines net, 123 new and 53 removed, below the 82 of the trial. The call tests are again in the second test file.
 - 2027-01-02 — T005 done: the architecture, the conversation endpoints, the monitoring and the scaling runbook describe the new rule, also the limits for text conversations. Every title and local link in the documents is valid. Chromium is not installed here, so Project checks renders the diagrams, and none of them changed.
 - 2027-01-02 — regression {"requirement":"specs/002-multimodal-agent-management/contracts/conversation.md#service-boundary-and-admission","test":"code/backend/tests/integration/test_slow_state_read.py::test_one_bad_check_leaves_the_whole_answer","revision":"snapshot:fa404e8876a29b1c6147a2d381d4a1f6b1abdfd8b27a85140f26421a33e7d487","expected":"A slow or failed read of the stored state doesn't end a running call. The call ends only when its last successful check is 5 seconds ago, or at once after a confirmed refusal, and the log names the cause.","actual":"A slow or failed read of the stored state doesn't end a running call. The call ends only when its last successful check is 5 seconds ago, or at once after a confirmed refusal, and the log names the cause.","result":"pass"}
+- 2027-01-02 — scope compared after T005: the issue, the approved design at 53562259 and the full diff agree. Only the five named source files, their tests and the four documents changed. Nothing was added to or dropped from the approved scope.
+- 2027-01-02 — implementation complete
