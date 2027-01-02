@@ -59,3 +59,4 @@ as a person's answer or approval.
 - 2027-01-02 — analyze passed after 2 passes on the design at 71eeece9; waiting for approval as Q8. Pull request 725 must be in main before the first task
 - 2027-01-02 — approved by the maintainer marvinbuss in a comment on pull request 750: https://github.com/PerfectThymeTech/allegro/pull/750#issuecomment-8311180262, with a limit of 430 new lines of product code
 - 2027-01-02 — merged main with pull request 725; scope compared: the issue, the approved design and the fields of a version are as the plan expects, 2.7.0 belongs to 723 and 2.8.0 is free, so the plan stays. The export of 720 is in main, so T006 tests it
+- 2027-01-02 — T001 done: version 2.8.0 was refused by three new tests before the change, and 171 named tests, the quick check and the docs check pass after it. Scope compared with the issue and the approved design: unchanged

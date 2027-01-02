@@ -91,8 +91,8 @@ def test_us2_browser_policy_has_no_legacy_schema_fallback(visibility):
         visibility.initial_entry("routing", "beta")
 
 
-@pytest.mark.parametrize("version", ["2.0.0", "2.1.0"])
-def test_browser_policy_accepts_both_schema_two_versions(community_configuration_v2, version):
+@pytest.mark.parametrize("version", ["2.0.0", "2.1.0", "2.8.0"])
+def test_browser_policy_accepts_schema_two_versions(community_configuration_v2, version):
     from caller_runtime.domain.visibility import CommunityVisibility
 
     graph = community_configuration_v2 | {"schemaVersion": version, "revisionId": "revision-v"}

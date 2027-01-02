@@ -1432,6 +1432,11 @@ environment default; `maxOutputTokens` is capped at `CALLER_MAX_OUTPUT_TOKENS`. 
 a value outside the limits is refused when the runtime installs it, but one whose voice left the
 catalog still loads.
 
+Schema 2.8.0 adds two optional values for voice calls: `pronunciations`, 1 to 50 names and how they are
+said, each for one language or for all, and `speakingStyle`, up to 300 characters about how the brand
+speaks. A runtime that doesn't know 2.8.0 refuses such a revision. One with a language that the catalog
+doesn't have still loads: no call has this language, so the entry isn't used.
+
 Schema 2.7.0 adds MCP servers from the console. The runtime gets their tools with the description that
 an editor allowed, but neither the address of a server nor who allowed a tool.
 

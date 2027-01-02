@@ -25,7 +25,7 @@ number only after asking.
 
 **Goal**: Both settings can be stored, checked and used in a call. The page doesn't show them yet.
 
-- [ ] T001 Let the runtime accept version 2.8.0 in `code/backend/src/caller_runtime/domain/configuration.py` and `code/backend/src/caller_runtime/domain/visibility.py` (FR-013, FR-015)
+- [X] T001 Let the runtime accept version 2.8.0 in `code/backend/src/caller_runtime/domain/configuration.py` and `code/backend/src/caller_runtime/domain/visibility.py` (FR-013, FR-015)
   Follow `contracts/configuration.md` and the rules of `data-model.md` for `pronunciations`, `pronunciations[].word`, `pronunciations[].sayAs`, `pronunciations[].language` and `speakingStyle`. Someone who only tests can use such a version, and receives neither field. Tests go to `code/backend/tests/unit/test_configuration_cache.py` and `code/backend/tests/unit/test_community_visibility.py`: a version with both loads, a language that the catalog doesn't have loads too, each wrong length, form and count is refused, and a version without them keeps its schema version. In the same commit, describe 2.8.0 in `code/contracts/README.md` and `docs/conversation-endpoints.md`.
   Check: `<backend> tests/unit/test_configuration_cache.py tests/unit/test_community_visibility.py` passes; before the change, 2.8.0 is refused.
 - [ ] T002 Add both settings to the instructions of the voice in the new `code/backend/src/caller_runtime/services/brand_voice.py` and in `code/backend/src/caller_runtime/composition.py` (FR-002, FR-003, FR-006, FR-007, FR-008, FR-009, FR-010, FR-012, SC-002, SC-003)

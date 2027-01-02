@@ -54,10 +54,15 @@ connection has an `address` instead of `credentialRef`, never both and never nei
 `connectionId` and `approvedEndpointRef` are calculated from the address. Each of its actions has
 `allowed` with the `description` that the editor saw, `readOnly` if the server said so, `allowedBy`
 and `allowedAt`. Management writes `2.7.0` only when a connection has an address. The runtime gets
-the `description` of each action, but neither the address nor the person.
+the `description` of each action, but neither the address nor the person. Schema `2.8.0` (feature 733) adds two optional fields of
+`conversationSettings`: `pronunciations`, 1 to 50 names with how they are said, such as
+`{"word": "Nuvia", "sayAs": "NOO-fia", "language": "German"}`, and `speakingStyle`, one line of 1 to
+300 characters. `word` has 1 to 40 characters and `sayAs` 1 to 60, each on one line; without
+`language` the entry counts for every call. Management writes `2.8.0` only when one of them is
+present, and tester projections carry neither.
 `allowedContextFields` stays in relationships
 and community connections as stored but filters nothing. Both services accept `2.0.0`, `2.1.0`,
-`2.2.0`, `2.3.0`, `2.4.0`, `2.5.0`, `2.6.0` and `2.7.0`; unknown fields are refused. The optional `publication.releaseNote` (1 to
+`2.2.0`, `2.3.0`, `2.4.0`, `2.5.0`, `2.6.0`, `2.7.0` and `2.8.0`; unknown fields are refused. The optional `publication.releaseNote` (1 to
 1,000 characters) says why a revision was published. It is written only when there is a note,
 doesn't change `schemaVersion` or either hash, and never reaches the runtime or testers. An
 earlier console refuses a revision that has it: see
