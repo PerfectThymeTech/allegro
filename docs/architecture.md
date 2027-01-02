@@ -1030,8 +1030,9 @@ store confirmed, with its time:
   identity that the sign-in service confirms. A check without an answer is repeated after 0.25 seconds.
   Only when the last successful check is 5 seconds ago does the call end with `authority_unavailable`.
   That is far below the 20 seconds after which another replica takes over the slots of a silent one.
-- **Sound and other output** go on with the last confirmed state while it is less than 5 seconds old.
-  They wait at most 0.3 seconds for the store then.
+- **Sound and other output** never wait for the store while the last confirmed state is less than 5 seconds
+  old (issue 762). Once it is half a second old, it is read again next to the sound, one read at a time.
+  Of two states, the one with the later `utcHighWater` counts, whether it was read or written.
 - **The work of an agent** repeats a failed read for up to 5 seconds, but never longer than its own time.
 - **A confirmed refusal ends the call at once:** the slot was released, fenced or taken over, the call's
   time is over, or the identity changed. Only a store or a sign-in service without an answer can delay it,
@@ -1039,6 +1040,12 @@ store confirmed, with its time:
 - **A text conversation has no check once per second.** It goes on after a bad check while the last confirmed
   state is less than 5 seconds old. With an older one it ends, for example after a longer silence of the
   model.
+- **The idle clock** restarts at once when the caller speaks or writes. It is stored next to the
+  conversation, at most every 2 seconds for each call. If that fails, the call goes on and the next words
+  try again, so a failed write never ends a call.
+- **The changes of one replica** to the shared record run one after the other. Each starts from the newest
+  known state and doesn't read it again after a confirmed write. Only a conflict with another replica
+  repeats a change. The start of a call still reads first.
 - Starts, writes and the release of a slot keep their own limits.
 
 The log entry [`test.check`](runbooks/monitoring.md#repeated-checks) names the cause of each disturbance.

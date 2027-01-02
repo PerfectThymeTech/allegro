@@ -1942,23 +1942,18 @@ def test_a_request_during_the_greeting_waits_for_its_place(endpoint, monkeypatch
     if hold_confirmation:
         greet = FoundryTextAdapter.greeting
         repository = endpoint.runtime.admission.repository
-        read, replace = repository.read, repository.replace
+        replace = repository.replace
 
-        async def write(*args, **kwargs):
+        async def held_write(*args, **kwargs):
+            monkeypatch.setattr(repository, "replace", replace)
             written = await replace(*args, **kwargs)
             unsent.append(asyncio.current_task())
-            monkeypatch.setattr(repository, "replace", replace)
+            confirmation_held.set()
+            await confirm.wait()
             return written
 
-        async def held_read(**kwargs):
-            if asyncio.current_task() in unsent:
-                confirmation_held.set()
-                await confirm.wait()
-            return await read(**kwargs)
-
         async def with_held_confirmation(adapter, *args, **kwargs):
-            monkeypatch.setattr(repository, "replace", write)
-            monkeypatch.setattr(repository, "read", held_read)
+            monkeypatch.setattr(repository, "replace", held_write)
             return await greet(adapter, *args, **kwargs)
 
         monkeypatch.setattr(FoundryTextAdapter, "greeting", with_held_confirmation)

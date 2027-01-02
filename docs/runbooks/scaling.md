@@ -57,7 +57,10 @@ call-handling feature, so the environment states no capacity target (Constitutio
 A voice session is one WebSocket owned by one backend instance. Admission is checked before the
 upgrade completes; every later step (audio, delegation, context) passes an admission gate that
 refuses a fenced, expired or stale-generation session before any dispatch. A slow or failed check ends the
-call only when no check has succeeded for 5 seconds; a confirmed refusal ends it at once. Frames, queues and
+call only when no check has succeeded for 5 seconds; a confirmed refusal ends it at once. Sound
+doesn't wait for the store while a confirmed state under 5 seconds is known. The idle clock is stored at most
+every 2 seconds, next to the conversation. The changes of one replica to the shared record run one after the
+other, so a hanging write can hold up its other calls for up to 10 seconds. Frames, queues and
 credits are bounded in both directions. Timeouts end the session instead of waiting. Closing is
 ordered: output is fenced first, the Live session closes and returns its closure receipt, owned
 work is disposed, and only then does independent verification release the slot.
@@ -109,6 +112,7 @@ Since feature 008 a failed test frees its slot within 30 s of the failure, witho
 | Model call fails | at once | close (1) | ≤ 10 s |
 | State storage or the sign-in service gives no answer for less than 5 s | not a failure of a voice call: it goes on (`test.check` `recovered`). A text conversation ends only if its last confirmed state is 5 s old | — | — |
 | No check succeeds for 5 s: state storage or the sign-in service | 5 to 6 s after the last successful check | close (1); if the fence or release write fails, the sweep (2) once the store is back | ≤ 25 s after the store is back |
+| The idle clock can't be stored | not a failure: the call goes on, and the next words try again | — | — |
 | A write to the state storage that the call needs fails | at once, or when the time limit of the write is over | close (1); if the fence or release write fails, the sweep (2) once the store is back | ≤ 25 s after the store is back |
 | Browser connection lost | at once (close) or ≤ 10 s (silence) | close (1) | ≤ 20 s |
 | Restart or deployment | SIGTERM | shutdown close (1); otherwise heartbeat (3) | ≤ 10 s; ≤ 25 s after the last heartbeat |

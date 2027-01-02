@@ -77,14 +77,15 @@ Feature 008 adds writes to the test authority and a little model use per voice c
 | Owner heartbeat | One authority write every 10 s per replica while it holds at least one slot | Cosmos conditional replace (Strong) |
 | Release sweep | One authority read every 5 s per replica; a write only when it releases a slot | Cosmos read, rare replace |
 | Idle renewal while busy | One authority write every 10 s per voice session while a request, a greeting, a goodbye or output is in progress | Cosmos conditional replace |
-| Idle renewal on caller speech | One authority write per caller turn (unchanged) | Cosmos conditional replace |
+| Idle renewal on caller speech | At most one authority write every 2 s per call while the caller speaks or writes, next to the conversation (issue 762) | Cosmos conditional replace |
 | Question to a silent caller | One or two authority writes per question, one question per silence; the call then holds its slot for about one more idle limit. During a requested moment (60 s), one more write before each idle limit | Cosmos conditional replace, GPT-Live commentary; no text-model call |
 | Spoken remarks during a wait | The first after 2.5 s (4 s after words of GPT-Live), then after 5, 6, 7 and 8 s without a word, at most 10 per request | GPT-Live commentary (output audio only); no text-model call |
 | Goodbye at a server-side end | One Goodbye-agent request per ended call (low reasoning effort, at most 256 output tokens, 5 s) | Text model |
 
 At the five-slot limit with one replica this is about 0.1 heartbeat writes, 0.2 sweep reads and up to
-0.5 idle-renewal writes per second, well within a serverless Cosmos container. A failed test frees its
-slot within 30 s, so a broken session no longer blocks capacity until a manual recovery.
+0.5 idle-renewal writes per second while busy. Five callers who speak without a pause add up to 2.5 writes
+per second. That is well within a serverless Cosmos container. A failed test frees its slot within 30 s, so a
+broken session no longer blocks capacity until a manual recovery.
 
 | Measurement | Declared | Local load test | int measurement |
 |-------------|----------|-----------------|-----------------|

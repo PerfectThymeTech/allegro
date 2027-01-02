@@ -165,11 +165,13 @@ async def release(
     pending = dict(chosen)
     released: list[Released] = []
     conflicts = 0
+    current: AuthoritySnapshot | None = None
     # Fence, evidence and removal: three writes per slot at most, plus the conflicts.
     for _write in range(3 + 4):
         if not pending:
             break
-        current = await repository.read(deadline=asyncio.get_running_loop().time() + 10)
+        if current is None:
+            current = await repository.read(deadline=asyncio.get_running_loop().time() + 10)
         authority = current.authority
         present = {slot.session_id: slot for slot in authority.slots if slot.session_id in pending}
         # A slot already gone was released by its owner or another replica.
@@ -190,7 +192,8 @@ async def release(
                 changes.get(entry["sessionId"]) or entry for entry in document["slots"]
             ]
         try:
-            await replace(
+            # The result of a write is the state that the next step starts from.
+            current = await replace(
                 current,
                 TestAuthority.model_validate_json(encoded(document)),
                 deadline=asyncio.get_running_loop().time() + 10,
@@ -199,6 +202,7 @@ async def release(
             conflicts += 1
             if conflicts >= 4:
                 raise
+            current = None
             continue
         if removing:
             for session_id, slot in present.items():

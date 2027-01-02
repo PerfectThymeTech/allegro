@@ -2130,10 +2130,16 @@ def test_speech_transcript_budget_is_volatile_and_only_verified_user_speech_refr
             generation=1,
             input_audio_accepted=True,
         )
-        updated = (
-            await repository.read(deadline=asyncio.get_running_loop().time() + 1)
-        ).authority.slots[0]
-        assert updated.idle_expires_at == clock.utc_now() + timedelta(seconds=120)
+        # The new limit counts at once and is stored next to the conversation.
+        renewed = clock.utc_now() + timedelta(seconds=120)
+        known = await service.check_output(original.session_id, original.owner_epoch, generation=1)
+        assert known.idle_expires_at == renewed
+        async with asyncio.timeout(5):
+            while True:
+                stored = await repository.read(deadline=asyncio.get_running_loop().time() + 1)
+                if stored.authority.slots[0].idle_expires_at == renewed:
+                    break
+                await asyncio.sleep(0)
         # The start of a mark for a sound can come on top of the longest piece.
         longest = base | {"delta": "x" * (8192 + HELD_LIMIT)}
         await controller.accept_transcript(longest, generation=1, input_audio_accepted=False)
