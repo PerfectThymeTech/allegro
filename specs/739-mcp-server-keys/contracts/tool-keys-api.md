@@ -21,7 +21,8 @@ Answer: `{}`, also if there was no key. If only the last step fails, the key is 
 ## `POST /v2/mcp-servers/keys`
 
 Body: `{}`. Answer: `{"keys": [{"keyName", "server", "by", "at", "agents"}]}`. `agents` has the names of the agents
-of the live version that use this key. A deleted key isn't in the list.
+of the live version that use this key. A deleted key isn't in the list. The page shows the keys whose server isn't in
+the editor's draft as "Keys without a server".
 
 ## Changed requests
 

@@ -40,16 +40,20 @@ on. Its verdict: **not ready to approve**, with one finding of high, six of medi
 was corrected, and the same agent looked at it a second time: nine findings were closed in the design and two partly, and
 there were five new ones, two of medium and three of low severity. It looked a third time at the corrected design
 (commit `315c03f8`). Its verdict then: **ready to approve from a security view, no finding blocks it**. F4, F5, N1, N2, N4
-and N5 are closed. N3 waits for the decision of the maintainer. There were two new ones of low severity, N6 and N7. They are
-corrected too, and the agent hasn't looked at that small correction. Nothing is built yet, so the tests named here prove it later.
+and N5 are closed. N3 waited for the decision of the maintainer. There were two new ones of low severity, N6 and N7.
+
+After the answers to Q9 and Q10 it looked a fourth time (commit `9ddb0416`). Its verdict: **nothing is above low, and the
+design is ready to approve from a security view**. N3, N6 and N7 are closed, N7 as a documented limit. It names five points
+of low severity, L1 to L5. They were corrected as it proposed, and it hasn't looked at these last corrections, because the
+maintainer asked for one look. Nothing is built yet, so the tests named here prove it later.
 
 ### Answers to the four questions
 
 | Question | Answer of the review | After the correction |
 | --- | --- | --- |
-| Can anybody read a key again? | Yes, in a log (F1), and replaced keys stayed readable for the console's identity (F2). No path found in the console, an error, a trace or the plan of Terraform | Closed in the design (plan, steps 6 and 7) while the setting is on. If it is turned off later, a server could still bring a key it already has into the log (N7) |
+| Can anybody read a key again? | Yes, in a log (F1), and replaced keys stayed readable for the console's identity (F2). No path found in the console, an error, a trace or the plan of Terraform | Closed in the design (plan, steps 6 and 7) while the setting is on, except for a server that is now used without a sign-in and returns a key it kept (Q10, L1). If it is turned off later, a server could still bring a key it already has into the log (N7) |
 | Can a key reach another address? | No path found, also not after a redirect or a changed address | Unchanged |
-| Can a tester, a caller, the text of an agent or an answer of a server cause it? | An answer of a server can (F1, F4). No other path found | Closed in the design. A server that returns its key in another spelling stays a limit (plan, *What this doesn't do*) |
+| Can a tester, a caller, the text of an agent or an answer of a server cause it? | An answer of a server can (F1, F4). No other path found | Closed in the design for calls with a key. A server whose sign-in was changed to none (Q10) or that returns its key in another spelling stays a limit (plan, *What this doesn't do*) |
 | Who can read the new Key Vault? | More people than the plan said (F6) | The plan names all that the review named, and each read is logged. Nobody checked real role assignments |
 
 ### Findings and what was done
@@ -74,9 +78,14 @@ corrected too, and the agent hasn't looked at that small correction. Nothing is 
 | N5 | Low | A replaced key that a server repeats isn't found | Named as a limit |
 | N6 | Low | The existing request stops after 15 seconds and the page after 20, but a change may take 30. A change that is cut off can leave the old key enabled and the second audit record missing | Own limits, and a started change goes on without the page (plan, *Time*; T005) |
 | N7 | Low | Turning the setting off also ends the limits for the logs, and a server may still have a key | *Recovery* says to make the keys invalid at the customer (T008) |
+| L1 | Low | A server whose sign-in was changed to none can return its old key. It may reach an agent, the trace, **Try it** or a version. The rest of F4, decided by the maintainer with Q10 | **Delete key** stays next to the server, and the page says to make the key invalid at the customer (T008) |
+| L2 | Low | Some lines of the spec promised more than the exception in FR-011 allows | They name the exception |
+| L3 | Low | Two tests became unclear when client credentials left: changed details in the first record, and a changed sign-in between two versions | Both are named again (T005, T009) |
+| L4 | Low | The rules that closed F5 could be forgotten in the new issue | They are in the text of that issue |
+| L5 | Low | No list showed a key whose server is only in the live version | "Keys without a server" shows it, and **Delete** names the agents (Q21, T008) |
 
-Apart from F1, all findings come from reading, not from running code. In the third look the agent only read documents and
-code, and ran no product code and no tests.
+Apart from F1, all findings come from reading, not from running code. In the third and the fourth look the agent only read
+documents and code, and ran no product code and no tests.
 
 ### What the review didn't check
 

@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 5
+analyze_passes: 6
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -84,3 +84,7 @@ as a person's answer or approval.
 - 2027-01-02 — clarify passed again: fresh scan of the changed spec found no new question
 - 2027-01-02 — plan updated for Q9 and Q10; 548 new lines of product code estimated, limit 650
 - 2027-01-02 — tasks updated: 12 remain, T012 and T013 left with client credentials, and T001 waits for 750
+- 2027-01-02 — security look four by the same review agent on commit 9ddb0416: nothing above LOW, N6 and N7 closed, five points of low severity L1 to L5
+- 2027-01-02 — analyze pass 6 on commit 9ddb0416 with scan A1 and L1 to L5: A1 MEDIUM, T005 needed the sign-in from T001 for the agents of a key; all corrected, as the maintainer allowed in comment 8313014262 for gaps and contradictions between the documents
+- 2027-01-02 — Q21 agent decision: a key whose server is only in the live version is also shown in Keys without a server, because FR-005 wants every key to be found; the maintainer can overturn it
+- 2027-01-02 — clarify, plan and tasks checked again after these corrections; no new question

@@ -13,7 +13,7 @@ adds it to each call. Versions, drafts, files, logs and prompts only have its na
 ```sdd-scope
 {
   "repair": false,
-  "expected": "An editor adds an MCP server that needs a key in a header, enters the key once, and agents use its tools; the key is only in the Key Vault for tools, can be replaced or deleted, and never appears in a version, draft, file, log or prompt.",
+  "expected": "An editor adds an MCP server that needs a key in a header, enters the key once, and agents use its tools; the key is only in the Key Vault for tools, can be replaced or deleted, and never appears in a version, draft, file, log or prompt, except as FR-011 says.",
   "source": null,
   "impact": {
     "internalOnly": {"value": "no", "fact": "Editors get new fields and states, and callers get answers from systems that need a sign-in."},
@@ -91,6 +91,8 @@ The answers Q1 to Q7 and the instructions are from
   (FR-005) (agent decision Q15).
 - Q: Does Cancel also delete a key that the editor's draft or the live version already uses? → A: No, it stays. Otherwise
   cancelling could stop live calls (FR-005) (agent decision Q17).
+- Q: Where does an editor find a key whose server is in the live version but no longer in the draft? → A: In "Keys without a
+  server" too, and **Delete** names the agents that use it. Otherwise no list would show this key (FR-005) (agent decision Q21).
 
 The answers Q9 and Q10 and the instructions below are from [this comment](https://github.com/PerfectThymeTech/allegro/pull/777#issuecomment-8313014262).
 
@@ -152,8 +154,8 @@ after each step.
    agents and asks before it deletes the key.
 7. **Given** I cancel while adding a server, **When** I had already entered its key, **Then** the key is deleted,
    unless my draft or the live version uses it.
-8. **Given** a key whose server is neither in the draft nor in the live version, **When** I open the list of servers,
-   **Then** "Keys without a server" shows the name of the server, who entered the key and when, and **Delete**.
+8. **Given** a key whose server isn't in the draft, **When** I open the list of servers, **Then** "Keys without a server"
+   shows the name of the server, who entered the key and when, and **Delete**.
 9. **Given** a server that has a key, **When** I change its sign-in to none, **Then** the page still shows who entered the
    key and when, and offers **Delete key** next to the server.
 
@@ -172,8 +174,8 @@ the runtime and the model received.
 
 1. **Given** a published version with such a tool, **When** an agent calls it, **Then** the gateway adds the
    key itself, and neither the agent nor the runtime gets it.
-2. **Given** a server that repeats the key in its answer, **When** the call ends, **Then** the key doesn't
-   reach the agent, the trace or **Try it**.
+2. **Given** a server that is called with a key and repeats it in its answer, **When** the call ends, **Then** the key
+   doesn't reach the agent, the trace or **Try it**.
 3. **Given** a key that was entered for one address, **When** a version or a request names another address,
    **Then** the key isn't sent there.
 
@@ -253,8 +255,8 @@ As an editor of another environment, I use the same version with the key of my e
   call on, without a new version, and the page MUST say so before the editor confirms. Before it deletes a key, the
   page MUST name the agents of the live version that use it. After that, every call that needs it MUST be refused at once.
 - **FR-005 Unused keys**: No key MUST stay without an editor being able to find and delete it. If an editor cancels
-  while adding a server, a key entered in these steps MUST be deleted, unless the editor's draft or the live version uses it. Every other key whose server is neither in the editor's
-  draft nor in the live version MUST be in the list "Keys without a server", with only the name of the server, who entered
+  while adding a server, a key entered in these steps MUST be deleted, unless the editor's draft or the live version uses it. Every other key whose server isn't in the editor's
+  draft MUST be in the list "Keys without a server", with only the name of the server, who entered
   it and when, and **Delete**. One sentence above the list MUST say that a draft of somebody else may need a key. No such key is deleted by itself.
 - **FR-006 Roles**: Only editors MUST be able to enter, replace or delete a key. The server MUST check the role for
   each request, and a refused attempt MUST be recorded.
@@ -285,7 +287,7 @@ As an editor of another environment, I use the same version with the key of my e
 **Versions and environments**
 
 - **FR-015 Only the name**: A version, a draft, an exported file, a log, an audit record and a prompt MUST have at most
-  the kind of sign-in and the name of the key.
+  the kind of sign-in and the name of the key. The exception in FR-011 applies here too.
 - **FR-016 Own key**: Each environment MUST use its own key for the same version. The address
   of the server is the same in each environment.
 - **FR-017 Named before publishing**: Before publishing, the page MUST name each server whose key is missing in this
@@ -328,7 +330,7 @@ As an editor of another environment, I use the same version with the key of my e
 - **SC-001**: An editor adds a server with a key, allows one tool and gives it to an agent within four minutes,
   without a deployment.
 - **SC-002**: In tests with a marked key, it doesn't appear in a version, a draft, a file, a log, an
-  audit record, a prompt, a trace, a page or an answer to the runtime.
+  audit record, a prompt, a trace, a page or an answer to the runtime. The exception in FR-011 isn't part of these tests.
 - **SC-003**: After a key was replaced, the next call uses the new one in every test.
 - **SC-004**: In tests, every attempt to send a key to another address, or to enter, replace or delete one without
   the editor role, is refused.
