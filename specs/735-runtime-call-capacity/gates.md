@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -67,3 +67,5 @@ as a person's answer or approval.
 - 2027-01-02 — approval question Q13 posted for the design at commit 80e9aad9
 - 2027-01-02 — approved for implementation by @marvinbuss
 - 2027-01-02 — source of the approval: https://github.com/PerfectThymeTech/allegro/pull/753#issuecomment-8306220625 for the design at commit 80e9aad9; it also confirms the agent decisions Q5 to Q12
+- 2027-01-02 — scope recheck on resume: issue 735 and the approved design are unchanged; the approval adds a step with 10 calls and a second table with two processors, without new options. T008 adds both within FR-011, so no gate reopens
+- 2027-01-02 — size of the command: @marvinbuss allows about 650 lines instead of 600 in the approval comment

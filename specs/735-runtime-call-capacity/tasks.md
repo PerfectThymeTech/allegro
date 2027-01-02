@@ -59,6 +59,9 @@ more, leave out the parts that the plan names, in its order, and say so in the p
 - [ ] T007 Measure and describe the result (FR-002, FR-011, SC-001, SC-002) in `docs/capacity.md`
   Run step 2 of quickstart.md on a computer that does nothing else. Add the table, the computer, the limits, how to run the command, what it can't show, why 99 % of the added time includes the pause after a handover, why a step with lost calls can look faster than a smaller one, one sentence on what breaks first, and a short list of what to change first. Each entry of that list names the numbers that support it.
   Check: the run took at most 15 minutes, the table has the four steps and matches the saved file, and `verify_docs.py` passes as in T006.
+- [ ] T008 Add a step with 10 calls and a second table with two processors (FR-011) to `docs/capacity.md`
+  Both come from @marvinbuss in the approval. Measure with `--calls 5 10 20 50 100`, once as in T007 and once with two processors for the runtime. That number is a constant of `code/backend/tests/load/capacity/__main__.py`, not an option; the memory stays at 1 GB, so that only one thing differs. The documentation says how to change it for a run, and one sentence says whether a larger copy carries more calls or only one core is used.
+  Check: both tables have five steps, match their saved files and name their limits, and `verify_docs.py` passes as in T006.
 
 ## Dependencies and execution order
 
