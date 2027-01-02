@@ -1,13 +1,13 @@
 ---
 feature: 740-model-failure-fallback
 issue: 740
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 3
+analyze: passed
+analyze_passes: 4
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -76,3 +76,4 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q24 (F5, MEDIUM): T004 also teaches the relay and the simulated calls this end — FR-010 asks for the sentence, and simulated calls keep their behavior; 17 more lines, an estimate
 - 2027-01-02 — plan created or updated
 - 2027-01-02 — tasks updated: T004 covers an end before ready
+- 2027-01-02 — analyze passed after 4 pass(es); waiting for approval
