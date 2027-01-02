@@ -290,9 +290,15 @@ a repair.
   count as one).
 - Test what you changed. After each task, run the project's quick check (named in
   *This project's working rules*, otherwise its linter) and the tests that the
-  task names. Leave the full suite to CI, unless CI has none. Only converge needs
-  its result: a green run for that code counts, or a pending one if *This
-  project's working rules* name its check. Otherwise run the suite there yourself.
+  task names. Before you commit the last open task, also search the tests for every
+  name and text that the implementation changed, old and new, and run the files you
+  find. Leave the full suite to CI, unless CI has none. Only converge needs its result.
+- Look at the last full run when you continue a pull request and before converge
+  records `pending`: the last success or failure of the full-suite check on this
+  branch. Cancelled and skipped runs don't count. After a failure, run what failed on
+  your current code; if you can't, push and wait for the check. Until it passes, it's
+  a gap, unless an open task repairs it. Only mention a failure that clearly comes
+  from the runner or the network.
 - While CI tests your code, don't push a commit that changes only `specs/`: it
   cancels that run. Push it with the next code commit, or at the end of the
   session.
