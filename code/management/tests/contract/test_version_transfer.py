@@ -11,6 +11,7 @@ from management_app.adapters.configuration_repository import GuardedConfiguratio
 from management_app.services.configuration_validation import ConversationLimits
 from management_app.services.release_approval import ApprovalPolicy
 from management_app.services.version_file import digest
+from tests.conftest import with_console_server
 from tests.contract.test_drafts import ORIGIN, command, draft_host, headers, publish
 from tests.contract.test_drafts import draft_access as draft_access
 from tests.contract.test_drafts import draft_api as draft_api
@@ -286,6 +287,42 @@ def test_a_confirmed_file_becomes_my_draft_and_nothing_else_changes(draft_api, c
     assert {item["actor_ref"] for item in stored} == {access.authority.owners[0].actor_id}
     for private in ("Imported", NOTE, "allegro-int"):
         assert private not in json.dumps(stored) and private not in caplog.text
+
+
+def test_the_editor_who_imports_a_server_from_the_console_allows_its_tools(
+    draft_api, configuration_graph
+):
+    client, access, _sink = draft_api
+    auth, colleague = headers(access), headers(access, 1)
+    before = file_of(client, auth, live_id(client, auth))
+
+    def publish_draft(person):
+        review = client.get(DRAFT + "/review", headers=person).json()
+        assert publish(client, person, review).status_code == 200
+        return live_id(client, person)
+
+    view = client.get(DRAFT, headers=colleague).json()
+    graph = {"graph": with_console_server(configuration_graph)}
+    graph["graph"] = {
+        name: graph["graph"][name] for name in graph["graph"] if name in view["graph"]
+    }
+    graph["graph"].pop("conversationSettings", None)
+    assert client.put(DRAFT, headers=colleague, json=command(view, **graph)).status_code == 200
+    text = file_of(client, auth, publish_draft(colleague))
+    assert "allowedBy" not in text and access.authority.owners[1].actor_id not in text
+    # Live has the server: nothing changes, and it keeps who allowed it.
+    assert check(client, auth, text).json()["changes"] == []
+
+    without = check(client, colleague, before).json()
+    assert confirm(client, colleague, before, without).status_code == 200
+    publish_draft(colleague)
+    checked = check(client, auth, text).json()
+    assert checked["missing"] == checked["blockers"] == [] and checked["changedByHand"] is False
+    assert confirm(client, auth, text, checked).status_code == 200
+    (server,) = client.get(DRAFT, headers=auth).json()["graph"]["mcpConnections"]
+    record = server["reviewedCapabilityCatalog"][0]["allowed"]
+    assert record["allowedBy"] == access.authority.owners[0].actor_id
+    assert record["allowedAt"] > "2027"
 
 
 def test_a_result_that_would_differ_now_is_a_conflict(draft_api, validator):

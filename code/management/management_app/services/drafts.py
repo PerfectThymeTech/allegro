@@ -556,6 +556,7 @@ class DraftService:
                     raise DraftConflict
                 if shown["blockers"] or not compare(live, graph, actor="", now=datetime.now(UTC)):
                     raise ValueError("unusable_file")
+                stamp_allowed(graph, [live], view.scope.actor_id)
                 view = replace(view, base=live, base_etag=view.live[1], stamps={}, origin=origin)
             else:
                 raise ValueError("invalid_command")

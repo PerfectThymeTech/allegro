@@ -210,10 +210,12 @@ def _allowed_tools(version: object) -> Iterator[tuple[str, dict[str, Any]]]:
                 yield json.dumps([connection.get("address"), content], sort_keys=True), allowed
 
 
-def stamp_allowed(graph: object, earlier: Iterable[object], editor: str) -> None:
+def stamp_allowed(
+    graph: object, earlier: Iterable[object], editor: str, now: str | None = None
+) -> None:
     """Record who allowed each tool and when; one that is the same as before keeps its record."""
     known = {key: allowed for version in earlier for key, allowed in _allowed_tools(version)}
-    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    now = now or datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     for key, allowed in _allowed_tools(graph):
         before = known.get(key, {"allowedBy": editor, "allowedAt": now})
         allowed |= {name: before[name] for name in ("allowedBy", "allowedAt")}

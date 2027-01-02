@@ -108,7 +108,7 @@ A version whose file would be larger than 2 MB isn't exported.
 | `environment`, `revisionNumber` | Where the version was published, and its number there |
 | `releaseNote` | Its note, left out if there is none |
 | `configuration` | The complete content, the same in every environment |
-| `environmentValues` | Fingerprints that tell whether an address or sign-in differs, without naming it: `address` of each tool, `address` and `signIn` of each MCP server. Each is the first 16 hexadecimal digits of the SHA-256 of the name of the approved entry in that environment. Somebody who guesses the name can confirm it, so it isn't a secret. An import only compares them and uses its own values |
+| `environmentValues` | Fingerprints that tell whether an address or sign-in differs, without naming it: `address` of each tool, `address` and `signIn` of each MCP server. Each is the first 16 hexadecimal digits of the SHA-256 of the name of the approved entry in that environment. Somebody who guesses the name can confirm it, so it isn't a secret. An import only compares them and uses its own values. Servers from the console and their tools have none (see *Servers from the console*) |
 | `checksum` | Finds damage and changes by hand. It doesn't prove who made the file |
 
 Not in the file: callers, datasets, judges, recordings, conversations, settings of Azure,
@@ -121,6 +121,18 @@ line feed: `releaseNote`; of an agent `prompt`, `voiceAddition`, `textAddition` 
 `description`; of a community `routingDescription`; of `conversationSettings`
 `voiceInstructions`, `voicePlatformRules`, `voiceGlobalPrompt`, `textPlatformRules` and
 `textGlobalPrompt`. A line never has a line feed in it.
+
+## Servers from the console
+
+An editor can add a public MCP server by its address. Such an item of `mcpConnections` has `address`, and
+each of its tools has `allowed` with the `description` that an editor allowed and, if the server says so,
+`readOnly`. The address is public and the same everywhere, so it is part of the content.
+
+The file doesn't say who allowed a tool, and when. The editor who imports the file allows its tools in the
+new environment. An import never contacts a server. If a tool has changed on the server, its calls are
+refused until an editor allows it again.
+
+An environment that doesn't allow such servers leaves them out with their tools and names them.
 
 ## Later fields of a server
 
