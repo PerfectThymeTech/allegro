@@ -35,11 +35,15 @@ from caller_runtime.settings import Settings as RuntimeSettings
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
+from management_app import composition
 from management_app.adapters.backend_connection import correlation_for
 from management_app.adapters.configuration_repository import graph_document
+from management_app.adapters.public_tools import PublicReadTransport
 from management_app.api.configuration import unique_object
 from management_app.live import build_live_management, reviewed_fingerprint
 from management_app.models.capabilities import ApprovedCapabilities
+from management_app.services.capability_gateway import CapabilityGateway
+from management_app.services.capability_policy import CapabilityPolicy
 from management_app.services.configuration_publication import ConfigurationRejected
 from management_app.settings import Settings as ManagementSettings
 from starlette.websockets import WebSocketDisconnect
@@ -1780,3 +1784,79 @@ def test_the_console_hears_when_a_tool_of_a_text_test_starts_and_ends(monkeypatc
     assert looked_up.await_count == 1
     # The handover, the tool and the answer: no request only for a status line.
     assert len(world.model_requests) == 3
+
+
+def test_a_tool_that_fails_in_the_console_never_ends_the_conversation(monkeypatch):
+    """The call passes both real apps; only the tool and its reviewed address are stand-ins."""
+    gateways, tool_requests = [], []
+
+    def keep(**ports):
+        gateways.append(CapabilityGateway(**ports))
+        return gateways[-1]
+
+    monkeypatch.setattr(composition, "CapabilityGateway", keep)
+    world = Journey(monkeypatch)
+    world.publish(PUBLISHED_PROMPT, tool=True)
+    api = world.management.api
+    api.state.ready = True
+    world.service._capability_transport = httpx.ASGITransport(app=api)
+
+    async def address(host: str) -> list[str]:
+        return ["93.184.216.34"]
+
+    def tool(request: httpx2.Request) -> httpx2.Response:
+        tool_requests.append(request)
+        if len(tool_requests) == 1:
+            return httpx2.Response(500, text="synthetic-private-tool-problem")
+        return httpx2.Response(200, stream=ToolAnswer())
+
+    class ToolAnswer(httpx2.AsyncByteStream):
+        async def __aiter__(self):
+            yield json.dumps({"name": "Synthetic result"}).encode()
+
+    (gateway,) = gateways
+    validator = api.state.management_repository.validator
+    gateway._policy = CapabilityPolicy(
+        reviewed=validator.reviewed,
+        destinations={"fixture-public-endpoint": "https://tool.e2e.example.net/lookup"},
+        detector=validator.detector,
+    )
+    gateway._transport = PublicReadTransport(resolver=address, network=httpx2.MockTransport(tool))
+    headers = bearer_headers()
+    heard = []
+    with TestClient(Hosts(world.runtime, api), base_url=MANAGEMENT_ORIGIN) as client:
+        ticket = client.post(
+            "/v1/console/tickets", json={"mode": "text", "requestId": "fails-1"}, headers=headers
+        ).json()
+        with connected(
+            client,
+            f"wss://{MANAGEMENT_HOST}" + ticket["socketPath"],
+            subprotocols=["caller.console.v1"],
+            headers=headers,
+        ) as socket:
+            socket.send_json(
+                {"type": "authenticate", "permit": ticket["permit"], "requestId": "fails-1"}
+            )
+            session = receive_until(socket, "text.completed")[0]["sessionId"]
+            for sequence, calls in enumerate((["handover_", "public_"], ["public_"]), start=1):
+                world.model_calls[:] = calls
+                socket.send_json(
+                    {
+                        "type": "text.submit",
+                        "sessionId": session,
+                        "sequence": sequence,
+                        "text": "Look it up.",
+                    }
+                )
+                # An error instead of an answer fails here.
+                receive_until(socket, "text.completed")
+                heard.append(json.dumps(world.model_requests[-1]["input"]))
+            socket.send_json({"type": "stop", "sessionId": session, "sequence": 3})
+            receive_until(socket, "ended")
+
+    assert "The tool gave no answer. Say so in a natural way" in heard[0]
+    assert "Synthetic result" not in heard[0] and "Synthetic result" in heard[1]
+    assert "synthetic-private-tool-problem" not in json.dumps(world.model_requests)
+    assert len(tool_requests) == 2
+    admitted = [item for item in world.configuration.items.values() if "admissionId" in item]
+    assert [item["toolId"] for item in admitted] == ["tool-public"] * 2

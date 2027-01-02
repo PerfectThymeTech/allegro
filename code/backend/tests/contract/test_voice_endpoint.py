@@ -737,7 +737,7 @@ def test_failed_work_is_no_expiry_when_the_idle_time_was_renewed(endpoint, monke
         await self._renew_idle(slot.generation)
         endpoint.clock.advance(2)
         assert slot.idle_expires_at < endpoint.clock.utc_now() < slot.expires_at
-        raise RuntimeError("capability_unavailable")
+        raise RuntimeError("model_unavailable")
 
     monkeypatch.setattr(ConversationExecutor, "_execute", executing)
     with endpoint.connect() as socket:
@@ -757,7 +757,7 @@ def test_the_first_cause_stays_when_failed_work_ends_the_call_before_the_session
     work_error = ConversationExecutor._work_error
 
     async def executing(self, item, emit):
-        raise RuntimeError("capability_unavailable")
+        raise RuntimeError("model_unavailable")
 
     async def reporting(self, *arguments, **options):
         endpoint.clock.advance(121)

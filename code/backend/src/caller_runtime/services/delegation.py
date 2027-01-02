@@ -11,7 +11,8 @@ on construction.
 import hashlib
 import math
 import re
-from dataclasses import dataclass, field
+from collections import Counter
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 
 from caller_runtime.domain.conversation import (
@@ -28,6 +29,10 @@ from caller_runtime.domain.conversation import (
 MAX_WORK_STEPS = 8
 # From this step on a handover would leave the next agent no step to answer (feature 659).
 ANSWER_STEP = MAX_WORK_STEPS - 1
+# Seconds for one tool call, for all of one answer, and kept free for the answer (feature 764).
+TOOL_SECONDS = 10.0
+TOOLS_SECONDS = 15.0
+ANSWER_SECONDS = 5.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,6 +68,9 @@ class WorkItem:
     transcript_gap_seconds: float | None = None
     # An ordinary agent handed the request over (feature 659).
     passed_on: bool = False
+    # Seconds that tools have taken, and how often each call has failed (feature 764).
+    tool_seconds: float = 0.0
+    failed_calls: Counter[str] = field(default_factory=Counter, repr=False)
 
     def __post_init__(self) -> None:
         self.generation, self.agent_epoch = self.receipt.generation, self.receipt.agent_epoch
@@ -74,6 +82,17 @@ class WorkItem:
     @property
     def answer_now(self) -> bool:
         return self.steps >= ANSWER_STEP
+
+    def tool_work(self, now: datetime) -> WorkBudget | None:
+        """The time limit of a tool call that starts now; None if no time is left for one."""
+        work = self.receipt.work
+        left = work.remaining(now) - ANSWER_SECONDS
+        seconds = min(TOOL_SECONDS, TOOLS_SECONDS - self.tool_seconds, left)
+        return (
+            replace(work, work_deadline_utc=now + timedelta(seconds=seconds))
+            if seconds > 0
+            else None
+        )
 
     def step(self, now: datetime) -> None:
         self.receipt.work.require(now)

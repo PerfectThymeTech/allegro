@@ -2128,8 +2128,8 @@ def test_twenty_publications_new_starts_preserve_pin_and_current_revocation(
             await original.submit_text("text-2", "Synthetic revoked capability proposal")
             while await original.process_next(emit=emit):
                 pass
-            assert messages[count:][-1]["type"] == "error"
-            assert all(message["type"] != "text.completed" for message in messages[count:])
+            assert messages[count:][-1]["type"] == "text.completed"
+            assert all(message["type"] != "error" for message in messages[count:])
             assert len(capability_attempts) == 1
             assert original.policy.slot.revision_id == runtime_revision_v2(1)["id"]
             assert await original.close()

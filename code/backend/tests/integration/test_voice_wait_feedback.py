@@ -13,6 +13,7 @@ from datetime import timedelta
 
 import pytest
 
+from caller_runtime.services.conversation_policy import ConversationPolicy
 from tests.contract.test_voice_endpoint import (
     authority_slots,
     provider_event,
@@ -20,6 +21,7 @@ from tests.contract.test_voice_endpoint import (
     wait_for,
 )
 from tests.contract.test_voice_endpoint import endpoint as endpoint
+from tests.doubles import LOOKUP
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
 from tests.integration.test_voice_session_end import (
     GOODBYE,
@@ -156,6 +158,32 @@ def test_remarks_fill_the_wait_and_stop_at_the_answer(endpoint):
     assert 0.3 <= float(event["first_remark_seconds"]) < 2
     assert event["measurement"] == "wait_seconds" and float(event["value"]) >= 0.3
     assert not any(cue in str(endpoint.client.app.state.telemetry.events) for cue in REMARK_CUES)
+
+
+def test_remarks_fill_the_wait_for_a_slow_tool_that_fails(endpoint, monkeypatch):
+    running, fail = threading.Event(), threading.Event()
+
+    async def capability(self, *args, **kwargs):
+        running.set()
+        await asyncio.to_thread(fail.wait, 20)
+        raise TimeoutError("capability_timeout")
+
+    monkeypatch.setattr(ConversationPolicy, "capability", capability)
+    # Routing hands over to b-entry, which has the tool.
+    endpoint.controls["wire_actions"] = [("handover_1", {}), (LOOKUP, {"inputs": {}})]
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        asked(endpoint, browser, provider, "delegation-tool")
+        wait_for(running.is_set)
+        before = len(remarks(provider, "delegation-tool"))
+        wait_for(lambda: len(remarks(provider, "delegation-tool")) >= before + 3)
+        assert not answers(provider, "delegation-tool")
+        fail.set()
+        wait_for(lambda: answers(provider, "delegation-tool"))
+        speak(endpoint, ANSWER)
+        time.sleep(0.9)
+        assert answers(provider, "delegation-tool") == commentary(provider, "delegation-tool")[-1:]
+        assert hang_up(browser)["code"] == "stopped"
 
 
 def test_the_callers_words_hold_back_a_remark_when_the_voice_clock_is_far_ahead(

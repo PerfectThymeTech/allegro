@@ -190,11 +190,17 @@ def test_speech_handover_keeps_the_one_live_session_and_its_generation(live_case
     asyncio.run(scenario())
 
 
+OPEN = ["unknown", "redirect", "gateway-timeout"]
+
+
 @pytest.mark.parametrize(
-    "outcome",
-    ["success", "revoked", "unknown", "stopped", "late", "redirect", "gateway-timeout"],
+    ("outcome", "changes"),
+    [(outcome, False) for outcome in ("success", "revoked", "stopped", "late", *OPEN)]
+    + [(outcome, True) for outcome in OPEN],
 )
-def test_capability_dispatch_is_bound_intent_gated_and_never_replayed(admission_case, outcome):
+def test_capability_dispatch_is_bound_intent_gated_and_never_replayed(
+    admission_case, monkeypatch, outcome, changes
+):
     from types import SimpleNamespace
 
     import httpx
@@ -289,6 +295,8 @@ def test_capability_dispatch_is_bound_intent_gated_and_never_replayed(admission_
             transport=httpx.MockTransport(dispatch),
             settlement_observer=observations,
         )
+        if changes:
+            changing_tool(monkeypatch)
         if outcome == "success":
             result = await policy.capability(client, "beta-tool", "public-lookup", {}, work)
             assert result == {"name": "Synthetic public result"}
@@ -298,28 +306,268 @@ def test_capability_dispatch_is_bound_intent_gated_and_never_replayed(admission_
             assert "synthetic-private-error-payload" not in str(failure.value)
             if outcome in {"late", "gateway-timeout"}:
                 assert isinstance(failure.value, CapabilityTimeout)
-                assert failure.value.args == ("capability_unavailable",)
+                assert failure.value.args == (
+                    "capability_outcome_unknown" if changes else "capability_unavailable",
+                )
                 assert recorded == ["timeout"]
+        if client._closing is not None:
+            await client._closing[2]
         observed = (
             await repository.read(deadline=asyncio.get_running_loop().time() + 1)
         ).authority.slots[0]
         progress = observed.resources["capability"]
         assert len(requests) == (0 if outcome == "stopped" else 1)
         assert progress.attempted == (0 if outcome == "stopped" else 1)
-        if outcome in {"success", "revoked", "late"}:
-            assert progress.settled == progress.attempted
-        elif outcome in {"unknown", "redirect", "gateway-timeout"}:
-            assert progress.settled == 0
-            with pytest.raises((PermissionError, RuntimeError)):
-                await policy.capability(client, "beta-tool", "public-lookup", {}, work)
-            assert len(requests) == 1
         assert scopes == ["api://11111111-2222-4333-8444-555555555555/.default"]
+        if changes:
+            assert progress.settled == 0
+            with pytest.raises(PermissionError, match="capability_outcome_unknown"):
+                await policy.capability(client, "beta-tool", "public-lookup", {}, work)
+            assert len(requests) == len(scopes) == 1
+        elif outcome in OPEN:
+            # Closed as "no answer", so the tool that only reads is called again.
+            assert progress.settled == 1 and progress.settlement_ref.startswith("no-answer-")
+            with pytest.raises((CapabilityTimeout, RuntimeError), match="capability_unavailable"):
+                await policy.capability(client, "beta-tool", "public-lookup", {}, work)
+            assert len(requests) == 2
+            await client._closing[2]
+        else:
+            assert progress.settled == progress.attempted
         assert observed.resources["live"].attempted == 0
         terminal = await service.mark_terminal(policy.slot.session_id, policy.slot.owner_epoch)
         proof = await observations.observe(terminal, asyncio.get_running_loop().time() + 1)
-        assert (proof is not None) == (outcome not in {"unknown", "redirect", "gateway-timeout"})
+        assert (proof is not None) == (not changes)
 
     policy = work = None
+    asyncio.run(scenario())
+
+
+def changing_tool(monkeypatch, *effects):
+    """The tools change something, as from #170 on; `effects` names it for each call in turn."""
+    from caller_runtime.adapters.capability_client import ConversationCapabilityClient
+
+    select, reads = ConversationCapabilityClient._select, iter(effects)
+    monkeypatch.setattr(
+        ConversationCapabilityClient,
+        "_select",
+        staticmethod(lambda *values: (select(*values)[0], next(reads, False))),
+    )
+
+
+@pytest.fixture
+def console_tool(admission_case):
+    """A session whose client asks `tool.console`; `tool.call` makes one call of the tool."""
+    from types import SimpleNamespace
+
+    import httpx
+
+    from caller_runtime.adapters.capability_client import ConversationCapabilityClient
+    from caller_runtime.domain.conversation import SessionLimits, WorkBudget
+    from caller_runtime.services.cleanup import CleanupObservations
+    from caller_runtime.services.conversation_policy import ConversationPolicy
+
+    service, repository, _container, clock, permit, cache = admission_case
+
+    class Credentials:
+        async def get_token(self, scope):
+            expires = clock.utc_now().timestamp() + 900
+            return SimpleNamespace(token="synthetic-token", expires_on=expires)
+
+    class Tool:
+        def __init__(self):
+            self.service, self.clock, self.sent, self.status = service, clock, 0, 200
+
+        async def start(self):
+            await repository.initialize(
+                now=clock.utc_now(), deadline=asyncio.get_running_loop().time() + 1
+            )
+            slot = await service.reserve(permit(1))
+            await service.mark_ready(slot.session_id, slot.owner_epoch)
+            self.policy = ConversationPolicy(slot=slot, snapshot=cache.pin(), admission=service)
+            self.limits = SessionLimits(
+                started_at=slot.started_at,
+                admission_deadline_utc=slot.admission_deadline_utc,
+                auth_expires_at=slot.auth_expires_at,
+            )
+            self.limits.mark_ready(clock.utc_now())
+            work = WorkBudget.accept(self.limits, clock.utc_now())
+            await self.policy.handover("routing", "lifecycle", work)
+            await self.policy.handover("b-entry", "routing", work)
+            self.observations = CleanupObservations(
+                owner_id=service.owner_id, utc_now=clock.utc_now
+            )
+
+            async def disposed():
+                return True
+
+            self.observations.register(self.policy.slot, disposed=disposed)
+            self.client = ConversationCapabilityClient(
+                endpoint="https://management.fixture.example",
+                approved_hosts=frozenset({"management.fixture.example"}),
+                audience="11111111-2222-4333-8444-555555555555",
+                credential=Credentials(),
+                admission=service,
+                utc_now=clock.utc_now,
+                transport=httpx.MockTransport(self._asked),
+                settlement_observer=self.observations,
+            )
+
+        async def _asked(self, request):
+            self.sent += 1
+            await self.console()
+            document = json.loads(request.content)
+            bound = ("requestId", "sessionId", "agentId", "agentEpoch")
+            return httpx.Response(
+                self.status,
+                json={key: document[key] for key in bound} | {"result": {"name": "Found"}},
+            )
+
+        async def works(self):
+            pass
+
+        console = works
+
+        async def fails(self):
+            raise httpx.ReadError("synthetic-unknown")
+
+        async def call(self):
+            work = WorkBudget.accept(self.limits, clock.utc_now())
+            return await self.policy.capability(self.client, "beta-tool", "public-lookup", {}, work)
+
+        async def slot(self):
+            deadline = asyncio.get_running_loop().time() + 1
+            (slot,) = (await repository.read(deadline=deadline)).authority.slots
+            return slot
+
+    return Tool()
+
+
+@pytest.mark.parametrize("changes", [False, True])
+def test_an_interrupted_call_is_repeated_only_for_a_tool_that_reads(
+    console_tool, monkeypatch, changes
+):
+    async def scenario():
+        tool, running = console_tool, asyncio.Event()
+        await tool.start()
+        if changes:
+            changing_tool(monkeypatch)
+
+        async def waits():
+            running.set()
+            await asyncio.Event().wait()
+
+        tool.console = waits
+        call = asyncio.create_task(tool.call())
+        async with asyncio.timeout(5):
+            await running.wait()
+        call.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await call
+        tool.console = tool.works
+        if changes:
+            with pytest.raises(PermissionError, match="capability_outcome_unknown"):
+                await tool.call()
+            assert tool.sent == 1
+        else:
+            assert await tool.call() == {"name": "Found"}
+            assert tool.sent == 2
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("problem", ["no answer", "late answer"])
+def test_after_an_unclear_change_no_tool_is_called_in_this_conversation(
+    console_tool, monkeypatch, problem
+):
+    async def scenario():
+        tool = console_tool
+        await tool.start()
+        # The first call changes something, and the later ones would only read.
+        changing_tool(monkeypatch, False, True, True)
+
+        async def late():
+            tool.clock.advance(21)
+
+        tool.console = tool.fails if problem == "no answer" else late
+        with pytest.raises(RuntimeError, match="capability_outcome_unknown"):
+            await tool.call()
+        tool.console = tool.works
+        for _ in range(2):
+            with pytest.raises(PermissionError, match="capability_outcome_unknown"):
+                await tool.call()
+        assert tool.sent == 1
+
+    asyncio.run(scenario())
+
+
+def test_a_change_that_worked_or_was_refused_blocks_no_later_call(console_tool, monkeypatch):
+    async def scenario():
+        await console_tool.start()
+        changing_tool(monkeypatch)
+        console_tool.status = 403
+        with pytest.raises(PermissionError, match="capability_not_allowed"):
+            await console_tool.call()
+        console_tool.status = 200
+        for _ in range(2):
+            assert await console_tool.call() == {"name": "Found"}
+
+    asyncio.run(scenario())
+
+
+def test_a_failed_call_is_closed_again_when_the_store_had_failed(console_tool, monkeypatch):
+    async def scenario():
+        tool = console_tool
+        await tool.start()
+        settle, failures = tool.service.settle_attempt, 2
+
+        async def unreliable(*values, **options):
+            nonlocal failures
+            if failures:
+                failures -= 1
+                raise RuntimeError("synthetic-store-problem")
+            return await settle(*values, **options)
+
+        monkeypatch.setattr(tool.service, "settle_attempt", unreliable)
+        tool.console = tool.fails
+        with pytest.raises(RuntimeError, match="capability_unavailable"):
+            await tool.call()
+        tool.console = tool.works
+        # Each of these finds the attempt open, sends nothing and tries to close it.
+        for _ in range(2):
+            with pytest.raises(RuntimeError, match="capability_unavailable"):
+                await tool.call()
+            assert tool.sent == 1
+        assert await tool.call() == {"name": "Found"}
+        progress = (await tool.slot()).resources["capability"]
+        assert progress.attempted == progress.settled == tool.sent == 2
+
+    asyncio.run(scenario())
+
+
+def test_a_session_ends_cleanly_while_a_failed_call_is_closed(console_tool, monkeypatch):
+    async def scenario():
+        tool, go = console_tool, asyncio.Event()
+        await tool.start()
+        settle = tool.service.settle_attempt
+
+        async def slow(*values, **options):
+            await go.wait()
+            return await settle(*values, **options)
+
+        monkeypatch.setattr(tool.service, "settle_attempt", slow)
+        tool.console = tool.fails
+        with pytest.raises(RuntimeError, match="capability_unavailable"):
+            await tool.call()
+        slot = tool.policy.slot
+        await tool.service.mark_terminal(slot.session_id, slot.owner_epoch)
+        go.set()
+        await tool.client._closing[2]
+        terminal = await tool.slot()
+        progress = terminal.resources["capability"]
+        assert terminal.terminal_fence and progress.attempted == progress.settled == 1
+        deadline = asyncio.get_running_loop().time() + 1
+        assert await tool.observations.observe(terminal, deadline) is not None
+
     asyncio.run(scenario())
 
 
