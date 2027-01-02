@@ -58,7 +58,7 @@ code it builds on and the MCP library. It changed no file. It used a simulated n
 with a certificate.
 
 **Verdict: sound with required changes.** It found no way to reach an inner address. It switched the name
-to an inner address at each of the 7 lookups of a call, and only the checked public address was ever
+to an inner address at each lookup from 1 to 7 (a normal call has 6), and only the checked public address was ever
 contacted.
 
 | # | Severity | Finding | Correction in the plan |
@@ -69,7 +69,7 @@ contacted.
 | 4 | Low | `is_global` allows some special ranges. Terraform accepts a public range for our own network. | The ranges are refused. Terraform refuses a public range. |
 
 It also corrected statements: what is new and what exists is now marked, a call has a limit for all its
-requests together (the reviewer's server caused 10,170 requests in 2 seconds), compressed answers are
+requests together (the reviewer's server caused 10,170 requests in 2 seconds, on a simulated network without delay), compressed answers are
 refused before unpacking (29 KB grew to 30 MB), and the lookup of a name can outlive the 10 seconds.
 
 **Confirmed**, by experiment unless noted:
@@ -83,11 +83,24 @@ refused before unpacking (29 KB grew to 30 MB), and the lookup of a name can out
   inside a page or a header caused no request.
 - Proxy variables and cookies are ignored.
 - The runtime calls only its gateway (by reading).
-- Azure's metadata service and private endpoints in our network are refused.
+- Azure's metadata service and private endpoints in our network (by reading) are refused.
 
 **Not verified**: how long the page needs to answer for an inner address and for an unknown name (both get
 the same code, but the times may differ slightly), and what the product's own public names resolve to inside
 Azure. An editor can enter those names like every other public one; no key is sent there.
 
-The corrections weren't reviewed a second time. T011 reviews them in the built code, before the setting is
-on in `int`.
+**Second check of the corrected section, by the same agent: closed.** All four findings are closed as a
+design, and it found no new way to an inner address. It named nine more corrections, two of medium and seven
+of low severity, and the plan includes all of them:
+
+- Two would have stopped Microsoft Learn: it sends `Content-Encoding: identity` and answers two background
+  requests with 405. Both are normal now.
+- The others make statements exact: what is new, which names are refused, that a block doesn't cover another
+  path or name, and which spelling the lookup and the certificate check use.
+
+It also ran a real session with Microsoft Learn: 9 requests, about 267 KB, 1.8 seconds, and 212 KB for the
+largest answer. A server that sends a very large page twice in one answer could pass 512 KiB, and the call
+then fails.
+
+These last corrections weren't checked a third time. T011 reviews all of it in the built code, before the
+setting is on in `int`.

@@ -53,3 +53,5 @@ as a person's answer or approval.
 - 2027-01-02 — plan written with the new lines for each file, about 900 together, and a section in plain words on how an address is checked; the independent review of that section is running
 - 2027-01-02 — independent review of the address protection: sound with required changes, one medium and three low findings; the plan, contracts, data model and tasks now include the corrections, 930 lines instead of 896
 - 2027-01-02 — tasks written: 11 tasks in 6 phases, each with its tests and its check; stories 4 and 5 share one phase
+- 2027-01-02 — second check of the corrected section by the same review agent: closed; nine more corrections, two medium and seven low, are in the plan and tasks
+- 2027-01-02 — before the first analysis: completed the field references of T002, the test for a server's own instructions in T004 and the marks for new parts

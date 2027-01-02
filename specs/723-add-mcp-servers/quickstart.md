@@ -4,7 +4,7 @@
 
 | What | Where |
 | --- | --- |
-| Each row of the address table; redirects; a name that changes to an inner address between two requests of one call; another path; a compressed or too large answer | `code/management/tests/unit/test_mcp_servers.py` with a local resolver and network |
+| Each row of the address table; other spellings of a host; redirects, also for background requests; a name that changes to an inner address at each request of one call; another path; a compressed or too large answer; too many requests; normal answers 405 and `identity` | `code/management/tests/unit/test_mcp_servers.py` with a local resolver and network |
 | List, each problem, the marks, changed, gone, cut, error of a tool, blocks, setting off, four at a time | the same file |
 | Version 2.7.0, old versions with the same hash, what the runtime gets, who and when | `code/management/tests/unit/test_mcp_server_configuration.py` |
 | Roles, forged requests, codes, no contents in logs | `code/management/tests/contract/test_mcp_servers_api.py` |

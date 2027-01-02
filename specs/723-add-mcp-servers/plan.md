@@ -24,18 +24,21 @@ Apps, with the MCP SDK that the console already uses. pytest, Playwright and the
 ## How we make sure that an address is public
 
 Only the console's server connects to MCP servers, and only through one class, `PinnedTransport`. The
-list of tools, **Try it** and the calls of agents all use it. The runtime never connects to an MCP
-server. It asks the console's gateway, at one fixed address.
+calls of agents use it today. **(new)** The list of tools and **Try it** use it too. The runtime never
+connects to an MCP server. It asks the console's gateway, at one fixed address.
 
 Some of this works today, and some is new in this plan. New parts are marked **(new)**.
 
 **1. When an editor enters an address.** It must start with `https://` and use the normal port. An
-address with a user name, a password, or anything after `?` or `#` is refused. So is a name that is only
-valid inside a network, such as `localhost` or one that ends in `.internal`. **(new)** The host must be a
-name in small letters without accents, without a port and without a dot at the end. A number instead of a
-name is refused, in every notation. So each server has only one spelling, and a block can't be avoided
-with another one. No connection is made for a refused address. The same check runs again when the draft is
-saved, when it is published, and for each call.
+address with a user name, a password, or anything after `?` or `#` is refused. So is a name without a dot,
+or one that ends in `.localhost`, `.local` or `.internal`. No connection is made for a refused address.
+The same check runs for each call.
+
+**(new)** The check also runs when the draft is saved and when it is published. The host must be a name in
+small letters without accents, without a port and without a dot at the end. A number instead of a name is
+refused, in every notation. The lookup and the certificate check use exactly this spelling (`raw_host`). So
+each host has only one spelling. `?`, `#` and the path parts `.` and `..` are refused, even if nothing
+follows. Another path or another name counts as another server, and a block doesn't cover it.
 
 **2. At the moment of each connection.** One call consists of several web requests. For **each** of them
 the console does this, in this order:
@@ -56,7 +59,9 @@ calls.
 **5. One refusal ends the call (new).** The MCP library also sends requests in the background and ignores
 their errors. Today such a request is refused, but the call can still report success. With this plan,
 `PinnedTransport` remembers the first refusal, blocks every later request of this call, and the call
-fails.
+fails. A refusal is our own: a wrong address, an address that isn't public, a redirect, a compressed answer
+or a broken limit, also while an answer is read. An error status of the server isn't one. Microsoft Learn,
+for example, answers two background requests with the normal status 405.
 
 **What counts as public.** Today the code relies on one test of Python, `is_global`. That test lets a few
 inner or special addresses through. One new function, `public_address`, replaces it in both places:
@@ -67,11 +72,11 @@ inner or special addresses through. One new function, `public_address`, replaces
 | `168.63.129.16`, an inner address of the Azure platform | **allowed** | refused |
 | Addresses for groups (multicast), such as `224.0.0.1` | **allowed** | refused |
 | Special ranges without normal servers: `192.0.0.0/24`, `192.31.196.0/24`, `192.52.193.0/24`, `192.88.99.0/24`, `192.175.48.0/24` | **allowed**, the first in part | refused |
-| IPv6 forms that hide an IPv4 address, such as `64:ff9b::a00:1` for `10.0.0.1` | **allowed** | refused |
-| All other IPv6 addresses | allowed | refused |
+| IPv6 forms that hide an IPv4 address, such as `64:ff9b::a00:1` for `10.0.0.1` | **some allowed** | refused |
+| All other public IPv6 addresses | allowed | refused |
 | Public IPv4 addresses | allowed | allowed |
 
-The console looks up and uses only IPv4. This closes all hidden forms at once instead of one by one. A
+**(new)** The console looks up and uses only IPv4. This closes all hidden forms at once instead of one by one. A
 server that has only an IPv6 address can't be added. Nobody loses a server by this, because the list in
 the program is empty in every live environment.
 
@@ -86,9 +91,11 @@ Our own network must not use a public range, because the check would take its ad
 - It ends after 10 seconds, all its requests together. Only the lookup of a name can go on a little longer
   in the background. Its result is then thrown away.
 - **(new)** One answer may have at most 512 KiB. Today the limit is 64 KiB, but one page of Microsoft Learn
-  has 252 KB. One call may have at most 32 requests and 1 MiB together.
+  has 252 KB. One call may have at most 32 requests and 1 MiB together. A real session with Microsoft Learn
+  (list, one search, two pages) needed 9 requests and 267 KB.
 - **(new)** The console asks for uncompressed answers and refuses compressed ones before it unpacks them,
-  so that a small answer can't grow.
+  so that a small answer can't grow. Without the header `Content-Encoding`, or with `identity`, an answer
+  counts as uncompressed.
 - **(new)** At most four lists or tries run at the same time.
 
 **What this doesn't do.** An editor can make the console contact any public address. The owner of that
@@ -96,8 +103,8 @@ server sees the console's public address and the inputs. Nobody can know what a 
 behind its own address. A key inside the path of an address can't be recognized for sure, so the page asks
 for an address without one. There is no outbound firewall behind this check.
 
-An independent agent reviewed this section on 2 January 2027. Its corrections are included. The result is
-in [research.md](research.md), *Independent review of the address protection*.
+An independent agent reviewed this section twice on 2 January 2027. Its corrections are included. The
+results are in [research.md](research.md), *Independent review of the address protection*.
 
 ## Design
 
