@@ -70,3 +70,6 @@ as a person's answer or approval.
 - 2027-01-02 — scope compared before T001 with the issue, the answers, the approved design and the diff: unchanged
 - 2027-01-02 — T001 done. The new runs failed before the change, in the module because the resources were missing and in the root because nothing was refused. Now all 258 native Terraform tests and the scan pass, and the plans of int for state, bootstrap and app_environment are identical to main with 7, 28 and 84 resources and a simulated Azure. The quick check passes. 51 new lines of Terraform without tests.
 - 2027-01-02 — scope compared before T002 with the issue, the answers, the approved design and the diff: unchanged
+- 2027-01-02 — correction: commit 16c459e5 has the title of a ledger update, but it holds all of T001 and the first tests of T002, which still fail there. A commit and a push ran at the same time. The pushed history stays as it is, and T002 makes the tests pass
+- 2027-01-02 — T002 done. The new runs failed before the change. Now all 264 native Terraform tests and the scan pass, the plans of int are identical to main for all three roots with a simulated Azure, and the quick check passes. All tf files together have 88 new lines without tests, of 200 allowed
+- 2027-01-02 — scope compared before T003 with the issue, the answers, the approved design and the diff: unchanged
