@@ -67,7 +67,9 @@ an edit that is undone doesn't count. Keeping the file itself would double the d
 ## D7 — The format has its own version
 
 **Decision**: `formatVersion` is 1. It rises when a field is added, removed or changes its
-meaning. A test compares the fields of the configuration with a recorded list, so that a
+meaning. Only an item of `mcpConnections` can get a new optional field without that (#723 may
+need one): a console that doesn't know the field leaves the server out and names it, as every
+server that isn't approved here. A test compares the fields of the configuration with a recorded list, so that a
 new field can't be added without this decision. An older console refuses a newer format
 with its own sentence.
 **Rationale**: The stored schema version follows from the content and would differ

@@ -14,7 +14,7 @@ Fields, order and rules are in the [format](contracts/version-file.md). It isn't
 | `VersionFile.environment` | `DEV`, `TST`, `INT` or `PRD`, the codes that the console's settings allow |
 | `VersionFile.revisionNumber` | Whole number from 1 to 1,000,000,000 |
 | `VersionFile.releaseNote` | Left out if there is none; otherwise the rules of a release note |
-| `VersionFile.configuration` | The fields of `ConfigurationGraph` without `schemaVersion` and `layout`; no unknown field |
+| `VersionFile.configuration` | The fields of `ConfigurationGraph` without `schemaVersion` and `layout`; no unknown field, except in an item of `mcpConnections`: such a server isn't available here |
 | `VersionFile.environmentValues` | Exactly the tools and servers of `configuration`, with the fingerprints that the format names: 16 small hexadecimal digits each |
 | `VersionFile.checksum` | 64 small hexadecimal digits |
 

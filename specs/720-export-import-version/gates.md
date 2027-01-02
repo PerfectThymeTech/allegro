@@ -1,7 +1,7 @@
 ---
 feature: 720-export-import-version
 issue: 720
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -71,3 +71,5 @@ as a person's answer or approval.
 - 2027-01-02 — analyze passed after 2 pass(es); waiting for approval
 - 2027-01-02 — approval question Q15 posted; it names the 611 lines and every agent decision
 - 2027-01-02 — approval question without a presentation ID, as the template asks; the answer is a plain approve comment
+- 2027-01-02 — approved for implementation by @marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/726#issuecomment-8303492106 for the design at 30c39fd; 611 lines and the decisions Q6 to Q14 are accepted, and the agent review is accepted for int
+- 2027-01-02 — scope compared on resume: issue, main and the approved spec, plan and tasks are unchanged; the one direction of the approval, a later field of a server without a new format version, only changes the format document, the data model and decision D7

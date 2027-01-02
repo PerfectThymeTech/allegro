@@ -2,10 +2,13 @@
 feature: 720-export-import-version
 gate: analyze
 round: 2
-status: open
+status: answered
+answered_by: https://github.com/PerfectThymeTech/allegro/pull/726#issuecomment-8303492106
 ---
 
 # Implementation approval
+
+**Answered** by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/726#issuecomment-8303492106): approved, with 611 lines and the decisions Q6 to Q14. The review by the agent is accepted for `int`; reviews by another person stay in #297.
 
 ## Q15: Implementation approval
 

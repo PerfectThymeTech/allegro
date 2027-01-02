@@ -101,7 +101,7 @@ names it, for example, `allegro-int-r28.json`. The same version always gives the
 
 | Field | Meaning |
 | --- | --- |
-| `formatVersion` | Version of this format. It rises when a field is added, removed or changes its meaning |
+| `formatVersion` | Version of this format. It rises when a field is added, removed or changes its meaning, except for new fields of an MCP server (see *Later fields of a server*) |
 | `environment`, `revisionNumber` | Where the version was published, and its number there |
 | `releaseNote` | Its note, left out if there is none |
 | `configuration` | The complete content, the same in every environment |
@@ -118,6 +118,10 @@ line feed: `releaseNote`; of an agent `prompt`, `voiceAddition`, `textAddition` 
 `description`; of a community `routingDescription`; of `conversationSettings`
 `voiceInstructions`, `voicePlatformRules`, `voiceGlobalPrompt`, `textPlatformRules` and
 `textGlobalPrompt`. A line never has a line feed in it.
+
+### Later fields of a server
+
+An item of `mcpConnections` can get a new optional field later without a new `formatVersion`: a reader that doesn't know the field leaves this server out and names it.
 
 ### Check the checksum
 
