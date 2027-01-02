@@ -17,7 +17,7 @@ shows that the agreed limit won't be enough, stop and ask.
 
 **Goal**: Everything the stories share, with the setting off. Nothing changes for users.
 
-- [ ] T002 Keep keys out of the logs in `code/management/management_app/observability.py` (FR-011, FR-015, SC-002)
+- [X] T002 Keep keys out of the logs in `code/management/management_app/observability.py` (FR-011, FR-015, SC-002)
   Limit `httpx2` and `httpcore2` to warnings, and filter the values of a failed event out of the one logger of the page framework, as *Logs* in the plan says. Both start with one call that T003 makes only with the setting. Tests go to `code/management/tests/unit/test_observability.py` and the new `code/management/tests/integration/test_tool_key_secrecy.py`: a local server that puts a marked text into its status line, and an event with a marked value for which the queue of the page framework itself fails. Neither text is in the log, and the failure itself still is.
   Check: both files pass; without the call of T003, each marked text is in the log.
 - [ ] T003 Add the setting, off by default, and the client of the vault in `code/management/management_app/settings.py`, `code/management/management_app/live.py`, `code/management/management_app/composition.py` and the new `code/management/management_app/adapters/tool_keys.py` (FR-002, FR-021)

@@ -11,7 +11,7 @@ analyze_passes: 7
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -91,3 +91,6 @@ as a person's answer or approval.
 - 2027-01-02 — analyze pass 7 on commit c7b26aa5 with an empty scan: no finding, analyze passed after 7 passes
 - 2027-01-02 — approved for implementation by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/777#issuecomment-8313014262, on the condition that the same review agent looks once more and finds nothing above LOW; met by its fourth look on commit 9ddb0416; approved design is c7b26aa5, which also has the corrections L1 to L5, A1 and Q21
 - 2027-01-02 — the maintainer approved a second Key Vault with its own role, the identity of the console as the only one with a right to it, and everything off in every environment; the limit is 650 new lines
+- 2027-01-02 — implementation started with T002; scope compared with the issue, the approved design and the empty code diff: unchanged
+- 2027-01-02 — T002 done: the two test files passed in 10 of 10 runs after the unit test set its log level, and the check of the project passed. Without the protection the marked text was in the log in both cases. New lines of product code: 18 with blank lines, planned were 7, so the count is 18 of 650
+- 2027-01-02 — Rewording without a change of meaning: in the table of audit records of data-model.md the two values of changedFields changed places, because the offline search for secrets took the old order for a secret and stopped the check

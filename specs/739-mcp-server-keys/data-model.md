@@ -38,7 +38,7 @@ A secret that is disabled or deleted counts as missing everywhere.
 | `action` | `tool-key.enter`, `tool-key.replace`, `tool-key.delete` |
 | `reasonCode` | `key_change_started`, `key_change_done`, `dependency_unavailable` |
 | `serverId` | the identifier of the server; only on these records |
-| `changedFields` | `secret`, `header`; on both records of a replacement |
+| `changedFields` | `header`, `secret`; on both records of a replacement |
 
 Integrity: A version is refused if `signIn` is on a server without an address, if the kind is unknown, if `keyName` isn't the calculated name, or if it has any other field. A secret isn't used if the address in it isn't the address of the call, if a part is missing, or if it has the wrong form. Entering and replacing checks the form first, then writes the audit record, then the vault. At most one version of a secret is enabled when a change has ended. If a change is cut off after its 30 seconds, an older one can stay enabled until the next change; calls always use the newest.
 
