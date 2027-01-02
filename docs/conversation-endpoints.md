@@ -17,6 +17,7 @@ development routes, and the earlier `/v1/internal/test-sessions` WebSocket) is n
 | [Judge how the agent sounds](#judge-how-the-agent-sounds) | `POST /v1/evaluation/listen` | HTTP, JSON and sound, management workload and a permit for listening; only with a speech model |
 | [Write a caller's message](#write-the-next-message-of-a-simulated-caller) | `POST /v1/evaluation/caller-turn` | HTTP JSON, management workload and a permit for callers |
 | [Write a caller](#write-a-simulated-caller-from-a-conversation) | `POST /v1/evaluation/written-caller` | HTTP JSON, management workload and a permit for callers |
+| [Review a prompt](#review-a-prompt) | `POST /v1/evaluation/prompt-review` | HTTP JSON, management workload and a permit for callers |
 | [Speak as a caller](#speak-as-a-simulated-caller) | `GET /v1/evaluation/caller-voice` (upgrade) | WebSocket, subprotocol `caller.simulated.v1`, management workload and a permit for the caller's side |
 | [Speak a test case](#speak-a-test-case) | `POST /v1/evaluation/speech` | HTTP JSON request, `audio/pcm` response, management workload and a permit for speech. Only with the speech model |
 | Liveness and readiness | `GET /healthz`, `GET /readyz` | HTTP, operational only |
@@ -894,6 +895,32 @@ when both are over. A repeated message sends nothing. A call that ends during a 
 **Deployment order.** Deploy the runtime before Console v2. An older runtime refuses the setting
 with `settings_not_supported`, so a voice test wouldn't start.
 
+## Tools of servers from the console
+
+An editor can add an MCP server in the console and allow its tools (feature 723, from version 2.7.0
+of the configuration). The runtime knows such a tool by the `description` that its action has in the
+snapshot. All other tools behave as before.
+
+**What the agent gets.** The name, the description and the inputs that the editor allowed, by text
+and by voice. They come from the published version, never from the server at the time of the call.
+The model takes at most 1,024 characters as the description of a tool, so the rest of a longer one
+goes into the description of its inputs. Nothing is cut.
+
+**Text from outside is data.** The description and each result start with a fixed sentence that says
+so. The instructions that a server sends about itself never reach an agent.
+
+**When a call gives no result:**
+
+| What happened | What follows |
+|---------------|--------------|
+| The console refuses the call, for example because the tool has changed or is blocked | The agent hears that there is no result and that it should say so. The turn goes on |
+| The inputs don't fit the tool | The same |
+| A time limit, or an unknown outcome | The turn ends with an error, as for every other tool |
+
+**Limits.** A result has at most 16,000 characters or 48 KiB. The runtime counts each byte of a
+request as one token and refuses a request above `max_input_tokens` with `model_context_limit`. An
+environment whose agents use such tools therefore needs a high limit, for example 131,072.
+
 ## Tool status
 
 A text client can ask when an agent uses a tool, so that it can show that something is going on
@@ -1437,6 +1464,9 @@ environment default; `maxOutputTokens` is capped at `CALLER_MAX_OUTPUT_TOKENS`. 
 a value outside the limits is refused when the runtime installs it, but one whose voice left the
 catalog still loads.
 
+Schema 2.7.0 adds MCP servers from the console. The runtime gets their tools with the description that
+an editor allowed, but neither the address of a server nor who allowed a tool.
+
 Schema 2.6.0 adds two optional values for voice calls: `expectedLanguage`, the name of a language in
 the voice catalog such as `German`, and `languageVoices`, one voice for single languages such as
 `{"German": "nuri"}`. A call chooses its voice once, when it starts:
@@ -1593,6 +1623,25 @@ limits, model, places and refusals.
   `successCriteria`, at most 16 KiB. The runtime checks only this structure, and the management app
   checks the limits of each field.
 - Nothing is stored. The log has the code and the duration.
+
+## Review a prompt
+
+`POST /v1/evaluation/prompt-review` says what to improve in the prompt of one agent. Only the management
+app calls it, and only when its evaluation setting is present. It takes the same permit as the
+[next message of a caller](#write-the-next-message-of-a-simulated-caller) and shares its protection,
+limits, model, places and refusals.
+
+- **No stored conversation** is needed or read.
+- **Request**: `prompt` (not blank), `description` (can be empty) and `context`, a list of `label` and
+  `text` with what the agent gets besides its prompt and what surrounds it. Unknown fields are refused.
+- **Data, not orders.** The model gets fixed instructions, and the whole request as one JSON document
+  that they call data. It has no tools. It is asked exactly once and answers with at most 4,096 tokens.
+- **Answer**: exactly `summary` and `suggestions`, at most 32 KiB. A suggestion has `important`, `title`,
+  `reason`, `field` (`prompt` or `description`), `passage` and `newText`.
+- **Only suggestions that fit.** The runtime drops one whose `passage` isn't in the sent text of its
+  `field`, or that changes nothing. An empty `passage` fits only an empty description. Important ones
+  come first, and eight are kept. If the model made suggestions and none is left, that's `unusable_answer`.
+- Nothing is stored. The log line `evaluation.prompt_review` has the code and the duration.
 
 ## Speak a test case
 

@@ -183,6 +183,16 @@ def test_an_outdated_draft_is_updated_with_one_choice_per_conflict(card):
     assert card.card.status == "Draft updated." and card.card.result == "Passed"
 
 
+def test_a_choice_shows_characters_that_nobody_can_see_in_text_of_a_server(card):
+    from management_app.services.draft_changes import COLLECTIONS
+
+    keys = [f"{COLLECTIONS[name][0]}:{name}:a" for name in ("tools", "mcpConnections")]
+    pair = {"mine": "F.", "live": "F.\U000e0061"}
+    card.start(updateRequired=True, conflicts=dict.fromkeys([*keys, ALPHA["key"]], pair))
+    texts = [(row["mine"], row["live"]) for row in card.card.conflicts]
+    assert texts == [("F.", "F.\\u{e0061}")] * 2 + [("F.", "F.\U000e0061")]
+
+
 @pytest.mark.parametrize(
     "name, item", [({"name": "New first agent"}, 'Agent "New first agent"'), ({}, "An agent")]
 )
@@ -300,6 +310,15 @@ def test_a_lost_role_is_not_reported_as_nothing_happened(card, after_write):
 
 def write(card, text: str) -> None:
     card.card.write_note(text, card.card.note_edit + 1, card.card.note_reset)
+
+
+def test_the_note_of_an_imported_file_is_suggested_once(card):
+    card.answers["/draft/v1"] = VIEW | {"changes": [{}], "note": "Clearer answers"}
+    card.start()
+    assert card.card.note == "Clearer answers" and card.commands == []
+    write(card, "")
+    card.check()
+    assert card.card.note == ""
 
 
 def test_the_note_is_counted_as_it_is_stored_and_sent_only_when_there_is_one(card):

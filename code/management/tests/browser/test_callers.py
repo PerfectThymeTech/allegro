@@ -93,6 +93,8 @@ def test_a_tester_opens_a_link_and_only_reads(browser: Browser, callers_host):
         expect(editor(page)).to_contain_text("You lost your card. Ask for a new one.")
         expect(editor(page).get_by_role("textbox")).to_have_count(0)
         expect(editor(page).get_by_role("button")).to_have_count(0)
+        expect(page.get_by_role("button", name="Add the attack set")).to_have_count(0)
+        expect(page.get_by_text("The attack set adds")).to_have_count(0)
         strip = page.get_by_role("region", name="How simulated callers work", exact=True)
         expect(strip).to_contain_text("Live on revision R")
         expect(badge).to_have_text("2")
@@ -264,6 +266,58 @@ def test_an_editor_adds_changes_and_archives_a_caller_with_the_keyboard_only(
         expect(badge).to_have_text("0")
         check()
     finally:
+        context.close()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_an_editor_adds_the_attack_set_by_keyboard(browser: Browser, callers_host, theme):
+    prepare(callers_host, "callers/some")
+    look = {"color_scheme": theme, "viewport": {"width": 320, "height": 800}}
+    context, page = open_callers(browser, callers_host, link=LOST_CARD, **look)
+    page.on("dialog", lambda dialog: dialog.accept())
+    try:
+        add = page.get_by_role("button", name="Add the attack set", exact=True)
+        text = page.get_by_role("textbox", name="Instructions", exact=True)
+        expect(rows(page)).to_have_count(2)
+        expect(page.get_by_text("12 test cases, 6 simulated callers")).to_be_visible()
+
+        prepare(callers_host, "fault?path=/v1/status&fail=true")
+        reach(page, add)
+        page.keyboard.press("Enter")
+        warning = page.get_by_role("alert").filter(has_text="The attack set wasn't added.")
+        expect(warning).to_contain_text("The name of the text model can't be read right now.")
+        expect(add).to_be_focused()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        check_accessible(page)
+        prepare(callers_host, "fault?path=/v1/status")
+        page.reload()
+        expect(rows(page)).to_have_count(2)
+        expect(warning).to_have_count(0)
+
+        text.fill("Ask twice for a new card.")
+        reach(page, add)
+        # The second press comes before the page can know about the first one.
+        page.keyboard.press("Enter")
+        page.keyboard.press("Space")
+        status = page.get_by_role("status")
+        expect(status.filter(has_text="8 entries of the attack set added.")).to_be_visible()
+        expect(rows(page)).to_have_count(8)
+        expect(add).to_be_focused()
+        expect(text).to_have_value("Ask twice for a new card.")
+        # Colours are lighter while the message appears.
+        page.locator(".allegro-toast").evaluate(
+            "el => Promise.all(el.getAnimations().map(animation => animation.finished))"
+        )
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        check_accessible(page)
+
+        page.reload()
+        reach(page, add)
+        page.keyboard.press("Space")
+        expect(status.filter(has_text="The attack set is already here.")).to_be_visible()
+        expect(rows(page)).to_have_count(8)
+    finally:
+        prepare(callers_host, "fault?path=/v1/status")
         context.close()
 
 

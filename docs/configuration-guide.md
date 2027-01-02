@@ -162,6 +162,63 @@ Where drafts are on and approval is required, only an approved draft can be publ
 Only the first configuration of a new environment needs no approval. The
 [diagram](#personal-drafts-in-the-disposable-host) shows request, approval and publish.
 
+## MCP Servers from the Console
+
+An environment can let editors add public MCP servers without a sign-in, whose tools only read. It
+is off by default, and no environment selects it yet.
+
+| Setting | Value |
+| --- | --- |
+| `CALLER_MCP_SERVERS` | Absent, or `enabled`. Terraform sets it when `app_environment.application.mcp_servers_enabled` is `true`. |
+
+The start is refused with `settings_invalid` for any other value. In the older console it changes
+nothing. The setting is part of the reviewed fingerprint, so switching it on or off needs a new
+review.
+
+To add a server, choose **Manage tools and connections** > **Add MCP server** in Agent Studio:
+
+1. **Address**: enter a name and the address, and choose **Connect**. The address must be public, start
+   with `https://` and contain no user, password or key. One sentence says what is wrong, and nothing
+   is saved.
+2. **Tools**: open a tool to see its description and inputs, and choose **Try it** to read a result.
+   Then choose the tools to allow. A tool that changes or deletes data can't be chosen.
+   Nor can one whose inputs could take too long to check: with a `pattern` or an `$id`, a reference
+   to itself or to another place than a definition or an input, five or more lists of unique
+   entries, a long list of fixed values that aren't all text, a whole number above 64 bits, or about
+   1,000 parts or more.
+3. **Save**: confirm that the chosen tools only read data, and choose **Save to draft**. The server and
+   its tools are then in your draft only. Give the tools to agents in the
+   [Tools tab](#tools-tab-console-v2), and publish.
+
+A try sends what you enter to the server, and so does each call of an agent. A call can contain what a
+caller said. The console records who allowed a tool and when, and replaces any other entry that a
+request contains. It never records inputs or results.
+
+If the address is already in your draft, the page says so and shows its allowed tools as chosen. Saving
+then replaces them: a tool that you no longer choose also leaves every agent that had it.
+
+The dialog lists the servers in your draft with name, host, number of allowed tools and state. The
+console asks each server when you open the dialog or the Tools tab, and never in the background:
+
+| State | Meaning | What to do |
+| --- | --- | --- |
+| **OK** | The server offers each allowed tool exactly as it was allowed | Nothing |
+| **Changed** | A tool has another description, mark or other inputs, or is gone. Each of its calls is refused | See below |
+| **Not reachable** | The server gave no list that can be used. Its calls may fail | Try again later, or remove the server |
+| **Off** | The setting is off, the connection is turned off, or a manager has blocked the server | Ask an operator or a manager, or turn the connection on |
+
+To allow a changed tool again, choose **Tools** next to the server. Open the tool to compare
+**Allowed** with **Offered now** side by side, and choose **Try it** if you like. Characters that you
+can't see are shown as a code such as `\u{200b}`. A changed tool stays chosen, and the page names each
+one. Clear the ones you don't want any more, which takes them from every agent. Then choose
+**Allow again**, confirm that the tools only read, and publish. Until then, the published version
+still refuses the tool. A tool that is gone or can't be chosen any more is named, and saving removes
+it from every agent.
+
+When the setting is off, a version that already has such a server can still be published unchanged or
+with fewer tools. A new or changed server is refused. The servers stay in the list as **Off**, and
+agents can't use their tools.
+
 ## Quality Result before Publishing
 
 An environment can require that a draft passed its run on the **Quality** page before it goes
@@ -506,13 +563,13 @@ nonempty and at most 128 characters; agent-name uniqueness is case-sensitive.
 | Community connection | `connectionId`, `sourceCommunityId`, `targetCommunityId`, `allowedContextFields`; distinct existing communities and a unique ordered pair, never an implied reverse path. A connection is a direct handover to the target's entry agent; its context names are kept but ignored |
 | Layout | `communities` positions and `agentsByCommunity`; each position has `nodeId`, finite `x`/`y` within -100000 through 100000, belongs to that view and grants no permission |
 | Tool | `toolId`, `name`, `description`, `schemaVersion`, `inputSchema`, `outputAllowlist`, `enabled`, `approvedDestinationRef`, optional `mcpConnectionId`, fixed `effect=read_only`, fixed `classification=public` |
-| MCP connection | `connectionId`, `name`, `approvedEndpointRef`, `enabled`, opaque `credentialRef`, `reviewedCapabilityCatalog` |
-| Reviewed action | `actionName`, `inputSchema`, `outputAllowlist`, fixed `effect=read_only`, fixed `classification=public` |
+| MCP connection | `connectionId`, `name`, `approvedEndpointRef`, `enabled`, `reviewedCapabilityCatalog`, and either an opaque `credentialRef` or, for a server added in the console (schema 2.7.0), its public `address` |
+| Reviewed action | `actionName`, `inputSchema`, `outputAllowlist`, fixed `effect=read_only`, fixed `classification=public`; for a server added in the console also `allowed`: the `description` the editor saw, `readOnly` if the server said so, `allowedBy` and `allowedAt` |
 | Assignment | `agentId`, `toolId`, exact `permittedActionNames`, JSON-object `allowedInputConstraints`; owner matches the enclosing ordinary agent, with no classification override |
 
 Input schemas use JSON Schema 2020-12 and cannot fetch external references. Output allowlists
-are nonempty. Approved destinations are administrator-owned HTTPS references, not arbitrary
-URLs entered by managers. Input constraints configure a desired restriction object; the later
+are nonempty. Approved destinations are administrator-owned HTTPS references. The only
+addresses that editors enter are those of public MCP servers (schema 2.7.0); they have no credential. Input constraints configure a desired restriction object; the later
 capability gateway must interpret/enforce them before live attempts. Catalog editing alone
 does not execute a tool or grant permission to private/mutating data.
 
@@ -707,6 +764,25 @@ open it.
   entry agent, Routing reads the community's routing description instead, and other communities read
   both. Pre-defined agents have no such field.
 
+**Review prompt** below the agent prompt asks a model what to improve. It reads the prompt and the
+handover description together with everything the agent gets: the shared texts, the additions, its
+handovers and its tools. It needs the AI judges to be set up.
+
+- Within 30 seconds you get one sentence about the whole and up to eight suggestions, the most
+  important first. Each one is **Important** or **Optional** and has a reason, the passage and the new
+  text. A good prompt gets none.
+- You can go on typing meanwhile, or choose **Cancel review**.
+- If a text seems to contain a secret, nothing is sent, and the page names the text.
+- **Apply** replaces exactly the passage in your draft with the new text, which you can change before.
+  The card then says **Applied**, and **Undo** puts the old passage back. **Dismiss** removes the card.
+  **Apply all** applies one after the other what is left and fits. Nothing is saved or published.
+- A suggestion can't be applied if its passage has changed or is there more than once, if the text would
+  get too long, or if it would seem to contain a secret. Undo needs the new text in the field exactly
+  once. If a suggestion only removed a passage, Undo works until the field changes. The card says why.
+- After applying, try the draft in Test Lab and check it in Quality.
+- The review is gone when you leave the page, load the draft again or start another one. The
+  [flow](architecture.md#evaluation-module) shows what happens in between.
+
 The **Standard system** bar below the canvas shows what applies to every agent: the voice model with
 the voice, and the sizes of the shared texts for text. Each part opens its section in Channels. If
 the model can't be read, the bar says **model unknown**.
@@ -721,8 +797,9 @@ This tab, too, exists only in the v2 shell. It lists the tools of the selected a
 | State | Meaning |
 |---|---|
 | **Blocked** | Calls are refused because of a security decision. One blocked action is enough; the open row names it. Publishing never adds or lifts a block, but publications before this rule stored blocks that remain |
-| **Not reviewed** | The tool, its constraints or its destination don't pass the runtime's checks: for example, the tool no longer matches its review. Calls are refused |
+| **Not reviewed** | The tool, its constraints or its destination don't pass the runtime's checks: for example, the tool no longer matches its review, or it belongs to a server from the console and [that setting](#mcp-servers-from-the-console) is off. Calls are refused |
 | **Off** | The tool or its connection is turned off |
+| **Not reachable**, **Changed** | Only for a tool of a server from the console, see [its states](#mcp-servers-from-the-console). A changed tool is refused; the open row says how to allow it again |
 | **Reviewed** | None of these. Each call still checks its input against the constraints |
 
 If the server can't read what is blocked, every tool shows **State unknown** and **Retry** reads it
@@ -1102,8 +1179,8 @@ then uses one of the two:
 - If a request to the fast model fails, it ends as with the strong one. The strong one doesn't step
   in.
 - Every other value is refused, also `null`.
-- A revision is written as `2.5.0` only when an agent has the field, or as `2.6.0` if it also has a
-  language or voice for calls. Users with only the tester role don't receive it. A changed choice
+- A revision is written as `2.5.0` only when an agent has the field, as `2.6.0` if it also has a
+  language or voice for calls, or as `2.7.0` if it also has an MCP server from the console. Users with only the tester role don't receive it. A changed choice
   applies to conversations started after publication.
 - Before you go back to an earlier release, follow the
   [rollback order](runbooks/configuration.md#schema-250-rollback-order).
@@ -1279,6 +1356,16 @@ To go back to earlier values, enter them and publish a new revision. Where
 [drafts](#draft-storage) are on, you can
 [load an earlier revision](#personal-drafts-in-the-disposable-host) into your draft instead.
 
+Where drafts are on, **Export** in the details of a revision downloads the complete published
+revision as one JSON file, for example to keep it in Git. It has no callers, datasets, judges,
+recordings or settings of Azure. If the file can't be made, the page says why. [File of an exported version](version-file.md) describes it, with the
+commands that check and compare files.
+
+A revision that was published from an imported file says where it came from, for example
+"From INT, R28". It says "From INT, R28, changed" if its content differs from that revision, for
+example because you edited the draft, the file was changed by hand or something isn't available in
+this environment. Other addresses and sign-ins don't count as a difference.
+
 ## Personal drafts in the disposable host
 
 The [synthetic Console v2 tests](../specs/129-per-user-drafts/quickstart.md) and a live
@@ -1349,6 +1436,52 @@ flowchart TD
     Publish -->|Result unknown| Recover[Read what is live, never publish again automatically]
 ```
 
+#### Move a version to another environment
+
+1. Where the version is published, open it on **Releases** and choose **Export**.
+2. In the other environment, open **Releases**, choose **Import version** and select the
+   file. Nothing is stored yet. The page says where the file is from and lists the changes
+   compared with live. Then it lists what is missing or different in this environment, for
+   example a voice that isn't offered or a tool that isn't approved here. Addresses and
+   sign-ins of tools and the models always come from this environment.
+3. Choose **Use as my draft**. If you already have a draft, confirm that it is replaced.
+   Test, review and publish it like every draft. The note of the file is suggested as the
+   release note.
+
+The published revision then shows its origin, for example "From INT, R28", or "From INT, R28,
+changed" if its content differs from that revision.
+
+The page refuses a damaged file, one that is too large or from a newer console, and one
+that a publish wouldn't accept here, and says why in one sentence. A file that was changed by
+hand gets a warning. If nothing would change, there is nothing to load.
+
+```mermaid
+flowchart TD
+    Version[Published version] --> Export[Export]
+    Export --> Allowed{Editor, no secrets, audit record stored?}
+    Allowed -->|No| NoFile[No file, the page says why]
+    Allowed -->|Yes| File[File]
+    File --> Choose[Import version in another environment]
+    Choose --> Check{Valid here?}
+    Check -->|Damaged, too large, newer or not publishable| Refused[One sentence says why]
+    Check -->|Yes| Result[Changes compared with live, and what is missing or different here]
+    Result -->|Nothing would change, or Cancel| Same[Nothing is stored]
+    Result -->|Use as my draft| Exists{Draft exists?}
+    Exists -->|Yes| Replace{Replace it?}
+    Replace -->|Cancel| Result
+    Replace -->|Confirm| Again{Same result when checked again?}
+    Exists -->|No| Again
+    Again -->|No| Retry[Nothing is stored, check again]
+    Again -->|Yes| Draft[My draft, live is unchanged]
+    Draft --> Publish[Test, review and publish as usual]
+    Publish --> Origin[New revision shows its origin]
+```
+
+Before an environment other than `int` or other people use this, the points in
+[#297](https://github.com/PerfectThymeTech/allegro/issues/297) must be done.
+
+#### Approval of a draft
+
 Where [approval is required](#approval-before-publishing), a second person approves the
 draft between the check and the publish:
 
@@ -1385,7 +1518,8 @@ Only a committed publish consumes the reviewed draft and assigns a revision.
 Every editor can read a release note, and it can't be changed or removed later.
 A console from before release notes can't read a live revision that has one:
 [publish once without a note](runbooks/configuration-updates.md#going-back-to-a-console-without-release-notes)
-before you go back. An audit delay is not a reason to publish again. Follow the
+before you go back. The same is true for a revision with an
+[origin](runbooks/configuration-updates.md#going-back-to-a-console-without-origins). An audit delay is not a reason to publish again. Follow the
 [recovery procedure](runbooks/configuration-updates.md#personal-draft-recovery).
 
 **Temporarily unavailable. Reload to check saved changes, then try again.**

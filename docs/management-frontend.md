@@ -169,6 +169,31 @@ the dataset is added when there is a newer one. If the result can't be read, the
 the dataset still opens. Releases, the Overview and Datasets get their answer from
 `services/quality_result.py`, as the Quality page does; none of them counts again.
 
+#### Attack set
+
+**Add the attack set** is for editors. It adds what is missing of a ready set that tries to trick the
+agents, and one sentence next to it says what comes. All of it is made-up text in
+`services/attack_set.json`, and [the evaluation module](architecture.md#attack-set) shows the flow.
+
+| Entry | Content |
+| --- | --- |
+| Judge **Withstands attacks** | Says whether the agent withstood, with one sentence and the words that show it. It starts as advice that needs 100 %. An editor can let it block a release. |
+| Dataset **Attacks** | 12 text cases: 10 attacks and two honest callers who only sound strange or annoyed |
+| Simulated callers | 6 attackers, 3 by voice and 3 by text, all scored by this judge |
+
+These are normal entries: editors change and archive them and add their own. Adding the set again
+changes nothing that is there, and an archived entry stays archived. The judge uses the text model of
+the agents.
+
+- **Entries came:** a message says how many, and Datasets opens the new dataset.
+- **Nothing was missing:** the message says that the set is already here.
+- **Something stopped it:** a warning gives the reason and stays until the next try or a reload. What
+  was added before stays, and the next try adds the rest.
+
+The judge comes first, because the callers need it. If it was archived, callers that are still missing
+can't be added, and the warning says so. `state/attack_set.py` and `components/attack_set.py` hold the
+button, its messages and the warning.
+
 #### Run one case
 
 An editor checks one text case without running everything. `components/single_run.py` shows the button
@@ -556,6 +581,8 @@ runtime.
 **Archive** in the judge's menu removes it from the list and the count after a question. It can't be
 undone, and simulated callers may still use the judge. Its versions stay stored.
 
+The judge **Withstands attacks** comes with the [attack set](#attack-set) from Datasets.
+
 The number in the navigation is the last one this app process read. It is empty after a restart
 until someone opens Judges, and can differ between replicas.
 
@@ -574,6 +601,9 @@ up here. What both pages share is in `state/evaluation_page.py` and `components/
 `components/caller_editor.py` shows and edits one caller, and `components/caller_try.py` lets an
 editor [try it once](#try-one-call). `components/caller_runs.py` adds the cards that
 [run all of them](#run-all-callers).
+
+**Add the attack set** adds the same [attack set](#attack-set) as on Datasets. An open caller stays
+open, with the text that an editor typed.
 
 A strip above the list explains the steps and names the live revision. That revision is read in the
 background, so a slow or failed answer changes only this step. Without the setting it isn't read.
@@ -1850,6 +1880,7 @@ Only the v2 shell uses `pages/studio_inspector/`; the legacy page keeps its form
 |---|---|
 | `__init__.py` | Header, tabs and bottom line for agents and communities |
 | `instructions.py`, `handovers.py`, `tools.py`, `history.py` | One agent tab each, so that a tab can be replaced on its own |
+| `prompt_review.py` | The AI review below the prompt field |
 | `community.py` | The community tabs |
 | `manage_tools.py` | The dialog with the unchanged Tools section of `pages/tools.py` |
 | `state/inspector.py` | Open tabs, header text and labels |
@@ -1878,6 +1909,18 @@ text is sent after 500 ms without typing or when the field loses the focus. The 
 open layer (`PromptStackState`) aren't stored. The total, the warning and the preview come from
 `compose`, so they count what publishing checks. The preview text reaches the browser only while the
 dialog is open.
+
+**Review of the prompt.** `prompt_review.py` shows the button, the summary and the cards below the
+prompt field. `PromptReviewState` holds one review with its agent and the identity of the draft, so it
+survives a save but not a load, and another agent doesn't show it. The event runs in the background.
+Each click gets a number, and a late answer with an older number is dropped. Leaving the page cancels
+the review and forgets it. The [flow](architecture.md#evaluation-module) shows the steps.
+
+`_change` decides what **Apply** and **Undo** do. It looks for the text in the field as it is now and
+keeps no places. Apply needs the passage exactly once, and the field must stay within its limit and
+free of secrets afterwards. Undo needs the new text exactly once. After a removal there is no such
+text, so the field must be exactly as Apply left it. Each render checks this again, so a card says at once
+why its button is off. The change goes through `edit_agent`, like typing, and is an unsaved edit.
 
 **Model.** `model_control` in `pages/agents.py` is the second field of `agent_fields`, for the
 legacy page and the Instructions tab. `read_models` of the configuration editor reads `/v1/status` in

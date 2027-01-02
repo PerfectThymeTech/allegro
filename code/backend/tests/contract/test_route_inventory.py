@@ -26,6 +26,7 @@ LIVE_ROUTES = {
     ("POST", "/v1/evaluation/listen"),
     ("POST", "/v1/evaluation/caller-turn"),
     ("POST", "/v1/evaluation/written-caller"),
+    ("POST", "/v1/evaluation/prompt-review"),
     ("WEBSOCKET", "/v1/evaluation/caller-voice"),
     ("POST", "/v1/evaluation/speech"),
     ("GET", "/v1/status"),

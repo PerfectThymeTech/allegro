@@ -8,14 +8,20 @@ always gives the same issues.
 """
 
 import json
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from jsonschema import Draft202012Validator, SchemaError
 from pydantic import ValidationError
+from referencing import Registry
 
-from management_app.models.capabilities import ApprovedCapabilities, ConfigurationModel
+from management_app.models.capabilities import (
+    ApprovedCapabilities,
+    ConfigurationModel,
+    console_server_issue,
+)
 from management_app.models.configuration import DESCRIPTION_LIMIT, ConfigurationGraph
 from management_app.services import default_prompts
 from management_app.services.ai_introduction import says_ai
@@ -80,11 +86,22 @@ def encoded(value: object) -> bytes:
     ).encode("utf-8")
 
 
+# The library checks the form of these parts. Any other target of a reference could hide costs.
+SCHEMA_PLACE = re.compile(
+    r"#(/(\$defs|definitions|properties)/[^/~%]+|/(items|additionalProperties))+"
+)
+
+
 def invalid_schema(schema: Mapping[str, object]) -> bool:
     try:
         Draft202012Validator.check_schema(schema)
-    except SchemaError:
+    except SchemaError, RecursionError:
         return True
+    return foreign_reference(schema)
+
+
+def foreign_reference(schema: Mapping[str, object]) -> bool:
+    """Whether a schema refers to another document."""
     pending: list[object] = [schema]
     while pending:
         item = pending.pop()
@@ -98,6 +115,46 @@ def invalid_schema(schema: Mapping[str, object]) -> bool:
         elif isinstance(item, list):
             pending.extend(item)
     return False
+
+
+def fits(schema: Mapping[str, Any], inputs: object) -> bool:
+    """Without a registry of its own, the library gets an unknown reference from the network."""
+    return Draft202012Validator(schema, registry=Registry()).is_valid(inputs)
+
+
+def slow_schema(schema: Mapping[str, Any]) -> bool:
+    """Whether a check of inputs or of the schema could take long: nothing can interrupt it."""
+    pending: list[Any] = [schema]
+    for _ in range(1000):
+        if not pending:
+            return False
+        item = pending.pop()
+        if isinstance(item, dict):
+            # As the name of an input, each of these has a schema and not a text. The library reads
+            # a part with a `$schema` of its own by other rules.
+            slow = {"patternProperties", "unevaluatedItems", "unevaluatedProperties"}
+            texts = {"pattern", "$id", "$dynamicRef", "$recursiveRef"}
+            texts |= {"$schema"} if item is not schema else set()
+            if slow & item.keys() or any(isinstance(item.get(key), str) for key in texts):
+                return True
+            # Costly parts use up more of the steps. The library compares each pair of a mixed list.
+            unique = item.get("uniqueItems") not in (None, False)
+            pending += [*item.values(), "".join(item), *[None] * 200 * unique]
+            if isinstance(reference := item.get("$ref"), str):
+                target: Any = schema
+                for part in reference.split("/")[1:]:
+                    target = target.get(part) if isinstance(target, dict) else None
+                if target is None or not SCHEMA_PLACE.fullmatch(reference):
+                    return True
+                pending.append(target)
+        elif isinstance(item, str):
+            pending += [None] * (len(item) // 100)  # Each error contains the whole text.
+        elif isinstance(item, int) and item.bit_length() > 64:
+            return True  # Each error writes it out, which is slow for thousands of digits.
+        elif isinstance(item, list):
+            mixed = not all(isinstance(entry, str) for entry in item)
+            pending += item + [None] * min(len(item) ** 2 // 10 * mixed, 1000)
+    return True
 
 
 def relationship_rule(
@@ -146,10 +203,13 @@ class ConfigurationValidator:
         approved_secret_aliases: frozenset[str],
         approved_destination_refs: frozenset[str],
         reviewed: ApprovedCapabilities | None = None,
+        console_servers: bool = False,
     ) -> None:
         self.detector = SecretDetector(policy, approved_secret_aliases)
         self.destinations = approved_destination_refs
         self.reviewed = reviewed if reviewed is not None else ApprovedCapabilities()
+        # Without the setting, servers and tools from the console can't be added or changed.
+        self.console_servers = console_servers
         # Set once the runtime status is known; until then only an unchanged voice is accepted.
         self.conversation_limits: Callable[[], ConversationLimits | None] = lambda: None
 
@@ -343,6 +403,7 @@ class ConfigurationValidator:
                 if agent.role != "ordinary" and protected.get(agent.role) != agent.agent_id:
                     reject("agents", rule="protected_identity")
 
+        reviewed = self.reviewed.including(payload)
         for index, agent in enumerate(graph.agents):
             path = f"agents[{index}]"
             if agent.enabled and not agent.prompt.strip():
@@ -371,6 +432,9 @@ class ConfigurationValidator:
                     set(assignment.permitted_action_names)
                 ):
                     reject(assignment_path, rule="assignment_actions")
+                # A stored revision from before this rule still loads.
+                if publishing and foreign_reference(assignment.allowed_input_constraints):
+                    reject(assignment_path, rule="input_schema")
                 if tool is not None and tool.mcp_connection_id in connections:
                     catalog = {
                         item.action_name
@@ -381,7 +445,7 @@ class ConfigurationValidator:
                 if tool is not None:
                     try:
                         if not set(assignment.permitted_action_names) <= set(
-                            self.reviewed.actions(tool.tool_id)
+                            reviewed.actions(tool.tool_id)
                         ):
                             reject(assignment_path, rule="capability_review")
                     except ValueError:
@@ -470,26 +534,45 @@ class ConfigurationValidator:
                     reject(f"{path}[{index}].nodeId", rule="unique_position")
                 positions.add(position.node_id)
 
+        servers: set[str] = set()
+        known = [self.reviewed.including(item) for item in (previous_revision, saved) if item]
         for index, connection in enumerate(graph.mcp_connections):
             path = f"mcpConnections[{index}]"
-            if not self.reviewed.permits_connection(connection):
-                reject(path, rule="capability_review")
-            errors.extend(
-                self.detector.reference(connection.credential_ref, path + ".credentialRef")
-            )
-            if connection.approved_endpoint_ref not in self.destinations:
-                reject(path + ".approvedEndpointRef", rule="approved_destination")
+            if connection.address is not None:
+                broken = console_server_issue(connection)
+                if broken is None:
+                    servers.add(connection.connection_id)
+                    if not self.console_servers and not any(
+                        before.permits_connection(connection) for before in known
+                    ):
+                        reject(path, rule="servers_off")
+                elif broken == "public_address":
+                    reject(path, rule="public_address")
+                else:
+                    reject(path, rule="console_server")
+            else:
+                if not reviewed.permits_connection(connection):
+                    reject(path, rule="capability_review")
+                errors.extend(
+                    self.detector.reference(
+                        connection.credential_ref or "", path + ".credentialRef"
+                    )
+                )
+                if connection.approved_endpoint_ref not in self.destinations:
+                    reject(path + ".approvedEndpointRef", rule="approved_destination")
             actions = [item.action_name for item in connection.reviewed_capability_catalog]
             if len(actions) != len(set(actions)):
                 reject(path, rule="reviewed_actions")
             for item in connection.reviewed_capability_catalog:
-                if invalid_schema(item.input_schema):
+                if (connection.address is not None and slow_schema(item.input_schema)) or (
+                    invalid_schema(item.input_schema)
+                ):
                     reject(path + ".reviewedCapabilityCatalog", rule="input_schema")
         for index, tool in enumerate(graph.tools):
             path = f"tools[{index}]"
-            if not self.reviewed.permits_tool(tool):
+            if not reviewed.permits_tool(tool):
                 reject(path, rule="capability_review")
-            if tool.approved_destination_ref not in self.destinations:
+            if tool.approved_destination_ref not in {*self.destinations, *servers}:
                 reject(path + ".approvedDestinationRef", rule="approved_destination")
             if tool.mcp_connection_id is not None and tool.mcp_connection_id not in connections:
                 reject(path + ".mcpConnectionId", rule="connection_reference")

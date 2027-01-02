@@ -206,16 +206,16 @@ def _notice(message: Any) -> rx.Component:
     return cast(rx.Component, rx.cond(message != "", inline_notice("warning", message)))
 
 
-def load_button() -> rx.Component:
-    """Load the selected earlier revision, with the question before it replaces a draft."""
+def load_button(label: str, content: Any, shown: Any, on_click: Any) -> rx.Component:
+    """Load an earlier revision or a file, with the question before it replaces a draft."""
     return cast(
         rx.Component,
         rx.cond(
-            ~ReleasesState.revision["live"].to(bool),
+            shown,
             rx.fragment(
                 button(
-                    "Load into my draft",
-                    on_click=cast(Any, DraftReviewState.ask_load)(ReleasesState.selected),
+                    label,
+                    on_click=on_click,
                     size="sm",
                     busy=cast(rx.Var[bool], DraftReviewState.busy),
                     element_id=LOAD,
@@ -225,7 +225,7 @@ def load_button() -> rx.Component:
                         rx.alert_dialog.title("Replace your draft?"),
                         rx.alert_dialog.description(
                             "Your current draft is replaced with the content of "
-                            f"R{ReleasesState.revision['number'].to(int)} and can't be brought "
+                            f"{content} and can't be brought "
                             "back. Live stays unchanged."
                         ),
                         rx.flex(
@@ -250,6 +250,15 @@ def load_button() -> rx.Component:
                 ),
             ),
         ),
+    )
+
+
+def load_revision() -> rx.Component:
+    return load_button(
+        "Load into my draft",
+        f"R{ReleasesState.revision['number'].to(int)}",
+        ~ReleasesState.revision["live"].to(bool),
+        cast(Any, DraftReviewState.ask_load)(ReleasesState.selected),
     )
 
 

@@ -60,13 +60,45 @@ flowchart TD
   Started -->|Yes| Now{Allowed by the published revision?}
   Published -.-> Now
   Now -->|No| Refused
-  Now -->|Yes| Catalog{In the reviewed catalog, and input valid?}
+  Now -->|Yes| Console{Server from the console?}
+  Console -->|No| Catalog{In the reviewed catalog, and input valid?}
+  Console -->|Yes| Setting{Servers from the console on, public address, tool allowed, and input valid?}
   Catalog -->|No| Refused
   Catalog -->|Yes| Runs[Call admitted]
+  Setting -->|No| Refused
+  Setting -->|Yes| Admitted[Call admitted]
+  Admitted --> Same{Does the server still offer the tool as it was allowed?}
+  Same -->|No| Refused
+  Same -->|Yes| Asked[Tool called]
 ```
 
 The order in the diagram is for reading. A call must pass every check. If a block or a publication is
-stored between the checks and the admission, all checks run again.
+stored between the checks and the admission, all checks run again. The last check needs the server, so it runs
+after the admission and before the tool is called.
+
+### Servers from the console
+
+If the [setting](../configuration-guide.md#mcp-servers-from-the-console) is on, editors can add public MCP servers,
+and the published version permits their tools instead of the reviewed catalog. Before each call, the gateway asks
+the server for its tools. If the description, the inputs or the mark of the tool differ from what the editor
+allowed, or the tool is gone, the call is refused with 403 and the tool isn't called. The other tools of the
+server still work. An editor allows the tool again and publishes. A conversation that began before that keeps its
+version, so its calls of this tool are refused until it ends.
+
+To stop a server or a tool:
+
+| How | Who | What happens |
+| --- | --- | --- |
+| Block the connection or the tool | Manager | Its calls and tries are refused from the next one on. It stays blocked if an editor removes the server and adds it again |
+| Publish a version without it | Editor | Its calls are refused from the next one on. An editor can undo it |
+| Remove `CALLER_MCP_SERVERS` and deploy | Operator | No server from the console is listed, tried or called. The published version stays usable |
+
+A block names the `connectionId` or `toolId` of the published version. Both are calculated from the exact address,
+and the tool also from its name. **A block doesn't cover another path or another name of the same server:** an
+editor can add that as another server. Block it too, or turn the setting off.
+
+**Before you go back to an older release:** an image that doesn't know version 2.7.0 of the configuration can't read
+a version with such a server. Publish a version without these servers first, and check that it is live.
 
 ### Read, set and lift blocks from the browser
 
@@ -156,7 +188,8 @@ normal TLS verification, no environment proxy, no redirects and bounded response
 A successful response contains matching request/session/agent/epoch references and `result`.
 Management returns only independently approved, intersected top-level scalar fields, at most
 64 KiB, after recognized-secret scanning. Nested unrestricted objects and raw server errors
-are not returned. Approved field names alone are not evidence that arbitrary content is public;
+are not returned. A tool of a server from the console always returns one text, `result`, of at most 16,000
+characters, and `note` if something is missing or the tool reported an error. Approved field names alone are not evidence that arbitrary content is public;
 the reviewed server implementation remains an explicit trust assumption.
 
 Errors use fixed `application/problem+json` fields, never inputs or exception text: 401 missing
@@ -172,10 +205,10 @@ sequenceDiagram
     participant Gateway as Management gateway
     participant Authority as Strong configuration partition
     participant Manager
-    participant Tool as Reviewed public tool
+    participant Tool as Reviewed public tool or server from the console
     Runtime->>Gateway: Stable request and pinned references, original deadline
     Gateway->>Authority: Read current authority and immutable/current grants
-    Gateway->>Gateway: Intersect pinned, current and independent review
+    Gateway->>Gateway: Intersect pinned, current and independent review or what an editor allowed
     Manager->>Authority: Conditional revocation
     Gateway->>Authority: Conditional authority increment plus admission create
     alt Revocation committed first
@@ -184,7 +217,12 @@ sequenceDiagram
         Gateway-->>Runtime: Denied, no external action
     else Admission committed first
         Authority-->>Gateway: Metadata-only admission
-        Gateway->>Tool: Execute the reviewed public read
+        opt Server from the console
+            Gateway->>Tool: List the tools
+            Tool-->>Gateway: What it offers now
+            Note over Gateway,Runtime: If the tool differs, denied, and the tool isn't called
+        end
+        Gateway->>Tool: Execute the public read
         Tool-->>Gateway: Untrusted response
         Gateway-->>Runtime: Approved public fields only
         Runtime->>Runtime: Reject obsolete epoch before using result
@@ -286,7 +324,8 @@ host, environment and real-durability gates. Foundation startup remains credenti
 ## Reviewed Onboarding and Network Controls
 
 Supply `ApprovedCapabilities` from an independently reviewed server-side registry, never from
-manager JSON, model output, discovery results or server annotations. Review exact tool/action,
+manager JSON, model output, discovery results or server annotations. The only exception is a
+[server from the console](#servers-from-the-console), which needs no entry there. Review exact tool/action,
 public/read-only implementation, bounded input schemas, scalar public output fields, endpoint
 references, credential aliases and operating owner. Reject invalid/external schema references.
 Pinned and current constraints must both accept inputs. Welcome/Routing/Goodbye have no tools.
@@ -306,6 +345,8 @@ notifications are discarded. No arbitrary MCP server is attached directly to an 
 
 ## Failure Recovery
 
+- For 403 of a server from the console, also check the setting and whether the server still offers the tool as it
+  was allowed: open the server in **Manage tools and connections**.
 - For 403, check pinned assignment, current enabled tool/connection, exact revocation and independent
   review using opaque references only. If the published revision refuses the call, publish the tool
   again; a stored block remains until a manager [lifts it](#security-blocks). Do not alter prompts to bypass a denial.

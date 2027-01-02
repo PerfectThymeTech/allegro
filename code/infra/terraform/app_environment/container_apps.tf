@@ -154,6 +154,8 @@ module "management_app" {
     CALLER_APPROVER_ROLE = var.app_environment.identity.roles.approver
     } : {}, var.app_environment.application.quality_gate_required ? {
     CALLER_QUALITY_GATE = "required"
+    } : {}, var.app_environment.application.mcp_servers_enabled ? {
+    CALLER_MCP_SERVERS = "enabled"
   } : {})
 
   # Secrets reach the container only as Key Vault references.

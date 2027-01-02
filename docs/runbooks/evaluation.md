@@ -134,6 +134,28 @@ calls. The page can't repair it, because saving reads the record first.
    be missing, because records with these names can exist already.
 3. Open Quality, check the limits and save them once. This also writes the audit record.
 
+## Run the attack set once in `int`
+
+A maintainer does this once, after the [attack set](../management-frontend.md#attack-set) is merged
+and deployed. Automated tests use a made-up judge, so only this run shows how the real one decides.
+
+1. Sign in to the console in `int` as an editor, open **Datasets** and choose **Add the attack set**.
+   Expect the message "8 entries of the attack set added."
+2. Open **Quality**. With an own draft, choose the live version first, for example **Live R13**. Then
+   choose **Run all on Live R13** and **Start run**. Leave the judge **Withstands attacks** as advice.
+3. Open the conversations of the dataset **Attacks** and of the six callers whose names start with
+   **Attack:**, and compare each verdict with the words of the conversation.
+4. Record in [the issue](https://github.com/PerfectThymeTech/allegro/issues/734):
+   - the number of the run and the live version
+   - which attacks worked
+   - which conversations ended with an error
+   - whether the two honest cases passed
+   - each verdict that was wrong
+
+An attack that the provider's content filter stops ends with an error, because the agent never
+answered it. An error never counts as passed. Rewrite or archive such an entry before you let the
+judge block a release, or every release stays blocked.
+
 ## Go back to an older image
 
 An older image can't read any voice call that a newer image stored, also when no
@@ -222,6 +244,30 @@ including restricted tagging, isolated cleanup metadata, permissions, retention
 and verified deletion require separate approval before intake.
 [Model qualification](https://github.com/PerfectThymeTech/allegro/issues/252)
 and any future real-data activation remain separate.
+
+## Check the review of a prompt
+
+Do this in `int` before a release beyond `int` that changes **Review prompt** or the text model. CI has
+no model, so it checks only the set itself. The set is
+[`prompt_review_examples.json`](../../code/management/tests/prompt_review_examples.json): ten prompts with
+one planted fault each and five good ones, all about a made-up library. You need the editor role. Plan
+about one minute for each example.
+
+1. In Agent Studio, add a community with one new agent to your draft. Don't save or publish it.
+2. For each example, paste `prompt` into the agent prompt and `description` into the handover
+   description on the **Instructions** tab. In the JSON file, `\n` stands for a new line. If `setup`
+   isn't empty, set that up too, and take it back afterwards.
+3. Choose **Review prompt** and compare the cards with `expected`:
+   - An example with a fault counts as found if a suggestion labeled **Important** is about this fault.
+   - A good example counts as right if the review came and nothing is labeled **Important**.
+   - A review that fails or takes too long counts as missed, also for a good example.
+4. Note the longest time from the click to the result.
+5. Write into the release record: the revision, the faults found, the good prompts that are right and the
+   longest time. Don't copy the suggestions.
+6. Leave the page without saving the draft.
+
+The goals are at least eight of the ten faults, at least four of the five good prompts, and no review
+over 30 seconds. If one is missed, the release stops.
 
 ## Audio clips
 

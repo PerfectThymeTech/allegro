@@ -206,6 +206,8 @@ HANDOVER_SCHEMA_VERSION: Final = "2.3.0"
 INTRODUCTION_SCHEMA_VERSION: Final = "2.4.0"
 MODEL_SCHEMA_VERSION: Final = "2.5.0"
 VOICE_SCHEMA_VERSION: Final = "2.6.0"
+# A server that an editor added in the console (feature 723) makes a revision 2.7.0.
+MCP_SCHEMA_VERSION: Final = "2.7.0"
 # The 2.2.0 fields: their presence alone makes a published revision 2.2.0.
 MODALITY_SETTINGS: Final = (
     "voiceInstructions",
@@ -222,6 +224,7 @@ AGENT_HANDOVER_FIELDS: Final = ("description",)
 # The 2.4.0 field (feature 604): editor-only, and its presence alone makes a revision 2.4.0.
 INTRODUCTION_SETTINGS: Final = ("aiIntroduction",)
 DESCRIPTION_LIMIT: Final = 1024
+PROMPT_LIMIT: Final = 16 * 1024
 # The 2.5.0 field (feature 605): editor-only, and its presence alone makes a revision 2.5.0.
 AGENT_MODEL_FIELDS: Final = ("model",)
 # The 2.6.0 fields (feature 606): editor-only, and their presence alone makes a revision 2.6.0.
@@ -255,10 +258,14 @@ def uses_voice_fields(graph: dict[str, Any]) -> bool:
     return any(key in (graph.get("conversationSettings") or {}) for key in VOICE_SETTINGS)
 
 
+def uses_console_servers(graph: dict[str, Any]) -> bool:
+    return any("address" in connection for connection in graph.get("mcpConnections", []))
+
+
 class ConfigurationGraph(ConfigurationModel):
-    schema_version: Literal["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0", "2.6.0"] = Field(
-        alias="schemaVersion"
-    )
+    schema_version: Literal[
+        "2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0", "2.6.0", "2.7.0"
+    ] = Field(alias="schemaVersion")
     agents: list[Agent] = Field(max_length=200)
     communities: list[Community] = Field(max_length=50)
     relationships: list[Relationship] = Field(max_length=1000)
@@ -282,6 +289,18 @@ class AgentStamp(ConfigurationModel):
     changed_by_name: str = Field(alias="changedByName", max_length=256)
 
 
+Environment = Literal["DEV", "TST", "INT", "PRD"]
+RevisionNumber = Annotated[int, Field(ge=1, le=1_000_000_000)]
+
+
+class VersionOrigin(ConfigurationModel):
+    """The exported version that a revision came from, and whether its content differs from it."""
+
+    environment: Environment
+    revision_number: RevisionNumber = Field(alias="revisionNumber")
+    changed: bool
+
+
 class PublicationRecord(ConfigurationModel):
     """Editor-only publication metadata; outside both hashes and the runtime projection."""
 
@@ -293,6 +312,7 @@ class PublicationRecord(ConfigurationModel):
     release_note: Annotated[str, Field(min_length=1, max_length=NOTE_LIMIT)] | None = Field(
         default=None, alias="releaseNote", exclude_if=_absent
     )
+    origin: VersionOrigin | None = Field(default=None, exclude_if=_absent)
 
 
 class ConfigurationRevision(ConfigurationGraph):
