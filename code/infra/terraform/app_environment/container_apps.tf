@@ -88,6 +88,10 @@ module "runtime_app" {
     module.model_access.live_deployment == "gpt-live-1" && module.model_access.live_model == "gpt-live-1" ? {} : {
       CALLER_LIVE_DEPLOYMENT = module.model_access.live_deployment
       CALLER_LIVE_MODEL      = module.model_access.live_model
+    },
+    module.model_access.live_other_deployment == null ? {} : {
+      CALLER_LIVE_OTHER_DEPLOYMENT = module.model_access.live_other_deployment
+      CALLER_LIVE_OTHER_MODEL      = module.model_access.live_other_model
   })
 
   depends_on = [

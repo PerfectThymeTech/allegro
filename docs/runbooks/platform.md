@@ -83,10 +83,11 @@ decides the [words of the instructions](../configuration-guide.md#explicit-brows
 2. Update the runtime to an image that contains #586. An older one doesn't read the two settings and stays on
    `gpt-live-1`.
 3. **Add** the new model as `live_alternate`, without `live_in_use`. Merge the change and rerun the infrastructure
-   deployment (see [Terraform delivery](terraform-delivery.md)). The plan adds one deployment. Nothing changes for
-   callers.
-4. **Switch**: set `live_in_use` to the new name, merge and deploy. The plan changes only the two settings, which
-   starts a new runtime revision. Choose a time without calls.
+   deployment (see [Terraform delivery](terraform-delivery.md)). The plan adds one deployment and the two
+   settings `CALLER_LIVE_OTHER_*`, which start a new runtime revision. From then on, a call that the voice in use
+   refuses twice starts with the new one.
+4. **Switch**: set `live_in_use` to the new name, merge and deploy. The plan changes only the settings of the two
+   voices, which starts a new runtime revision. Choose a time without calls.
 5. The check after the deployment compares the settings and finds both deployments. The Status page then shows the
    new name and that the voice model is reachable.
 6. Before a release, hold a voice conversation in the Test Lab: numbers and letters that are read aloud, an
@@ -98,7 +99,7 @@ decides the [words of the instructions](../configuration-guide.md#explicit-brows
 ### Switching the voice model back
 
 Set `live_in_use` to the earlier name, or remove it if that one is in `live`. Merge and deploy. The plan changes
-only the two settings, and nothing stored needs a repair. This works as long as the earlier deployment exists, so
+only the settings of the two voices, and nothing stored needs a repair. This works as long as the earlier deployment exists, so
 keep it until the new model has proven itself.
 
 ### Taking a voice model out
@@ -107,7 +108,7 @@ keep it until the new model has proven itself.
    [delivery](terraform-delivery.md) only accepts deleting a voice deployment that is in use neither before nor after
    the plan.
 2. Remove the unused place from the file. If it is `live`, keep `live_in_use`, which is then required. Merge and
-   deploy. The plan deletes only this deployment, which holds no data.
+   deploy. The plan deletes this deployment, which holds no data, and the two settings `CALLER_LIVE_OTHER_*`.
 3. The free place can take the next model. Going back to a model that was taken out means adding it again.
 
 **Changing the name, model or type of a voice deployment** can replace it, and a replacement stays blocked. Add the

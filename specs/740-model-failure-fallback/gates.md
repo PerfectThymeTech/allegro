@@ -11,7 +11,7 @@ analyze_passes: 5
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -87,3 +87,6 @@ as a person's answer or approval.
 - 2027-01-02 — analyze pass 5 on the changed documents: one gap, the existing goodbye tests were missing in the check of T004, fixed at once; no other finding
 - 2027-01-02 — approved for implementation by marvinbuss: https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8307815388; the approval names the change to Q19 and its condition, and the documents differ from the approved design only by that change
 - 2027-01-02 — agent decisions Q16, Q17, Q18, Q24 and the visual decision confirmed by marvinbuss in the same comment
+- 2027-01-02 — scope compared before T001: issue, answers and approved design agree, no product code yet
+- 2027-01-02 — T001 done: 55 new lines of product code so far, limit 600. Named backend and tools tests pass. In the quick check one plan test still expected that a second voice leaves the runtime as it is, now it expects the new settings and passes. Docs check passes
+- 2027-01-02 — scope before T002 compared with the issue, the approved design and the diff: unchanged

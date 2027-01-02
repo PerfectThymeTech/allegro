@@ -100,6 +100,8 @@ class LiveSettings:
     text_fast_deployment: str | None = None
     live_deployment: str = LIVE_MODEL
     live_model: LiveModel = LIVE_MODEL
+    live_other_deployment: str | None = None
+    live_other_model: LiveModel | None = None
 
     @property
     def recording_endpoint(self) -> str | None:
@@ -246,6 +248,8 @@ class Settings(BaseSettings):
     live_voice: str | None = None
     live_deployment: str | None = None
     live_model: str | None = None
+    live_other_deployment: str | None = None
+    live_other_model: str | None = None
     approved_hosts: str | None = None
     max_input_tokens: str | None = None
     max_output_tokens: str | None = None
@@ -321,7 +325,11 @@ class Settings(BaseSettings):
             self.live_deployment, self.live_model, (text_deployment, audio_deployment)
         )
         text_fast_deployment = _deployment(self.text_fast_deployment)
-        used = (text_deployment, audio_deployment, live_deployment, LIVE_MODEL)
+        other: tuple[str, LiveModel] | tuple[None, None] = (None, None)
+        used: tuple[str | None, ...] = (text_deployment, audio_deployment, live_deployment)
+        if self.live_other_deployment is not None or self.live_other_model is not None:
+            other = _voice_model(self.live_other_deployment, self.live_other_model, used)
+        used = (*used, other[0], LIVE_MODEL)
         if text_fast_deployment in used and text_fast_deployment is not None:
             raise StartupError("settings_invalid")
         return LiveSettings(
@@ -362,6 +370,8 @@ class Settings(BaseSettings):
             text_fast_deployment=text_fast_deployment,
             live_deployment=live_deployment,
             live_model=live_model,
+            live_other_deployment=other[0],
+            live_other_model=other[1],
         )
 
     def validate_startup(self) -> None:

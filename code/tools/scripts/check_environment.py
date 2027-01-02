@@ -93,6 +93,8 @@ MANAGEMENT_SETTINGS = (
 ).split()
 SECRET_SETTINGS = {"CALLER_ENTRA_CLIENT_SECRET", "CALLER_SIGNING_KEY_PEM"}
 APP_SETTINGS = {"runtime": RUNTIME_SETTINGS, "management": MANAGEMENT_SETTINGS}
+VOICE_SETTINGS = ("CALLER_LIVE_DEPLOYMENT", "CALLER_LIVE_MODEL")
+OTHER_VOICE_SETTINGS = ("CALLER_LIVE_OTHER_DEPLOYMENT", "CALLER_LIVE_OTHER_MODEL")
 
 
 class Access(Protocol):
@@ -330,7 +332,7 @@ def settings_complete(context: Context) -> Check:
         } != fast_setting:
             problems.append(f"{name}: fast text model setting does not match")
         voice = voice_settings(context) if name == "runtime" else {}
-        voice_keys = {"CALLER_LIVE_DEPLOYMENT", "CALLER_LIVE_MODEL"}
+        voice_keys = {*VOICE_SETTINGS, *OTHER_VOICE_SETTINGS}
         if {key: env[key].get("value") for key in voice_keys & env.keys()} != voice:
             problems.append(f"{name}: voice model settings do not match")
         gate = {"CALLER_QUALITY_GATE": "required"}
@@ -933,14 +935,17 @@ def voice_deployments(context: Context) -> list[dict[str, Any]]:
 
 
 def voice_settings(context: Context) -> dict[str, Any]:
-    """The runtime's settings for the voice in use. `gpt-live-1` needs none."""
+    """The runtime's settings for both voices. `gpt-live-1` needs none while it is in use."""
     model = object_at(context.files, "app_environment", "model")
     in_use = model.get("live_in_use") or object_at(model, "live").get("deployment")
+    settings: dict[str, Any] = {}
     for place in voice_deployments(context):
         names = (place.get("deployment"), place.get("model"))
-        if names[0] == in_use and names != ("gpt-live-1", "gpt-live-1"):
-            return dict(zip(("CALLER_LIVE_DEPLOYMENT", "CALLER_LIVE_MODEL"), names, strict=True))
-    return {}
+        if names[0] != in_use:
+            settings |= zip(OTHER_VOICE_SETTINGS, names, strict=True)
+        elif names != ("gpt-live-1", "gpt-live-1"):
+            settings |= zip(VOICE_SETTINGS, names, strict=True)
+    return settings
 
 
 def quality_gate_required(context: Context) -> bool:

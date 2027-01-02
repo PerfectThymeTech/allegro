@@ -384,6 +384,11 @@ def setting(name, value):
 
 
 VOICE_PAIR = (setting(DEPLOYMENT, NEW), setting(MODEL, NEW))
+# The voice that steps in may still be the one that goes.
+OTHER_PAIR = (
+    setting("CALLER_LIVE_OTHER_DEPLOYMENT", OLD),
+    setting("CALLER_LIVE_OTHER_MODEL", OLD),
+)
 
 
 def voice_settings(deployment, model=NEW):
@@ -414,6 +419,8 @@ def voice_change(place, deployment, *actions):
     ("deployment", "before", "after", "accepted"),
     [
         (OLD, NEW, NEW, True),
+        (OLD, runtime_env(*VOICE_PAIR, *OTHER_PAIR), NEW, True),
+        (OLD, runtime_env(*OTHER_PAIR), NEW, False),
         (NEW, OLD, OLD, True),
         (NEW, NO_SETTING, NO_SETTING, True),
         ("voice-3", OLD, NEW, True),
