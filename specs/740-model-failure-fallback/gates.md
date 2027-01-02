@@ -91,3 +91,6 @@ as a person's answer or approval.
 - 2027-01-02 — T001 done: 55 new lines of product code so far, limit 600. Named backend and tools tests pass. In the quick check one plan test still expected that a second voice leaves the runtime as it is, now it expects the new settings and passes. Docs check passes
 - 2027-01-02 — scope before T002 compared with the issue, the approved design and the diff: unchanged
 - 2027-01-02 — T002 done: a third start goes to the other voice model within the same ten seconds. 181 new lines of product code so far, limit 600. The named tests pass, the new ones ten times in a row; the quick check and the docs check pass
+- 2027-01-02 — scope before T003 compared with the issue, the approved design and the diff: unchanged
+- 2027-01-02 — T003 is written but not ticked: lint, types and the 249 tests of its three files pass on this code. Open for T003: the quick check on the final code, the docs check, which was stopped before it had a result, and ten runs of the new tests that depend on time. Product lines so far: 418 of 600
+- 2027-01-02 — paused after T002: session time budget

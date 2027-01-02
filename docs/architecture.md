@@ -818,6 +818,30 @@ If GPT-Live refuses the start of a call, the runtime makes a second attempt with
 and, if the environment has another one, a third attempt with that model. All attempts share the 10
 seconds of the start, and a call keeps the voice model it began with.
 
+If a request to a text model fails, or has no first word after 6 seconds (`FIRST_WORDS_SECONDS`), the
+runtime closes it and sends the same request to the other text model once. This works in both
+directions, for the agents, the greeting, the goodbye and the check before a call. It has these limits:
+
+- The runtime holds an answer back until its first word or tool call. After that, the other model
+  stays out, so the person never hears two models. Tools that ran don't run again.
+- If less than 6 seconds of the work are left, the other model steps in only after a failure.
+- A refused sign-in, a fault of the store and an environment with one text model lead to no second request.
+- Shortening the history uses only the strong model.
+
+```mermaid
+flowchart TD
+    S[Call starts] --> V1[Voice model]
+    V1 -->|refused| V2[Same voice model again]
+    V2 -->|refused| V3[Other voice model]
+    V1 & V2 & V3 -->|begins| C[Call runs]
+    V3 -->|refused| X[The call does not begin]
+    C --> T1[Request to its text model]
+    T1 -->|first word| A[Answer]
+    T1 -->|fails, or 6 s without a word| T2[Other text model, once]
+    T2 -->|first word| A
+    T2 -->|fails| M["I could not finish that, please try again."]
+```
+
 ```mermaid
 flowchart LR
     subgraph Settings["Published configuration (schema 2.6.0)"]
@@ -869,7 +893,7 @@ flowchart LR
   text the greeting does. A free connection isn't used again after 45 seconds. After an answer, the runtime
   reads its end in the background for at most one second, and the next request waits up to 50 ms
   (`CONNECTION_WAIT_SECONDS`) for that end before it opens another connection. A request that is cut
-  closes its connection, nothing is sent twice, and the end of the conversation closes the rest.
+  closes its connection, no model gets a request twice, and the end of the conversation closes the rest.
 - The speaking model gets only the voice conversation instructions and the delegation scope: one
   line per community it may delegate for, either in its start instructions or as delegation
   updates. It never receives an agent's prompt, layers, additions or the shared history.

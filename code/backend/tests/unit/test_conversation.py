@@ -2049,10 +2049,9 @@ def test_text_stop_clears_volatile_context_but_only_definitive_work_releases(
     asyncio.run(scenario())
 
 
-def test_a_failed_model_call_keeps_the_session_and_its_stop_releases_the_slot_after_the_cap(
+def test_a_failed_model_call_keeps_the_session_and_its_stop_releases_the_slot_at_once(
     text_execution_case, admission_case, monkeypatch
 ):
-    from caller_runtime.services.admission import AdmissionError
     from caller_runtime.services.cleanup import CleanupObservations, ResourceCleanupVerifier
 
     setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
@@ -2062,7 +2061,6 @@ def test_a_failed_model_call_keeps_the_session_and_its_stop_releases_the_slot_af
         observations = CleanupObservations(owner_id=service.owner_id, utc_now=clock.utc_now)
         controls["observations"] = observations
         monkeypatch.setattr(adapter, "_settlement_observer", observations)
-        monkeypatch.setattr(adapter, "_request_cap", 0.5)
         monkeypatch.setattr(
             service,
             "_cleanup_verifier",
@@ -2075,11 +2073,8 @@ def test_a_failed_model_call_keeps_the_session_and_its_stop_releases_the_slot_af
         assert not controller.ended
         assert messages[-1]["code"] == "work_unavailable"
         assert messages[-1]["cleanupStatus"] == "active"
-        # The provider's outcome is unknown, so the slot stays held until the cap.
-        assert not await controller.close()
-        with pytest.raises(AdmissionError, match="manager_busy"):
-            await service.reserve(permit(2))
-        await asyncio.wait_for(controller._late_cleanup, 5)
+        # The failed request was closed at once (issue 740), so nothing holds the slot.
+        assert await controller.close()
         assert not (
             await repository.read(deadline=asyncio.get_running_loop().time() + 1)
         ).authority.slots

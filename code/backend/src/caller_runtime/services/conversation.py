@@ -660,7 +660,7 @@ class ConversationExecutor:
                 reason = "deadline"
             fields: dict[str, str | bool | float] = {
                 "role": str(agent["role"]),
-                "model": model,
+                "model": ("strong" if model == "fast" else "fast") if report.replaced else model,
                 "first": agent["agentId"] not in self._requested,
                 "connection_reused": report.connection_reused,
                 "request_seconds": report.seconds,
