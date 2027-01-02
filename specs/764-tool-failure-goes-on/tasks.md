@@ -42,3 +42,15 @@ ledger, not here.
 
 T001, T002 and T003 follow each other. T001 and T002 are pushed together. Project checks must be
 green before merge. The check in Test Lab is due before a release beyond `int`, as the plan says.
+
+## Phase 4: Convergence
+
+- [ ] T004 [US2] Show by voice that the remarks continue while a tool is slow, per FR-007 (missing)
+  Add a case to `code/backend/tests/integration/test_voice_wait_feedback.py` in which the tool, not the model, makes the caller wait, and then fails. The existing cases stay unchanged.
+  Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/integration/test_voice_wait_feedback.py` passes. The case expects several remarks before the tool fails, then the answer once, and no remark after it.
+- [ ] T005 [US1] Show that the measured times keep a failed call, per FR-008 (missing)
+  Extend the case of a failed tool in `code/backend/tests/integration/test_tool_status.py`.
+  Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/integration/test_tool_status.py` passes. The case fails when the failed call isn't recorded in the times of the turn.
+- [ ] T006 [US1] Send a failed tool call through the real runtime and the real console, per FR-001 (missing)
+  Add a case to `code/e2e/tests/test_live_journey.py`. Only the external tool and its reviewed address are stand-ins: the tool fails for the first question and works for the second.
+  Check: `uv run --directory code/e2e --locked python -m pytest -q tests/test_live_journey.py -k tool` passes. Both questions get an answer, the agent hears the text of the plan for the first, and the console admits one call for each question.

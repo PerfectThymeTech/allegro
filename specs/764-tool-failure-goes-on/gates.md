@@ -11,10 +11,10 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: done
+implement: in-progress
 converge: in-progress
-converge_passes: 0
-converge_gap_passes: 0
+converge_passes: 1
+converge_gap_passes: 1
 updated: 2027-01-02
 ---
 
@@ -80,3 +80,5 @@ as a person's answer or approval.
 - 2027-01-02 — approved for implementation by @marvinbuss
 - 2027-01-02 — approval source: https://github.com/PerfectThymeTech/allegro/pull/776#issuecomment-8313807796, answer A to Q9 for the design at 27f78263, with the corrected citation and the two further tests; one push at the end
 - 2027-01-02 — implementation complete: 3 of 3 tasks, 145 of 250 new product lines. Product code, tests and documents are unchanged since the corrected design was approved
+- 2027-01-02 — converge pass 1 compared every requirement, scenario, plan point and task with the full diff: the product code has no gap, next repair. Open gaps, all missing tests: remarks during a slow tool as T004, the measured time of a failed call as T005, a failed call through the real runtime and console as T006
+- 2027-01-02 — scope compared before the new tasks: issue, spec and plan are unchanged, and the three tasks only add tests for approved requirements. The approval stays valid
