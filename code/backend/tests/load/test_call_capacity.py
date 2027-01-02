@@ -517,7 +517,8 @@ def test_sound_that_still_waits_at_the_end_counts_with_its_delay_so_far(started_
         await holding
 
     step = measured(behave, 1)
-    assert step["lost"] == {} and step["broken"] == ["sound in", "sound out", "added time"]
+    assert step["lost"] == {}
+    assert step["broken"] == ["handovers", "sound in", "sound out", "added time"]
     assert (step["answers"], step["unanswered"]) == (1, 1)
     assert step["sound_out_ms"][0] >= 500 and step["sound_out_ms"][2] < 30_000
     assert step["sound_in_ms"][0] >= 200 and step["sound_in_ms"][2] >= 450

@@ -67,6 +67,7 @@ def step(
 
     checks = {
         "lost calls": bool(lost),
+        "handovers": handovers < held,
         "sound in": late(values[0], 2, SOUND_LIMIT_MS),
         "sound out": late(values[1], 2, SOUND_LIMIT_MS),
         "added time": late(values[2], 1, ADDED_LIMIT_MS),

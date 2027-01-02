@@ -83,6 +83,9 @@ def test_added_time_leaves_out_the_work_of_the_models(answered, model, expected)
         ({"added": [3.0] * 8, "unanswered": 2}, ["added time"]),
         ({"added": []}, ["added time"]),
         ({"held": 4, "lost": {"refused: capacity_unavailable": 1}}, ["lost calls"]),
+        ({"handovers": 4}, ["handovers"]),
+        # A lost call is named once, not for its missing handover too.
+        ({"held": 4, "handovers": 4, "lost": {"ended: work_busy": 1}}, ["lost calls"]),
     ],
 )
 def test_each_limit_breaks_just_above_its_value(changes, broken):
@@ -197,12 +200,23 @@ def test_worse_values_are_no_failure(measured, tmp_path, capsys):
     assert "3 / 3 / 3 → 9,000 / 9,000 / 9,000" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("content", [None, "{", "[]", "{}", '{"format": 2, "steps": []}'])
+@pytest.mark.parametrize(
+    "content",
+    [None, "{", "[]", "{}", '{"format": 2, "steps": []}', '{"format": 1}']
+    + [json.dumps(result(step()) | changed) for changed in ({"steps": [{}]}, {"computer": []})],
+)
 def test_an_unreadable_file_to_compare_is_a_wrong_option(measured, tmp_path, content):
     if content is not None:
         (tmp_path / "old.json").write_text(content)
     with pytest.raises(SystemExit) as stopped:
         capacity.main([*measured, "--compare", str(tmp_path / "old.json")])
+    assert stopped.value.code == 2 and not (tmp_path / "new.json").exists()
+
+
+@pytest.mark.parametrize("seconds", ["0", "-1", "inf", "nan", "two"])
+def test_a_step_without_a_duration_is_a_wrong_option(measured, tmp_path, seconds):
+    with pytest.raises(SystemExit) as stopped:
+        capacity.main([*measured, "--seconds", seconds])
     assert stopped.value.code == 2 and not (tmp_path / "new.json").exists()
 
 

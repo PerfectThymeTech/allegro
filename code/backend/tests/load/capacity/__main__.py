@@ -7,6 +7,7 @@ to stand-ins on this computer.
 import argparse
 import asyncio
 import json
+import math
 import platform
 import shutil
 import struct
@@ -312,10 +313,17 @@ def earlier(path: str) -> dict[str, Any]:
     try:
         found: dict[str, Any] = json.loads(Path(path).read_text())
         if found["format"] == report.FORMAT:
+            report.render(found, found)
             return found
-    except OSError, ValueError, KeyError, TypeError:
+    except OSError, ValueError, KeyError, TypeError, AttributeError:
         pass
     raise argparse.ArgumentTypeError(f"{path} isn't a result of this version of the command")
+
+
+def duration(text: str) -> float:
+    if not 0 < (seconds := float(text)) < math.inf:
+        raise argparse.ArgumentTypeError("a step needs more than 0 seconds")
+    return seconds
 
 
 def main(arguments: list[str] | None = None) -> int:
@@ -323,7 +331,7 @@ def main(arguments: list[str] | None = None) -> int:
     parser.add_argument(
         "--calls", type=int, choices=range(1, 101), metavar="N", nargs="+", default=[5, 20, 50, 100]
     )
-    parser.add_argument("--seconds", type=float, default=120)
+    parser.add_argument("--seconds", type=duration, default=120)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--compare", type=earlier, metavar="FILE")
     parser.add_argument("--slower-model", type=float, default=0)

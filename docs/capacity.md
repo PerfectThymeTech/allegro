@@ -755,7 +755,7 @@ and don't commit the change.
 
 A number of calls is carried if all of this is true:
 
-- No call is refused or ends too early.
+- No call is refused or ends too early, and each one has its handover.
 - 99 % of the pieces of sound are at most 0.1 seconds late, in each direction.
 - The runtime adds at most 0.5 seconds to 90 % of the answers. This is the time from a request until
   its answer, without the time in which a model works.
