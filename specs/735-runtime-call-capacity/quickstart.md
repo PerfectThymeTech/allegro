@@ -18,9 +18,10 @@ Run from the repository root in the prepared
    Expect four rows and one sentence with the number of calls and what broke first. The
    [contract](contracts/command.md) explains the columns.
 
-3. The comparison. Use the file that step 2 named:
+3. The comparison. The first command saves a result; the second one gets its file:
 
    ```bash
+   uv run --directory code/backend --no-sync python -m tests.load.capacity --calls 5 --seconds 30
    uv run --directory code/backend --no-sync python -m tests.load.capacity --calls 5 --seconds 30 --slower-database 0.1 --compare <file>
    ```
 

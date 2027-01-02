@@ -72,6 +72,9 @@ in the 99 % value.
 
 - Four places hold the five: `admission.py` twice, `cleanup.py` and the stored record. Other bounds,
   such as ten calls that are still starting, don't matter when calls start one after the other.
+- Two more places hold a five but refuse no call. `adapters/gpt_live.py` counts the connections of one
+  adapter, and each call has an adapter of its own. `observability.py` only limits how many calls with
+  a pending end it watches for a late alert.
 - Calls that started every 0.2 seconds were refused or lost their greeting. One after the other, a
   start took about 1.1 seconds.
 - The sound of the caller has to wait for the runtime's permission (`audio.credit`, at most 250 ms

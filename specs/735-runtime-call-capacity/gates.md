@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -52,3 +52,10 @@ as a person's answer or approval.
 - 2027-01-02 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2027-01-02 — plan created or updated
 - 2027-01-02 — tasks created or updated
+- 2027-01-02 — analyze pass 1 on commit 602f3af9: 5 findings, 2 medium and 3 low, all settled by agent decisions
+- 2027-01-02 — agent decision Q7 (F1, MEDIUM): T003 raises the bound of the stored record in the command's process and tests 100 and 101 calls — otherwise the full run would be the first to try more than five
+- 2027-01-02 — agent decision Q8 (F2, MEDIUM): wait up to 10 seconds after the measured time for answers to its requests — otherwise the short version can fail by chance and the handover weighs too much
+- 2027-01-02 — agent decision Q9 (F3, LOW): the research names two more places with a five and why they refuse no call — so nobody has to search again
+- 2027-01-02 — agent decision Q10 (F4, LOW): T004 also tests the exit codes, the allowed number of calls and one person per call — the contract and an edge case had no check
+- 2027-01-02 — agent decision Q11 (F5, LOW): the comparison is checked with two short runs — the full run comes only in T007
+- 2027-01-02 — plan and tasks updated with the fixes of analyze pass 1

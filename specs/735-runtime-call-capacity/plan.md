@@ -42,7 +42,8 @@ The [contract](contracts/command.md) has the options, the table and the limits.
 3. **Command** (`__main__.py`). For each step: fresh runtime, fresh stand-ins, calls started one after
    the other, two minutes of measurement, stop, and the end of every program, also after an error or
    Ctrl+C. Each piece of sound carries the time at which it was due, so its delay can be read at the
-   other end. Waiting for the runtime's permission to send (`audio.credit`) counts as late. Starting
+   other end. Requests stop with the measured time; the command waits up to 10 seconds more for the
+   answers to them, so that none is missing by chance. Waiting for the runtime's permission to send (`audio.credit`) counts as late. Starting
    the calls of a step has a limit of four minutes and stopping it one of 30 seconds; after that the
    command ends what is left and goes on.
 4. **Figures** (`report.py`). Percentiles, added time, verdict, table and comparison as plain
