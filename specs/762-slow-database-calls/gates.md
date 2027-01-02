@@ -1,8 +1,8 @@
 ---
 feature: 762-slow-database-calls
 issue: 762
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2027-01-02 — scope check: issue 762, feature 709 as the linked authority and the new spec agree; no product code has changed
+- 2027-01-02 — clarify round 1: 3 questions posted
