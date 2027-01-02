@@ -2,7 +2,7 @@
 feature: 723-add-mcp-servers
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Approval: analyze round 2
@@ -63,3 +63,7 @@ Worth knowing before you decide:
 - Q1 to Q4, the three readings and the limits for the plan
   ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/725#issuecomment-8302775520)). The list as it
   was asked is in the [earlier questions](https://github.com/PerfectThymeTech/allegro/blob/bafc2e8eec0eacb83be6263b7c7286dd2a6cca87/specs/723-add-mcp-servers/questions.md).
+- Q10: approved, with the comparison side by side
+  ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/725#issuecomment-8303137617)). Two conditions: stop
+  and ask if the product code grows clearly beyond 930 new lines, for example to more than 1,050; and T011 looks at
+  exactly the last nine corrections in the built code, by an agent that didn't write it.
