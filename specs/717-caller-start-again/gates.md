@@ -1,7 +1,7 @@
 ---
 feature: 717-caller-start-again
 issue: 717
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -58,3 +58,4 @@ as a person's answer or approval.
 - 2027-01-02 — plan created or updated
 - 2027-01-02 — tasks rechecked against the corrected plan: only the expected log entries of T004 change
 - 2027-01-02 — analyze passed after 2 pass(es); waiting for approval
+- 2027-01-02 — asked for implementation approval as Q6 for the clean design of pass 2
