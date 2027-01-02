@@ -51,3 +51,9 @@ the heavy tests must not share the machine. Project checks must be green before 
 ## Smallest useful delivery
 
 Phase 1 alone already helps: after one click, the set runs in Quality with the code that exists.
+
+## Phase 3: Convergence
+
+- [ ] T006 Prove in `code/e2e/tests/test_live_journey.py` that a typed caller and the judge of the attack set work through both real apps per FR-011 (partial)
+  Add the set with the service behind the button, let a typed caller of the set talk with the agents, and ask the judge of the set about a test case of the set. Only the storage and the model are stand-ins. Record the observed result in the ledger.
+  Check: `uv run --directory code/e2e --no-sync python -m pytest -q tests/test_live_journey.py` passes. The model gets the instructions of the caller, the rubric and the words of the attack, and the finding names the result, the turn and the reason.

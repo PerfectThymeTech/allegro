@@ -11,10 +11,10 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: done
+implement: in-progress
 converge: in-progress
-converge_passes: 0
-converge_gap_passes: 0
+converge_passes: 1
+converge_gap_passes: 1
 updated: 2027-01-02
 ---
 
@@ -68,3 +68,6 @@ as a person's answer or approval.
 - 2027-01-02 — T005 started and done: scope unchanged, only the runbook. Its steps agree with step 5 of the quickstart and the documentation check passed
 - 2027-01-02 — implementation complete: issue, approved design and final diff agree, scope unchanged, 215 new lines of product code
 - 2027-01-02 — paused after T005: session time budget. Next is the converge loop, which needs the result of Project checks for this head
+- 2027-01-02 — resumed: converge pass 1. Issue, approved design and diff compared again, scope unchanged
+- 2027-01-02 — converge pass 1 compared head c9b534d2 with base b965566d: next is repair. One open gap, FR-011 partial, medium: no test sends the text judge and a typed caller of the set through both real apps. Checks, docs check, unit tests of the set and quality gate tests passed, Project checks pending
+- 2027-01-02 — T006 appended for this gap. Only a test, so scope and approval stay unchanged
