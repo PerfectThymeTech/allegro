@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: pending
-analyze_passes: 2
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -68,5 +68,14 @@ as a person's answer or approval.
 - 2027-01-02 — the part of the agent decision (visual) about marking the text in the field is superseded by the answer to Q14; the cards below the prompt stay
 - 2027-01-02 — analyze F8 to F11 are decided, so the spec changes (FR-014, SC-001, US2, visual decision) and every gate from clarify on is reopened. marvinbuss also allows settling MEDIUM and LOW findings of the next pass with the simplest solution, named in the approval question (https://github.com/PerfectThymeTech/allegro/pull/724#issuecomment-8303383567)
 - 2027-01-02 — clarify passed again after the answers to P722B; fresh scan of the changed spec found no remaining questions
+- 2027-01-02 — plan created or updated
+- 2027-01-02 — tasks created or updated
+- 2027-01-02 — analyze pass 3 started on the design of commit 14df77af
+- 2027-01-02 — analyze pass 3 on commit 14df77af: 3 findings, F13 HIGH, F12 and F14 MEDIUM, no CRITICAL. The independent review agent read the new version in full and rates F12 as HIGH. F9, F10 and F11 are resolved, and no mark and no old limit is left
+- 2027-01-02 — agent decision Q15 (F12, MEDIUM): the page judges by the text after each pause, so the same words typed again at once count as unchanged — the page gets no single edits, and in 400000 simulated edits Undo never replaced other words than the applied ones. F12 is a rest of F8; marvinbuss allows settling such findings in https://github.com/PerfectThymeTech/allegro/pull/724#issuecomment-8303383567
+- 2027-01-02 — analyze F13 (HIGH), no choice in it: a passage that reaches across the place of a removed text no longer fits. The edge case about overlapping passages and FR-014 leave no other way. Without it a simulation found wrong texts after Undo, with it none in 300000 runs. The approval question names this
+- 2027-01-02 — agent decision Q17 (F14, MEDIUM): Restore default counts as an edit, so the page compares after it as after typing — it changes the prompt without the edit event of the field, and Undo would use an old place
+- 2027-01-02 — F12 and F13 change FR-014 and an edge case, so every gate from clarify on is reopened
+- 2027-01-02 — clarify passed again after analysis pass 3; fresh scan of the changed spec found no remaining questions
 - 2027-01-02 — plan created or updated
 - 2027-01-02 — tasks created or updated

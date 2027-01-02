@@ -100,14 +100,15 @@ draft after each step.
   only through the existing edit event. `code/management/management_app/pages/studio_inspector/prompt_review.py` gets the field for
   the new text, **Apply**, the word **Applied** with the old and the new text, **Undo**, **Dismiss**, **Apply all** and the
   sentence that points to Test Lab and Quality. `code/management/management_app/pages/studio_inspector/instructions.py` tells the
-  review about each edit of the prompt and the description. Extend
+  review about each edit of the prompt and the description and about **Restore default**. Extend
   `code/management/tests/unit/test_prompt_suggestions.py` with one table for a passage that is there once,
-  twice, changed, or inside an applied text, for both fields; an empty description; a new text that is
+  twice, changed, inside an applied text, or across the place of a removed text, for both fields; an empty description; a new text that is
   empty, already in the text, over the limit, at the limit or holds a secret, and one that is harmless alone but
   joins two parts of the field to a secret, each on arrival, after an edit on the card and during **Apply all**; apply and undo, which give the exact text from before (SC-004); undo after typing before, right beside and after the
   applied text, also for an empty new text; **Undo** off, with its sentence and nothing changed, after a change inside it,
   after a change inside it with the same words typed elsewhere, after the same text typed right beside it, after typing at the
-  place of an empty new text, and after typing before and after it in one edit; undo after another suggestion was
+  place of an empty new text, after typing before and after it in one edit, and after **Restore default**; **Undo**
+  that still works after the applied text was replaced by other words and the same words again in one edit; undo after another suggestion was
   applied or undone before it; two neighbouring passages removed and undone in both orders; **Apply all** with overlapping passages and one that no longer fits;
   **Dismiss**; and a draft that is unsaved afterwards, with nothing saved or published. Extend
   `code/management/tests/browser/test_prompt_review.py` with a keyboard journey in both themes and at 320 px

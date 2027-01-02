@@ -72,6 +72,11 @@ Answered by @marvinbuss for list P722B in [this comment](https://github.com/Perf
   the card says **Applied** and shows both texts. The command for the fixed set and **Apply all** stay.
   At most 560 new lines of product code in total, with the command and without tests (Q14, FR-014).
 
+Settled by the agent after the third analysis, as the same comment allows:
+
+- Q: If the editor removes the applied text and types the same words again within one short pause, was it
+  changed? → A: No. The text after the pause counts (FR-014, agent decision Q15).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See what to improve in a prompt, and why (Priority: P1)
@@ -170,7 +175,8 @@ An editor checks a prompt that already works well and doesn't want to read inven
 
 - The same passage occurs more than once in the text: the suggestion applies to the occurrence it is
   about. If that can't be told, it can't be applied.
-- Two suggestions are about overlapping passages: after one is applied, the other no longer fits.
+- Two suggestions are about overlapping passages: after one is applied, the other no longer fits. The same
+  goes for a passage that reaches across the place where an applied suggestion removed text.
 - Something is missing, so there is no faulty passage: the suggestion names the sentence after which
   the new text belongs, and the new text contains that sentence.
 - The model names a passage that isn't in the text: the suggestion isn't shown.
@@ -245,7 +251,8 @@ An editor checks a prompt that already works well and doesn't want to read inven
   other typing. **Undo** MUST be off, and the card MUST say why, once the editor changed the applied text,
   or when the page can't tell for sure where it is. That may happen in two cases only: after an edit the
   applied text could stand in two places (for example, the same text was typed again directly beside it), or
-  the editor typed before and after it within one short pause.
+  the editor typed before and after it within one short pause. What counts is the text after each pause in
+  typing, so the same words typed again at once count as unchanged.
 - **FR-015**: **Dismiss** MUST remove a suggestion. **Apply all** MUST apply all open suggestions that
   still fit.
 - **FR-016**: A suggestion whose passage has changed MUST say that it no longer fits and MUST NOT be

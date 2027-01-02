@@ -17,7 +17,7 @@ Terraform or storage; [rejected alternatives](research.md).
 ## Size
 
 @marvinbuss set a limit of **560 new lines** of product code in total, with the command for the fixed set.
-The estimate is **552 lines**: 487 for the feature and 65 for the command (FR-022), which only a
+The estimate is **554 lines**: 489 for the feature and 65 for the command (FR-022), which only a
 maintainer uses. Tests, docs and the JSON file with the examples aren't counted.
 
 | File (under `code/`) | New lines | What for |
@@ -30,13 +30,13 @@ maintainer uses. Tests, docs and the JSON file with the examples aren't counted.
 | `management/management_app/adapters/judge_client.py` | 14 | The request to the runtime |
 | `management/management_app/services/prompt_review.py` (new) | 88 | Texts of the agent with the handovers as the runtime offers them, secret check, limits, clock, cancel |
 | `management/management_app/composition.py` | 6 | Connects the service |
-| `management/management_app/state/prompt_review.py` (new) | 133 | Review of the page, find a passage, follow an applied text, apply, undo, dismiss |
+| `management/management_app/state/prompt_review.py` (new) | 134 | Review of the page, find a passage, follow an applied text, apply, undo, dismiss |
 | `management/management_app/pages/studio_inspector/prompt_review.py` (new) | 105 | Button, summary and cards |
-| `management/management_app/pages/studio_inspector/instructions.py` | 9 | Places the review and tells it about edits |
+| `management/management_app/pages/studio_inspector/instructions.py` | 10 | Places the review and tells it about edits and **Restore default** |
 | `management/management_app/pages/studio.py` | 3 | Forgets the review when the page is left |
-| **Feature** | **487** | |
+| **Feature** | **489** | |
 | `management/management_app/services/prompt_review_check.py` (new) | 65 | Command for the fixed set |
-| **Total** | **552** | |
+| **Total** | **554** | |
 
 The prompt field gets no marks for an applied text, as decided in Q14. The command and **Apply all** stay.
 
@@ -113,7 +113,8 @@ Evidence: {"track": "high-risk", "reason": "intentChanged, interaction, interfac
   its own request to the model, for at most 30 seconds, as it does for the judges.
 - **A passage must be found exactly once** in the current draft before it is applied. An applied text is
   followed by its place, not searched, so **Undo** never hits the same words elsewhere. When its place
-  isn't clear after an edit, **Undo** goes off (Q11). The rules are in the
+  isn't clear after an edit, **Undo** goes off (Q11). A passage that reaches across a removed text no longer
+  fits, and **Restore default** counts as an edit. The rules are in the
   [data model](data-model.md#finding-a-passage).
 - **The handovers are the ones the runtime offers.** The service starts from the rows of the Handovers tab
   and adds what only the runtime knows: the further agents behind Routing and its fixed sentences. The

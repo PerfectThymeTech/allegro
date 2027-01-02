@@ -73,15 +73,15 @@ reason that applies:
 | --- | --- |
 | The passage is in the field | This no longer fits: the text has changed. |
 | It is there only once | This passage is there more than once, so its place isn't clear. |
-| It doesn't overlap an applied text whose place is clear | This no longer fits: the text has changed. |
+| It doesn't overlap an applied text whose place is clear, and doesn't reach across the place of an empty one | This no longer fits: the text has changed. |
 | The field stays within its limit | The text would be over the limit of the field. |
 | The whole field, as it would be with the new text, holds no secret that the console recognizes | With this change, the text seems to contain a secret. Remove it first. |
 
 These checks run when the suggestion arrives, after a change on its card, and again at **Apply**.
 
 An **applied** suggestion is never searched. The page keeps the applied ones of each field in the order of
-their places, where each begins, and the last text of the field. After every edit by the editor it
-compares the old and the new text of the field:
+their places, where each begins, and the last text of the field. After every edit by the editor, also
+**Restore default**, it compares the old and the new text of the field:
 
 | What is the same in both | Result |
 | --- | --- |
@@ -93,8 +93,8 @@ compares the old and the new text of the field:
 When **Undo** is off, the card says: "The applied text was changed or its place is no longer clear, so it
 can't be undone here." Both cases in which the applied text itself is untouched are rare. The editor sends
 typing after a pause of half a second, and "both" needs an edit that looks like typing the same text, or any
-text at an empty one, directly beside it. So **Undo** never changes a wrong place, and the same words
-elsewhere are never mistaken for the applied text.
+text at an empty one, directly beside it. The page knows only the text after each pause. So the same words typed
+again within one pause count as unchanged (Q15), and **Undo** never replaces other words than the applied ones.
 
 **Apply** replaces the passage by the new text, **Undo** the new text by the passage. No other character
 changes. **Apply all** goes through the open suggestions from top to bottom and checks each against the
