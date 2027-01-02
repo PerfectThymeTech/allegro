@@ -380,7 +380,8 @@ def due(api: GitHub, number: int) -> tuple[list[str], str, dict, list[dict]]:
     request with its timeline. The steps:
 
     - `spec`: start a spec-conformance review. Its first one never started, because the pull request became ready
-      during a conflict, or every review thread is closed and code changed since a review requested changes.
+      during a conflict or was opened as ready, or every review thread is closed and code changed since a review
+      requested changes.
     - `label`: remove SPEC_LABEL, because the findings of the spec-conformance review are closed.
     - `copilot`: request a Copilot review, because every thread is closed and no review covers the content.
 
@@ -401,6 +402,8 @@ def due(api: GitHub, number: int) -> tuple[list[str], str, dict, list[dict]]:
 
     steps, person, ready = [], [], ready_at(timeline)
     all_closed = not still_open(threads)
+    required = ((not ready or all_closed) and "sdd:exempt" not in labels
+                and bool(auto_continue.ledger_dir(api.repo, pr)))
     runs = sweep.spec_runs(api.repo, pr, ready or pr["created_at"])
     # After posting its review, a run goes on for minutes, and nothing checks again when it ends. The review's
     # footer names its run.
@@ -409,7 +412,8 @@ def due(api: GitHub, number: int) -> tuple[list[str], str, dict, list[dict]]:
            for run in runs):
         done = spec_reviews(reviews, ready)
         # The review skips a commit that it already reviewed, for example before a return to draft.
-        first = ready and not done and all(r["commit_id"] != head["sha"] for r in spec_reviews(reviews, ""))
+        # Nothing starts the first one of a feature that was opened as ready.
+        first = (ready or required) and not done and all(r["commit_id"] != head["sha"] for r in spec_reviews(reviews, ""))
         last_review = done[-1]["submitted_at"] if done else ready
         latest_run = max((run["created_at"] for run in runs), default="")
         if not manual_spec_pending(timeline, max(last_review, latest_run), decides):
@@ -430,8 +434,7 @@ def due(api: GitHub, number: int) -> tuple[list[str], str, dict, list[dict]]:
             if SPEC_LABEL in labels and SPEC_NOBODY not in person and not still_open(started_by(sweep.TRIAGE_AUTHORS)):
                 steps.append("label")
     if all_closed:
-        required = "sdd:exempt" not in labels and bool(auto_continue.ledger_dir(api.repo, pr))
-        if required or started_by(sweep.COPILOT_REVIEWERS) or (ready and not completed_reviews(reviews)):
+        if required or started_by(sweep.COPILOT_REVIEWERS) or not completed_reviews(reviews):
             outcome = evaluate(api, number)[0]
             if outcome == "request":
                 steps.append("copilot")

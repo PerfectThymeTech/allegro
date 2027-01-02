@@ -231,6 +231,14 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   a log or for a missing document without an effect, and its table names the
   file and the line again
   ([upgrade notes](docs/versioning.md#2110-to-2120)).
+- Upgraded from 2.12.0 to
+  [agentic-engineering 2.12.1](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.12.1)
+  ([#232](https://github.com/PerfectThymeTech/allegro/issues/232)).
+  Before the last commit of an implementation, agents also run the existing tests
+  of what they changed, and they repair a failed full CI run before they go on.
+  A pull request that is opened as ready gets its first reviews by itself. For a
+  rare case, review triage prefers simpler behavior to more code
+  ([upgrade notes](docs/versioning.md#2120-to-2121)).
 
 ### Changed (Allegro differences from the template)
 
