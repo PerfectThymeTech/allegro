@@ -15,7 +15,7 @@ Fields, order and rules are in the [format](contracts/version-file.md). It isn't
 | `VersionFile.revisionNumber` | Whole number from 1 to 1,000,000,000 |
 | `VersionFile.releaseNote` | Left out if there is none; otherwise the rules of a release note |
 | `VersionFile.configuration` | The fields of `ConfigurationGraph` without `schemaVersion` and `layout`; no unknown field |
-| `VersionFile.environmentValues` | Exactly the tools and servers of `configuration`, with the fields that the format names |
+| `VersionFile.environmentValues` | Exactly the tools and servers of `configuration`, with the fingerprints that the format names: 16 small hexadecimal digits each |
 | `VersionFile.checksum` | 64 small hexadecimal digits |
 
 ## `StoredDraft.origin` (optional)
@@ -41,13 +41,15 @@ Fields, order and rules are in the [format](contracts/version-file.md). It isn't
 
 Only editors can read it, as the rest of the record. The backend never gets it.
 
-**Digest**: SHA-256 over `configuration` as the file would have it, in the form of the
-checksum. Layout, schema version, addresses and sign-ins are therefore no change.
+**Digest**: SHA-256 over `configuration` as the file would have it, each collection sorted by
+identity, in the form of the checksum. Layout, schema version, addresses and sign-ins are therefore no change.
 
 ## Audit
 
 - `configuration.export` with the reason `version_exported` and the version, written
   before the file is returned.
 - `draft.import`, as the other draft actions: person, time, version that is live, result.
+  It is stored in one batch with the draft and delivered to the log afterwards. An approval
+  that ends gets its own record, as today, also if the imported content is the same.
 
 Neither has content, note, file name or origin.

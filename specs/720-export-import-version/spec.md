@@ -70,6 +70,16 @@ The answers Q1 to Q5 are in [this comment](https://github.com/PerfectThymeTech/a
 - Q: What if a version gives a file above the limit? → A: It isn't exported, and
   one sentence says so. Texts of ordinary versions are far below the limit, so
   only an extreme version is affected (agent decision Q6).
+- Q: May the file show the names of addresses and sign-ins of its environment? → A:
+  No, only fingerprints, which are enough to say that one differs (agent decision Q7).
+- Q: What if the voices of this environment aren't known yet? → A: The check
+  says that it isn't possible at the moment, and leaves nothing out (agent decision Q8).
+- Q: What if the result would differ between the check and **Use as my draft**? → A:
+  Nothing is stored, and the page asks to check again (agent decision Q9).
+- Q: Does an approval of the replaced draft stay if the content is the same? → A: No,
+  it always ends, so that nobody publishes an import on an older approval (agent decision Q10).
+- Q: May a tool's input constraints in a file refer to another document? → A: No. The
+  rule holds for every new version, because import and publish share their rules (agent decision Q11).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -167,8 +177,10 @@ An operator opens a version and sees its origin.
   of the version, its release note and a checksum over everything else.
 - **FR-003 Left out**: The file has no secret, no name or account of the people
   who made or published the version, no time of the export, no conversation and
-  no model name. One sentence next to **Export** says that callers, datasets,
-  judges, recordings and the settings of Azure aren't included.
+  no name of a deployed model. An agent's own choice, such as "fast", is content.
+  The names of addresses and secrets are only in the file as fingerprints. One
+  sentence next to **Export** says that callers, datasets, judges, recordings and
+  the settings of Azure aren't included.
 - **FR-004 Secret check**: Before the export, the content and the note pass the
   current check for secrets. If it finds one, there is no file, and one sentence
   says why without showing the secret.
@@ -176,9 +188,10 @@ An operator opens a version and sees its origin.
   byte, while the format stays the same. The file is laid out so that a changed
   prompt or setting shows only its own lines in a Git comparison.
 - **FR-006 Import check**: The file is untrusted input. It is at most 2 MB. A
-  version whose file would be larger isn't exported, and one sentence says so. The server
-  checks the size, the format, the checksum and the content with the same rules
-  as a publish. A check stores nothing.
+  version whose file would be larger isn't exported, and one sentence says so.
+  Content that is larger than an environment can store counts as too large. The
+  server checks the size, the format, the checksum and the content with the same
+  rules as a publish. A check stores nothing.
 - **FR-007 Result**: The result shows one sentence, then the changes compared
   with live in the same list as for a draft, then what is missing here. If
   nothing would change, it says so.
@@ -191,10 +204,15 @@ An operator opens a version and sees its origin.
   It is left out of the draft: a voice or language keeps the value of this
   environment, and a tool, action or server is left out, also for the agents that
   use it. If the remaining content breaks another
-  rule of a publish, the page names the rule, and the file can't be used.
+  rule of a publish, the page names the rule, and the file can't be used. If the
+  voices and languages of this environment can't be read and the file has others than
+  live, nothing counts as missing: the page says that the check isn't possible at the
+  moment.
 - **FR-010 Use as my draft**: After the editor confirms, the content replaces
   their whole draft, based on the current live version. They are asked first if
-  they have one. Nothing is published by itself, and no other draft changes.
+  they have one. Nothing is published by itself, and no other draft changes. An
+  approval or open request of the replaced draft always ends. If the result would now
+  differ from the one shown, nothing is stored, and the page asks to check again.
 - **FR-011 Origin**: The draft and the version published from it keep the
   environment code and the number from the file. **Releases** shows them as
   "From INT, R28". Discarding the whole draft or loading another version removes
@@ -212,8 +230,9 @@ An operator opens a version and sees its origin.
   can change or clear.
 - **FR-015 Audit**: Each export and each **Use as my draft** is recorded with the
   person, the time, the version and the result, without content, note or file
-  name. Without the record, there is no file and no changed draft. Refused
-  attempts are recorded as for the other actions on drafts.
+  name. Without the record, there is no file and no changed draft. The record of a
+  draft is stored in the same step as the draft and may reach the audit log a little
+  later, as for every change of a draft. Refused attempts are recorded as for the other actions on drafts.
 - **FR-016 Use**: Everything works by keyboard and with a screen reader, in both
   themes and on narrow windows, and meets WCAG 2.2 AA. Problems are never shown
   by colour alone.
@@ -241,7 +260,7 @@ An operator opens a version and sees its origin.
   file with one changed prompt line differs from the earlier one only in this
   line, the number, the note and the checksum.
 - **SC-004**: No test file contains a secret, a person's name from the record of
-  the version or a model name.
+  the version, the name of an address or secret, or the name of a deployed model.
 - **SC-005**: Each invalid or hostile file in the tests gets one plain sentence
   and changes nothing.
 - **SC-006**: With the commands of the format document alone, a file passes its

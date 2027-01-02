@@ -7,11 +7,13 @@ Read in the code at `8a511aa`. Nothing here needs an outside source.
 **Decision**: `configuration` holds only what should be the same everywhere. Addresses
 and sign-ins are in `environmentValues`, by tool and server.
 **Rationale**: `.configuration` of two files compares directly, also between
-environments, and nobody can take a foreign address for content. The stored values are
-names of approved entries and secrets, never the address or secret itself.
+environments, and nobody can take a foreign address for content. The values are
+fingerprints of the names of approved entries and secrets: enough to say that one differs,
+without showing a name of another environment. Somebody who guesses a name can confirm it;
+that is acceptable, because a name isn't a secret.
 **Alternatives**: Leave them out of the file: then the import can't say which ones
-differ (FR-008). Keep them inside each tool: then every comparison between environments
-shows them as changes.
+differ (FR-008). Write the names: the file leaves the environment, and nobody needs them.
+Keep them inside each tool: then every comparison between environments shows them as changes.
 
 ## D2 — Long texts are lists of lines
 
@@ -35,14 +37,19 @@ module that the console uses for its own hashes, so a workflow needs a few lines
 **Decision**: Check and confirm both send the file, and the server does everything again.
 Until then, the file stays in the page's server state, as for dataset cases.
 **Rationale**: No new store, and no trust in an earlier result. At most 2 MB for each open
-page; choosing another file, **Cancel** and leaving the page drop it.
+page; choosing another file, a refusal, **Cancel**, use and leaving the page drop it. After a lost
+connection it goes when the page's state expires. The confirm must come to the same result as
+the check, apart from times, otherwise the page asks to check again.
 **Alternatives**: Store the upload or sign the result: a second lifetime and more code.
 
 ## D5 — One rule for what isn't available here
 
 **Decision**: The tool, server or action is compared with the approved list as a publish
-does, after the values of this environment are in. What doesn't match is left out. Voices
-and languages keep the value of live. Then the full publish check runs on the result.
+does, after the values of this environment are in. These are live's if live has the item,
+otherwise those of the approved entry, and never the file's. What doesn't match is left out.
+A server takes its tools with it, and an assignment without actions goes too. Voices and
+languages keep the value of live. If they aren't known yet and differ from live, the check
+isn't possible at the moment. Then the full publish check runs on the result.
 **Rationale**: Nothing that a publish refuses can get into the draft, and the list of
 approved tools stays the only source.
 **Alternatives**: A draft with invalid content: the console refuses such drafts today.
@@ -51,7 +58,8 @@ approved tools stays the only source.
 
 **Decision**: The draft keeps the digest of the file's content. The publish compares it
 with the digest of what is published. A file changed by hand has none and always counts as
-changed.
+changed. Both digests take the current form of the model with each collection sorted by its
+identity, as the file does. Lists inside an item keep their order. So neither another order nor a field that an older version didn't have is a change.
 **Rationale**: It covers edits, parts left out and hand changes with one comparison, and
 an edit that is undone doesn't count. Keeping the file itself would double the draft.
 **Alternatives**: Mark the draft as changed on each save: undoing wouldn't clear it.
@@ -68,8 +76,9 @@ between environments without a reason, so it isn't in the file.
 
 ## D8 — Size
 
-**Decision**: 2 MB for the file. The request may be 6 MB, because the text of the file is
-escaped in it. The role is checked before the body is read.
+**Decision**: 2 MB for the file, and for its content the 512 KiB that an environment can
+store, checked before anything else is done with it. The request may be 6 MB, because the
+text of the file is escaped in it. The role is checked before the body is read.
 **Rationale**: A version is at most 512 KiB in the store. Only a text of very many empty
 lines could grow above the limit, and then it isn't exported (Q6).
 **Alternatives**: The 512 KiB of the store: indentation alone could pass it.

@@ -7,8 +7,9 @@ The first part becomes `docs/version-file.md`, which #721 uses.
 ## The file
 
 One JSON file in UTF-8 with an indentation of two spaces, a line feed at the end and a
-fixed order. The console names it, for example, `allegro-int-r28.json`. The same version
-always gives the same bytes.
+fixed order: fields as in the example, and the items of each list directly in
+`configuration` sorted by their ID. Lists inside an item keep their order. The console
+names it, for example, `allegro-int-r28.json`. The same version always gives the same bytes.
 
 ```json
 {
@@ -89,12 +90,12 @@ always gives the same bytes.
   "environmentValues": {
     "tools": {
       "opening-hours": {
-        "approvedDestinationRef": "hours-int"
+        "address": "4cf2a6a58fbfb62c"
       }
     },
     "mcpConnections": {}
   },
-  "checksum": "4a9ace8bc8d6361924550a00ca69b8a495e877a434128a30ced0df2920b67fa8"
+  "checksum": "f14c0f1fa8150c691741de2513ad7fa46d55c93e70cb7ea9d010624657a8daeb"
 }
 ```
 
@@ -104,11 +105,11 @@ always gives the same bytes.
 | `environment`, `revisionNumber` | Where the version was published, and its number there |
 | `releaseNote` | Its note, left out if there is none |
 | `configuration` | The complete content, the same in every environment |
-| `environmentValues` | Names of the approved address and sign-in of each tool and MCP server in that environment, never the address or secret itself: `approvedDestinationRef` of a tool, `approvedEndpointRef` and `credentialRef` of a server. An import only compares them and uses its own |
+| `environmentValues` | Fingerprints that tell whether an address or sign-in differs, without naming it: `address` of each tool, `address` and `signIn` of each MCP server. Each is the first 16 hexadecimal digits of the SHA-256 of the name of the approved entry in that environment. Somebody who guesses the name can confirm it, so it isn't a secret. An import only compares them and uses its own values |
 | `checksum` | Finds damage and changes by hand. It doesn't prove who made the file |
 
 Not in the file: callers, datasets, judges, recordings, conversations, settings of Azure,
-names of models, who made or published the version, and when.
+names of deployed models, who made or published the version, and when.
 
 ### Texts
 
@@ -116,7 +117,7 @@ These texts are lists of lines, so that Git shows only the changed ones. Join th
 line feed: `releaseNote`; of an agent `prompt`, `voiceAddition`, `textAddition` and
 `description`; of a community `routingDescription`; of `conversationSettings`
 `voiceInstructions`, `voicePlatformRules`, `voiceGlobalPrompt`, `textPlatformRules` and
-`textGlobalPrompt`.
+`textGlobalPrompt`. A line never has a line feed in it.
 
 ### Check the checksum
 
@@ -160,23 +161,26 @@ Check: `{"file": "…"}` stores nothing and answers 200:
 ```json
 {"environment": "INT", "revisionNumber": 28, "note": "…", "changedByHand": false,
   "changes": [], "missing": ["…"], "environmentValues": ["…"], "blockers": ["…"],
-  "draft": true, "version": "…", "operation": "…", "liveEtag": "…"}
+  "draft": true, "result": "…", "version": "…", "operation": "…", "liveEtag": "…"}
 ```
 
 `changes` has the form of a draft's changes. The lists of texts are sentences. With
 `blockers` or without `changes`, the page offers no **Use as my draft**.
 
-Confirm: the same `file` with `version`, `operation` and `liveEtag` from the check and
+`result` is a digest of the fitted content, the origin, `missing`, `environmentValues` and
+`blockers`, without times, `version` and `operation`.
+
+Confirm: the same `file` with `result`, `version`, `operation` and `liveEtag` from the check and
 `replace`, which says whether the editor agreed to replace a draft. 200 answers like
 every draft command.
 
 | Status | Meaning |
 | --- | --- |
 | 401, 403 | Not signed in or not an editor at that moment |
-| 409 | Live or the draft changed, or `replace` doesn't fit; nothing stored, check again |
-| 413 | Above 2 MB |
+| 409 | Live, the draft or the result changed, or `replace` doesn't fit; nothing stored, check again |
+| 413 | File above 2 MB, or content above 512 KiB |
 | 422 | `file_damaged`, `file_newer`, or the issues of a publish |
-| 503, 504 or no answer | Unknown after a confirm; the page reads the draft and doesn't send again |
+| 503, 504 or no answer | The voices here aren't known yet and the file has others than live, or the store isn't available. Unknown after a confirm; the page reads the draft and doesn't send again |
 
 Both are `no-store`. Session, origin and role checks are those of
 [#129](../../129-per-user-drafts/contracts/drafts.md).
@@ -184,7 +188,8 @@ Both are `no-store`. Session, origin and role checks are those of
 | Case | Sentence on the page |
 | --- | --- |
 | Damaged | This file is damaged or isn't an exported version. |
-| Too large | This file is larger than 2 MB. |
+| Too large | This file is too large. |
 | Newer format | This file comes from a newer console. Update this environment first. |
 | Changed by hand | This file was changed after the export. Check the changes before you go on. |
+| Voices not known yet | This file can't be checked at the moment. Try again in a minute. |
 | Same as live | Nothing would change. The content is the same as live. |
