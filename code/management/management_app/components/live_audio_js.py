@@ -230,6 +230,7 @@ CONTROL_CODE = r"""
             // the id with its first turn.
             if (this.events.voice && this.mode === "speech")
                 this.snapshot.conversationId = value.sessionId;
+            else if (this.continues) this.snapshot.conversationId = this.continues.id;
             this.budget.reset(value.generation); this.report("ready", null, "active");
             this.write("revision", "R" + value.revisionNumber + " / " + value.revisionId);
             this.write("agent", value.agentId); this.write("community", "Global");
@@ -249,6 +250,7 @@ CONTROL_CODE = r"""
             "turn.timing": ["timing"], "request.status": ["state"],
             "tool.status": ["toolId", "state"],
             "audio.credit": ["availableSamples", "acceptedAudioSequence"],
+            "switch.failed": ["mayBeKept"],
             "command.ack": ["acceptedSequence"], "ping": ["nonce"], "pong": ["nonce"],
             "error": ["code", "cleanupStatus", "correlationId"],
             "ended": ["code", "cleanupStatus", "correlationId"]
@@ -256,7 +258,8 @@ CONTROL_CODE = r"""
         const payload = fields[value.type], expected = ["type", "sequence", "generation",
             "sessionId", ...(payload || []),
             ...(value.type === "error" && "messageId" in value ? ["messageId"] : []),
-            ...(value.type === "error" && "reason" in value ? ["reason"] : [])];
+            ...(value.type === "error" && "reason" in value ? ["reason"] : []),
+            ...(value.type === "ended" && "conversationId" in value ? ["conversationId"] : [])];
         if (!payload || value.sessionId !== this.snapshot.sessionId ||
             value.sequence <= this.serverSequence ||
             Object.keys(value).length !== expected.length ||
@@ -304,16 +307,19 @@ CONTROL_CODE = r"""
             if (!(value.code in codes) ||
                 (value.type === "ended") !== ended.includes(value.code) ||
                 !["active", "complete", "pending"].includes(value.cleanupStatus) ||
-                !identifier(value.correlationId))
+                !identifier(value.correlationId) ||
+                "conversationId" in value && !identifier(value.conversationId))
                 throw Error("invalid_terminal");
             if (value.type === "error" && value.cleanupStatus === "active" && !this.terminal) {
                 this.pending.delete(this.pending.keys().next().value);
-                this.write("error", value.reason === "manager_busy" ?
+                this.write("error", this.continues && value.reason === "conversation_not_found" ?
+                    "Text can't go on: the draft has changed, or the conversation was deleted." :
+                    value.reason === "manager_busy" ?
                     "Another test is active or an earlier test is still being cleaned up" :
                     value.code === "capacity_unavailable" ? "Work busy" : "Work unavailable");
                 return;
             }
-            this.finish(codes[value.code], value.cleanupStatus); return;
+            this.finish(codes[value.code], value.cleanupStatus, value.conversationId); return;
         }
         if (value.type === "audio.credit") {
             if (this.mode !== "speech") throw Error("invalid_audio_mode");
@@ -363,6 +369,10 @@ CONTROL_CODE = r"""
             if (this.mode !== "speech" || !["started", "ended"].includes(value.state))
                 throw Error("invalid_request_status");
             this.requestStatus(value.state);
+        } else if (value.type === "switch.failed") {
+            if (this.mode !== "speech" || typeof value.mayBeKept !== "boolean")
+                throw Error("invalid_switch");
+            this.switchFailed?.(value.mayBeKept);
         } else if (value.type === "tool.status") {
             if (this.mode !== "text" || !identifier(value.toolId) ||
                 !["started", "ended"].includes(value.state)) throw Error("invalid_tool_status");
@@ -777,7 +787,8 @@ class CallerTestEngine {
         // The same for the expected language; without one that of the revision counts.
         this.language = mode === "speech" && this.events.language?.() || null;
         // It also offers an earlier revision; without one the live revision answers.
-        this.revision = this.events.revision?.() || null; this.revisionAsked = false;
+        this.revision = this.continues?.revision || this.events.revision?.() || null;
+        this.revisionAsked = false;
         this.terminal = false; const epoch = ++this.epoch;
         // A kept conversation of a call the service ended goes with the next test.
         this.purge();
@@ -811,6 +822,7 @@ class CallerTestEngine {
                 method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error",
                 headers: {"Content-Type": "application/json", "X-CSRF-Token": identity.csrf},
                 body: JSON.stringify({mode, requestId, ...(this.record ? {record: true} : {}),
+                    ...(this.continues ? {conversationId: this.continues.id} : {}),
                     ...(this.voice ? {voice: this.voice} : {}),
                     ...(this.language ? {language: this.language} : {}),
                     ...(this.revision ?

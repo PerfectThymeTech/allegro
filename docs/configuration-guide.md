@@ -1495,7 +1495,16 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
 - **New session:** Choose Text or Voice. During a live test, Cancel or Escape
   returns to the same conversation. **End and start new** waits for confirmed
   cleanup, then starts fresh. For Voice, review the choice and press the mic
-  again. Typing and shortcuts never switch channels.
+  again. Typing and shortcuts never switch channels; only **Switch to text** does.
+- **Switch to text:** During a call, the button next to the microphone ends the voice, and the same
+  agent and version go on by text with everything that was said. The thread stays, with the line
+  "Switched to text, same conversation". From the moment you choose it, the words of the call and
+  the results of its tools are kept like those of a text conversation and then deleted
+  automatically, even if the call then ends by itself. If the switch fails, the call goes on and
+  the page says so. If text can't start yet, choose the button again: it goes on with the same
+  conversation. If the draft was changed during the call, text can't go on, and the voice has
+  already ended by then. After a reload, the conversation is gone from the page. There is no switch
+  back to voice.
 - **End:** Capture and playback stop immediately. Only a confirmed normal end
   leaves the bounded thread and final time visible, read-only. Follow any
   failure notice. If cleanup is pending, reload before trying again; a timer
