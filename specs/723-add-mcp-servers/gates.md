@@ -1,7 +1,7 @@
 ---
 feature: 723-add-mcp-servers
 issue: 723
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -87,3 +87,4 @@ as a person's answer or approval.
 - 2027-01-02 — T009: the model takes at most 1024 characters as the description of a tool, and one tool of Microsoft Learn has 1065. The rest goes into the description of its inputs, so nothing is cut. That the model accepts this is an assumption until it is tried in int with that tool
 - 2027-01-02 — T009: the runtime counts each byte of a request as one token, so an environment with such tools needs a high input limit. The document says so. One comment in the judge was corrected too, a file that the task does not name
 - 2027-01-02 — Size after T009: 1010 new lines and 147 removed in product code
+- 2027-01-02 — Stopped after T009 to ask about the size (Q11): the feature would end at about 1480 new lines, and the approval asks for a question above 1050
