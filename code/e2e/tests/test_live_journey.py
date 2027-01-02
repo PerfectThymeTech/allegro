@@ -772,6 +772,55 @@ def test_a_voice_test_starts_with_the_voice_of_its_language_through_both_apps(mo
     assert voices == ["nuri", "marin"]
 
 
+def test_the_list_and_the_style_of_the_brand_reach_the_voice_through_both_apps(monkeypatch):
+    world = Journey(monkeypatch, v2=True)
+    world.publish(PUBLISHED_PROMPT)
+    api = world.management.api
+    api.state.ready = True
+    style = "Warm and calm, in short sentences."
+    names = [
+        {"word": "Allegro", "sayAs": "a-LEG-roh"},
+        {"word": "Nuvia", "sayAs": "NOO-fia", "language": "German"},
+        {"word": "Nuvia", "sayAs": "NOO-via", "language": "English"},
+    ]
+
+    async def publish_brand():
+        repository = api.state.management_repository
+        document, etag = await repository.read_active()
+        graph = graph_document(document)
+        settings = graph.get("conversationSettings") or {}
+        graph["conversationSettings"] = settings | {"speakingStyle": style, "pronunciations": names}
+        assert await repository.publish(graph, if_match=etag, actor_id="e2e-editor")
+        return (await repository.read_active())[0]["schemaVersion"]
+
+    peers = []
+
+    def peer(*args, **options):
+        peers.append(Live())
+        return peers[-1]
+
+    world.live.side_effect = peer
+    assert asyncio.run(publish_brand()) == "2.8.0"
+    with TestClient(Hosts(world.runtime, api), base_url=MANAGEMENT_ORIGIN) as client:
+        assert client.get("/readyz", headers={"Host": RUNTIME_HOST}).status_code == 200
+        for language in ("German", "English"):
+            with voice_test(client, api, bearer_headers(), language=language) as (
+                socket,
+                ready,
+                _ticket,
+            ):
+                socket.send_json({"type": "stop", "sequence": 1, "sessionId": ready["sessionId"]})
+                receive_until(socket, "ended")
+    german, english = (peer.session["instructions"] for peer in peers)
+    for instructions, said, other in (
+        (german, "NOO-fia", "NOO-via"),
+        (english, "NOO-via", "NOO-fia"),
+    ):
+        assert f"Speak like this: {style}" in instructions
+        assert '- "Allegro": "a-LEG-roh"' in instructions
+        assert f'- "Nuvia": "{said}"' in instructions and other not in instructions
+
+
 def test_a_voice_test_uses_the_default_voice_once_the_published_one_is_gone(monkeypatch):
     from caller_runtime.api import status as runtime_status
     from caller_runtime.domain import voices

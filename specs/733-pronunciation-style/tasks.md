@@ -72,3 +72,9 @@ T001, then T002 and T003, then T004, T005 and T006 in this order. T002 and T003 
 User Story 3 has no phase of its own: its rules are in T003, and the page shows them in T004 and T005.
 
 **First useful step**: T001 to T004. An editor can then keep the list, and every call uses it.
+
+## Phase 5: Convergence
+
+- [X] T007 Prove in `code/e2e/tests/test_live_journey.py` that a list and a style published in the management application reach the voice of a call in the runtime per FR-003 (partial)
+  Both real applications take part: publish a version with a style and entries for German, for English and without a language, then start a voice test in German and one in English. Each session instruction contains the style and exactly the names of its language and those without one, and the published version has the schema version 2.8.0. No product code changes. Record the results in the ledger.
+  Check: `uv run --directory code/e2e --locked --reinstall-package caller-runtime --reinstall-package caller-management python -m pytest -q tests/test_live_journey.py -k brand` passes; it fails when the runtime leaves the block of the brand out. The packages are installed again because this environment holds copies of both applications.

@@ -13,8 +13,8 @@ approval: approved
 approved_by: marvinbuss
 implement: done
 converge: in-progress
-converge_passes: 0
-converge_gap_passes: 0
+converge_passes: 1
+converge_gap_passes: 1
 updated: 2027-01-02
 ---
 
@@ -69,3 +69,5 @@ as a person's answer or approval.
 - 2027-01-02 — T006 done: the list of changes names every entry, and both settings go through publishing, going back, export and import. The tests that the task names pass, also those of the version file. A search for affected tests found two tests of the command palette that had failed since T003, because the palette now also lists the two new settings; their expected numbers are corrected and they pass. 1426 other console tests and 464 runtime tests from that search passed, and 27 browser tests of the palette, the older Settings page and the version file. One run of all console tests without the browser reached a time limit of 400 seconds and gave no result, so Project checks has to show that. The quick check and the documentation check pass. Product code is 434 new lines; the limit is 470. Scope compared with the issue and the approved design: unchanged
 - 2027-01-02 — paused after T006: session time budget. Open: merge pull request 774 once it is in main, with a conflict to expect in docs/version-file.md only, keep format 2 and the tests of both sides, then start converge with the result of Project checks
 - 2027-01-02 — resumed: converge. Pull request 774 is in main and merged; the only conflict was in docs/version-file.md, and the sections of both sides stay. Format 2 stays, and the merge needed no change of product code. Compared the issue, the approved design and the full diff: the scope is unchanged.
+- 2027-01-02 — converge pass 1 on 727869fe against main 35607e4d: every requirement, scenario, plan decision and task compared, one gap. F1, MEDIUM, FR-003: each application proves its side alone, but no test publishes a list and a style in the console and starts a call with them in the runtime. Next: repair with the new task T007, a test only, without product code. Scope compared with the issue and the approved design: unchanged
+- 2027-01-02 — T007 done: a new test publishes a list and a style in the console and starts one voice test in German and one in English in the runtime, and it passes together with the other 34 tests of the journey. It fails without the block of the brand in the runtime. The first runs used older installed copies of both applications and did not count; the task now installs them again. No product code changed. Scope compared with the issue and the approved design: unchanged
