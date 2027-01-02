@@ -18,7 +18,8 @@ from management_app.models.configuration import ConfigurationGraph
 RULE_IDS = frozenset(
     {"private_key_pem", "uri_userinfo", "connection_string", "sas_signature", "bearer_token"}
 )
-URI = re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s<>\"']+", re.IGNORECASE)
+# No scheme is longer. Without a limit, a long text without spaces takes seconds.
+URI = re.compile(r"\b[a-z][a-z0-9+.-]{0,31}://[^\s<>\"']+", re.IGNORECASE)
 FIELD = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,63}$")
 PATH_SCHEMA = ConfigurationGraph.model_json_schema(by_alias=True)
 KNOWN_FIELDS = frozenset(

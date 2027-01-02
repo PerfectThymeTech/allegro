@@ -189,9 +189,12 @@ class PromptReviewState(Editor):
                 self._renew()
                 return None
             if review is not None:
+                # A pre-defined agent has no description, and its tab doesn't show one.
+                described = agent["role"] == "ordinary"
                 self._suggestions = [
                     item | {"id": f"prompt-review-{number}-{index}", "applied": False, "before": ""}
                     for index, item in enumerate(review["suggestions"])
+                    if described or item["field"] == "prompt"
                 ]
                 self._summary = review["summary"]
                 count = len(self._suggestions)

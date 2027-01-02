@@ -317,6 +317,13 @@ def test_apply_replaces_exactly_this_passage_or_says_why_not(
     assert desk.view["cards"][0]["applied"] == desk.view["applied"] == (after is not None)
 
 
+def test_an_agent_without_a_description_gets_no_suggestion_for_it(desk):
+    desk.agent()["role"] = "welcome"
+    asyncio.run(desk.reviewed(suggestion("", "About fees.", field="description"), suggestion()))
+    assert [card["field"] for card in desk.view["cards"]] == ["prompt"]
+    assert desk.view["message"] == "Review finished: 1 suggestion."
+
+
 def test_an_empty_description_is_filled_and_emptied_again(desk):
     desk.open("", suggestion("", "About fees.", field="description"), field="description")
     desk.take()

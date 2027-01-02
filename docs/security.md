@@ -783,7 +783,7 @@ agents. It needs the same evaluation setting.
 | A text contains a secret | Every text is checked before anything is sent. One hit stops the review, and the page names the text but not the secret. |
 | A text contains orders for the reviewer | The model gets all texts as one JSON document, has no tools, and only a summary and suggestions in a fixed format are accepted. A person decides about each one. |
 | A text or a suggestion reaches a log, an audit record or the storage | The log line has only the code and the duration. The review lives in the page state on the server and is gone when the page is left. |
-| Reviews cause too many model calls | A click asks the model once, uses the places of the judges and counts toward the limit of **Try it**. **Cancel** and leaving the page end the request and free the place. |
+| Reviews cause too many model calls | A click asks the model once, uses the places of the judges and counts toward the limit of **Try it**. **Cancel** and leaving the page free the place of the console at once. The runtime finishes its request to the model, for at most 30 seconds. |
 
 ### Generated speech for test cases
 
