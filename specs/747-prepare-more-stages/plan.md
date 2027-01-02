@@ -147,8 +147,10 @@ Checked before and after the design; no violations. A person deferred the review
     reviews to [#769](https://github.com/PerfectThymeTech/allegro/issues/769) in
     [this answer](https://github.com/PerfectThymeTech/allegro/pull/765#issuecomment-8308415109) (Q7).
     The ledger has the reason, the planned proof, the owner and the issue.
-  - **Due before the merge**: proof that `int` is unchanged, that no file of a real stage shares, and
-    that missing values keep today's behavior (T001, T002, T003). The ledger gets the results.
+  - **Due before the merge**: proof that `int` is unchanged, that no file of a real stage shares,
+    that missing values keep today's behavior, and that wrong values are refused before a plan (T001, T002,
+    T003). The same comparison of `int` covers the way back, because a revert restores the code it is
+    compared with. The ledger gets the results.
   - **Due before the first stage shares**: the deferred reviews, on the built code, and the proof that the
     role for the zones is enough. Both are in #769.
 - **XI, XIII, XIV**: a person approves before any code, and merges. Copilot code review and the
