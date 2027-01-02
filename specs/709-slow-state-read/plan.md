@@ -64,7 +64,8 @@ own writes: the one whose read or write began last, because its age counts from 
 overlapped an own write isn't kept. If the answer of a write is lost, the read that confirms the
 write takes its place. While an own write is under way, or after one has failed until the next
 successful read, the kept state isn't fresh, as today. A call can still go on with it during a
-disturbance.
+disturbance. Also as today, a read that began during a write may be used again until the next own
+write begins or ends. So a write that takes long causes no extra reads (Q14).
 
 **Sound and other output (FR-005).** They use a state that is at most half a second old, as
 today. If it is older, all calls share one new read and wait for it at most 0.1 seconds. Then
@@ -75,8 +76,8 @@ for a slow store, and the part that caused the end keeps its reason.
 **The work of an agent (FR-006).** The checks right before a tool and before a request to the
 model use `check_work` instead of `check_output`. In a running call, both follow one rule:
 
-- If the kept state was confirmed by the store less than half a second ago and this call has no
-  repeat, it is enough, as today. There is no read.
+- If a state that may be used again was confirmed by the store less than half a second ago and this
+  call has no repeat, it is enough, as today. There is no read.
 - If it is older, the check joins the shared read, or begins one, and waits for it. A read that
   succeeds is enough, also if it took longer than half a second: the age only decides whether an
   earlier state may be used again.

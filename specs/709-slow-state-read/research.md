@@ -39,7 +39,9 @@ for the store, the voice service and the model. Nothing was measured in `int`.
 - **Overlapping reads and writes.** A simulation of the rule in D8, not of the code, ran 60,000
   random sequences of reads, own writes, lost answers and releases for two calls. No call fell back
   to an older state or got a wrong refusal. Without the own writes, without the read that confirms
-  a lost answer, or if overlapping reads were kept, calls did fall back.
+  a lost answer, or if overlapping reads were kept, calls did fall back. A second simulation
+  compared the reads with today's rule. Without using a read from during a write again, a healthy
+  call read more often than today. With it, no sequence did, and no call fell back (Q14).
 - **A silent model in a text conversation.** With the first version of the plan, if the store fails while the model writes nothing, the
   call stays open until the model answers or the agent's time is over: 20 seconds in the trial,
   which kept the model silent for that long. If the work stops with the repeat, it ends after 5.0

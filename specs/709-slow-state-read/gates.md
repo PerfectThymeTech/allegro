@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 2
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -76,3 +76,9 @@ as a person's answer or approval.
 - 2027-01-02 — a simulation of this rule, not of the code, ran 60000 random sequences. No call fell back to an older state or got a wrong refusal, and leaving out any part of the rule made calls fall back
 - 2027-01-02 — scope comparison on resume: issue 709 and all earlier answers are unchanged, the simplification stays within the scope, and no code has changed. High-risk stays
 - 2027-01-02 — clarify passed: a fresh scan of the changed spec left nothing to ask. Plan, contract, data model, research and tasks follow the answer and the simpler rule
+- 2027-01-02 — analyze pass 3: three findings from the independent check of the corrected design at commit 98be510, none of them HIGH. F11 is MEDIUM, F12 and F13 are LOW. marvinbuss allowed the agent to settle such points in https://github.com/PerfectThymeTech/allegro/pull/710#issuecomment-8296216055
+- 2027-01-02 — agent decision Q14 (F11, MEDIUM): a read that began during an own write may be used again until the next own write begins or ends, as the code does today. Otherwise a healthy call would read more often during a long write, which FR-006 forbids
+- 2027-01-02 — agent decision Q15 (F13, LOW): T003 also tests that a released or fenced slot ends a text conversation with a silent model while a check is repeated. Only the stop and the 5 seconds had a test there
+- 2027-01-02 — F12 (LOW) corrected: the list of decisions still showed Q5 as valid, although Q13 and the simpler rule replaced it. The approval question leaves it out
+- 2027-01-02 — a second simulation, again of the rule and not of the code, compared the reads with the rule of today in 60000 random sequences. The plan before Q14 needed more reads in many of them. With Q14 none did, and no call fell back to an older state
+- 2027-01-02 — design reset: plan, contract, data model, research and T003 changed after pass 3, the spec did not. Tasks and analyze were reopened. Issue, answers, scope and impacts are unchanged, no code has changed, and high-risk stays

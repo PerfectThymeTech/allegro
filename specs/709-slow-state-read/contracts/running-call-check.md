@@ -45,6 +45,7 @@ running slot without ending its call:
 The state kept for reuse is the one whose read or write began last. A read that overlapped an own
 write isn't kept. If the answer of a write is lost, the read that confirms the write takes its
 place. While an own write is under way, or after one has failed until the next successful read, the
-kept state isn't fresh.
+kept state isn't fresh. A read that began during an own write may still be used again, up to the
+same age, until the next own write begins or ends, as today.
 
 Compatibility: Messages to the browser and the console keep their form, and no code or reason is new. A call that ends because no check succeeded now always gives `upstream_unavailable` with the reason `authority_unavailable`, also while an agent works; until now it could also give another existing reason, such as `model_unavailable`, `runtime_unavailable` or `internal_error`. Calls that ended after one bad check now go on, and a call without any successful check ends after about 5 seconds instead of about one.
