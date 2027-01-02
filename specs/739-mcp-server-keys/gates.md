@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -50,3 +50,8 @@ as a person's answer or approval.
 - 2027-01-02 — clarify round 1: 7 answered, 0 deferred
 - 2027-01-02 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2027-01-02 — plan created or updated; 616 new lines of product code estimated, limit 650
+- 2027-01-02 — gates reset: the independent security review found 11 points, and the corrections changed one edge case of the spec and large parts of the plan
+- 2027-01-02 — agent decision Q8 (F7, MEDIUM): the key that is being entered is refused in a name, the address and a detail; other forms can not be recognised there and the spec says so — the spec promised more than the console can do
+- 2027-01-02 — clarify passed again: fresh scan of the changed spec found no new question
+- 2027-01-02 — plan corrected after two looks of an independent security review, findings and remedies are in research.md; 656 new lines of product code estimated, limit 650
+- 2027-01-02 — tasks created: 14 tasks in 4 story phases, client credentials last

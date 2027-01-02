@@ -18,7 +18,7 @@ Answer: `{"version", "by", "at"}`. `version` is the identifier that Key Vault gi
 Body: `address`, `kind`, and optionally `version`. With `version`, the key is deleted only if it is still this one.
 **Cancel** uses that.
 
-Answer: `{}`, also if there was no key.
+Answer: `{}`, also if there was no key. If only the last step fails, the key is already disabled and counts as missing.
 
 ## `POST /v2/mcp-servers/keys`
 
@@ -37,13 +37,13 @@ of exactly this address.
 | 403 | `permission_denied` | not an editor; the attempt is recorded |
 | 403 | `mcp_keys_off` | the setting is off |
 | 409 | `mcp_key_exists` | there is a key, and `replace` is false |
-| 422 | `mcp_key_invalid` | the key or a detail has the wrong form |
+| 422 | `mcp_key_invalid` | the key or a detail has the wrong form, or the key is also in the name, the address or a detail |
 | 422 | `mcp_header_refused` | this header name can't be used |
 | 422 | `mcp_sign_in_address_refused` | the sign-in address isn't HTTPS, isn't public or can't be found |
 | 422 | `mcp_key_missing` | the server needs a key, and there is none here |
 | 422 | `mcp_key_refused` | the server or its sign-in service refuses the key |
 | 422 | `mcp_key_repeated` | the server repeats the key in its answer, so the answer isn't shown |
-| 503 | `mcp_key_store` | the vault or the audit can't be reached; nothing was changed |
+| 503 | `mcp_key_store` | the vault or the audit didn't answer; the page reads the list again and shows the real state |
 
 For an agent, each of these is the answer "not available" that exists today, without a reason.
 

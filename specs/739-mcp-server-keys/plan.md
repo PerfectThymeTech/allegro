@@ -33,31 +33,51 @@ The request holds the key in a type that hides itself when it is printed.
 
 **2. Storing.** The secret's name is calculated from the address and the kind: `mcp-<32 characters>-key` or
 `-client`. Its value is a small JSON text with the **address of the server**, the header or the details of the
-sign-in service, and the key. Its tags have the name of the server, who entered the key and when. A list reads
-only names and tags.
+sign-in service, the key, the name of the server, who entered it and when. It has no tags, because people with the
+Azure role *Reader* can probably see them (not tested). For a list, the gateway's application reads the value and passes on only the name
+of the server, who and when.
 
 **3. Using.** For each call, the existing checks run first: published version, blocks, tool, inputs. Only then the
-gateway calculates the secret's name from the address it is about to call, reads the secret, and compares the
-address inside it. If they differ, there is no key. The name in a version is never used for reading. It only has
-to be equal to the calculated one.
+gateway calculates the names of both kinds from the address it is about to call, reads both secrets at the same time,
+and compares the address inside them. If it differs, there is no key. Only the kind that the version names is sent;
+the other one is read for the check in step 5. The name in a version is never used for reading. It only has to be
+equal to the calculated one. If the version of the conversation and the live version differ in `signIn`, the call is
+refused.
 
 **4. Sending.** The key goes into one header of the client that `PinnedTransport` limits to this one address. The
 address is public and looked up again for each request, TLS checks the certificate, and no redirect is followed.
 The connection to the sign-in service uses a second client of the same kind, limited to the sign-in address from
 the same secret. The client secret goes only there, and only the short-lived access goes to the server.
 
-**5. Coming back.** Before a list of tools or a result is cut or passed on, the gateway looks for the key, the
-client secret and the access in it. If it finds one, it refuses the whole answer. Errors of a server are never
-passed on, as today.
+**5. Coming back.** Before a result becomes one text and is cut, and before a list of tools is passed on, the gateway
+looks through every decoded text and number in it: names, descriptions, the names and values of inputs, and nested
+values. It looks again through the finished text right before the cut, because blanks replace control characters there.
+It looks for the key, the client secret, the access, and the text that HTTP Basic makes of ID and secret. If it finds one,
+it refuses the whole answer. This also counts for a server that is used without a sign-in now but has a key here.
+Errors of a server are never passed on, as today.
 
-**6. Deleting.** The newest version of the secret is disabled and the secret is deleted. Key Vault keeps it for 30
-days for an administrator. If a new key is entered in this time, the name is recovered first. The old key stays
-disabled, so it can't become active again.
+**6. Replacing and deleting.** One lock makes sure that only one change of a key runs at a time. After a replacement,
+the older version is disabled. For a deletion, every version is disabled and then the secret is deleted. Key Vault
+keeps it for 30 days for an administrator. If a new key is entered in this time, the name is recovered, every version
+in it is disabled again, and only then the new key is written. So no old key becomes active again, also if two releases
+of the console overlap during a deployment. **Cancel** compares the version inside the lock.
+
+**7. Logs.** The library behind the MCP client, `httpx2`, logs each answer together with the server's own words in the
+status line. A server could write its key into the console's log that way. `httpx2` and `httpcore2` are limited to
+warnings, like the other libraries. If the page framework fails to handle an event, it logs it with its values. A filter
+for this one logger removes them. No event handler passes the form on to another event.
+
+**8. Who can read the vault.** Nobody gets a right to it except the identity of the console. But these can get at the
+keys as well: code that runs in the console's process; whoever may deploy the console or run commands in it, which
+includes the identity that runs Terraform; whoever inherits a right to Key Vault data from a higher level; and whoever
+may assign roles there. Every read of a secret goes into the vault's log in the existing workspace, with the identity
+and the name of the secret, never with its value. The console itself reads often, so the runbook has a query that shows
+only reads by any other identity. Before the activation in `int` we check that nobody has an inherited
+right, and that the identity of a preview place can't use the identity of the console.
 
 **What this doesn't do.** A server that gets a key can do with it what it wants, for example return it in another
-spelling. The check finds only the key as it was entered. Code that runs inside the console's process can read the
-keys, as it can read the platform's secrets today. An Azure administrator who may assign roles can grant
-themselves access; Azure's activity log records that.
+spelling. The check finds only the key as it was entered. After a key was deleted or replaced, the old one is
+no longer compared. So it has to be made invalid in the customer's system as well.
 
 ## Design
 
@@ -67,7 +87,8 @@ runtime gets neither field.
 
 **Setting.** `CALLER_TOOL_KEYS_URI` has the address of the vault. Without it there is no client for the vault, the
 three requests answer "off", and a call that needs a key is refused. Servers without a sign-in don't notice it. The
-setting needs the one from #723.
+setting needs the one from #723. With the setting, every call to a server from the console needs the vault, also
+without a sign-in, because of the check in step 5.
 
 **Header names.** `Authorization` is preset, and its value starts with the scheme `Bearer`. Another name has only
 letters, digits and hyphens, at most 64 characters. Refused are Host, Cookie, Connection, Keep-Alive, TE, Trailer,
@@ -75,22 +96,25 @@ Upgrade, Expect, Transfer-Encoding, Range, Via, Forwarded, User-Agent, Origin, R
 everything that starts with `Content-`, `Accept`, `Proxy-`, `Sec-`, `If-`, `X-Forwarded-` or `Mcp-`.
 
 **Form of a key.** 8 to 4,096 visible ASCII characters, blanks only inside. The shortest length is there because a
-shorter key would be found by chance in ordinary answers (*Coming back*).
+shorter key would be found by chance in ordinary answers (*Coming back*). A key that is also in the name, the address
+or a detail of the sign-in is refused.
 
 **No silent replacement.** If a server already has a key here, entering another one answers "exists". The page then
 offers to use the existing key or to replace it. So nobody replaces a live key while adding a server again.
 
 **Client credentials.** The gateway asks the sign-in service with the client ID and secret in the `Authorization`
 header (HTTP Basic, which RFC 6749 requires services to support for client passwords), and with the scope if there
-is one. Only the type `Bearer` is accepted. The access stays in memory, belongs to one version of the secret, and is
-renewed 60 seconds before it ends. Without a stated end it is used for one call only. If the server refuses an
-access, it is thrown away.
+is one. ID and secret are encoded as section 2.3.1 says, so a colon in the client ID changes nothing. The scope is
+encoded as a form field, so an `&` in it adds no other field. Only the type `Bearer` is
+accepted, with at most 8,192 visible ASCII characters without blanks, and a whole number of seconds above zero as
+its end, which counts for at most one hour. The access stays in memory, belongs to one version of the secret, and is renewed 60 seconds
+before it ends. Without a stated end it is used for one call only. If the server refuses an access, it is thrown away.
 
-**Time.** Reading the key, signing in and the call share the 10 seconds of a call. The vault is asked at most twice.
+**Time.** Reading the key, signing in and the call share the 10 seconds of a call.
 
-**Audit.** A first record says who starts to enter, replace or delete the key of which server. If it can't be
-written, nothing changes. A second record has the result. If that one fails, the change stays, and an event reports
-it. For client credentials the record names the changed fields, such as `token_address`, never their values.
+**Audit.** A first record says who starts to enter, replace or delete the key of which server, and which details change,
+such as `token_address`, never their values. If it can't be written, nothing changes. A second record has the result. If
+that one fails, the change stays, and an event reports it. The first record already names the change.
 
 **Publishing.** The check of the release card and the dialog **Publish changes?** name each server whose key is
 missing here. A check box confirms it. This is a rule of the page: a version without a key is harmless, because
@@ -107,7 +131,7 @@ sequenceDiagram
   participant M as MCP server
   R->>G: Tool and inputs, no key
   G->>G: Version, blocks, tool, inputs, setting
-  G->>V: NEW: secret for this address
+  G->>V: NEW: both secrets of this address
   V-->>G: Address, kind, key
   G->>G: NEW: address is the same
   opt NEW: client credentials, access ended
@@ -139,16 +163,17 @@ the generated schema file aren't counted.
 
 | File | New lines | For |
 | --- | ---: | --- |
-| **Rules, vault and calls** | **329** | |
+| **Rules, vault and calls** | **361** | |
 | `models/capabilities.py` | 26 | `signIn` and its rule, the name of a key |
 | `models/configuration.py` | 5 | version 2.8.0 |
-| `services/tool_keys.py` (new) | 100 | form of a key and a header, enter, replace, delete, list, with the audit |
-| `adapters/tool_keys.py` (new) | 50 | Key Vault: read, write, delete, list |
-| `adapters/public_tools.py` | 62 | header of a call, sign-in with client credentials, access in memory |
-| `adapters/mcp.py` | 26 | refused, missing and repeated keys |
-| `services/capability_policy.py` | 8 | the kind of sign-in and the setting in the decision about a call |
+| `services/tool_keys.py` (new) | 108 | form of a key and a header, enter, replace, delete, list, with the audit and the lock |
+| `adapters/tool_keys.py` (new) | 55 | Key Vault: read, write, disable, delete, recover, list |
+| `adapters/public_tools.py` | 67 | header of a call, sign-in with client credentials, access in memory |
+| `adapters/mcp.py` | 34 | refused, missing and repeated keys |
+| `services/capability_policy.py` | 9 | the kind of sign-in and the setting in the decision about a call |
 | `services/capability_gateway.py` | 14 | the kind for list and **Try it**, new codes |
 | `services/audit.py` | 13 | the new records |
+| `observability.py` | 5 | limits for two libraries, filter for events of the page |
 | `services/configuration_publication.py`, `services/configuration_validation.py` | 9 | write 2.8.0, leave it out for the runtime, the setting |
 | `services/revision_changes.py`, `services/issue_wording.py` | 6 | words for a changed sign-in and its problems |
 | `services/version_file.py` | 4 | kind and name in an exported file |
@@ -160,23 +185,24 @@ the generated schema file aren't counted.
 | `pages/studio_inspector/mcp_servers.py` | 64 | fields, row, dialog, unused keys |
 | `state/editor_draft.py` | 5 | save the kind into the draft |
 | `state/release_card.py`, `components/release_card.py`, `pages/community_agent.py` | 23 | missing keys before publishing |
-| **Setting and Azure** | **73** | |
+| **Setting and Azure** | **81** | |
 | `settings.py`, `live.py`, `composition.py` | 20 | the setting and the wiring |
-| `tool_keys.tf` (new) in `code/infra/terraform/app_environment/` | 38 | second vault, private connection, role |
+| `tool_keys.tf` (new) in `code/infra/terraform/app_environment/` | 46 | second vault, private connection, role, log of reads |
 | `variables.tf`, `container_apps.tf`, `outputs.tf` there, and `modules/secret-store` | 15 | switch, setting, no exception for Azure services |
-| **Together** | **616** | the limit is 650 |
+| **Together** | **656** | **6 above the limit of 650** |
 
-These are estimates, and 34 lines are left. #723 was planned with 930 lines and became much larger, so this is the
-main risk of the plan. The lines are counted after each user story and written into the ledger. If the count shows
-that 650 won't be enough, the work stops and we ask. This could be left out, in this order:
+Before the independent review it was 616. Its corrections add 40 lines. So the plan doesn't keep the limit, and it has
+no reserve. The estimates are also uncertain: #723 was planned with 930 lines and ended with 1,850. Whether something is
+left out is a question to the maintainer before the approval. The lines are counted after each task and written into the
+ledger. If the count shows that the limit won't be enough, the work stops and we ask. This could be left out, in this order:
 
-1. The names of the changed fields in the audit (about 10 lines). It would say only "replaced".
-2. Other header names than `Authorization` (about 15 lines). Servers with a header such as `X-API-Key` wouldn't work.
-3. "Keys without a server" (about 30 lines). An administrator would have to look for unused keys.
-4. Client credentials as an own issue (about 120 lines). Only this one is large enough if the estimate is far off.
+1. Other header names than `Authorization` (about 15 lines). Servers with a header such as `X-API-Key` wouldn't work.
+2. "Keys without a server" (about 30 lines). An administrator would have to look for unused keys.
+3. Client credentials as an own issue (about 125 lines). Only this one is large enough if the estimate is far off. They
+   are the last user story in tasks.md, so nothing else depends on them.
 
 The spec asks for each of them, so none is left out without a decision. The checks of the address, the repeated key,
-the role and the audit aren't the place to save.
+the role, the logs and the audit aren't the place to save.
 
 ## Constitution Check
 
@@ -184,12 +210,12 @@ Checked before and after the design, without a violation.
 
 - **I, IV, V, XVI**: Key Vault as today, in the existing console. No new service. Two new modules, because the rules
   and the vault's client are tested separately.
-- **II, threats**: section *How a key is protected*. **Due before the approval**: the independent review of this design
-  ([research.md](research.md), *Independent review*). **Due before `int`**: the independent review of the built code
-  (FR-022, #297).
+- **II, threats**: section *How a key is protected*. **Due before the approval**: the independent review of this design.
+  Done, with what was changed in [research.md](research.md), *Independent review*. **Due before `int`**: the
+  independent review of the built code (FR-022, #297).
 - **III**: runbook, guide, Azure page and contracts change in the same pull request.
-- **VI, failures and costs**: if the vault or a sign-in service is down, only calls that need it are refused. One
-  vault and one private connection cost extra in an environment that adds them, and nothing elsewhere. The amount
+- **VI, failures and costs**: if the vault is down, every call to a server from the console is refused while the
+  setting is on. If a sign-in service is down, only its servers are. One vault and one private connection cost extra in an environment that adds them, and nothing elsewhere. The amount
   wasn't looked up.
 - **VII**: new events have a code and the identifier of the server, without contents. Tests search the logs for
   marked keys.
@@ -208,9 +234,9 @@ Checked before and after the design, without a violation.
 
 ## Impact and rollout
 
-Impact: Editors can store keys of customer systems and delete one that live calls need. Agents can reach data behind a sign-in, also data about persons. Existing versions, servers without a sign-in and environments without the setting don't change.
+Impact: Editors can store keys of customer systems and delete one that live calls need. Agents can reach data behind a sign-in, also data about persons. Existing versions and environments without the setting don't change. With the setting, a call to a server from the console without a sign-in also needs the vault and is refused if it doesn't answer. That is an exception to FR-018, and the maintainer decides about it before the approval.
 
-Rollout: The merge switches nothing on. The runtime is deployed before the console, so that it accepts 2.8.0 before an editor can write it. In `int`, a separate pull request first adds the vault with the setting off: its plan shows only additions. After the review of the built code, a second one sets the setting and the new reviewed fingerprint. Terraform refuses to switch it on in any other environment for now.
+Rollout: Without the setting, the merge changes only the two limits and the filter for logs. The runtime is deployed before the console, so that it accepts 2.8.0 before an editor can write it. In `int`, a separate pull request first adds the vault with the setting off: its plan shows only additions. Before that, an administrator checks that the identity that runs Terraform may create and grant the new role, as for recordings, and who can get at the vault (*Who can read the vault*). After the review of the built code, a second one sets the setting and the new reviewed fingerprint. Terraform refuses to switch it on in any other environment for now.
 
 Success and failure checks: In `int`, an editor adds a test server with a key, an agent answers by text and by voice, the key is replaced and the next call uses the new one (SC-001, SC-003). It is a failure if a marked key appears anywhere outside the vault, if an address other than its own gets it, if somebody without the editor role changes one, or if an old version doesn't load.
 

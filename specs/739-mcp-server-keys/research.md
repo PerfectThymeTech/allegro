@@ -38,4 +38,49 @@ role and the refusal of events that the page framework would log with their valu
 
 ## Independent review
 
-In progress. The findings and what was done about them follow here before the approval is asked for.
+On 2 January 2027, a review agent that wrote nothing of this feature read the design and parts of the code it builds
+on. Its verdict: **not ready to approve**, with one finding of high, six of medium and four of low severity. The design
+was corrected, and the same agent looked at it a second time: nine findings were closed in the design and two partly, and
+there were five new ones, two of medium and three of low severity. These were corrected as well, but the agent hasn't
+looked at that last correction. Nothing is built yet, so the tests named here prove it later.
+
+### Answers to the four questions
+
+| Question | Answer of the review | After the correction |
+| --- | --- | --- |
+| Can anybody read a key again? | Yes, in a log (F1), and replaced keys stayed readable for the console's identity (F2). No path found in the console, an error, a trace or the plan of Terraform | Closed in the design (plan, steps 6 and 7) |
+| Can a key reach another address? | No path found, also not after a redirect or a changed address | Unchanged |
+| Can a tester, a caller, the text of an agent or an answer of a server cause it? | An answer of a server can (F1, F4). No other path found | Closed in the design. A server that returns its key in another spelling stays a limit (plan, *What this doesn't do*) |
+| Who can read the new Key Vault? | More people than the plan said (F6) | The plan names all that the review named, and each read is logged. Nobody checked real role assignments |
+
+### Findings and what was done
+
+| ID | Severity | Finding | Done in the design |
+| --- | --- | --- | --- |
+| F1 | High | `httpx2` logs each answer with the server's own words. Shown by running `httpx2` with the console's log setup and a marked text, without the gateway or the MCP client | `httpx2` and `httpcore2` limited to warnings; test with a marked key (T002) |
+| F2 | Medium | An older key stays usable after a replacement, and deleting can collide with replacing or **Cancel** | One lock, and at most one version stays enabled (T005) |
+| F3 | Medium | The audit names the changed details only after the change | They are in the first record (T005, T012) |
+| F4 | Medium | A repeated key isn't found if it is escaped in JSON or if the server is now used with another kind | The search runs on decoded texts, with both secrets of the address (T006, T009); completed by N1 |
+| F5 | Medium | No limits for the answer of a sign-in service, and a colon in the client ID is ambiguous | Rules for the access, its end and the details; encoding of ID, secret and scope (T012) |
+| F6 | Medium | The plan names too few people who can get at the vault, and reads aren't logged | Longer list, a log of reads, and a check before `int` (T004, T014) |
+| F7 | Medium | The spec said that a key in a name is refused as today, but only some forms are recognised | The key that is being entered is refused there; the spec names the limit (T005) |
+| F8 | Low | A changed kind of sign-in isn't compared before a call | The call is refused (T009) |
+| F9 | Low | The page framework logs an event with its values if its queue fails. The review found no way to cause that | A filter, and no handler passes on the form (T002, T007) |
+| F10 | Low | "Nothing was changed" can be wrong after a deletion that failed halfway | The page reads the list again; a disabled key counts as missing (T005, T008) |
+| F11 | Low | Names of editors in tags are probably visible to everybody with the Azure role *Reader* (known, not tested) | They are in the value of the secret, which has no tags (T005) |
+| N1 | Medium | The search misses a key of digits that comes back as a number, and one that appears only when control characters become blanks | Numbers and the finished text are searched too (T006) |
+| N2 | Medium | The plan offered to leave out the changed details in the audit, which would reopen F3 | No longer offered |
+| N3 | Low | With the setting, servers without a sign-in depend on the vault, but *Impact* and FR-018 say that nothing changes for them | *Impact* corrected; the maintainer decides about the exception |
+| N4 | Low | The console's many reads hide a read by a person | A query for reads by any other identity (T008) |
+| N5 | Low | A replaced key that a server repeats isn't found | Named as a limit |
+
+Apart from F1, all findings come from reading, not from running code.
+
+### What the review didn't check
+
+The code of `azure-keyvault-secrets` and how long recovering a deleted name takes, a real Key Vault and its role
+assignments, the browser side of Reflex, all details of `live.py`, of the role check and of the pages, the estimated
+lines, and whether the listed tests are complete. T005, T007 and T014 cover a part of it. No test uses a real Key Vault,
+so recovery and role assignments need a check in `int` (T014). **Before the activation in `int`** an administrator also
+checks whether the role *Managed Identity Operator* of a preview place covers the identity of the console. If it does, a
+preview could read the keys.

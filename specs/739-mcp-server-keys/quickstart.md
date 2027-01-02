@@ -11,7 +11,9 @@ Paths without a folder in front start at `code/management/`.
 | form of a key and a header; audit first; exists, replace, delete, enter again | `tests/unit/test_tool_keys.py` |
 | key only to its address; redirect; name that leads to an inner address; other address in the version | `tests/unit/test_tool_key_calls.py` |
 | sign in, renew, refused, slow or hostile sign-in service | `tests/unit/test_tool_key_calls.py` |
-| repeated key in a description, a result and an error | `tests/unit/test_tool_key_calls.py` |
+| repeated key in a name, a description, inputs, nested and escaped values, an error, and after a change of the kind | `tests/unit/test_tool_key_calls.py` |
+| marked key in the status line of a server and in a failed event of the page: not in the log | `tests/integration/test_tool_key_secrecy.py` |
+| replace, delete and cancel at the same time; only one version stays enabled | `tests/unit/test_tool_keys.py` |
 | roles, codes, nothing repeated in a problem, setting off | `tests/contract/test_tool_keys_api.py` |
 | marked key not in state, draft, version, file, log, trace, audit or answer | `tests/integration/test_tool_key_secrecy.py` |
 | the dialog by keyboard and at 320 px, delete with agents, missing key before publishing | `tests/browser/test_mcp_servers.py` |

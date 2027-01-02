@@ -75,6 +75,9 @@ The answers Q1 to Q7 and the instructions are from
   security and answers the named questions. Its findings and what was done about them are in `research.md` (FR-022).
 - Instruction for the setting: everything stays behind a setting that is off in every environment. Without it, the
   plan of Terraform has no change (FR-021).
+- The independent review found that the console recognises only some forms of a key in a name or an address. What should
+  happen to a key there? → The key that is being entered is refused if it is also in the name, the address or a detail.
+  Other forms can't be recognised, and the spec says so now (edge cases) (agent decision Q8).
 
 ## User Scenarios & Testing
 
@@ -216,7 +219,8 @@ As an editor, I add a server that wants OAuth with client credentials.
 - Two editors replace the same key: the last one counts, and the page shows who it was.
 - Two drafts use the same address: both use the one key of this server in this environment.
 - The key has line breaks, blanks at its ends or is too long: it is refused before it is stored.
-- An editor types a key into the name or the address: it is refused, as today.
+- An editor types a key into the name, the address or a detail of the sign-in: it is refused if it is the key that is
+  being entered or has one of the forms that the console recognises today. Another form can't be recognised there.
 - An editor enters a header name that controls the connection, such as Host or Cookie: it is refused, and nothing
   is stored.
 - The page is closed while adding: the key stays and is in "Keys without a server".
