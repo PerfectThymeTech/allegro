@@ -11,10 +11,10 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: done
+implement: in-progress
 converge: in-progress
-converge_passes: 0
-converge_gap_passes: 0
+converge_passes: 1
+converge_gap_passes: 1
 updated: 2027-01-02
 ---
 
@@ -101,3 +101,6 @@ as a person's answer or approval.
 - 2027-01-02 — the page subtitle Content-safe by default stays, because summaries are off by default and it does not say that records never hold content
 - 2027-01-02 — implementation complete
 - 2027-01-02 — paused in converge after pass 0: session time budget; docs/stored-data.md is not on main yet, so its row for the summary is still open
+- 2027-01-02 — resumed converge: the maintainer left the row in docs/stored-data.md out of this pull request, it follows in a change of its own. Issue, approved design and product code are unchanged
+- 2027-01-02 — merged main with feature 720, because docs/security.md was in conflict: both rows of this feature stay and the new row of main is added. The runtime and the console files of this feature are unchanged by it
+- 2027-01-02 — converge pass 1 compared the product code of commit 1c23f570 with the design and broke 24 statements of it one at a time. The code matches the design, scope is unchanged. Three statements had no test that fails: a judge who takes the last place during the capacity read (FR-009), the waiting time before the 30 seconds and the guessed end after a restart (FR-001), a role lost before a later page of the list (FR-007). Next: repair with T013 to T015, tests only

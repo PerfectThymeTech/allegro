@@ -113,3 +113,9 @@ because one agent does them in this order, and most share a file with the task b
 The smallest useful part is Phase 1 and Phase 2. Every push leaves the setting off, so nothing changes
 for anybody until the separate pull request switches `int` on. If the limit of 700 lines gets close, stop
 and ask; what could still be left out is in the plan, [Size](plan.md#size).
+
+## Phase 7: Convergence
+
+- [ ] T013 Prove in `code/backend/tests/unit/test_judging.py` that a summary doesn't join the queue of the judges when a judge takes the last place while the free slots are read; it asks the model only after a place is free again. Break the second look at the places once in a local run to see the test fail. Check: `<backend> tests/unit/test_judging.py` passes per FR-009 (partial)
+- [ ] T014 Prove in `code/backend/tests/unit/test_conversation_summary.py` that the 30 seconds start only when the waiting time of a text conversation is over, and that the guessed end after a restart gets no summary but the real end does. Break each statement once in a local run to see its test fail. Check: `<backend> tests/unit/test_conversation_summary.py` passes per FR-001 (partial)
+- [ ] T015 Prove in `code/management/tests/unit/test_conversations_state.py` that the column **Reason** goes away when a person loses the editor role before a later page of the list is read. Break the statement once in a local run to see the test fail. Check: `<console> tests/unit/test_conversations_state.py` passes per FR-007 (partial)
