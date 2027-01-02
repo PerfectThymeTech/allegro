@@ -1,7 +1,7 @@
 ---
 feature: 735-runtime-call-capacity
 issue: 735
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -41,3 +41,6 @@ as a person's answer or approval.
 <!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
 
 ## History
+
+- 2027-01-02 — agent decision (visual): one table with a row for each number of calls and one sentence below it; no diagram, because the result is only numbers
+- 2027-01-02 — clarify round 1: 4 question(s) posted
