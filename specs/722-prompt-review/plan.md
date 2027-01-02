@@ -16,9 +16,9 @@ Terraform or storage; [rejected alternatives](research.md).
 
 ## Size
 
-@marvinbuss set a limit of about 500 new lines of product code, without tests. The estimate is
-**510 lines** for the feature. The command that runs the fixed set (FR-022) adds **65 lines** that only
-a maintainer uses. Tests, docs and the JSON file with the examples aren't counted.
+@marvinbuss set a limit of **560 new lines** of product code in total, with the command for the fixed set.
+The estimate is **552 lines**: 487 for the feature and 65 for the command (FR-022), which only a
+maintainer uses. Tests, docs and the JSON file with the examples aren't counted.
 
 | File (under `code/`) | New lines | What for |
 | --- | ---: | --- |
@@ -28,24 +28,19 @@ a maintainer uses. Tests, docs and the JSON file with the examples aren't counte
 | `backend/src/caller_runtime/adapters/foundry_judge.py` | 4 | A longer answer for this request only |
 | `backend/src/caller_runtime/observability.py`, `backend/src/caller_runtime/metrics.py` | 4 | Name and codes of the log line |
 | `management/management_app/adapters/judge_client.py` | 14 | The request to the runtime |
-| `management/management_app/services/prompt_review.py` (new) | 78 | Texts of the agent, secret check, limits, clock, cancel |
+| `management/management_app/services/prompt_review.py` (new) | 88 | Texts of the agent with the handovers as the runtime offers them, secret check, limits, clock, cancel |
 | `management/management_app/composition.py` | 6 | Connects the service |
-| `management/management_app/state/prompt_review.py` (new) | 131 | Review of the page, find a passage, follow an applied text, apply, undo, dismiss |
+| `management/management_app/state/prompt_review.py` (new) | 133 | Review of the page, find a passage, follow an applied text, apply, undo, dismiss |
 | `management/management_app/pages/studio_inspector/prompt_review.py` (new) | 105 | Button, summary and cards |
-| `management/management_app/pages/studio_inspector/instructions.py` | 44 | Places the review and tells it about edits (9), marks applied text in the field (35) |
+| `management/management_app/pages/studio_inspector/instructions.py` | 9 | Places the review and tells it about edits |
 | `management/management_app/pages/studio.py` | 3 | Forgets the review when the page is left |
-| **Feature** | **510** | |
+| **Feature** | **487** | |
 | `management/management_app/services/prompt_review_check.py` (new) | 65 | Command for the fixed set |
+| **Total** | **552** | |
 
-What could be left out, if the code gets larger or should be smaller. Each needs a change of the spec:
+The prompt field gets no marks for an applied text, as decided in Q14. The command and **Apply all** stay.
 
-- **Marks in the prompt field** (35 lines, FR-014). The card would still say **Applied** and show old
-  and new text. This is the first candidate, because the browser can't mark text in such a field by
-  itself.
-- **The command** (65 lines, FR-022). A maintainer would review the examples by hand in the console.
-- **Apply all** (about 15 lines, FR-015).
-
-If a task shows that the feature would pass 550 lines, the work stops and asks.
+If a task shows that all new lines together would pass 560, the work stops and asks.
 
 ## Technical Context
 
@@ -55,7 +50,7 @@ Reflex management app. Tests use pytest and Playwright, checks Ruff and the type
 
 Flow: **Review prompt** → the server checks role, setting, limits and every text for secrets → one
 request to the runtime, which asks the model → the runtime drops suggestions without a real passage →
-the cards appear → **Apply** changes the draft and marks the new text → **Undo** or **Dismiss** →
+the cards appear → **Apply** changes the draft, and the card says **Applied** → **Undo** or **Dismiss** →
 the editor saves as always. **Cancel** or an error ends the review, and the draft stays as it is.
 
 Layout: below the prompt field, in the opened layer of the agent prompt: **Review prompt** and, while
@@ -70,8 +65,8 @@ Accessible use: every card is a list item with a heading. One polite live region
 result, an error and each applied, undone or dismissed suggestion. The buttons name their
 suggestion. The focus goes from **Apply** to **Undo** and back, after **Dismiss** to the next card or
 the summary, after **Apply all** to the summary, and from a vanished **Cancel** to **Review prompt**.
-That button stays focusable while a review runs, and a second click does nothing. Marks are never the only
-sign: the card says **Applied**.
+That button stays focusable while a review runs, and a second click does nothing. The card says
+**Applied** in words, so colour is never the only sign.
 
 Diagram: `docs/architecture.md` gets a small Mermaid flow "Reviewing a prompt" after "Making a
 simulated caller from a test". It shows the page, the checks on the server, the runtime with the
@@ -117,8 +112,12 @@ Evidence: {"track": "high-risk", "reason": "intentChanged, interaction, interfac
 - **Cancel ends the request** of the management app and frees its place at once. The runtime finishes
   its own request to the model, for at most 30 seconds, as it does for the judges.
 - **A passage must be found exactly once** in the current draft before it is applied. An applied text is
-  followed by its place, not searched, so **Undo** never hits the same words elsewhere. The rules are
-  in the [data model](data-model.md#finding-a-passage).
+  followed by its place, not searched, so **Undo** never hits the same words elsewhere. When its place
+  isn't clear after an edit, **Undo** goes off (Q11). The rules are in the
+  [data model](data-model.md#finding-a-passage).
+- **The handovers are the ones the runtime offers.** The service starts from the rows of the Handovers tab
+  and adds what only the runtime knows: the further agents behind Routing and its fixed sentences. The
+  examples that both apps share, and a test that compares the sentences, keep both sides equal.
 - **The fixed set goes the same way as a click**: from the management app to the running runtime, one
   example at a time and at most ten a minute. So it shares the judges' places, and conversations go first.
 - **The secret check sees the whole field** as it would be after the change, because a removed or
@@ -183,6 +182,7 @@ The product files are in the table under *Size*. Besides them:
 
 - `code/management/management_app/review_examples.json` (new): the fixed set, in the image of the management app.
 - Backend tests: `code/backend/tests/unit/test_prompt_review.py` (new),
+  `code/backend/tests/unit/test_handover_rules.py`,
   `code/backend/tests/contract/test_judge_endpoint.py`,
   `code/backend/tests/contract/test_route_inventory.py`.
 - Management tests: `code/management/tests/integration/test_prompt_review.py` (new),

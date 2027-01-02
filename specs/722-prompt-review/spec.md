@@ -38,7 +38,7 @@ facts that the agent will make up.
 
 Acceptance scenarios: US1 1-10, US2 1-9 and US3 1-3 below are new cases.
 
-Visual decision: cards in the inspector, as the issue describes. **Review prompt** is directly below the prompt field. Below it, in reading order: the summary with **Apply all**, then one card per suggestion with **Important** or **Optional**, title, reason, old text, new text that can be changed, **Apply** and **Dismiss**. An applied text is marked in the prompt field and its card says **Applied** and offers **Undo**, so the change never shows by colour alone. Everything reuses the components and colours of the console and wraps on a narrow screen.
+Visual decision: cards in the inspector, as the issue describes. **Review prompt** is directly below the prompt field. Below it, in reading order: the summary with **Apply all**, then one card per suggestion with **Important** or **Optional**, title, reason, old text, new text that can be changed, **Apply** and **Dismiss**. After **Apply** the card says **Applied** in words, still shows the old and the new text and offers **Undo**. The prompt field itself has no marks. Everything reuses the components and colours of the console and wraps on a narrow screen.
 
 Diagram decision: required
 
@@ -56,8 +56,21 @@ assumptions below.
 - Q: Should each card say whether its suggestion is Important or Optional? → A: Yes. The fixed set
   counts the same label (Q3, FR-010, SC-001, SC-002).
 
-The same comment sets limits for the plan: at most about 500 new lines of product code without
-tests, reuse of what the judges and the prompt editor have, and no new storage.
+The same comment sets limits for the plan: a small design, reuse of what the judges and the prompt editor
+have, and no new storage. Q14 below sets the limit of lines.
+
+Answered by @marvinbuss for list P722B in [this comment](https://github.com/PerfectThymeTech/allegro/pull/724#issuecomment-8303383567). The
+[list](https://github.com/PerfectThymeTech/allegro/blob/51fcf02edda4b5bce8e080afb26ff98b220e7176/specs/722-prompt-review/questions.md) has the options.
+
+- Q: May **Undo** go off in two rare cases where the page can't tell for sure where the applied text
+  is? → A: Yes, and the card says so (Q11, FR-014).
+- Q: Should the review also get the handover rules that the runtime adds by itself? → A: Yes, in short
+  words (Q12, FR-006).
+- Q: When the maintainer finds that a counted hit isn't about the planted fault, is it enough to correct
+  the number in the release record? → A: Yes. The corrected number decides (Q13, SC-001).
+- Q: How large may the change be, and what is left out? → A: The marks in the prompt field are left out;
+  the card says **Applied** and shows both texts. The command for the fixed set and **Apply all** stay.
+  At most 560 new lines of product code in total, with the command and without tests (Q14, FR-014).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -113,11 +126,11 @@ and compare the draft after each step.
 **Acceptance Scenarios**:
 
 1. **Given** a suggestion, **when** the editor chooses **Apply**, **then** the new text replaces
-   exactly its passage in the draft, no other character changes, and the new text is marked in the
-   prompt field.
+   exactly its passage in the draft, no other character changes, and the card says **Applied** and
+   still shows the old and the new text.
 2. **Given** an applied suggestion, **when** the editor chooses **Undo**, **then** the old passage is
    back at the same place, and all other typing since then stays. If the editor changed the applied
-   text in the prompt, **Undo** is off and the card says why.
+   text in the prompt, or its place is no longer clear (FR-014), **Undo** is off and the card says why.
 3. **Given** a suggestion, **when** the editor changes the new text on its card and chooses **Apply**,
    **then** the changed text is used.
 4. **Given** a suggestion, **when** the editor chooses **Dismiss**, **then** its card disappears and
@@ -194,7 +207,8 @@ An editor checks a prompt that already works well and doesn't want to read inven
 
 - **FR-006**: The review MUST look at the prompt together with what the agent gets in calls and in text:
   global prompt, platform rules, voice and text additions, its description, its handovers and its
-  tools. For overlaps it MUST also see the names and descriptions of the other agents.
+  tools. The handovers include the ones and the rules that the runtime adds by itself. For overlaps it
+  MUST also see the names and descriptions of the other agents.
 - **FR-007**: The review MUST look for:
   - an unclear task, missing limits and no rule for missing information;
   - contradictions inside the prompt or with the texts around it;
@@ -226,9 +240,12 @@ An editor checks a prompt that already works well and doesn't want to read inven
 **Taking over suggestions**
 
 - **FR-014**: The editor MUST be able to change the new text on the card before **Apply**. **Apply** MUST
-  replace exactly the passage in the draft and mark the new text. **Undo** on the card MUST bring the old
-  passage back without touching other typing. Once the editor changed the applied text, **Undo** MUST be
-  off and the card MUST say why.
+  replace exactly the passage in the draft. The card MUST then say **Applied** and show the old and the new
+  text; the prompt field has no marks. **Undo** on the card MUST bring the old passage back without touching
+  other typing. **Undo** MUST be off, and the card MUST say why, once the editor changed the applied text,
+  or when the page can't tell for sure where it is. That may happen in two cases only: after an edit the
+  applied text could stand in two places (for example, the same text was typed again directly beside it), or
+  the editor typed before and after it within one short pause.
 - **FR-015**: **Dismiss** MUST remove a suggestion. **Apply all** MUST apply all open suggestions that
   still fit.
 - **FR-016**: A suggestion whose passage has changed MUST say that it no longer fits and MUST NOT be
@@ -261,7 +278,9 @@ An editor checks a prompt that already works well and doesn't want to read inven
 ### Measurable Outcomes
 
 - **SC-001**: In a run of the fixed set in `int`, the review finds at least eight of ten planted faults.
-  With more than ten, at least 80 percent. Only an important suggestion about the fault counts.
+  With more than ten, at least 80 percent. Only an important suggestion about the fault counts. The
+  maintainer takes wrong hits off the number of the command, and the corrected number in the release
+  record decides.
 - **SC-002**: In the same run, at least four of the five good prompts get no important suggestion.
 - **SC-003**: Every review in that run ends within 30 seconds.
 - **SC-004**: An editor applies a suggestion with one click and takes it back with one more, and the draft

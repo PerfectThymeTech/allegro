@@ -2,7 +2,7 @@
 feature: 722-prompt-review
 gate: analyze
 round: 2
-status: open
+status: answered
 presentation_id: P722B
 ---
 

@@ -1,12 +1,12 @@
 ---
 feature: 722-prompt-review
 issue: 722
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
+analyze: pending
 analyze_passes: 2
 accepted_risks: 0
 approval: pending
@@ -63,3 +63,10 @@ as a person's answer or approval.
 - 2027-01-02 — analyze pass 2 on commit 7baeb4f5: 4 findings, F8 HIGH, F9 to F11 MEDIUM, no CRITICAL. The independent review agent read the new version in full, and each finding was checked in the code. F1, F3, F5 and F7 are resolved
 - 2027-01-02 — analyze F8, F9 and F10 are left over from F2, F4 and F6, which came back after their fixes, and F11 is about the limit of lines that marvinbuss set. So no agent decision is allowed, and a person decides
 - 2027-01-02 — analyze pass 2: 4 finding(s) posted as questions Q11 to Q14, list P722B. The answers to P722A are in https://github.com/PerfectThymeTech/allegro/pull/724#issuecomment-8302775144
+- 2027-01-02 — analyze round 2, list P722B: marvinbuss answered Q11: A, Q12: A, Q13: A and Q14: B in https://github.com/PerfectThymeTech/allegro/pull/724#issuecomment-8303383567. The list and its options are in questions.md of commit 51fcf02e
+- 2027-01-02 — scope compared on resume: issue, spec and full diff agree. The issue asks that an applied change is highlighted; marvinbuss decided in Q14 that the card alone shows it in the first version. No further impact
+- 2027-01-02 — the part of the agent decision (visual) about marking the text in the field is superseded by the answer to Q14; the cards below the prompt stay
+- 2027-01-02 — analyze F8 to F11 are decided, so the spec changes (FR-014, SC-001, US2, visual decision) and every gate from clarify on is reopened. marvinbuss also allows settling MEDIUM and LOW findings of the next pass with the simplest solution, named in the approval question (https://github.com/PerfectThymeTech/allegro/pull/724#issuecomment-8303383567)
+- 2027-01-02 — clarify passed again after the answers to P722B; fresh scan of the changed spec found no remaining questions
+- 2027-01-02 — plan created or updated
+- 2027-01-02 — tasks created or updated

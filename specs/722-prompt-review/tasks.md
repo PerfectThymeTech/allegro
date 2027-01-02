@@ -6,7 +6,7 @@ green. Write the tests of a task first. Run
 `uv run --project code/tools --locked python code/tools/scripts/ci.py frontend` once before T003. After
 each task, `uv run --project code/tools --locked python code/tools/scripts/ci.py check` passes too.
 Compare the new lines with the table in the [plan](plan.md#size) after each task, and stop and ask if
-the feature would pass 550 lines. No setup or shared groundwork is needed.
+all new lines together would pass 560. No setup or shared groundwork is needed.
 
 ## Phase 1: US1 - See what to improve in a prompt, and why (P1)
 
@@ -47,18 +47,23 @@ suggestions.
   `code/management/management_app/composition.py` connects the service. Cover in the new
   `code/management/tests/integration/test_prompt_review.py`, with a stand-in for the runtime: the exact
   texts for an agent with tools, handovers and additions, for one without, and for a pre-defined agent;
-  a tool or handover that is off; a handover to an agent, to a community and to Routing, each with the description or
-  routing description that the agent chooses by; the longest allowed description of another agent, which is sent
-  whole; unsaved changes of the draft; a secret in each kind of text, which sends nothing and names the label but
+  a tool that is off; for every example in `code/contracts/handover_vectors.py`, a handover list that names exactly the
+  offered agents and communities; each row of the handover table in
+  [data-model.md](data-model.md#reviewrequest) with its texts, for an ordinary agent and for Routing; the longest allowed
+  description of another agent, which is sent whole; unsaved changes of the draft; a secret in each kind of text, which sends nothing and names the label but
   not the secret; a tester and no evaluation setting, which call no runtime; the tries shared with the judges; a full
   place; too slow while waiting and while answering; each refusal of the contract, with the real body and through the
   real client, and an older runtime that answers 404, each with one request; cancel, which frees the place; and no text in logs or audit records
   after a result, an error and a cancel (SC-005). Use events and a test clock, not real waits. Follow
-  the new wiring in `code/management/tests/integration/test_live_composition.py`. Describe the rules in
+  the new wiring in `code/management/tests/integration/test_live_composition.py`. Add to
+  `code/backend/tests/unit/test_handover_rules.py` a check that the three fixed texts in the new service equal the ones of the
+  runtime; it reads them from the source file without loading the management app. Describe the rules in
   `docs/security.md`.
   Check: `uv run --directory code/management --no-sync python -m pytest -q
   tests/integration/test_prompt_review.py tests/integration/test_session_caller.py
-  tests/integration/test_live_composition.py` passes; the new cases fail before the change.
+  tests/integration/test_live_composition.py` and
+  `uv run --directory code/backend --no-sync python -m pytest -q tests/unit/test_handover_rules.py` pass; the new
+  cases fail before the change.
 - [ ] T003 [US1] Show the review in the Instructions tab, as the spec's visual decision says (FR-001 to
   FR-004, FR-010, FR-011, FR-013, FR-018, FR-019). The new `code/management/management_app/state/prompt_review.py`
   holds the review with its agent, its draft and the number of the click, per
@@ -91,23 +96,23 @@ draft after each step.
   [Finding a passage](data-model.md#finding-a-passage) and with `Suggestion.newText`,
   `Suggestion.state`, `Suggestion.start` and `Suggestion.applied` of
   [data-model.md](data-model.md#suggestion). `code/management/management_app/state/prompt_review.py` finds the
-  passage in the current draft, follows an applied text through every edit, says why a suggestion can't be applied, and changes the draft only through the existing
-  edit event. `code/management/management_app/pages/studio_inspector/prompt_review.py` gets the field for
-  the new text, **Apply**, **Undo**, **Dismiss**, **Apply all** and the sentence that points to Test Lab
-  and Quality. `code/management/management_app/pages/studio_inspector/instructions.py` tells the
-  review about each edit and marks applied texts in the fields of the prompt and the description. Extend
+  passage in the current draft, follows the applied texts through every edit, says why a suggestion can't be applied or undone, and changes the draft
+  only through the existing edit event. `code/management/management_app/pages/studio_inspector/prompt_review.py` gets the field for
+  the new text, **Apply**, the word **Applied** with the old and the new text, **Undo**, **Dismiss**, **Apply all** and the
+  sentence that points to Test Lab and Quality. `code/management/management_app/pages/studio_inspector/instructions.py` tells the
+  review about each edit of the prompt and the description. Extend
   `code/management/tests/unit/test_prompt_suggestions.py` with one table for a passage that is there once,
   twice, changed, or inside an applied text, for both fields; an empty description; a new text that is
   empty, already in the text, over the limit, at the limit or holds a secret, and one that is harmless alone but
   joins two parts of the field to a secret, each on arrival, after an edit on the card and during **Apply all**; apply and undo, which give the exact text from before (SC-004); undo after typing before, right beside and after the
-  applied text, also for an empty and a repeated new text; after a change inside it; after a change inside it and the
-  same words typed elsewhere, where **Undo** stays off and nothing changes; after another suggestion was applied or
-  undone before it; **Apply all** with overlapping passages and one that no longer fits;
+  applied text, also for an empty new text; **Undo** off, with its sentence and nothing changed, after a change inside it,
+  after a change inside it with the same words typed elsewhere, after the same text typed right beside it, after typing at the
+  place of an empty new text, and after typing before and after it in one edit; undo after another suggestion was
+  applied or undone before it; two neighbouring passages removed and undone in both orders; **Apply all** with overlapping passages and one that no longer fits;
   **Dismiss**; and a draft that is unsaved afterwards, with nothing saved or published. Extend
   `code/management/tests/browser/test_prompt_review.py` with a keyboard journey in both themes and at 320 px
-  with the accessibility check: change a new text, apply, undo, dismiss, apply all; the focus and the
-  announcement after each; and the mark at the same place as the text, also after scrolling a long prompt. Describe
-  it in `docs/management-frontend.md` and `docs/configuration-guide.md`.
+  with the accessibility check: change a new text, apply, undo, dismiss, apply all; and the focus
+  and the announcement after each. Describe it in `docs/management-frontend.md` and `docs/configuration-guide.md`.
   Check: `uv run --directory code/management --no-sync python -m pytest -q
   tests/unit/test_prompt_suggestions.py tests/unit/test_studio_prompt_stack.py
   tests/browser/test_prompt_review.py tests/browser/test_studio_inspector.py` passes; the new cases fail
@@ -131,8 +136,9 @@ Independent test: review the five good prompts of the fixed set.
   takes longer than 30 seconds, never two requests at once, and the pace. Extend
   `code/backend/tests/unit/test_prompt_review.py` with a check that the runtime accepts every example as a request. Extend
   `code/management/tests/browser/test_prompt_review.py` with a review without suggestions: only the summary, no **Apply
-  all** and no empty list. Describe the set in `docs/testing.md` and the command with its goals in
-  `docs/runbooks/evaluation.md`.
+  all** and no empty list. Describe the set in `docs/testing.md`, and in
+  `docs/runbooks/evaluation.md` the command, its goals, and that the maintainer corrects the number of found faults before
+  it goes into the release record.
   Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/unit/test_prompt_review.py` and
   `uv run --directory code/management --no-sync python -m pytest -q tests/unit/test_prompt_review_check.py
   tests/browser/test_prompt_review.py` pass, and the new cases fail before the change. For the proof that the merge
