@@ -1,8 +1,8 @@
 ---
 feature: 749-parallel-simulated-calls
 issue: 749
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2027-01-02 — specified from issue 749; scope recorded as a new feature with data, interface and access impact
+- 2027-01-02 — clarify round 1: 4 question(s) posted
