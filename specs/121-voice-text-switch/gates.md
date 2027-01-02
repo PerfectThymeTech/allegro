@@ -1,7 +1,7 @@
 ---
 feature: 121-voice-text-switch
 issue: 121
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2027-01-02 — agent decision (visual): one text button with an icon next to the microphone, and a switch line that looks like the line for a change of the agent — the issue names both
+- 2027-01-02 — clarify round 1: 4 question(s) posted
