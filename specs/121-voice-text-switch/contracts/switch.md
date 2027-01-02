@@ -21,8 +21,8 @@ trial showed this: a separate message before `ended` never arrived.
 ## Ticket (browser → console)
 
 `POST /v1/console/tickets` takes an optional `conversationId`. It is valid only with `mode: "text"`
-(C: also `speech`) and with a `revision`, because the conversation must keep its version. A repeated
-request with another `conversationId` is a conflict, as for every other field.
+and with a `revision`, because the conversation must keep its version. A repeated request with another
+`conversationId` is a conflict, as for every other field.
 
 ## Who may go on
 
@@ -37,7 +37,13 @@ request with another `conversationId` is a conflict, as for every other field.
    also runs. No copy of a draft is kept. If a draft was changed during the call, its fingerprint
    differs and text can't go on. The voice has ended by then, and the page says why.
 
+## Link of a record (console → runtime)
+
+`GET /v1/conversation-records/{id}` sends `linkedId` only if the request has the preference
+`linked-record` in `Prefer` and the entry has a link. Without the preference the answer is the one of
+today, because an older console refuses unknown fields.
+
 ## Log events
 
-`test.switch`, `success` or `failure`, with the direction as mode and the time in
+`test.switch`, `success` or `failure`, with `text` as mode and the time in
 `switch_seconds`. No words, no id of a conversation.

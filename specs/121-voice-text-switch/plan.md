@@ -9,9 +9,9 @@ text conversation of the same person and ends the call only after the store has 
 the page starts text with this conversation. See [decisions and the independent review](research.md),
 [data](data-model.md), [contract](contracts/switch.md) and [how to verify](quickstart.md).
 
-**The whole feature doesn't fit into 400 lines.** So the scope is open: Q5 in
-[questions](questions.md). This plan describes the smallest version (**base**) in full, and parts 1
-to 3 as additions. It becomes final with the answer.
+The maintainer decided the scope (Q5 in the [spec](spec.md#clarifications)): only the switch from
+voice to text, with two entries in Conversations that name each other, and at most **460 new lines**
+of product code.
 
 Rationale: The stored text history, its owner check, its time limit, the start of a text test and the end of a call exist and are reused. The copy is made in the runtime, because only it has the whole history and the browser must not be able to change it. There is no new store, setting, dependency, model call or background job.
 
@@ -28,23 +28,11 @@ for owner, time and deletion.
 
 ## New lines of product code
 
-The base was written as real code in a throwaway copy and counted. Parts 1 to 3 are estimates from
-reading the code, raised by the ratio by which the base was larger than its own estimate (410 instead
-of 360). Tests and documents aren't counted.
+The feature was written as real code in a throwaway copy and counted: 410 lines. 50 more are for what
+the trial doesn't have. Tests and documents aren't counted. The whole issue would need about 885 by
+estimate, which is the reason for the smaller scope.
 
-| Scope | Counted or estimated | To plan with |
-| --- | --- | --- |
-| Everything in the issue | about 885 (estimated) | 935 |
-| without 1, going on by text after a lost connection | about 775 (estimated) | 825 |
-| without 1 and 2, one entry for both channels | about 670 (estimated) | 720 |
-| without 1, 2 and 3, the switch from text to voice = **base** | **410 (counted)** | **460** |
-| base without the link between the two entries | about 335 (counted, without these lines) | 385 |
-
-"To plan with" adds 50 lines: about 10 that the trial doesn't have yet (the refusal for applications
-and the sentence for a changed draft), and 40 for states of the page that only a test in the browser
-shows. An estimated row can still be wrong by more than that.
-
-Counted new lines for each file of the base:
+Counted new lines for each file:
 
 | Runtime, `code/backend/src/caller_runtime/` | Lines | Console, `code/management/management_app/` | Lines |
 | --- | --- | --- | --- |
@@ -61,10 +49,16 @@ Counted new lines for each file of the base:
 | `observability.py` | 2 | `adapters/record_client.py`, `state/test_session.py`, `adapters/relay_frames.py` | 5 |
 | **Runtime** | **219** | **Console** | **191** |
 
-The 50 lines on top belong to `lab_audio_js.py` (40), the changed draft on the page (5) and the
-refusal in the console (5).
+The 50 lines on top belong to states of the page in `lab_audio_js.py` that only a test in the browser
+shows (35), the changed draft on the page (5), the refusal for applications in
+`adapters/test_session_client.py` (5) and the second try of the first text message in
+`services/record_writer.py` (5).
 
-## Design of the base
+The limit is for the sum, not for a file. Each task counts the new lines with
+`git diff --numstat origin/main...HEAD -- code/backend/src code/management/management_app`. If the sum
+would go above 460, the work stops and the maintainer decides.
+
+## Design
 
 1. **Copy** (`services/conversation.py`, `services/channel_switch.py`): a copy of the history with the
    half sentence, the results of the open request, and a note for the agents if a request is open or
@@ -72,7 +66,10 @@ refusal in the console (5).
 2. **Store**: one id for each call, 2 seconds to write and 2 to read back after an unclear answer.
 3. **Go on**: the page starts a text test with the id and the version of the call. The first turn
    loads the conversation with the key of its owner, checks the fingerprint and doesn't greet.
-4. **Entries**: both entries get the id of the other one, and the panel opens it.
+4. **Entries**: both entries get the id of the other one, and the panel opens it. The text entry starts
+   with the first message, which is the case as long as the stored conversation has no typed words
+   (`user_text`). If that message failed and is sent again, the entry may exist already. Then the
+   second try continues it instead of creating it again.
 5. **Log**: `test.switch` with success or failure and the time.
 6. **Documents**: `docs/architecture.md`, `docs/conversation-endpoints.md`,
    `docs/configuration-guide.md` (it says that a conversation never changes its channel),
@@ -80,7 +77,7 @@ refusal in the console (5).
 
 ## What changes in the start, the end and the slot
 
-| Place | Change in the base | Why it has to |
+| Place | Change | Why it has to |
 | --- | --- | --- |
 | Start: ticket (`models/test_session.py`, `api/test_sessions.py`) | One optional field, `conversationId` | The text test must know which conversation it goes on with |
 | Start: text in the console (`adapters/text_relay.py`) | With this field, it skips the greeting | The agent that the person talked to goes on |
@@ -90,24 +87,17 @@ refusal in the console (5).
 | End: last message (`api/voice.py`) | `ended` has the id, only after a switch | A message of its own is lost at the end (shown by the trial) |
 | End: page (`finish` in `lab_audio_js.py`) | After a switch, it starts text instead of showing the end | This is the switch itself |
 | Slot | **None** | The place of the call is released as with **End**. Until then, a text turn gets `manager_busy`, so only one channel is open |
-| Slot, only with part 1 | None for the slot. The end after a lost connection copies the words before it deletes them | They would be gone |
-| Start and slot, only with part 3 | The start of a call can take a history and skip the greeting. The place is reserved as today, before the history is read | The issue asks for both |
 
 Without `conversationId` and `switch`, each of these places runs the code of today.
 
 Outside these places, the link between the two entries changes one thing for every conversation: the
 console asks for the new field on each read of an entry, and the panel gets it empty.
 
-## Parts 1 to 3
+## Left out on purpose
 
-1. **After a lost connection**: the runtime holds the words in memory for at most 10 minutes, one
-   call for each person and five in total. Open: how it tells a lost connection from a closed tab.
-2. **One entry**: one id for both parts, two channels and the times of the switches. It changes how
-   entries are written, filtered and counted.
-3. **From text to voice**: the history and the position are restored before the call starts, and the
-   voice gets the latest exchanges as quiet context. It also needs the microphone before text ends,
-   the limit of 20 switches, and adding new spoken words at the next switch to text. In the base, a
-   conversation can switch once.
+The switch to voice, going on after a lost connection and one entry for both channels aren't built.
+The reasons are in the [spec](spec.md#scope-and-non-goals). Nothing in this design prepares them, and
+a conversation can switch once.
 
 ## Interaction
 
@@ -121,7 +111,7 @@ Accessible use: A native button with visible text, usable with the keyboard, des
 
 Diagram: One sequence diagram in `docs/architecture.md` shows person, page, console, runtime and store for a switch, and the failed one as a second branch.
 
-Diagram index: The section on the channels of a conversation in `docs/architecture.md` gets the diagram; `docs/conversation-endpoints.md` links to it.
+Diagram index: The section *Text Conversation History* in `docs/architecture.md` gets the diagram, and `docs/conversation-endpoints.md` links to it. The repository has no separate index for diagrams.
 
 ## Risk and operation
 

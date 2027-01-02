@@ -26,16 +26,18 @@
 - **Alternatives considered**: Keeping the frozen draft of the call lets a changed draft go on, but
   lives only 15 minutes, needs its own rules, and could skip the editor check.
 
-### What the voice knows after a switch to voice
+### A second try of the first message continues the same entry
 
-- **Decision** (Q1): the latest exchanges word for word, up to a fixed size, as quiet context. The
-  agents know everything.
-- **Rationale**: No model call, no wrong summary. `append_context` exists.
-- **Alternatives considered**: A summary by a model, as in #191.
+- **Decision**: The text entry starts with the first message. If this message fails and is sent again,
+  the entry that exists is continued.
+- **Rationale**: The stored conversation has no typed words after a failure, so the second try looks
+  like the first. Today the writer refuses to create an entry twice, and the turn would be missing.
+- **Alternatives considered**: Creating the text entry at the switch would leave an empty conversation
+  when nobody writes.
 
 ## Size
 
-The smallest useful version (voice to text, two entries that name each other) was written as real
+This feature (voice to text, two entries that name each other) was written as real
 code in a throwaway copy, formatted, linted and type-checked. It isn't part of this branch. It has
 **410 new lines**, counted with `git diff --numstat`. With the real runtime and a stand-in for the
 store, a switch gave the right result when the store confirmed, lost its answer, refused and gave no
@@ -47,8 +49,8 @@ runtime tests for voice, text and records showed no failure, but every run was c
 limit, the longest after about two thirds. So the runtime part isn't proven; the complete suite runs
 when the feature is built.
 
-The other parts were only read, not written. Their first estimate came from the same reading that
-gave 360 for the smallest version, which then needed 410. So they are raised by the same ratio.
+The left-out parts were only read, not written. With them, the feature would need about 885 lines: 110
+for going on after a lost connection, 105 for one entry, and 260 for the switch to voice.
 
 ## Independent review of privacy and access
 
@@ -57,7 +59,9 @@ A separate review agent, which had no part in the design, read the drafts and th
 
 **Result**: Nothing in the design lets one person read or go on with the conversation of another.
 The longer keeping and the rule for who may go on are safe **if the points below are changed**.
-No finding is CRITICAL or HIGH. All points for the smallest version are in the design now.
+No finding is CRITICAL or HIGH. All points for this feature are in the design now. The review also read
+the parts that were left out later: "1" is going on after a lost connection, "3" is the switch to
+voice, and "smallest" is what is built.
 
 | Finding | Level | Part | What changed |
 | --- | --- | --- | --- |
@@ -70,9 +74,9 @@ No finding is CRITICAL or HIGH. All points for the smallest version are in the d
 | W4: saving and ending can overlap | MEDIUM | smallest | A switch is refused once the end has begun |
 | R5: two documents become untrue | LOW | smallest | `docs/security.md` and `docs/runbooks/text-history.md`, also half sentences and backups |
 | W5: the runtime can't tell an application from a person | LOW | smallest | The console refuses `switch` for applications |
-| R4: a closed tab looks like a lost connection | MEDIUM | 1 | Words are held only after an unexpected loss. How to tell them apart isn't proven |
-| Held words: timer, sixth person, taking and storing, logs | LOW | 1 | Rules in the [data model](data-model.md) |
-| The document is read before the place is reserved | LOW | 3 | It is read after the place is reserved |
+| R4: a closed tab looks like a lost connection | MEDIUM | 1 | Not needed, the part was left out |
+| Held words: timer, sixth person, taking and storing, logs | LOW | 1 | Not needed, the part was left out |
+| The document is read before the place is reserved | LOW | 3 | Not needed, the part was left out |
 
 Checked and in order: the owner comes from the signed permit and is the partition of the store; an id
 of somebody else reads like an unknown one; tickets work once; one place for each person; two writers

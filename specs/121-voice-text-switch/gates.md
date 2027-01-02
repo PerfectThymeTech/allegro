@@ -4,7 +4,7 @@ issue: 121
 awaiting: agent
 clarify: passed
 clarify_rounds: 3
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -56,3 +56,4 @@ as a person's answer or approval.
 - 2027-01-02 — clarify round 2: 1 answered, 0 deferred; Q5 with option A by marvinbuss in comment 8305565217 of pull request 729, at most 460 new lines and no issue for the other parts for now
 - 2027-01-02 — agent decision Q6 (clarify): without a message after the switch there is only the entry of the call — an empty text entry would be a conversation that never took place
 - 2027-01-02 — clarify passed after 3 round(s); fresh scan found no remaining questions
+- 2027-01-02 — plan final for option A of Q5: 410 lines counted in the trial, 50 in reserve, 460 at most
