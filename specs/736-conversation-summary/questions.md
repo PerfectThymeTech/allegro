@@ -2,13 +2,13 @@
 feature: 736-conversation-summary
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P736C1
 ---
 
 # Open questions: clarify round 1
 
-The [spec](spec.md) is written, and these six decisions need a person. Nothing is built yet.
+The [spec](spec.md) is written, and a person has made these six decisions. Nothing is built yet.
 Presentation ID: **P736C1**
 
 - **On the pull request**, add one comment. To accept every recommendation:
@@ -18,6 +18,8 @@ Presentation ID: **P736C1**
 You can answer some or all questions in one reply; the others stay open. `Q2: recommended` accepts that
 recommendation. A short answer of your own may have up to five words. Write `defer Qn: <reason>` to
 defer a low-impact question.
+
+**Answered** by @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/751#issuecomment-8305593810): Q1: A, Q2: A but replace digits, Q3: A, Q4: B, Q5: A, Q6: A. The [spec](spec.md#clarifications) has each answer.
 
 ## Ready
 

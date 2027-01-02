@@ -1,9 +1,9 @@
 ---
 feature: 736-conversation-summary
 issue: 736
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,9 @@ as a person's answer or approval.
 
 - 2027-01-02 — agent decision (visual): one more column and one card in the existing page, no new page or control, and one diagram in the documentation — the issue names exactly these two places
 - 2027-01-02 — clarify round 1: 6 question(s) posted
+- 2027-01-02 — resumed: answers to clarify round 1; the issue and the spec are unchanged since round 1 and the branch has only documents, so the scope comparison found no new impact beyond the answers
+- 2027-01-02 — clarify round 1: 6 answered, 0 deferred
+- 2027-01-02 — agent decision Q7: the reason has at most 60 characters and every other text at most 160 — one short line on the page and a fixed upper size in the record
+- 2027-01-02 — agent decision Q8: a summary that is being written stops when a judge needs its place and is not asked again — this is what judges go first means with one request for each end
+- 2027-01-02 — agent decision Q9: a number with separators is one group of digits — the form of a phone or card number is hidden too
+- 2027-01-02 — clarify passed after 1 round(s); fresh scan found no remaining questions
