@@ -507,10 +507,10 @@ class TestAdmissionService:
         `replaces` names the failed first voice attempt of the call, whose socket is closed. The
         same write settles it as unconfirmed, so a running call never lacks an open attempt.
 
-        If the caller is cancelled or the call ends once a model, capability or second voice
-        attempt may be stored, nobody else knows it. It is then confirmed within its deadline and
-        settled as unsent before the cancellation or the refusal goes on. If its deadline passes
-        first, it is settled in the background.
+        If the caller is cancelled or the call ends once the attempt may be stored, nobody else
+        knows it. It is then confirmed within its deadline and settled as unsent before the
+        cancellation or the refusal goes on. If its deadline passes first, it is settled in the
+        background.
         """
         if session_id not in self._locks or session_id not in self._startup:
             raise AdmissionError("stale_owner")
@@ -575,36 +575,28 @@ class TestAdmissionService:
             )
 
         async with self._locks[session_id]:
-            if kind == "live" and replaces is None:
-                result = await self._change(session_id, owner_epoch, deadline, mutate)
+            recording = asyncio.create_task(self._change(session_id, owner_epoch, deadline, mutate))
+            try:
+                await asyncio.wait({recording})
+                result = recording.result()
                 terminal = self._terminal.get(session_id)
                 if terminal is None or terminal.is_set():
                     raise AdmissionError("terminal")
-            else:
-                recording = asyncio.create_task(
-                    self._change(session_id, owner_epoch, deadline, mutate)
-                )
-                try:
-                    await asyncio.wait({recording})
-                    result = recording.result()
-                    terminal = self._terminal.get(session_id)
-                    if terminal is None or terminal.is_set():
-                        raise AdmissionError("terminal")
-                except (asyncio.CancelledError, AdmissionError) as error:
-                    reason: BaseException = error
-                    if not writing:
-                        recording.cancel()
-                    withdrawal = asyncio.create_task(
-                        self._withdraw(
-                            recording, kind, attempt_id, session_id, owner_epoch, writing=writing
-                        )
+            except (asyncio.CancelledError, AdmissionError) as error:
+                reason: BaseException = error
+                if not writing:
+                    recording.cancel()
+                withdrawal = asyncio.create_task(
+                    self._withdraw(
+                        recording, kind, attempt_id, session_id, owner_epoch, writing=writing
                     )
-                    while not withdrawal.done():
-                        try:
-                            await asyncio.wait({withdrawal})
-                        except asyncio.CancelledError as cancelled:
-                            reason = cancelled
-                    raise reason from None
+                )
+                while not withdrawal.done():
+                    try:
+                        await asyncio.wait({withdrawal})
+                    except asyncio.CancelledError as cancelled:
+                        reason = cancelled
+                raise reason from None
             intent = result.resources[kind].attempt
             if intent is None or intent.attempt_id != attempt_id:
                 raise AdmissionError("authority_unavailable")
