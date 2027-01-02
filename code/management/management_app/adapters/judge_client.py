@@ -25,6 +25,7 @@ PATH: Final = "/v1/evaluation/judge"
 CALLER_PATH: Final = "/v1/evaluation/caller-turn"
 LISTEN_PATH: Final = "/v1/evaluation/listen"
 WRITTEN_PATH: Final = "/v1/evaluation/written-caller"
+REVIEW_PATH: Final = "/v1/evaluation/prompt-review"
 MAX_BYTES: Final = 1024 * 1024
 # The runtime gives the model 30 seconds.
 CALL_SECONDS: Final = 40
@@ -190,9 +191,18 @@ class JudgeClient:
         self, request: dict[str, Any], *, actor_id: str, conversation_id: str
     ) -> dict[str, Any]:
         """A caller written from a conversation, not checked yet, or `JudgeFailed`."""
-        content = await self._asked(
+        return await self._document(
             WRITTEN_PATH, request, actor_id=actor_id, conversation_id=conversation_id
         )
+
+    async def prompt_review(self, request: dict[str, Any]) -> dict[str, Any]:
+        """A review of a prompt, not checked yet, or `JudgeFailed`. It reads no conversation."""
+        return await self._document(
+            REVIEW_PATH, request, actor_id="evaluation-1", conversation_id="prompt-review"
+        )
+
+    async def _document(self, path: str, request: dict[str, Any], **who: str) -> dict[str, Any]:
+        content = await self._asked(path, request, **who)
         try:
             answer = json.loads(content)
         except ValueError:

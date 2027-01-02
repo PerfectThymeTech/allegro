@@ -38,7 +38,7 @@ suggestions.
   Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/unit/test_prompt_review.py
   tests/unit/test_written_caller.py tests/contract/test_judge_endpoint.py
   tests/contract/test_route_inventory.py` passes; the new cases fail before the change.
-- [ ] T002 [US1] Let the management app ask for a review, with the texts of `ReviewRequest.context` as
+- [X] T002 [US1] Let the management app ask for a review, with the texts of `ReviewRequest.context` as
   [data-model.md](data-model.md#reviewrequest) lists them (FR-002, FR-004 to FR-006, FR-009, FR-012, FR-013,
   FR-019). The new `code/management/management_app/services/prompt_review.py` checks role and setting, builds the
   labeled texts from the draft, checks each for secrets before anything is sent, counts the try,
