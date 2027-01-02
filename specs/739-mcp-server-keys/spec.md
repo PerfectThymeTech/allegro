@@ -1,0 +1,303 @@
+# Feature Specification: MCP servers with a key or a sign-in
+
+**Issue**: [#739](https://github.com/PerfectThymeTech/allegro/issues/739), step 2 of the plan for agent tools ([#719](https://github.com/PerfectThymeTech/allegro/issues/719)). Builds on [#723](https://github.com/PerfectThymeTech/allegro/issues/723)
+
+**Observed behavior**: An editor can only add MCP servers that need no sign-in. If a server asks for
+one, the console says "The server needs a sign-in. Only servers without one can be added." Knowledge
+bases, CRM and order systems of a customer can't be used.
+
+**Expected behavior**: An editor chooses how a server signs in and enters the key or secret once. It is
+kept in a Key Vault that is only for tools, and nobody can read it in the console again. The gateway
+adds it to each call. Versions, drafts, files, logs and prompts only have its name.
+
+```sdd-scope
+{
+  "repair": false,
+  "expected": "An editor adds an MCP server that needs a key in a header or OAuth client credentials, enters the secret once, and agents use its tools; the secret is only in the Key Vault for tools, can be replaced or deleted, and never appears in a version, draft, file, log or prompt.",
+  "source": null,
+  "impact": {
+    "internalOnly": {"value": "no", "fact": "Editors get new fields and states, and callers get answers from systems that need a sign-in."},
+    "intentChanged": {"value": "yes", "fact": "Until now a server added in the console must not have a sign-in; now it may have a key or client credentials."},
+    "interaction": {"value": "yes", "fact": "The steps of Add MCP server get a choice of the sign-in, and a saved server gets Replace key and Delete key and a new state."},
+    "interface": {"value": "yes", "fact": "The stored configuration gets the kind of sign-in and the name of the key, and the console gets requests to enter, replace and delete a key."},
+    "data": {"value": "yes", "fact": "Each environment newly stores keys of customer systems and who entered or replaced them and when."},
+    "access": {"value": "yes", "fact": "The editor role may newly enter, replace and delete keys, and the console's identity needs write access to a second Key Vault."},
+    "security": {"value": "yes", "fact": "The gateway sends secrets to servers that an editor entered, and to the sign-in address of an OAuth service."},
+    "privacy": {"value": "yes", "fact": "Tools behind a sign-in can return personal data of customers, and names of editors are stored with each key."},
+    "breaking": {"value": "yes", "fact": "An older release of the console refuses a version with a field it doesn't know, so going back after such a version was published needs a plan."},
+    "destructive": {"value": "yes", "fact": "An editor can delete or replace a key that the live version uses."},
+    "irreversible": {"value": "no", "fact": "A key can be entered again, and the environment setting can be turned off."}
+  }
+}
+```
+
+**Feature Branch**: `copilot/add-key-or-sign-in-mcp-servers`
+
+**Created**: 2027-01-02
+
+**Status**: Draft
+
+**Input**: "[Feature]: Console v2 · MCP servers with a key or a sign-in"
+
+Acceptance scenarios: add a server with a key (User Story 1), replace and delete a key (User Story 2), a call with a key (User Story 3), a key that is refused (User Story 4), another environment (User Story 5), client credentials (User Story 6).
+
+Visual decision: no mockup; the step *Address* of the existing dialog gets the choice **Sign-in** with *None*, *Key in a header* and *Client ID and secret*, and below it only the fields of the chosen kind. The row of a saved server shows "Key entered by … on …", **Replace key** and **Delete key**. Controls, colours and states are those of the console.
+
+Diagram decision: required. The runbook's diagrams of a tool call change, because the gateway reads a key and may sign in before it calls the server.
+
+## Clarifications
+
+No answers yet. The questions of round 1 are in [questions.md](questions.md).
+
+## User Scenarios & Testing
+
+### User Story 1 - Add a server with a key (Priority: P1)
+
+As an editor, I add an MCP server that needs a key, and see and allow its tools as for any other server.
+
+**Why this priority**: Without it, no agent can use a system of the customer.
+
+**Independent Test**: Add a test server that refuses every request without the right key, then search
+the draft, the exported file, the logs and the audit for the key.
+
+**Acceptance Scenarios**:
+
+1. **Given** **Add MCP server**, **When** I enter the address, **Then** I can choose how the server signs
+   in: nothing, a key in a header, or a client ID and a secret.
+2. **Given** I enter the right key, **When** the console connects, **Then** I see the tools, and can try,
+   allow and save them as today.
+3. **Given** I entered a key, **When** I open the server again, **Then** I see that there is a key, who
+   entered it and when, but no part of the key.
+4. **Given** a wrong key, **When** the console connects, **Then** one plain sentence says that the server
+   refuses the key.
+5. **Given** a user without the editor role, **When** they open the page or send a request directly,
+   **Then** they can't enter, replace or delete a key, and get no data about keys.
+
+---
+
+### User Story 2 - Replace or delete a key (Priority: P1)
+
+As an editor, I replace a key that expires or got into wrong hands, or delete it, without a new version.
+
+**Why this priority**: A key that can't be replaced quickly is a risk for the customer's system.
+
+**Independent Test**: Publish a version with a key, replace the key, then delete it, and make a call
+after each step.
+
+**Acceptance Scenarios**:
+
+1. **Given** a saved server, **When** I choose **Replace key** and enter a new one, **Then** the next call
+   uses it, also in the live version, and no new version is needed.
+2. **Given** a key that the live version uses, **When** I replace or delete it, **Then** the page says
+   before I confirm that this affects live calls at once.
+3. **Given** I deleted a key, **When** an agent calls a tool of this server, **Then** the call is refused.
+4. **Given** I deleted a key, **When** I enter a new one for the same server, **Then** it works right away.
+5. **Given** a key was entered, replaced or deleted, **When** somebody reads the audit, **Then** it says
+   who did it, when and for which server, without the key.
+
+---
+
+### User Story 3 - An agent uses a tool behind a key (Priority: P1)
+
+As a caller, I get an answer from a system of the customer.
+
+**Why this priority**: It is the purpose of the feature.
+
+**Independent Test**: Ask an agent a question that needs the tool, by text and by voice, and check what
+the runtime and the model received.
+
+**Acceptance Scenarios**:
+
+1. **Given** a published version with such a tool, **When** an agent calls it, **Then** the gateway adds the
+   key itself, and neither the agent nor the runtime gets it.
+2. **Given** a server that repeats the key in its answer, **When** the call ends, **Then** the key doesn't
+   reach the agent, the trace or **Try it**.
+3. **Given** a key that was entered for one address, **When** a version or a request names another address,
+   **Then** the key isn't sent there.
+
+---
+
+### User Story 4 - A key that is refused (Priority: P1)
+
+As an editor, I see that a key is wrong or has expired, and callers get an honest answer.
+
+**Why this priority**: Keys expire. Without a clear state nobody knows why the tools fail.
+
+**Independent Test**: Let the test server refuse a key that worked before.
+
+**Acceptance Scenarios**:
+
+1. **Given** a server that refuses its key, **When** I open the **Tools** tab or the list of servers, **Then**
+   it says **Key refused** and what to do.
+2. **Given** the same server, **When** an agent calls its tool, **Then** the agent says that it can't look this
+   up right now. It doesn't name the key or the reason.
+3. **Given** I replace the key with a right one, **When** I open the tab again, **Then** it says **OK**.
+
+---
+
+### User Story 5 - The same version in another environment (Priority: P2)
+
+As an editor of another environment, I use the same version with the key of my environment.
+
+**Why this priority**: A test environment must never need the key of production.
+
+**Independent Test**: Bring one version to a second environment without a key, then enter one there.
+
+**Acceptance Scenarios**:
+
+1. **Given** the same version in two environments, **When** agents call the tool, **Then** each environment uses
+   its own key.
+2. **Given** a server whose key is missing here, **When** I review the draft before publishing, **Then** the page
+   names the server and the missing key.
+3. **Given** the file of an exported version, **When** I read it, **Then** it has the kind of sign-in and the name
+   of the key, but no key, no secret and no name of who entered it.
+
+---
+
+### User Story 6 - Sign in with a client ID and a secret (Priority: P2)
+
+As an editor, I add a server that wants OAuth with client credentials.
+
+**Why this priority**: Many business systems accept no fixed key.
+
+**Independent Test**: Use a test service that gives short-lived access and a server that accepts only that.
+
+**Acceptance Scenarios**:
+
+1. **Given** the kind *Client ID and secret*, **When** I enter the client ID, the secret and the address of the
+   sign-in service, **Then** the console signs in and lists the tools.
+2. **Given** access that has expired, **When** an agent calls a tool, **Then** the gateway signs in again by itself.
+3. **Given** a sign-in service that refuses the secret, **When** I open the **Tools** tab, **Then** it says
+   **Key refused**, as for a key.
+4. **Given** a sign-in address that isn't HTTPS or isn't public, **When** I enter it, **Then** it is refused, and
+   the secret isn't sent.
+
+### Edge Cases
+
+- The Key Vault can't be reached: the page says that the key can't be stored or read right now. Nothing
+  changes, and calls are refused.
+- The audit can't be written: no key is entered, replaced or deleted.
+- Two editors replace the same key: the last one counts, and the page shows who it was.
+- Two drafts use the same address: both use the one key of this server in this environment.
+- The key has line breaks, blanks at its ends or is too long: it is refused before it is stored.
+- An editor types a key into the name or the address: it is refused, as today.
+- A server that is saved without a sign-in now needs one, or the other way round: an editor changes the
+  kind in the draft, and it counts from the next publishing.
+- An older version that is published again uses the key that the environment has now.
+- The setting is turned off while agents use such tools: every call is refused, and the list says **Off**.
+- A manager blocks the server: no sign-in and no call is made, and the key stays.
+
+## Requirements
+
+### Functional Requirements
+
+**Enter a key**
+
+- **FR-001 Kinds**: For each MCP server an editor MUST be able to choose one sign-in: none, a key in a header,
+  or OAuth client credentials. Which headers are possible is open (Q3).
+- **FR-002 Stored at once**: A key or secret MUST go straight into a Key Vault that holds only keys of tools.
+  It MUST NOT be kept in the draft, the stored state of the page or the browser.
+- **FR-003 Never shown**: No page and no request MUST return a key, also not a part of it or its length. The console
+  MUST show only whether there is one, who entered or replaced it, and when.
+- **FR-004 Replace and delete**: An editor MUST be able to replace and delete a key. This MUST work from the next
+  call on, without a new version, and the page MUST say so before the editor confirms. What happens when the
+  live version uses a key that is deleted is open (Q1).
+- **FR-005 Unused keys**: No key MUST stay without an editor being able to find and delete it. What happens to
+  a key that no server uses is open (Q6).
+- **FR-006 Roles**: Only editors MUST be able to enter, replace or delete a key. The server MUST check the role for
+  each request, and a refused attempt MUST be recorded.
+
+**Use a key**
+
+- **FR-007 Gateway only**: Only the gateway MUST add the key. The agent, the runtime, the model and the trace MUST
+  NOT get it or anything that gives access, such as an OAuth token.
+- **FR-008 Bound to the address**: A key MUST be sent only to the exact address it was entered for, and a secret only
+  to the sign-in address it was entered with. If one of them changes, the editor MUST enter the key again.
+- **FR-009 Protected connection**: The sign-in service MUST follow the same rules as a server: public HTTPS
+  addresses, checked right before each connection, no redirects, and limits for time and size. Sign-in and call
+  together MUST end within the 10 seconds that a call has today.
+- **FR-010 Client credentials**: The gateway MUST sign in by itself and again when the access has expired. It MUST NOT
+  store the access anywhere permanently. To which environment or version the client ID and the sign-in address
+  belong is open (Q4).
+- **FR-011 Repeated keys**: If an answer, a description or an error of a server contains the key, it MUST NOT reach
+  an agent, a page, a version or a log.
+- **FR-012 Existing checks**: All checks of a call stay: published version, security blocks, a changed tool, and
+  tools that only read.
+
+**States**
+
+- **FR-013 Key refused**: If a server or its sign-in service refuses the key, the list of servers and the **Tools**
+  tab MUST say **Key refused** and what to do. If there is no key, they MUST say **Key missing**.
+- **FR-014 Agent**: If a key is refused or missing, the agent MUST say that it can't look this up right now, and MUST
+  NOT name the reason.
+
+**Versions and environments**
+
+- **FR-015 Only the name**: A version, a draft, an exported file, a log, an audit record and a prompt MUST have at most
+  the kind of sign-in and the name of the key.
+- **FR-016 Own key**: Each environment MUST use its own key for the same version. Whether it can also have its own
+  address is open (Q5).
+- **FR-017 Named before publishing**: Before publishing, the page MUST name each server whose key is missing in this
+  environment. Whether publishing is then still possible is open (Q2).
+- **FR-018 Existing versions**: Versions and drafts without a sign-in MUST stay valid and behave as before.
+
+**Audit and protection**
+
+- **FR-019 Audit**: Entering, replacing and deleting a key MUST be recorded with the person, the time, the server and
+  the result, never with the key. Without the record, nothing MUST change. What is recorded for each call is
+  open (Q7).
+- **FR-020 Second Key Vault**: The Key Vault for tools MUST be separate from the one of the platform and reachable only
+  by a private connection. Only the gateway's application MUST be able to read or write its keys. The plan for
+  `int` MUST show only additions.
+- **FR-021 Setting**: An environment setting of its own MUST decide whether servers may have a sign-in. It MUST be
+  off by default. While it is off, no key can be entered, every call that needs one is refused, and servers
+  without a sign-in work as before.
+- **FR-022 Review**: An independent agent MUST review the security of the design before it is approved, and of the
+  built code before it is switched on in `int`. The results go into the pull request and #297.
+- **FR-023 Use without a mouse**: Every step MUST work by keyboard and at 320 px. Results and problems MUST be
+  announced to screen readers, and no state MUST be shown by colour alone.
+
+### Key Entities
+
+- **Sign-in of a server**: The kind and the name of the key. It is part of the version.
+- **Key of an environment**: The secret value, for one server in one environment. It is only in the Key Vault
+  for tools.
+- **Details of a key**: For which address it was entered, by whom and when. They have no part of the key.
+
+## Success Criteria
+
+### Measurable Outcomes
+
+- **SC-001**: An editor adds a server with a key, allows one tool and gives it to an agent within four minutes,
+  without a deployment.
+- **SC-002**: In tests with a marked key and a marked secret, neither appears in a version, a draft, a file, a log, an
+  audit record, a prompt, a trace, a page or an answer to the runtime.
+- **SC-003**: After a key was replaced, the next call uses the new one in every test.
+- **SC-004**: In tests, every attempt to send a key to another address, or to enter, replace or delete one without
+  the editor role, is refused.
+- **SC-005**: In tests, a refused and a missing key each show their state, and the agent says by text and by voice that it
+  can't look this up right now.
+- **SC-006**: The plan for `int` adds resources and changes or deletes none.
+- **SC-007**: A version from before this feature loads, publishes and answers as before.
+
+## Assumptions
+
+- One server has one key in each environment, as decided in #719.
+- Every editor may enter keys for now. Approval by a second person comes before production (#719, #355).
+- Replacing works at once, as decided in #719. It is the one change of a server that needs no publishing.
+- An editor can't check in the console that a key only allows reading. The page advises to use a key that can
+  only read. Tools that change data stay refused (#723).
+- A deleted key can be restored by an administrator of Azure for 30 days, as in the existing Key Vault. The page advises
+  to make a leaked key invalid at the customer's system too.
+- States are checked when an editor opens the dialog or the **Tools** tab, as in #723. Nothing warns before a key
+  expires.
+- [#771](https://github.com/PerfectThymeTech/allegro/issues/771) brings servers with their address into the exported file.
+  This feature adds only the kind of sign-in and the name of the key. User Story 5 needs #771 to be merged.
+- The setting is turned on in `int` by a later change, after the second review.
+
+## Out of Scope
+
+- Servers inside a private network, a sign-in as the caller, and tools that change data
+  ([#170](https://github.com/PerfectThymeTech/allegro/issues/170)).
+- Client certificates, signed assertions, more than one key for a server, and a reminder before a key expires.
+- Checking who the caller is ([#731](https://github.com/PerfectThymeTech/allegro/issues/731), #761).
