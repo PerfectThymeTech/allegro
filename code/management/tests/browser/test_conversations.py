@@ -257,6 +257,24 @@ def test_an_editor_reads_the_summary_above_the_timeline(browser: Browser, host, 
         context.close()
 
 
+def test_an_editor_reads_down_the_reasons(browser: Browser, host):
+    context, page = signed_in(browser, host, target=PATH)
+    headings = page.get_by_role("grid", name="Conversations").get_by_role("columnheader")
+    try:
+        expect(headings.nth(0)).to_contain_text("Started")
+        expect(headings.nth(1)).to_have_text("Reason")
+        expect(headings.nth(2)).to_have_text("Channel")
+        reasons = rows(page).locator("td:nth-child(2)")
+        expect(reasons.nth(1)).to_have_text(SUMMARY["reason"])
+        expect(reasons.nth(2)).to_have_text("No summary")
+        page.set_viewport_size({"width": 320, "height": 800})
+        assert page.evaluate("document.documentElement.scrollWidth") <= 320
+        # The words of a reason stay whole; the table scrolls instead.
+        assert reasons.nth(1).bounding_box()["width"] >= 120
+    finally:
+        context.close()
+
+
 def test_a_long_panel_stays_within_reach_beside_the_table(browser: Browser, host):
     context, page = signed_in(browser, host, target=PATH)
     try:
@@ -276,6 +294,7 @@ def test_a_tester_sees_neither_a_summary_nor_that_there_could_be_one(browser: Br
         rows(page).nth(1).click()
         expect(panel(page).get_by_role("heading")).to_have_text(["Conversation"])
         expect(page.get_by_text("Events, timings and outcomes only.")).to_be_visible()
+        expect(page.get_by_role("columnheader", name="Reason")).to_have_count(0)
         expect(page.get_by_role("main")).not_to_contain_text("ummar")
         expect(page.get_by_role("main")).not_to_contain_text(SUMMARY["reason"])
     finally:

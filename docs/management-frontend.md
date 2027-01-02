@@ -1096,6 +1096,8 @@ results, or who called. Times are in the
   then every handover, tool call, interruption and failed turn in order. A refused handover and a failed or
   denied tool call say so in words. It doesn't update by itself; select the row again to read it
   again. A selection survives new rows while its conversation is still listed.
+- **Reason** says in at most five words why the person got in touch. Only editors have this column. It
+  says "No summary" for a conversation without a [summary](#conversation-summary).
 - <a id="conversation-summary"></a>**Summary**: a card above the timeline says in up to five lines why the
   person got in touch, the result, the next step, a question that stayed open and the mood at the end.
   A line without a value is missing. A model writes the summary, so it can be wrong, and the card says

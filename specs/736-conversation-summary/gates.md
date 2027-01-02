@@ -92,3 +92,4 @@ as a person's answer or approval.
 - 2027-01-02 — resumed: T007. The maintainer asked to go on with T007 to T012 and to add one row for the summary to the page on stored data once pull request 760 is on main; that is documentation of the approved behavior, so scope and gates are unchanged. Compared the issue, the approved design and the full diff: no new requirement or impact.
 - 2027-01-02 — T007 done: the scope is unchanged. The named check passes with 651 tests, the new voice tests pass ten times in a row, also beside other tests, and the quick check passes. Product code stands at 518 of 700 new lines
 - 2027-01-02 — T008 done, scope unchanged. T008 to T010 were built and tested together on one frontend build: 457 unit and contract tests and 123 browser tests pass. The card was looked at in light, with focus and at 320 px
+- 2027-01-02 — T009 done, scope unchanged. Tested together with T008; only an editor sees the column

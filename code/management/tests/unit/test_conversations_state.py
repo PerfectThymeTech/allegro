@@ -938,6 +938,29 @@ def test_only_an_editor_gets_the_summary_of_a_conversation(tab, caplog):
     assert SUMMARY["reason"] not in caplog.text
 
 
+def test_only_an_editor_gets_the_reasons_of_the_list(tab, caplog):
+    caplog.set_level(logging.DEBUG)
+    tab.records.items = [record(1, summary=SUMMARY), record(2)]
+
+    def read():
+        tab.go(LOAD)
+        return tab.state.summaries, [row.reason for row in tab.state.rows]
+
+    assert read() == (True, ["No summary", SUMMARY["reason"]])
+    browser = json.dumps(tab.state.dict(), default=str)
+    assert SUMMARY["result"] not in browser and SUMMARY["nextStep"] not in browser
+
+    # An editor turns into a tester while the list is read, then reads again.
+    check = Mock(side_effect=(True, False, False))
+    tab.services = dataclasses.replace(tab.services, authorize=check)
+    assert read() == (False, ["", ""])
+    tab.serve(tab.records)
+    tab.sign_in(TESTER)
+    assert read() == (False, ["", ""])
+    assert tab.records.asked == [True, True, False]
+    assert SUMMARY["reason"] not in json.dumps(tab.state.dict(), default=str) + caplog.text
+
+
 def test_a_detail_names_the_voice_and_opens_without_the_catalog(tab):
     def started(**values):
         tab.records.items = [record(1, **values)]

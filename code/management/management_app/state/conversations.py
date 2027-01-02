@@ -130,6 +130,8 @@ class Row:
     previous: str
     last: str
     agents: str
+    # Empty for a reader who may not see summaries.
+    reason: str
     # The last two names leave out others or may lack some.
     hides: bool
     incomplete: bool
@@ -172,7 +174,7 @@ def _visited(record: Document) -> list[str]:
     return list(dict.fromkeys(reversed(reached)))[::-1]
 
 
-def _row(record: Document, names: Names, key: str) -> Row:
+def _row(record: Document, names: Names, key: str, *, reasons: bool) -> Row:
     agents = [names.agents.get(agent, (names.unknown, "")) for agent in _visited(record)]
     shown = [agent for agent in agents if agent[1] not in {"welcome", "goodbye"}] or agents
     running = record["status"] == "active"
@@ -187,6 +189,7 @@ def _row(record: Document, names: Names, key: str) -> Row:
         previous=shown[-2][0] if len(shown) > 1 else "",
         last=shown[-1][0],
         agents=" › ".join(name for name, _ in agents),
+        reason=record.get("summary", {"reason": "No summary"})["reason"] if reasons else "",
         hides=len(agents) > len(shown[-2:]) or record["truncated"],
         incomplete=record["truncated"],
         outcome="Running" if running else OUTCOMES.get(record["outcome"], "Other"),
@@ -335,17 +338,18 @@ class ConversationsServices:
             params = {**query.period, **query.filters, "pageSize": str(size)}
             if cursor is not None:
                 params["continuationToken"] = cursor
-            answer = await records.list_records(params)
+            answer = await records.list_records(params, summaries=editor)
             items = answer["items"]
             names = await self._names_of(item["revision"]["id"] for item in items)
+            # The role can be lost while the rows are read.
+            reasons = self.authorize(sid, token) and editor
             rows = [
-                _row(item, names[item["revision"]["id"]], str(first + index))
+                _row(item, names[item["revision"]["id"]], str(first + index), reasons=reasons)
                 for index, item in enumerate(items)
             ]
-            # The role can be lost while the rows are read.
             return Page(
                 rows,
-                self.authorize(sid, token) and editor,
+                reasons,
                 [item["id"] for item in items],
                 answer["continuationToken"],
                 answer["potentiallyIncomplete"],
@@ -521,6 +525,7 @@ class ConversationsState(ConversationPanel, rx.State):
 
     def _add(self, page: Page) -> None:
         self.rows = [*self.rows, *page.rows]
+        self.summaries = self.summaries and page.summaries
         self._list(page.ids)
         self._cursor = page.cursor
         self.limited = page.cursor is not None and len(self.rows) >= MAX_ROWS
@@ -721,10 +726,10 @@ class ConversationsState(ConversationPanel, rx.State):
                 return None
             self.loading = self.off = False
             self.answered = True
-            self.summaries = page is not None and page.summaries
             if page is None:
                 self.failed = True
                 return None
+            self.summaries = page.summaries
             self._add(page)
             self._keep_selection()
             self.empty = empty

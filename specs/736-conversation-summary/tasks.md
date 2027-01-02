@@ -69,7 +69,7 @@ once. After each task, count the new lines of product code as in the plan, *Size
 
 **Independent test**: Open a list with and without summaries, as an editor and as a tester.
 
-- [ ] T009 [US2] Show the column "Reason" in the list (FR-007, FR-008) in `code/management/management_app/state/conversations.py` and `pages/conversations.py`
+- [X] T009 [US2] Show the column "Reason" in the list (FR-007, FR-008) in `code/management/management_app/state/conversations.py` and `pages/conversations.py`
   Field: data-model.md `Summary.reason`. A tester keeps the table of today.
   First extend `code/management/tests/unit/test_conversations_state.py` with rows with and without a summary for an editor and a tester, and an editor who loses the role while the list is read, and `code/management/tests/browser/test_conversations.py` with the column after "Started", "No summary", 320 px and a tester without the column. Expected failure: the column doesn't exist.
   Documents: `docs/management-frontend.md`, *Conversations*.
