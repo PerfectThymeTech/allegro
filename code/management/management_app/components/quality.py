@@ -8,8 +8,16 @@ from management_app.components.answer_limits import next_limits
 from management_app.components.answer_times import run_answers
 from management_app.components.caller_try import NOTE, STACK, record_choice
 from management_app.components.charts import sparkline
+from management_app.components.control_selection import Choice, segmented
 from management_app.components.controls import button
-from management_app.components.display import MeterSegment, card, card_grid, facts, meter
+from management_app.components.display import (
+    MeterSegment,
+    card,
+    card_grid,
+    facts,
+    meter,
+    section_label,
+)
 from management_app.components.icons import IconName, icon_tile
 from management_app.components.lab_recordings import delete_recordings
 from management_app.components.run_view import (
@@ -27,7 +35,13 @@ from management_app.components.run_view import (
 )
 from management_app.components.states import inline_notice
 from management_app.components.time_display import time_display
-from management_app.state.quality import FAILED_LIST, RESPONSE_TIME, RUN_BUTTON, QualityState
+from management_app.state.quality import (
+    AT_ONCE,
+    FAILED_LIST,
+    RESPONSE_TIME,
+    RUN_BUTTON,
+    QualityState,
+)
 from management_app.theme import var
 
 _ROW = {
@@ -296,6 +310,27 @@ def _origin() -> rx.Component:
     )
 
 
+def _calls_at_once() -> rx.Component:
+    name = "Calls at the same time"
+    return cast(
+        rx.Component,
+        rx.el.div(
+            section_label(name),
+            segmented(
+                name,
+                [Choice(number, number) for number in AT_ONCE],
+                cast(Any, QualityState.at_once).to_string(),
+                on_change=lambda number: cast(Any, QualityState.choose_at_once)(number),
+            ),
+            rx.el.p(
+                "Two calls take four of the five places, so one is left for a person.", style=NOTE
+            ),
+            style=STACK,
+            justify_items="start",
+        ),
+    )
+
+
 def _start_question() -> rx.Component:
     shown = cast(Any, QualityState.start)
     off = shown["off"].to(str)
@@ -321,6 +356,7 @@ def _start_question() -> rx.Component:
                     ),
                     rx.cond(off, inline_notice("warning", off)),
                     refusal(QualityState),
+                    rx.cond(shown["calls"], _calls_at_once()),
                     rx.cond(
                         QualityState.offers_recording,
                         record_choice(QualityState, "quality-record"),

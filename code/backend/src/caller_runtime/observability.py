@@ -210,7 +210,7 @@ UNCONFIRMED_SETS = frozenset({"live", "model", "live+model"})
 GOODBYES = frozenset({"delivered", "fallback", "not_delivered"})
 WAIT_REMARKS = frozenset(str(count) for count in range(11))
 # Closed, content-free fields per event; `bool` marks a yes/no field, `float` a number of
-# seconds from 0 to 600 (FR-018) and `int` a whole number of tokens.
+# seconds or percent from 0 to 600 (FR-018) and `int` a whole number.
 TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool] | type[float] | type[int]]] = {
     "evaluation.caller_voice": {
         "turns": float,
@@ -258,6 +258,13 @@ TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool] | type[float] | typ
         "request_seconds": float,
         "input_tokens": int,
         "cached_tokens": int,
+    },
+    "runtime.load": {
+        "conversations": int,
+        "processor_percent": float,
+        "processor_limit_known": bool,
+        "memory_mib": int,
+        "longest_delay_seconds": float,
     },
 }
 OPERATIONS = (
@@ -312,6 +319,7 @@ EVENTS = (
             "configuration",
             "history.store",
             "status.probe",
+            "runtime.load",
         }
     )
     | TEST_OPERATIONS

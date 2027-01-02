@@ -11,9 +11,11 @@ from management_app.components.icons import icon, icon_tile
 from management_app.components.states import error_state
 from management_app.pages.studio_inspector.manage_tools import manage_tools
 from management_app.pages.tools import INPUT
-from management_app.state.agent_tools import ADD_BUTTON, ADD_FILTER, CHECKING, PENDING
+from management_app.services.agent_tools import CHECKING
+from management_app.state.agent_tools import ADD_BUTTON, ADD_FILTER, PENDING
 from management_app.state.agent_tools import AgentToolsState as Tools
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
+from management_app.state.mcp_servers import McpServersState
 from management_app.theme import var
 
 LOADER_CODE = """
@@ -349,7 +351,7 @@ def tools_tab() -> rx.Component:
                     source=rx.Var.create(f"{_agent_id()}/{Editor.loaded_revision}"),
                     focus=Tools.focus,
                     on_open=Tools.close_tools,
-                    on_load=load,
+                    on_load=[load, McpServersState.check_servers],
                 ),
                 # One message for the whole tab. Each row shows its own chip.
                 rx.el.span(

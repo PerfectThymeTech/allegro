@@ -68,6 +68,30 @@ locals {
     for pair in setproduct(var.writer_principal_ids, keys(local.containers)) :
     "${pair[0]}/${pair[1]}" => { principal_id = pair[0], container = pair[1] }
   }
+
+  # A test stage that shares the account gets its own two containers and rights on them only.
+  shared_containers = { for pair in setproduct(keys(var.shared_with), ["tfstate", "tfplans"]) : "${pair[0]}/${pair[1]}" => pair }
+  shared_assignments = merge([
+    for key, pair in local.shared_containers : {
+      for id in var.shared_with[pair[0]] : "${key}/${id}" => { principal_id = id, container = key }
+    }
+  ]...)
+}
+
+resource "azurerm_storage_container" "shared" {
+  for_each = local.shared_containers
+
+  name                  = "${each.value[1]}-${each.value[0]}"
+  storage_account_id    = azurerm_storage_account.state.id
+  container_access_type = "private"
+}
+
+resource "azurerm_role_assignment" "shared" {
+  for_each = local.shared_assignments
+
+  scope                = azurerm_storage_container.shared[each.value.container].id
+  role_definition_name = "Storage Blob Data Contributor"
+  principal_id         = each.value.principal_id
 }
 
 resource "azurerm_role_assignment" "writer" {

@@ -20,7 +20,12 @@ from management_app.page_registry import V2
 from management_app.services.answer_times import judged_by
 from management_app.services.caller_runs import Estimate
 from management_app.services.evaluation_runs import PlannedCaller
-from management_app.services.quality_comparison import Comparison, EarlierTimes, LiveRun
+from management_app.services.quality_comparison import (
+    Comparison,
+    EarlierTimes,
+    LiveRun,
+    live_times,
+)
 from management_app.services.quality_runs import Parts, QualityOverview, Trend
 from management_app.services.run_reading import CallerConversation, Latest
 from management_app.services.run_summary import ConversationSummary, JudgeSummary, RunSummary
@@ -76,7 +81,7 @@ class Page:
             "live": seen(LIVE, result("passed", draft=False)),
         }
         self.slow: asyncio.Event | None = None
-        self.recordable, self.started = True, []
+        self.recordable, self.started, self.at_once = True, [], []
         self.call = CallerConversation("Caller 1", "gave_up", None, [], [])
 
     def service(self, wish):
@@ -96,8 +101,9 @@ class Page:
                     raise RuntimeError("made up")
                 return page.recordable
 
-            async def start(self, *_, record=False):
+            async def start(self, *_, record=False, at_once=1):
                 page.started.append(record)
+                page.at_once.append(at_once)
 
             async def conversation(self, *_):
                 return page.call
@@ -313,13 +319,14 @@ def test_the_numbers_of_the_live_version_wait_for_those_of_the_draft(opened, sco
     assert found == (["50%", "Live R13", "66%", ended] if scored else [None] * 4)
 
 
-def called(rate, time, turns=20, *, calls=True, stored=True, draft=True):
+def called(rate, time, turns=20, *, calls=True, stored=True, draft=True, at_once=None):
     """A run with this pass rate, and with calls that have this response time in ms."""
     latest = result(*["passed"] * rate, *["failed"] * (100 - rate), draft=draft)
     figures = RunFigures(pass_rate=rate, response_ms=time, voice_turns=turns) if stored else None
     call = {"simulated_caller": {"id": f"caller-{1:032x}", "version": 1}, "channel": "voice"}
     items = [CallerItem(position=0, state="finished", **call)] if calls else latest.run.items
-    return replace(latest, run=latest.run.model_copy(update={"items": items}), figures=figures)
+    run = latest.run.model_copy(update={"items": items, "calls_at_once": at_once})
+    return replace(latest, run=run, figures=figures)
 
 
 @pytest.mark.parametrize(
@@ -371,15 +378,15 @@ def test_the_numbers_are_compared_with_the_live_version_in_words(
     assert tuple(change.get("text") for change in found) == changes
 
 
-def test_a_run_without_calls_has_no_response_time(opened):
+def test_a_run_without_calls_has_no_response_time_and_no_number_of_calls(opened):
     opened.answers["draft"] = seen(latest=called(80, None, 0, calls=False))
     asyncio.run(opened.open())
-    assert opened.state.banner["response"] == ""
+    assert (opened.state.banner["response"], opened.state.banner["beside"]) == ("", "")
 
 
-def timed(handover, direct, untimed=0, estimated=0):
+def timed(handover, direct, untimed=0, estimated=0, **run):
     """A run with calls that kept the times of both groups."""
-    latest = called(80, 1200)
+    latest = called(80, 1200, **run)
     answers = RunAnswers(handover=handover, direct=direct, untimed=untimed, estimated=estimated)
     figures = latest.figures.model_copy(update={"answers": answers})
     return replace(latest, figures=figures, callers=[callers(1)[0].entry])
@@ -443,6 +450,66 @@ def test_the_page_names_the_run_that_the_times_are_compared_with(opened):
         ]
 
     asyncio.run(scenario())
+
+
+ONE, TWO = "1 call at a time", "2 calls at the same time"
+
+
+@pytest.mark.parametrize(
+    ("own", "other", "says", "said"),
+    [
+        (1, 1, ONE, None),
+        (2, 2, TWO, None),
+        (2, 1, TWO, ONE),
+        (1, 2, ONE, TWO),
+        # A run from before the choice held one call at a time.
+        (None, None, ONE, None),
+        (1, None, ONE, None),
+        (2, None, TWO, ONE),
+        (None, 2, ONE, TWO),
+    ],
+)
+def test_times_of_runs_with_different_numbers_of_calls_are_shown_and_not_compared(
+    opened, own, other, says, said
+):
+    slow = AnswerGroup(count=12, half_ms=4149, most_ms=8400, slowest=0, slowest_ms=9000)
+    fast, none = slow.model_copy(update={"half_ms": 3600}), AnswerGroup(count=0)
+    latest = timed(slow, none, at_once=own)
+    limits = judged_by(SUGGESTED, latest.figures.answers)
+    latest = replace(latest, summary=replace(latest.summary, limits=limits, applied=SUGGESTED))
+    live = timed(fast, none, draft=False, at_once=other)
+    live = replace(live, figures=live.figures.model_copy(update={"response_ms": 1100}))
+    comparison = Comparison("ready", LiveRun(live, []))
+    opened.answers["draft"] = replace(
+        seen(latest=latest, comparison=comparison),
+        earlier=live_times(comparison),
+        trend=Trend([70, 80], [1100, 1200]),
+    )
+    asyncio.run(opened.open())
+    state, banner = opened.state, opened.state.banner
+    assert banner["beside"] == says
+    [handover, _] = state.answer_rows
+    changes = [handover["half_change"], handover["most_change"], banner["response_change"]["text"]]
+    if said is None:
+        assert changes == ["0.5 s slower", "No change", "0.1 s higher, worse than Live R13"]
+        assert banner["live_response"] == "1.1 s"
+        assert state.answers_compared == "Compared with run 2 on R13."
+    else:
+        assert changes[:2] == [f"3.6 s with {said}", f"8.4 s with {said}"]
+        assert changes[2] == f"With {says}, so not compared with Live R13"
+        assert banner["live_response"] == f"1.1 s with {said}"
+        assert state.answers_compared == (
+            f"Run 2 on R13 held {said} and this run {says}. That alone can change the times, so "
+            "the page doesn't compare them."
+        )
+    # What doesn't depend on the number reads the same in every case.
+    assert (banner["title"], banner["rate"]) == ("Draft R14 fails the gate", "80%")
+    assert banner["rate_change"]["text"] == "No change"
+    assert [value["line_text"] for value in (banner["rate_line"], banner["response_line"])] == [
+        "Pass rate of the last runs: first 70%, last 80%, lowest 70%, highest 80%",
+        "Response time of the last runs: first 1.1 s, last 1.2 s, lowest 1.1 s, highest 1.2 s",
+    ]
+    assert state.answers_verdict["text"].startswith("Too slow: half of the answers with a handover")
 
 
 def test_a_group_without_an_answer_has_no_slowest_conversation(opened):
@@ -589,6 +656,39 @@ def test_the_choice_to_record_is_off_each_time_the_question_opens(opened):
         await ask(state)
         assert state.start["total"].startswith("2 conversations")
         assert state.start["calls"].startswith("2 calls")
+
+    asyncio.run(scenario())
+
+
+def test_the_number_of_calls_at_the_same_time_is_1_until_the_editor_chooses(opened):
+    async def scenario():
+        state = opened.state
+        parts = Parts([], [], 0, [], 0, Estimate(4, 1140, 0), voices=callers(3))
+        opened.answers["draft"] = replace(seen(), parts=parts)
+        await opened.open()
+        says = {}
+        for number in ("1", "2"):
+            state.act_on_run("start")
+            assert state.at_once == 1
+            state.choose_at_once(number)
+            says[state.at_once] = (state.start["total"], state.start["calls"])
+            # What the page doesn't offer changes nothing.
+            for other in ("0", "3", "", "two"):
+                state.choose_at_once(other)
+            assert state.at_once == int(number)
+            await QualityState.start_run.fn(state)
+        # The text conversation takes one minute of both totals.
+        assert says == {
+            1: ("4 conversations, up to about 19 min", "3 calls, at most 18 min."),
+            2: ("4 conversations, up to about 13 min", "3 calls, at most 12 min."),
+        }
+        assert opened.at_once == [1, 2]
+        # Closed without a start, and asked again.
+        state.act_on_run("start")
+        state.choose_at_once("2")
+        state.keep_waiting()
+        state.act_on_run("start")
+        assert state.at_once == 1
 
     asyncio.run(scenario())
 

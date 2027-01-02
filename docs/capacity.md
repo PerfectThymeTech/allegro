@@ -733,6 +733,15 @@ as the partition count grows. Check throttling, memory, model session quota and 
 cap under load.
 Recording adds no model requests or telephony allocation. Prices and deployed headroom are pending.
 
+## Load of the Runtime
+
+A simulated call takes two of the five places. A run with two calls at the same time takes four, so one
+is always left for a person. While conversations run, the runtime logs its processor time, its memory and
+the longest delay of its event loop every 30 seconds, as
+[`runtime.load`](runbooks/monitoring.md#load-of-the-runtime). Entries of both calls can have the same
+second. To see what more calls cost, [compare runs with one and two
+calls](runbooks/evaluation.md#compare-runs-with-one-and-two-calls-at-the-same-time).
+
 ## Current State
 
 Actual model cost per turn and per Live voice second, Cosmos RU demand, deployed instance and

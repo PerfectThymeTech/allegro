@@ -123,6 +123,27 @@ def test_projection_carries_the_model_of_an_agent_as_2_5_0(
     assert sum("model" in agent for agent in projection["agents"]) == 1
 
 
+def test_projection_carries_a_console_tool_without_address_and_person_as_2_7_0(
+    runtime_configuration_api, validator, console_graph
+):
+    from management_app.adapters.configuration_repository import publication
+
+    client, _identity, repository, _telemetry = runtime_configuration_api
+    repository.snapshot = publication(
+        validator, console_graph, actor="manager-fixture", previous=None, authority=None
+    )[0]
+    response = client.get(PATH, headers=RUNTIME)
+    projection = response.json()
+    assert projection["schemaVersion"] == "2.7.0"
+    (connection,) = projection["mcpConnections"]
+    (action,) = connection["reviewedCapabilityCatalog"]
+    assert not {"address", "credentialRef"} & connection.keys()
+    assert "allowed" not in action and action["description"] == "Search the docs"
+    assert action["inputSchema"]["properties"] == {"query": {"type": "string"}}
+    assert "docs.example.invalid" not in response.text
+    assert "editor-fixture" not in response.text
+
+
 def test_v2_runtime_projection_has_independent_hash_and_no_layout(runtime_configuration_api):
     from management_app.adapters.configuration_repository import graph_document
     from management_app.services.configuration_validation import encoded

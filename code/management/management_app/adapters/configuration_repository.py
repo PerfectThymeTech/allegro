@@ -33,6 +33,7 @@ from management_app.models.configuration import (
     ActiveConfiguration,
     ConfigurationRevision,
     RevisionDamaged,
+    VersionOrigin,
 )
 from management_app.models.permissions import (
     AUTHORITY_LIMIT,
@@ -629,6 +630,7 @@ class CosmosConfigurationRepository:
         actor_id: str,
         actor_name: str = "",
         note: str = "",
+        origin: VersionOrigin | None = None,
     ) -> Publication | None:
         if unmet := self._unmet():
             raise ConfigurationRejected(unmet)
@@ -647,6 +649,7 @@ class CosmosConfigurationRepository:
                         authority=authority,
                         actor_name=actor_name,
                         note=note,
+                        origin=origin,
                     )
                     operations: list[BatchOperation] = [
                         ("create", (snapshot,)),
@@ -1054,6 +1057,7 @@ class GuardedConfigurationRepository(CosmosConfigurationRepository):
         consume: Callable[[Document], list[BatchOperation]],
         actor_name: str = "",
         note: str = "",
+        origin: VersionOrigin | None = None,
         approved: bool = False,
         quality_refusal: str | None = NEEDS_DRAFT,
     ) -> Publication | None:
@@ -1064,7 +1068,12 @@ class GuardedConfigurationRepository(CosmosConfigurationRepository):
         quality = self._quality.set(quality_refusal)
         try:
             return await self.publish(
-                graph, if_match=if_match, actor_id=actor_id, actor_name=actor_name, note=note
+                graph,
+                if_match=if_match,
+                actor_id=actor_id,
+                actor_name=actor_name,
+                note=note,
+                origin=origin,
             )
         finally:
             self._quality.reset(quality)

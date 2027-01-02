@@ -54,6 +54,7 @@ variable "state" {
     storage_account_name = string
     state_retention_days = number
     writer_principal_ids = list(string)
+    shared_with          = optional(map(list(string)), {})
   })
 
   validation {
@@ -64,5 +65,22 @@ variable "state" {
   validation {
     condition     = var.state.state_retention_days >= 7 && var.state.state_retention_days <= 365
     error_message = "state.state_retention_days must be between 7 and 365."
+  }
+
+  validation {
+    condition     = length(var.state.shared_with) == 0 || (var.environment.name == "int" && length(setsubtract(keys(var.state.shared_with), ["dev", "tst"])) == 0)
+    error_message = "state.shared_with is allowed only for int and may name only dev and tst."
+  }
+
+  validation {
+    condition = alltrue([for ids in values(var.state.shared_with) : length(ids) > 0]) && alltrue([
+      for id in flatten(values(var.state.shared_with)) : can(regex("^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$", id))
+    ])
+    error_message = "state.shared_with needs at least one object ID (GUID) for each stage."
+  }
+
+  validation {
+    condition     = length(var.state.shared_with) == 0 || length(distinct([for id in flatten([values(var.state.shared_with), var.state.writer_principal_ids]) : lower(id)])) == length(flatten([values(var.state.shared_with), var.state.writer_principal_ids]))
+    error_message = "state.shared_with must not name an identity twice or a writer of this stage."
   }
 }

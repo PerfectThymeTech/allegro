@@ -22,7 +22,13 @@ import reflex as rx
 from fastapi import FastAPI
 from reflex.event import EventSpec
 
-from management_app.models.capabilities import ApprovedCapabilities
+from management_app.models.capabilities import (
+    ApprovedCapabilities,
+    allowed_action,
+    console_tool,
+    server_identifier,
+    stamp_allowed,
+)
 from management_app.models.configuration import SCHEMA_VERSION, GraphPosition
 from management_app.reflex_security import DraftEventGuard, ReflexEventGuard
 from management_app.services.agent_tools import choosable_actions, is_on
@@ -75,6 +81,8 @@ class EditorServices:
     v2: bool = False
     # The names of the destinations that calls can reach, never their addresses.
     destinations: frozenset[str] = frozenset()
+    # Whether editors can add MCP servers by their address (#723).
+    mcp_servers: bool = False
 
     async def request(
         self,
@@ -86,11 +94,12 @@ class EditorServices:
         etag: str | None = None,
         path: str = "/v2/configuration",
         headers: dict[str, str] | None = None,
+        seconds: float = 10,
     ) -> httpx.Response:
-        sent = self.guard.request_headers(sid, token, mutation=method == "PUT") | (headers or {})
+        sent = self.guard.request_headers(sid, token, mutation=method != "GET") | (headers or {})
         if etag is not None:
             sent["If-Match"] = etag
-        async with asyncio.timeout(10):
+        async with asyncio.timeout(seconds):
             async with httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=self.api),
                 base_url=self.guard.identity.policy.origin,
@@ -106,7 +115,7 @@ class EditorDraft:
     errors: dict[str, str] = field(default_factory=dict)
     conflict: bool = False
     labels: dict[str, str] = field(default_factory=dict, repr=False)
-    reviewed: ApprovedCapabilities = field(default_factory=ApprovedCapabilities, repr=False)
+    listed: ApprovedCapabilities = field(default_factory=ApprovedCapabilities, repr=False)
     v2: bool = False
     _identity: str = field(default_factory=lambda: uuid4().hex, init=False, repr=False)
 
@@ -131,12 +140,17 @@ class EditorDraft:
             graph,
             etag,
             labels={agent["agentId"]: agent["name"] for agent in revision["agents"]},
-            reviewed=reviewed if reviewed is not None else ApprovedCapabilities(),
+            listed=reviewed if reviewed is not None else ApprovedCapabilities(),
             v2=v2,
         )
 
     def changes(self, base: Document, *, actor: str, now: datetime) -> list[Change]:
         return compare(base | {"conversationSettings": {}}, self.graph, actor=actor, now=now)
+
+    @property
+    def reviewed(self) -> ApprovedCapabilities:
+        """The program's list and the servers that editors added to this draft."""
+        return self.listed.including(self.graph)
 
     def _agent(self, identifier: str) -> Document:
         agents: list[Document] = self.graph["agents"]
@@ -456,6 +470,39 @@ class EditorDraft:
         item["enabled"] = False
         self.graph["tools"].append(item)
 
+    def save_server(self, name: str, address: str, offers: list[Document]) -> None:
+        """Add a server from the console, or replace what is allowed on one that is there."""
+        identifier = server_identifier(address)
+        fixed = {"connectionId": identifier, "approvedEndpointRef": identifier, "address": address}
+        rows = {row["connectionId"]: row for row in self.graph["mcpConnections"]}
+        connection = rows.get(identifier, {"name": name, "enabled": True}) | fixed
+        connection["reviewedCapabilityCatalog"] = [
+            allowed_action(
+                offer["name"],
+                offer["inputSchema"],
+                {"description": offer["description"]}
+                | ({"readOnly": True} if offer["mark"] == "reads" else {}),
+            )
+            for offer in offers
+        ]
+        # Only for this page. The console's server records the editor and the time when it saves.
+        stamp_allowed({"mcpConnections": [connection]}, (), "console")
+        new = [console_tool(connection, item) for item in connection["reviewedCapabilityCatalog"]]
+        tools = {row["toolId"]: row for row in self.graph["tools"]}
+        gone = {key for key, row in tools.items() if row["mcpConnectionId"] == identifier}
+        gone -= {tool["toolId"] for tool in new}
+        for tool in new:
+            before = tools.get(tool["toolId"], tool)
+            tools[tool["toolId"]] = tool | {key: before[key] for key in ("name", "enabled")}
+        if len(tools) - len(gone) > TOOL_LIMIT:
+            raise ValueError("too_many_tools")
+        self.graph["mcpConnections"] = list((rows | {identifier: connection}).values())
+        self.graph["tools"] = [row for key, row in tools.items() if key not in gone]
+        for agent in self.graph["agents"]:
+            agent["capabilityAssignments"] = [
+                item for item in agent["capabilityAssignments"] if item["toolId"] not in gone
+            ]
+
     def edit_tool(self, identifier: str, name: str, value: str | bool) -> None:
         self.reviewed.tool(identifier)
         if name not in {"name", "description", "enabled"}:
@@ -589,7 +636,7 @@ class EditorDraft:
         }
 
     def committed(self, revision: Document, etag: str) -> None:
-        accepted = self.from_revision(revision, etag, reviewed=self.reviewed, v2=self.v2)
+        accepted = self.from_revision(revision, etag, reviewed=self.listed, v2=self.v2)
         self.graph, self.etag, self.labels = accepted.graph, accepted.etag, accepted.labels
         self.errors.clear()
         self.conflict = False

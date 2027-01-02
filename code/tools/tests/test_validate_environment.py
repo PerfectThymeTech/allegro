@@ -904,6 +904,229 @@ def test_second_environment_with_distinct_names_and_capture_off_is_valid(base, d
     assert validator.validate(None, base=base).errors == []
 
 
+ZONES = "bootstrap.shared_private_dns_resource_group_id"
+IDENTITY = "00000000-0000-4000-8000-0000000000b1"
+
+
+def put(data: dict, path: str, value) -> None:
+    *parents, last = path.split(".")
+    for part in parents:
+        data = data[part]
+    if value is KeyError:
+        del data[last]
+    else:
+        data[last] = value
+
+
+@pytest.fixture
+def sharing_dev(base, distinct_dev):
+    """Like distinct_dev, but with the state account and the zones of int."""
+    data, owner = distinct_dev, read(base)
+    data["state"] = {
+        "shared_from": "int",
+        "resource_group_name": owner["state"]["resource_group_name"],
+        "storage_account_name": owner["state"]["storage_account_name"],
+    }
+    data["bootstrap"]["shared_private_dns_resource_group_id"] = (
+        f"/subscriptions/{owner['environment']['subscription_id']}"
+        f"/resourceGroups/{owner['bootstrap']['resource_group_name']}"
+    )
+    write(base, data, "dev")
+    (base / "dev/state.azurerm.tfbackend.json").unlink()
+    for deployment in ("bootstrap", "app_environment"):
+        change_backend(
+            base, deployment, storage_account_name=owner["state"]["storage_account_name"]
+        )
+        change_backend(base, deployment, container_name="tfstate-dev")
+    return data
+
+
+def change_backend(base: Path, deployment: str, **values) -> None:
+    path = base / "dev" / f"{deployment}.azurerm.tfbackend.json"
+    path.write_text(json.dumps(json.loads(path.read_text()) | values))
+
+
+def test_a_test_stage_shares_the_account_and_the_zones_of_int(base, sharing_dev):
+    mutate(base, "state.shared_with", {"dev": [IDENTITY]})
+    assert validator.validate(None, base=base).errors == []
+    assert problems(base, "dev") == set()
+
+
+def test_a_test_stage_shares_only_the_account(base, sharing_dev):
+    put(sharing_dev, ZONES, KeyError)
+    write(base, sharing_dev, "dev")
+    assert validator.validate(None, base=base).errors == []
+
+
+def test_a_test_stage_shares_only_the_zones(base, distinct_dev):
+    owner = read(base)
+    group = owner["bootstrap"]["resource_group_name"]
+    subscription = owner["environment"]["subscription_id"]
+    put(distinct_dev, ZONES, f"/subscriptions/{subscription}/resourceGroups/{group}")
+    write(base, distinct_dev, "dev")
+    assert validator.validate(None, base=base).errors == []
+
+
+@pytest.mark.parametrize(
+    "path,value,problem",
+    [
+        ("state.shared_from", "prd", "invalid_format"),
+        ("state.shared_from", "dev", "invalid_format"),
+        ("state.shared_from", None, "invalid_format"),
+        ("state.storage_account_name", "callerdevstate0001", "invalid_format"),
+        ("state.storage_account_name", KeyError, "missing"),
+        ("state.resource_group_name", "rg-other", "invalid_format"),
+        ("state.state_retention_days", 30, "unknown_key"),
+        ("state.writer_principal_ids", [IDENTITY], "unknown_key"),
+        ("state.shared_with", {"tst": [IDENTITY]}, "unknown_key"),
+        (ZONES, "/subscriptions/00000000-0000-4000-8000-0000000000aa/resourceGroups/rg", None),
+        (ZONES, "rg-caller-int-network", None),
+        (ZONES, None, None),
+    ],
+)
+def test_other_sharing_of_a_test_stage_is_refused(base, sharing_dev, path, value, problem):
+    put(sharing_dev, path, value)
+    write(base, sharing_dev, "dev")
+    assert (path, problem or "invalid_format") in problems(base, "dev")
+
+
+def test_a_sharing_stage_uses_its_own_container_and_has_no_state_root(base, sharing_dev):
+    for container in ("tfstate", "tfstate-tst"):
+        change_backend(base, "bootstrap", container_name=container)
+        assert problems(base, "dev") == {("container_name", "invalid_format")}
+    change_backend(base, "bootstrap", container_name="tfstate-dev")
+    shutil.copy(base / "int/state.azurerm.tfbackend.json", base / "dev")
+    report = validator.validate("dev", base=base)
+    assert [(Path(e["file"]).name, e["problem"]) for e in report.errors] == [
+        ("state.azurerm.tfbackend.json", "unknown_key")
+    ]
+
+
+@pytest.mark.parametrize("name", ["int", "prd"])
+def test_int_and_production_share_nothing_from_another_stage(base, sharing_dev, name):
+    if name == "int":
+        mutate(base, "state.shared_from", "int")
+        mutate(base, ZONES, sharing_dev["bootstrap"]["shared_private_dns_resource_group_id"])
+    else:
+        (base / "dev").rename(base / "prd")
+        (base / "prd/dev.tfvars.json").rename(base / "prd/prd.tfvars.json")
+        sharing_dev["environment"]["name"] = "prd"
+        write(base, sharing_dev, "prd")
+    found = problems(base, name)
+    assert {("state.shared_from", "invalid_format"), (ZONES, "invalid_format")} <= found
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        {"prd": [IDENTITY]},
+        {"int": [IDENTITY]},
+        {"tst": []},
+        {"tst": ["id-caller-tst-deploy"]},
+        {"tst": [7]},
+        {"tst": IDENTITY},
+        {"tst": [IDENTITY, IDENTITY]},
+        {"dev": [IDENTITY], "tst": [IDENTITY.upper()]},
+        {"tst": ["the writer of int"]},
+        [IDENTITY],
+        None,
+    ],
+)
+def test_int_names_only_test_stages_with_identities_of_their_own(base, value):
+    if value == {"tst": ["the writer of int"]}:
+        value = {"tst": [read(base)["state"]["writer_principal_ids"][0].upper()]}
+    mutate(base, "state.shared_with", value)
+    assert problems(base) == {("state.shared_with", "invalid_format")}
+
+
+def test_only_int_names_stages_that_share_its_account(base, distinct_dev):
+    put(distinct_dev, "state.shared_with", {"tst": [IDENTITY]})
+    write(base, distinct_dev, "dev")
+    assert problems(base, "dev") == {("state.shared_with", "invalid_format")}
+
+
+def test_the_same_account_without_shared_from_stays_a_clash(base, sharing_dev):
+    sharing_dev["state"] = read(base)["state"]
+    write(base, sharing_dev, "dev")
+    assert ("state.storage_account_name", "duplicate_across_environments") in problems(base, "dev")
+
+
+@pytest.mark.parametrize("value", [None, "text", 7, ["list"]])
+@pytest.mark.parametrize("name", ["int", "dev"])
+def test_a_state_that_is_no_object_is_missing(base, sharing_dev, name, value):
+    data = read(base, name)
+    data["state"] = value
+    write(base, data, name)
+    for field in ("resource_group_name", "storage_account_name", "writer_principal_ids"):
+        assert (f"state.{field}", "missing") in problems(base, name)
+
+
+def test_a_file_without_state_names_it(base, sharing_dev):
+    for name in ("int", "dev"):
+        data = read(base, name)
+        del data["state"]
+        write(base, data, name)
+        assert ("state", "missing") in problems(base, name)
+
+
+@pytest.mark.parametrize("writers", [None, IDENTITY, 7])
+def test_writers_that_are_no_list_are_reported_beside_shared_with(base, writers):
+    mutate(base, "state.shared_with", {"tst": [IDENTITY]})
+    mutate(base, "state.writer_principal_ids", writers)
+    assert problems(base) == {("state.writer_principal_ids", "invalid_format")}
+
+
+def test_no_real_stage_shares_yet():
+    assert validator.validate().errors == []
+    for path in validator.ENVIRONMENTS.glob("*/*.tfvars.json"):
+        data = json.loads(path.read_text())
+        assert not {"shared_from", "shared_with"} & data["state"].keys()
+        assert "shared_private_dns_resource_group_id" not in data["bootstrap"]
+
+
+EXAMPLE = validator.ENVIRONMENTS.parent / "examples/tst"
+
+
+@pytest.fixture
+def with_example(tmp_path):
+    """The real environments with the example beside them."""
+    shutil.copytree(validator.ENVIRONMENTS, tmp_path / "environments")
+    shutil.copytree(EXAMPLE, tmp_path / "environments/tst")
+    return tmp_path / "environments"
+
+
+def test_the_example_of_a_new_stage_is_valid_beside_the_real_ones(with_example):
+    assert validator.validate(None, base=with_example).errors == []
+    assert validator.validate("tst", base=with_example).errors == []
+    data = read(with_example, "tst")
+    data["state"]["storage_account_name"] = "callertststate0001"
+    write(with_example, data, "tst")
+    assert ("state.storage_account_name", "invalid_format") in problems(with_example, "tst")
+
+
+def test_the_example_is_no_real_stage_and_names_only_the_shared_resources_of_int():
+    assert not (validator.ENVIRONMENTS / "tst").exists()
+    owner = json.loads((INT / "int.tfvars.json").read_text())
+    subscription = owner["environment"]["subscription_id"].lower()
+    for path in EXAMPLE.iterdir():
+        text = path.read_text()
+        if path.name == "tst.tfvars.json":
+            zones = json.loads(text)["bootstrap"]["shared_private_dns_resource_group_id"]
+            assert subscription in zones
+            text = text.replace(zones, "")
+        real = {found.lower() for found in validator.GUID.findall(json.dumps(owner))}
+        assert len(real) > 5
+        assert not real & {found.lower() for found in validator.GUID.findall(text)}
+
+
+def test_the_example_keeps_the_features_of_int_and_public_access_off():
+    data = json.loads((EXAMPLE / "tst.tfvars.json").read_text())
+    assert data["environment"]["public_access"] == {"enabled": False, "allowed_cidrs": []}
+    app = data["app_environment"]
+    assert not {"evaluation", "recordings", "synthetic_evaluation"} & app.keys()
+    assert not {"management_shell", "shell_v2", "quality_gate_required"} & app["application"].keys()
+
+
 def test_evaluation_rejects_non_int_selection(base, distinct_dev):
     data = distinct_dev
     data["app_environment"]["evaluation"] = {"storage_account": "callerdevtest"}

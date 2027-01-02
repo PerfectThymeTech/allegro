@@ -9,8 +9,8 @@ recover. The deployments are described in [Environments](../environments.md) and
 
 | Item | Detail |
 |------|--------|
-| Storage account | One per environment, in its own resource group, created by the `state-backend` module |
-| Containers | `tfstate` holds one blob per root, `tfplans` holds saved plans and their review artifacts. Both are private |
+| Storage account | One per environment, in its own resource group, created by the `state-backend` module. A test stage can use the account of `int` instead ([Stages](../stages.md)) |
+| Containers | `tfstate` holds one blob per root, `tfplans` holds saved plans and their review artifacts. Both are private. A stage that shares has its own two, `tfstate-<env>` and `tfplans-<env>` |
 | Keys | `<env>/state.tfstate`, `<env>/bootstrap.tfstate`, `<env>/app_environment.tfstate`; the key comes from each root's backend file, never from code |
 | Redundancy and recovery | Geo-redundant storage, blob versioning, and soft delete of blobs and containers for `state.state_retention_days` |
 | Protection | A `CanNotDelete` lock on the account; remove it deliberately before any deletion |
@@ -22,6 +22,8 @@ Azure role only (`Storage Blob Data Contributor` for the deployment identity, pe
 accepted finding of the Terraform security scan and is annotated beside the resource.
 
 ## First creation
+
+Not for a stage that shares the account of `int`: [State account and rights](../stages.md#6-state-account-and-rights).
 
 The state account cannot hold its own first state, so `state-create` creates it once, run locally by an
 engineer who is signed in with the Azure CLI. It is the only operation allowed to use local state.

@@ -948,6 +948,7 @@ def test_draft_response_is_not_retained_when_authorization_ends_during_an_await(
         guard=SimpleNamespace(authorize=lambda sid, token: guard.authorize("sid", "tab")),
         v2=False,
         reviewed=None,
+        mcp_servers=False,
     )
     draft_state = DraftState(_reflex_internal_init=True)
     editor = SimpleNamespace(dirty=False, busy=False)

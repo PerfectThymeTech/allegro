@@ -1,6 +1,7 @@
 """Validates the per-environment configuration files before any resource is touched.
 
-Each directory under `code/infra/environments/` holds one variable file and three backend files.
+Each directory under `code/infra/environments/` holds one variable file and three backend files. A
+test stage that shares the state account of `int` has no backend file for the `state` root.
 Findings are printed as one JSON line each on standard error, naming the file, the setting and a
 stable problem code. A finding never contains the offending value. Open source ranges only warn.
 """
@@ -17,6 +18,11 @@ ROOT = Path(__file__).resolve().parents[3]
 ENVIRONMENTS = ROOT / "code/infra/environments"
 ENVIRONMENT_NAMES = ("int", "dev", "tst", "prd")
 DEPLOYMENTS = ("state", "bootstrap", "app_environment")
+# Test stages can share the state account and the private DNS zones of one stage, production can't.
+SHARED_OWNER = "int"
+SHARING_STAGES = ("dev", "tst")
+SHARED_STATE_FIELDS = ("shared_from", "resource_group_name", "storage_account_name")
+SHARED_ZONES = "shared_private_dns_resource_group_id"
 TOP_LEVEL = ("environment", "state", "bootstrap", "app_environment")
 GUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 STORAGE_NAME = re.compile(r"[a-z0-9]{3,24}")
@@ -208,7 +214,40 @@ def check_environment(data: dict[str, Any], name: str, report: Report, file: str
             report.warning(file, setting, "open_range")
 
 
-def check_state(data: dict[str, Any], report: Report, file: str) -> None:
+def shares_state(variables: dict[str, Any] | None) -> bool:
+    state = (variables or {}).get("state")
+    return isinstance(state, dict) and "shared_from" in state
+
+
+def valid_shared_with(value: Any, writers: Any) -> bool:
+    if not isinstance(value, dict) or not value.keys() <= set(SHARING_STAGES):
+        return False
+    if not all(isinstance(identities, list) and identities for identities in value.values()):
+        return False
+    named = [identity for identities in value.values() for identity in identities]
+    if not all(isinstance(identity, str) and GUID.fullmatch(identity) for identity in named):
+        return False
+    known = [str(writer) for writer in writers] if isinstance(writers, list) else []
+    return len({identity.lower() for identity in named + known}) == len(named) + len(
+        {writer.lower() for writer in known}
+    )
+
+
+def check_state(data: dict[str, Any], name: str, report: Report, file: str) -> None:
+    state = data["state"]
+    if shares_state(data):
+        for key in state:
+            if key not in SHARED_STATE_FIELDS:
+                report.error(file, f"state.{key}", "unknown_key")
+        if name not in SHARING_STAGES or state["shared_from"] != SHARED_OWNER:
+            report.error(file, "state.shared_from", "invalid_format")
+        get(data, "state.resource_group_name", report, file)
+        get(data, "state.storage_account_name", report, file)
+        return
+    if isinstance(state, dict) and "shared_with" in state:
+        writers = state.get("writer_principal_ids")
+        if name != SHARED_OWNER or not valid_shared_with(state["shared_with"], writers):
+            report.error(file, "state.shared_with", "invalid_format")
     get(data, "state.resource_group_name", report, file)
     account = get(data, "state.storage_account_name", report, file)
     if account is not None and not STORAGE_NAME.fullmatch(account):
@@ -504,7 +543,7 @@ def check_variable_file(directory: Path, name: str, report: Report) -> dict[str,
         return data
     scan_secrets(data, "", report, file)
     check_environment(data, name, report, file)
-    check_state(data, report, file)
+    check_state(data, name, report, file)
     check_bootstrap(data, report, file)
     check_app_environment(data, report, file)
     return data
@@ -534,7 +573,7 @@ def check_backend(
             report.error(file, field, "missing")
         elif variables is not None and value != state.get(field):
             report.error(file, field, "invalid_format")
-    if data.get("container_name") != "tfstate":
+    if data.get("container_name") != (f"tfstate-{name}" if shares_state(variables) else "tfstate"):
         report.error(file, "container_name", "invalid_format")
     if data.get("key") != f"{name}/{deployment}.tfstate":
         report.error(file, "key", "invalid_format")
@@ -546,7 +585,9 @@ def check_backend(
 
 def check_directory(directory: Path, report: Report) -> dict[str, Any]:
     name = directory.name
-    expected = {f"{name}.tfvars.json"} | {f"{d}.azurerm.tfbackend.json" for d in DEPLOYMENTS}
+    variables = check_variable_file(directory, name, report)
+    deployments = DEPLOYMENTS[1:] if shares_state(variables) else DEPLOYMENTS
+    expected = {f"{name}.tfvars.json"} | {f"{d}.azurerm.tfbackend.json" for d in deployments}
     present = {entry.name for entry in directory.iterdir()} if directory.is_dir() else set()
     for missing in sorted(expected - present):
         report.error(relative(directory / missing), "$", "missing")
@@ -554,9 +595,8 @@ def check_directory(directory: Path, report: Report) -> dict[str, Any]:
         report.error(relative(directory / extra), "$", "unknown_key")
     if name not in ENVIRONMENT_NAMES:
         report.error(relative(directory), "environment.name", "invalid_format")
-    variables = check_variable_file(directory, name, report)
     keys: dict[str, str] = {}
-    for deployment in DEPLOYMENTS:
+    for deployment in deployments:
         backend = check_backend(directory, name, deployment, variables, report)
         if backend is not None and isinstance(backend.get("key"), str):
             keys[deployment] = backend["key"]
@@ -590,7 +630,35 @@ def global_values(variables: dict[str, Any] | None) -> dict[str, str]:
             node = node.get(part) if isinstance(node, dict) else None
         if isinstance(node, str):
             values[setting] = node.lower()
+    if shares_state(variables):
+        values.pop("state.storage_account_name", None)
     return values
+
+
+def check_sharing(results: dict[str, dict[str, Any]], selected: list[str], report: Report) -> None:
+    """Shared values must name the resources of the owner, so a typo can't reach another account."""
+
+    def text(variables: dict[str, Any] | None, section: str, field: str) -> Any:
+        node = (variables or {}).get(section)
+        return node.get(field) if isinstance(node, dict) else None
+
+    owner = results.get(SHARED_OWNER, {}).get("variables")
+    zones = (
+        f"/subscriptions/{text(owner, 'environment', 'subscription_id')}"
+        f"/resourceGroups/{text(owner, 'bootstrap', 'resource_group_name')}"
+    )
+    for env in (name for name in results if name in selected):
+        variables = results[env]["variables"]
+        file = relative(ENVIRONMENTS / env / f"{env}.tfvars.json")
+        if shares_state(variables):
+            for field in SHARED_STATE_FIELDS[1:]:
+                value = text(variables, "state", field)
+                if value is not None and value != text(owner, "state", field):
+                    report.error(file, f"state.{field}", "invalid_format")
+        bootstrap = (variables or {}).get("bootstrap")
+        if isinstance(bootstrap, dict) and SHARED_ZONES in bootstrap:
+            if env not in SHARING_STAGES or bootstrap[SHARED_ZONES] != zones:
+                report.error(file, f"bootstrap.{SHARED_ZONES}", "invalid_format")
 
 
 def check_uniqueness(
@@ -629,7 +697,9 @@ def validate(selected: str | None = None, base: Path | None = None) -> Report:
     for directory in directories:
         if directory.name not in results:
             check_directory(directory, report)
-    check_uniqueness(results, [d.name for d in directories], report)
+    names = [d.name for d in directories]
+    check_sharing(results, names, report)
+    check_uniqueness(results, names, report)
     return report
 
 

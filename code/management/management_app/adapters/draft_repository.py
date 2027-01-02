@@ -45,6 +45,7 @@ from management_app.services.release_approval import (
     ended_operation,
     requested,
 )
+from management_app.services.version_file import DraftOrigin
 
 VIEW_SECONDS = 900
 OVERLAP_SCAN_LIMIT = 1024
@@ -71,6 +72,7 @@ class StoredDraft(ConfigurationModel):
     expires: datetime
     ttl: int = Field(gt=0)
     approval: Approval | None = None
+    origin: DraftOrigin | None = None
     etag: str = Field(alias="_etag", pattern=r'^"[^"]+"$')
 
     @property
@@ -108,6 +110,7 @@ class DraftView:
     owner_tag: str | None
     version: str
     approval: Approval | None = None
+    origin: DraftOrigin | None = None
 
     @property
     def approved(self) -> bool:
@@ -338,6 +341,7 @@ class DraftRepository:
             owner_tag,
             self._version(key, owner_tag, stored.etag, int(now)),
             stored.approval,
+            stored.origin,
         )
 
     async def pending(self, scope: DraftScope, limit: int) -> tuple[list[str], bool]:
@@ -638,6 +642,7 @@ class DraftRepository:
                 marker_tag=view.marker_tag,
                 consume=consume,
                 note=note,
+                origin=view.origin.version(view.graph) if view.origin else None,
                 approved=view.approved,
                 quality_refusal=quality_refusal,
             )
@@ -663,7 +668,9 @@ class DraftRepository:
         view: DraftView,
         graph: Document,
         operation: str,
-        action: Literal["draft.save", "draft.discard", "draft.update", "draft.load"],
+        action: Literal[
+            "draft.save", "draft.discard", "draft.update", "draft.load", "draft.import"
+        ],
         *,
         recheck: Callable[[DraftScope], None] | None = None,
         whole: bool = False,
@@ -696,9 +703,11 @@ class DraftRepository:
         draft_id = view.draft_id or uuid4().hex
         approval, lost = view.approval, None
         if view.approval is not None and not whole:
+            content = content_digest(draft_id, view.base["id"], view.base_etag, graph)
             approval = after_change(
                 view.approval,
-                content_digest(draft_id, view.base["id"], view.base_etag, graph),
+                # An import always ends it, also with the same content.
+                "" if action == "draft.import" else content,
                 updated=action == "draft.update",
             )
             if approval.state != view.approval.state:
@@ -737,6 +746,8 @@ class DraftRepository:
             }
             if approval is not None:
                 item["approval"] = approval.document()
+            if view.origin is not None:
+                item["origin"] = view.origin.model_dump(mode="json", by_alias=True)
             if len(encoded(item)) + 256 > SNAPSHOT_LIMIT:
                 raise ValueError("draft_too_large")
         operations.extend(self._mutation(view, receipt, item))

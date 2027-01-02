@@ -55,11 +55,18 @@ variable "bootstrap" {
     address_space                = string
     container_apps_subnet_cidr   = string
     private_endpoint_subnet_cidr = string
+    # Resource group that holds the zones of int (#747); absent creates own zones.
+    shared_private_dns_resource_group_id = optional(string)
   })
 
   validation {
     condition     = can(cidrhost(var.bootstrap.address_space, 0))
     error_message = "bootstrap.address_space must be a valid CIDR."
+  }
+
+  validation {
+    condition     = can(regex("^(10\\.[0-9.]+/([89]|[12][0-9]|3[0-2])|172\\.(1[6-9]|2[0-9]|3[01])\\.[0-9.]+/(1[2-9]|2[0-9]|3[0-2])|192\\.168\\.[0-9.]+/(1[6-9]|2[0-9]|3[0-2]))$", var.bootstrap.address_space))
+    error_message = "bootstrap.address_space must be a private range, because the check of MCP servers takes public addresses for outside ones."
   }
 
   validation {
@@ -70,5 +77,12 @@ variable "bootstrap" {
   validation {
     condition     = can(cidrhost(var.bootstrap.private_endpoint_subnet_cidr, 0))
     error_message = "bootstrap.private_endpoint_subnet_cidr must be a valid CIDR."
+  }
+
+  validation {
+    condition = var.bootstrap.shared_private_dns_resource_group_id == null ? true : (
+      contains(["dev", "tst"], var.environment.name) && can(regex("^/subscriptions/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/resourceGroups/[A-Za-z0-9_().-]{1,90}$", var.bootstrap.shared_private_dns_resource_group_id))
+    )
+    error_message = "bootstrap.shared_private_dns_resource_group_id must be a resource group ID and is allowed only for dev and tst."
   }
 }

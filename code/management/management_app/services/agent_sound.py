@@ -11,13 +11,14 @@ from contextlib import contextmanager
 from typing import Final, Literal
 
 from management_app.adapters.caller_voice_client import AUDIBLE_PEAK, audible, samples_of
+from management_app.models.evaluation_runs import CALLS_AT_ONCE
 from management_app.services.voice_conversation import Listeners
 
 # The model hears 16,000 samples a second. A call has 24,000.
 STEP: Final = 640
 LIMIT: Final = 10 * 60 * 50 * STEP
 WAIT_SECONDS: Final = 10 * 60
-WAITING_CALLS: Final = 3
+WAITING_CALLS: Final = 3 * CALLS_AT_ONCE
 
 Key = tuple[int, int]
 Unheard = Literal["call_too_long", "agent_silent"]
@@ -82,7 +83,7 @@ class _Waiting:
 
 
 class Sounds:
-    """The sounds that wait for a judge, by run and position. At most three have any."""
+    """The sounds that wait for a judge, by run and position. `WAITING_CALLS` limits them."""
 
     def __init__(self) -> None:
         self._waiting: dict[Key, _Waiting] = {}
