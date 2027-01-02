@@ -814,6 +814,10 @@ backend on a text model) do the reasoning, tool calls and handovers. Text conver
 working agents only. A call has one GPT-Live session from start to end: agents hand over to each
 other behind it, and the session, its generation and its audio path stay as they are.
 
+If GPT-Live refuses the start of a call, the runtime makes a second attempt with the same voice model
+and, if the environment has another one, a third attempt with that model. All attempts share the 10
+seconds of the start, and a call keeps the voice model it began with.
+
 ```mermaid
 flowchart LR
     subgraph Settings["Published configuration (schema 2.6.0)"]

@@ -20,6 +20,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
+from itertools import pairwise
 from typing import Any, Protocol, cast
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -115,7 +116,7 @@ class GptLiveProtocol:
         ):
             raise ValueError("invalid_live_configuration")
         self._instructions, self._voice = instructions, voice
-        self._deployment, self._model = deployment, model
+        self._deployment, self.model = deployment, model
         self.provider_session_id: str | None = None
         self.voice_seconds = 0.0
         self.closed = False
@@ -251,7 +252,7 @@ class GptLiveProtocol:
                         if key not in {"model", "audio"}
                     )
                     # Foundry doesn't document which of the two names it returns.
-                    or session["model"] not in (self._deployment, self._model)
+                    or session["model"] not in (self._deployment, self.model)
                     or audio["output"] != expected["audio"]["output"]
                     or audio.get("format", PCM_FORMAT) != PCM_FORMAT
                     or session.get("status", "active") != "active"
@@ -419,6 +420,15 @@ async def sdk_socket(base_url: str, *, token: str, **options: Any) -> LiveSocket
     return _SdkSocket(client, connection)
 
 
+@dataclass(frozen=True)
+class LiveVoice:
+    """A voice model that can begin a call, and the instructions in its words."""
+
+    deployment: str
+    model: LiveModel
+    instructions: str
+
+
 @dataclass
 class _Attempt:
     """One attempt to start a session, and how far it got."""
@@ -504,6 +514,7 @@ class GptLiveAdapter:
         except ValueError, TypeError:
             raise ValueError("invalid_live_binding") from None
         self._url = "https://" + (parts.netloc or "") + "/openai/v1"
+        self._endpoint = endpoint.rstrip("/")
         self._credential, self.admission, self.utc_now = credential, admission, utc_now
         self._voice, self._factory = voice, socket_factory
         self._deployment, self._model = deployment, model
@@ -515,12 +526,14 @@ class GptLiveAdapter:
         self._closed = False
         self._logger = logging.getLogger("caller-runtime.live.transport")
         self._logger.disabled = True
-        self.binding_hash = hashlib.sha256(
+
+    def _binding_hash(self, deployment: str) -> str:
+        return hashlib.sha256(
             json.dumps(
                 {
-                    "endpoint": endpoint.rstrip("/"),
+                    "endpoint": self._endpoint,
                     "model": deployment,
-                    "voice": voice,
+                    "voice": self._voice,
                     "delegation": "client",
                 },
                 sort_keys=True,
@@ -529,13 +542,22 @@ class GptLiveAdapter:
         ).hexdigest()
 
     async def start(
-        self, slot: TestSlot, *, instructions: str, work: WorkBudget | None = None
+        self,
+        slot: TestSlot,
+        *,
+        instructions: str,
+        work: WorkBudget | None = None,
+        other: LiveVoice | None = None,
     ) -> GptLiveSession:
+        """Begin the voice of a call; a refused start is repeated once, then `other` has one."""
         if self._closed or slot.mode != "speech":
             raise PermissionError("mode_mismatch")
         if slot.session_id in self._sessions or len(self._sessions) >= 5:
             raise PermissionError("live_session_busy")
-        attempt = first = _Attempt(self._protocol(instructions))
+        own = LiveVoice(self._deployment, self._model, instructions)
+        following = [own] if other is None else [own, other]
+        attempt = _Attempt(self._protocol(own))
+        attempts = [attempt]
         boundary = min(
             slot.auth_expires_at,
             slot.expires_at,
@@ -560,51 +582,64 @@ class GptLiveAdapter:
                     slot.session_id,
                     slot.owner_epoch,
                     kind="live",
-                    binding_hash=self.binding_hash,
                     generation=slot.generation,
                     work=work,
                 )
                 send = partial(self._send, slot, token=token.token, open_timeout=remaining)
-                first.intent = await record()
-                try:
-                    return await send(first, first.intent, work=work)
-                except Exception as error:
-                    if not first.can_be_repeated(error):
-                        raise
-                    failure = first.failure = error
-                if not await first.closed(within=2):
-                    raise failure
-                left = cast(float, limit.when()) - asyncio.get_running_loop().time()
-                if left <= SECOND_ATTEMPT_PAUSE_SECONDS:
-                    raise failure
-                # No lock is held here, so the call can end during the pause.
-                await asyncio.sleep(SECOND_ATTEMPT_PAUSE_SECONDS)
-                try:
-                    second = await record(replaces=first.intent)
-                except AdmissionError:
-                    raise failure from None
-                attempt = _Attempt(self._protocol(instructions), second)
-                return await send(attempt, second, work=work)
+                intent = await record(binding_hash=self._binding_hash(own.deployment))
+                while True:
+                    attempt.intent = intent
+                    try:
+                        return await send(attempt, intent, work=work)
+                    except Exception as error:
+                        if not attempt.can_be_repeated(error):
+                            raise
+                        failure = attempt.failure = error
+                    if not following or not await attempt.closed(within=2):
+                        raise failure
+                    left = cast(float, limit.when()) - asyncio.get_running_loop().time()
+                    if left <= SECOND_ATTEMPT_PAUSE_SECONDS:
+                        raise failure
+                    voice = following.pop(0)
+                    if voice is own:
+                        # No lock is held here, so the call can end during the pause.
+                        await asyncio.sleep(SECOND_ATTEMPT_PAUSE_SECONDS)
+                    try:
+                        intent = await record(
+                            binding_hash=self._binding_hash(voice.deployment), replaces=intent
+                        )
+                    except AdmissionError:
+                        raise failure from None
+                    attempt = _Attempt(self._protocol(voice))
+                    attempts.append(attempt)
         except AdmissionError as error:
             raise PermissionError(error.code) from None
         except PermissionError:
             raise
         except Exception as error:
-            # If the second attempt was never recorded, the first one is the reason.
+            # If a further attempt was never recorded, the one before is the reason.
             self._log_start("test.live.failure", attempt, attempt.failure or error)
             raise PermissionError("live_unavailable") from None
         finally:
             began = slot.session_id in self._sessions
             # An attempt that was recorded but never sent has no entry.
-            if attempt is not first and attempt.dispatched and first.failure is not None:
-                self._log_start(
-                    "test.live.second_attempt",
-                    first,
-                    first.failure,
-                    outcome="success" if began else "failure",
-                )
+            for before, after in pairwise(attempts):
+                if before.failure is None or not after.dispatched:
+                    continue
+                if before is attempts[0]:
+                    worked = began and len(attempts) == 2
+                    self._log_start(
+                        "test.live.second_attempt",
+                        before,
+                        before.failure,
+                        outcome="success" if worked else "failure",
+                    )
+                else:
+                    self._log_start(
+                        "test.model.replaced", before, before.failure, code="voice_failed"
+                    )
             if not began:
-                if first.dispatched:
+                if attempts[0].dispatched:
                     self._observe_call(False)
                 # A socket opened by a start that failed must not outlive it.
                 await attempt.closed(within=1)
@@ -613,12 +648,12 @@ class GptLiveAdapter:
                     # settles the attempt as unconfirmed (FR-016).
                     self._failed_starts.append(attempt.intent)
 
-    def _protocol(self, instructions: str) -> GptLiveProtocol:
+    def _protocol(self, voice: LiveVoice) -> GptLiveProtocol:
         return GptLiveProtocol(
-            instructions=instructions,
+            instructions=voice.instructions,
             voice=self._voice,
-            deployment=self._deployment,
-            model=self._model,
+            deployment=voice.deployment,
+            model=voice.model,
         )
 
     async def _send(
@@ -674,14 +709,22 @@ class GptLiveAdapter:
         return session
 
     def _log_start(
-        self, name: str, attempt: _Attempt, error: Exception, *, outcome: str = "failure"
+        self,
+        name: str,
+        attempt: _Attempt,
+        error: Exception,
+        *,
+        outcome: str = "failure",
+        code: str | None = None,
     ) -> None:
         """Name why an attempt failed: exception class and one fixed code, no provider text."""
         if self._telemetry is None:
             return
         stage, rejection = attempt.stage, attempt.protocol.rejection
         status = getattr(getattr(error, "response", None), "status_code", None)
-        if stage == "await_started" and rejection is not None:
+        if code is not None:
+            pass
+        elif stage == "await_started" and rejection is not None:
             code = rejection
         elif stage == "connect" and type(status) is int:
             code = f"connect_http_{status}"
@@ -735,6 +778,7 @@ class GptLiveSession:
         intent: AttemptIntent,
     ) -> None:
         self.adapter, self._socket, self.protocol, self.intent = adapter, socket, protocol, intent
+        self.model = protocol.model
         self._read_lock, self._write_lock, self._close_lock = (
             asyncio.Lock(),
             asyncio.Lock(),

@@ -4356,7 +4356,7 @@ def test_closing_gates_use_close_by_and_admit_only_the_goodbyes_model_attempt(ad
     asyncio.run(scenario())
 
 
-def test_only_the_second_voice_attempt_may_settle_an_open_one_as_unconfirmed():
+def test_only_a_second_attempt_or_another_voice_model_may_settle_an_open_one_as_unconfirmed():
     from tests.unit.test_conversation_slot import (
         UNCONFIRMED,
         at,
@@ -4365,12 +4365,16 @@ def test_only_the_second_voice_attempt_may_settle_an_open_one_as_unconfirmed():
         slot_document,
     )
 
-    def state(number, settled, *, kind="live", session=None, **changes):
+    def state(number, settled, *, kind="live", session=None, binding="d" * 64, **changes):
         progress = {
             "attempted": number,
             "settled": settled,
             "attempt": attempt(
-                kind, number, attemptId=f"attempt-{number}", providerSessionId=session
+                kind,
+                number,
+                attemptId=f"attempt-{number}",
+                providerSessionId=session,
+                bindingHash=binding,
             ),
             "settlementRef": f"{UNCONFIRMED}-{settled}" if settled else None,
         }
@@ -4383,11 +4387,19 @@ def test_only_the_second_voice_attempt_may_settle_an_open_one_as_unconfirmed():
         return authority_document([slot_document(**document | changes)])
 
     ended = {"phase": "ending", "terminalFence": True, "fencedAt": at(30), "generation": 2}
+    other = "f" * 64
     assert transition(state(1, 0), state(2, 1))
+    # After that only for another voice model (issue 740).
+    assert transition(state(2, 1), state(3, 2, binding=other))
     for name, before, after in (
         ("model", state(1, 0, kind="model"), state(2, 1, kind="model")),
         ("capability", state(1, 0, kind="capability"), state(2, 1, kind="capability")),
-        ("third", state(2, 1), state(3, 2)),
+        ("third of the same model", state(2, 1), state(3, 2)),
+        (
+            "begun session",
+            state(2, 1, session="provider-slot"),
+            state(3, 2, binding=other),
+        ),
         ("session", state(1, 0, session="provider-slot"), state(2, 1)),
         ("ended", state(1, 0, **ended), state(2, 1, **ended)),
         ("not settled", state(1, 0), state(2, 0)),
@@ -4406,12 +4418,12 @@ def test_a_second_voice_attempt_is_recorded_only_in_place_of_the_named_first(adm
         )
         slot = await service.reserve(permit(1, mode="speech"))
 
-        async def record(kind="live", **options):
+        async def record(kind="live", binding="e" * 64, **options):
             return await service.begin_attempt(
                 slot.session_id,
                 slot.owner_epoch,
                 kind=kind,
-                binding_hash="e" * 64,
+                binding_hash=binding,
                 generation=slot.generation,
                 **options,
             )
@@ -4433,6 +4445,16 @@ def test_a_second_voice_attempt_is_recorded_only_in_place_of_the_named_first(adm
             await repository.read(deadline=asyncio.get_running_loop().time() + 1)
         ).authority.slots[0]
         assert stored.resources["live"].attempt == second and stored.attempted_through == 2
+        # Another voice model may still take the place of the second attempt (issue 740).
+        third = await record(replaces=second, binding="f" * 64)
+        stored = (
+            await repository.read(deadline=asyncio.get_running_loop().time() + 1)
+        ).authority.slots[0]
+        live = stored.resources["live"]
+        assert (live.attempted, live.settled, live.attempt) == (3, 2, third)
+        for replaced in (second, third):
+            with pytest.raises(AdmissionError, match="^stale_attempt$"):
+                await record(replaces=replaced, binding="f" * 64)
 
     asyncio.run(scenario())
 

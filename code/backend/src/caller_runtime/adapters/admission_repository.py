@@ -265,17 +265,19 @@ def verify_owners(current: TestAuthority, candidate: TestAuthority, writer: str 
         raise AuthorityConflict()
 
 
-def replaces_first_start(kind: str, previous: ResourceProgress, updated: ResourceProgress) -> bool:
-    """One write settles the failed first voice attempt as unconfirmed and records the second.
+def replaces_failed_start(kind: str, previous: ResourceProgress, updated: ResourceProgress) -> bool:
+    """One write settles the failed voice attempt as unconfirmed and records the next.
 
-    The first has no provider session and nothing of this kind was settled before, so there is
-    never a third attempt.
+    The failed one has no provider session. If an attempt was settled before, the next one is for
+    another voice model, so the same model never gets a third attempt.
     """
     return (
         kind == "live"
-        and previous.settled == 0
+        and previous.settled < previous.attempted
         and previous.attempt is not None
+        and updated.attempt is not None
         and previous.attempt.provider_session_id is None
+        and (previous.settled == 0 or updated.attempt.binding_hash != previous.attempt.binding_hash)
         and updated.settled == previous.attempted
         and (updated.settlement_ref or "").startswith(UNCONFIRMED_PREFIX)
     )
@@ -361,7 +363,7 @@ def verify_transition(
                     previous.terminal_fence
                     or progress.attempted != previous.attempted_through + 1
                     or (
-                        not replaces_first_start(kind, old_progress, progress)
+                        not replaces_failed_start(kind, old_progress, progress)
                         and (
                             old_progress.attempted != old_progress.settled
                             or progress.settled != old_progress.settled

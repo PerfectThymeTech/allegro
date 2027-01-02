@@ -90,3 +90,4 @@ as a person's answer or approval.
 - 2027-01-02 — scope compared before T001: issue, answers and approved design agree, no product code yet
 - 2027-01-02 — T001 done: 55 new lines of product code so far, limit 600. Named backend and tools tests pass. In the quick check one plan test still expected that a second voice leaves the runtime as it is, now it expects the new settings and passes. Docs check passes
 - 2027-01-02 — scope before T002 compared with the issue, the approved design and the diff: unchanged
+- 2027-01-02 — T002 done: a third start goes to the other voice model within the same ten seconds. 181 new lines of product code so far, limit 600. The named tests pass, the new ones ten times in a row; the quick check and the docs check pass

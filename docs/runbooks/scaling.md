@@ -73,7 +73,10 @@ frame from the browser, which streams capture audio and pings.
 A voice start makes one Live attempt. If GPT-Live refuses it or its connection breaks before the
 session begins, the runtime closes that connection, settles the attempt as unconfirmed and makes one
 more, within the same 10 s (`test.live.second_attempt`, see
-[diagnostic events](monitoring.md#diagnostic-events)). Since feature 007 an agent change keeps the Live
+[diagnostic events](monitoring.md#diagnostic-events)). If that fails in the same way and the
+environment has another voice model, that model gets one attempt, still within the 10 s
+(`test.model.replaced`). So a voice start makes at most three attempts, and only one is open at a
+time. Since feature 007 an agent change keeps the Live
 session and its generation, so the slot holds one Live closure to settle at the end, whatever the
 number of handovers. The Test page's "Mute input" and "Mute output" switches act only in the
 browser (capture stops, playback is silenced); they send nothing to the runtime and change no

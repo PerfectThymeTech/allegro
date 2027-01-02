@@ -115,10 +115,12 @@ def voice_start(admission_case):
         call_observer=case.calls.append,
     )
 
-    async def start():
+    async def start(**options):
         await repository.initialize(now=clock.utc_now(), deadline=deadline())
         case.slot = await service.reserve(permit(1, mode="speech"))
-        return await case.adapter.start(case.slot, instructions="Synthetic voice instructions")
+        return await case.adapter.start(
+            case.slot, instructions="Synthetic voice instructions", **options
+        )
 
     async def live():
         """The stored progress of the voice attempts."""

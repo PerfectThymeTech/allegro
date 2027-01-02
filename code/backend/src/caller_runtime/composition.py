@@ -32,7 +32,7 @@ from caller_runtime.adapters.configuration_client import ConfigurationClient
 from caller_runtime.adapters.foundry_judge import FoundryJudge
 from caller_runtime.adapters.foundry_speech import FoundrySpeech
 from caller_runtime.adapters.foundry_text import FoundryTextAdapter
-from caller_runtime.adapters.gpt_live import GptLiveAdapter, LiveSocket, sdk_socket
+from caller_runtime.adapters.gpt_live import GptLiveAdapter, LiveSocket, LiveVoice, sdk_socket
 from caller_runtime.adapters.identity import JudgePermitVerifier, TestPermitVerifier
 from caller_runtime.adapters.record_repository import RecordRepository
 from caller_runtime.adapters.recording_store import RecordingStore
@@ -165,6 +165,10 @@ class RuntimeOptions(Metadata):
     live_endpoint: str
     live_deployment: str = Field(default=LIVE_MODEL, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
     live_model: LiveModel = LIVE_MODEL
+    live_other_deployment: str | None = Field(
+        default=None, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
+    )
+    live_other_model: LiveModel | None = None
     approved_hosts: frozenset[str]
     manager_issuer: str
     manager_audience: str
@@ -217,6 +221,17 @@ class RuntimeOptions(Metadata):
                         self.audio_deployment,
                         self.live_deployment,
                         LIVE_MODEL,
+                    }
+                )
+                or (self.live_other_deployment is None) is not (self.live_other_model is None)
+                or (
+                    self.live_other_deployment is not None
+                    and self.live_other_deployment
+                    in {
+                        self.text_deployment,
+                        self.text_fast_deployment,
+                        self.audio_deployment,
+                        self.live_deployment,
                     }
                 )
                 or (self.live_model == LIVE_MODEL) is (self.live_model_version is None)
@@ -810,17 +825,29 @@ class ConversationRuntime:
                         call_observer=lambda ok: self.status.record_call("voice", ok),
                     )
                     controller.live_adapter = live
-                    segment = await live.start(
-                        slot,
-                        instructions=live_instructions(
+
+                    def words(model: LiveModel) -> str:
+                        if caller is not None:
+                            return voice_instructions(caller, model)
+                        return live_instructions(
                             snapshot,
                             delegation_updates=self.options.voice_delegation_updates,
-                            live_model=self.options.live_model,
+                            live_model=model,
                             language=language,
                         )
-                        if caller is None
-                        else voice_instructions(caller, self.options.live_model),
+
+                    deployment, model = (
+                        self.options.live_other_deployment,
+                        self.options.live_other_model,
                     )
+                    segment = await live.start(
+                        slot,
+                        instructions=words(self.options.live_model),
+                        other=LiveVoice(deployment, model, words(model))
+                        if deployment is not None and model is not None
+                        else None,
+                    )
+                    controller.live_model = segment.model
                     controller.speech_segments = SpeechSegments(current=segment)
                 policy.slot = await admission.mark_ready(slot.session_id, slot.owner_epoch)
                 if controller.speech_segments is not None and caller is None:

@@ -116,6 +116,7 @@ DIAGNOSTICS = {
     "test.live.failure": frozenset(),
     "test.live.second_attempt": frozenset(),
     "test.model.failure": frozenset(),
+    "test.model.replaced": frozenset(),
     "test.work.failure": frozenset(),
     "test.session.failure": frozenset({"since_played_ms", "since_client_ms", "pending_bytes"}),
     "test.speech.unobserved": frozenset({"end_ms", "since_first_frame_ms", "since_last_frame_ms"}),
