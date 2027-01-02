@@ -78,8 +78,8 @@ Checked before and after the design; no violations.
 
 - **II**: the second start uses the same permits and checks. The log gets only fixed codes and an
   error class.
-- **III**: the pages on architecture, endpoints, monitoring and evaluation change in the same pull
-  request. The documented diagram stays as it is, as the person decided.
+- **III**: the pages on architecture, endpoints, the management app, monitoring and evaluation change
+  in the same pull request. The documented diagram stays as it is, as the person decided.
 - **VI**: at most one more start for each call of a run, in its turn, so calls never overlap.
 - **VII**: the field and the codes follow the shared log format, and a test checks that no words
   get in.
@@ -107,7 +107,8 @@ code/backend/src/caller_runtime/
 ├── adapters/gpt_live.py               # names a failed send
 ├── api/caller_voice.py                # the cause
 └── observability.py                   # the allowed causes
-docs/architecture.md, docs/conversation-endpoints.md, docs/runbooks/{monitoring,evaluation}.md
+docs/architecture.md, docs/conversation-endpoints.md, docs/management-frontend.md,
+docs/runbooks/{monitoring,evaluation}.md
 ```
 
 ## Rollback
