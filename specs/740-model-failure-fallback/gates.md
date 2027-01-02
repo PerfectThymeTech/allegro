@@ -11,10 +11,10 @@ analyze_passes: 5
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: done
+implement: in-progress
 converge: in-progress
-converge_passes: 2
-converge_gap_passes: 2
+converge_passes: 3
+converge_gap_passes: 3
 updated: 2027-01-02
 ---
 
@@ -118,3 +118,7 @@ as a person's answer or approval.
 - 2027-01-02 — T003 and T004 done again, tests only: a late answer with words of its own is dropped, the first words have 6 seconds, the fixed sentence is checked word by word, and a voice that never answers runs into the real time limit. Each new check failed when the behavior was broken on purpose and passed after the code was restored. The fixture now allows 1 second instead of 0.2, because the first request of a new process could take longer. 358 tests of the named files, 522 of the voice endpoint, 64 contract tests and the quick check pass
 - 2027-01-02 — converge pass 2 compared e56bb611 with the approved design: no fault in the behavior, 1 gap, next repair. The native checks of run 53322203407 failed: test_browser_tests in the management, which runs the real runtime, still expects that a failed text request keeps its slot. research.md closes it at once since T003. My corrections before this one covered only backend tests. T003 is open again, scope unchanged
 - 2027-01-02 — T003 done again, tests only: the management test now expects that a call without a working model ends before it is ready with service_unavailable, that its request holds no slot, and that the same tester can start again at once. It uses the real runtime and the real relay. Its file passes three times with 142 tests. No other management, journey or tools test still expects the old behavior
+- 2027-01-02 — scope before pass 3: unchanged. Issue 740, the newest comment, the approved documents and the full diff were compared; the last repairs changed only tests
+- 2027-01-02 — converge pass 3 compared 9f136597 with the approved design: no fault in the behavior, 1 gap, next repair. The runtime tests of run 53322203407 failed in 8 cases of tests/load/test_record_capacity.py, with 4191 passed. Its stand-in for a call, the class VoiceSession, lacks the field no_model that T004 added to the real one. T004 is open again, scope unchanged. Next: add the field next to context_limit, run that file, then pass 4
+- 2027-01-02 — evidence of pass 3 on 9f136597: the management tests without the browser, the quick check with 1717 tests, the docs check with 179 diagrams and the 8 tests of the published contract pass. Both browser test jobs, the image smoke, the journey and the terraform tests passed in CI on d18e779a. Not run: the audit of dependencies, which CI skipped after the failure, and the full suite on the new head
+- 2027-01-02 — paused in converge after pass 3: session time budget
