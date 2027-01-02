@@ -4,8 +4,14 @@ import asyncio
 import copy
 import json
 import re
+import runpy
+import threading
 import time
+from http.client import HTTPConnection
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import parse_qs
 from uuid import uuid4
 
 import pytest
@@ -48,6 +54,7 @@ from tests.unit.test_security import signing_key as signing_key
 
 REPOSITORY = "PerfectThymeTech/allegro"
 RULES_TEXT = "A synthetic rule that nobody outside may read"
+CLIENT = Path(__file__).resolve().parents[3] / "tools/scripts/move_version.py"
 # The sign-in of a person and the list of routes. Neither reads the token.
 OPEN_TO_ALL = {"/auth/login", "/auth/callback", "/openapi.json"}
 HEALTH = {"/healthz", "/readyz"}
@@ -502,3 +509,163 @@ def test_each_access_is_refused_on_every_other_route_of_the_console(console):
                     assert answer.status_code == (422 if own else 403), (path, role)
 
     asyncio.run(scenario())
+
+
+@pytest.fixture
+def workflow(monkeypatch, tmp_path, capsys):
+    """Runs the steps of the workflow over HTTP. Only GitHub and Entra are replaced."""
+    client = runpy.run_path(str(CLIENT))
+    servers, places, secrets = [], {}, []
+
+    def serve(answer):
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                status, content = answer(self.path, self.headers, body)
+                self.send_response(status)
+                self.send_header("Content-Length", str(len(content)))
+                self.end_headers()
+                self.wfile.write(content)
+
+            do_POST = do_GET
+
+            def log_message(self, *_arguments):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, args=(0.01,))
+        thread.start()
+        servers.append((server, thread))
+        return f"https://127.0.0.1:{server.server_port}"
+
+    def sign_in(path, headers, body):
+        if path.startswith("/github"):
+            assert headers["Authorization"].split() == ["Bearer", "synthetic-request"]
+            assert path.endswith("&audience=api://AzureADTokenExchange")
+            return 200, b'{"value": "synthetic-proof"}'
+        form = {key: value for key, (value,) in parse_qs(body.decode()).items()}
+        stage, access = form["client_id"].split("-")
+        assert path == f"/{TENANT}/oauth2/v2.0/token"
+        assert form["client_assertion"] == "synthetic-proof"
+        assert form["scope"] == f"api://{stage}/.default"
+        role = {"check": CHECK, "publish": PUBLISH}[access]
+        secrets.append(app_token(places[stage].key, role))
+        return 200, json.dumps({"access_token": secrets[-1]}).encode()
+
+    def front(console):
+        def forward(path, headers, body):
+            kept = {name: headers[name] for name in ("Authorization", "Content-Type")}
+            answer = console.client.post(path, headers=kept, content=body)
+            if path.endswith("/export") and answer.status_code == 200:
+                secrets.append(answer.json()["file"])
+            return answer.status_code, answer.content
+
+        return serve(forward)
+
+    entra = serve(sign_in)
+    # The client speaks only HTTPS. These servers have no certificate.
+    client["call"].__globals__.update(ENTRA=entra, HTTPSConnection=HTTPConnection)
+    summary, output = tmp_path / "summary", tmp_path / "output"
+
+    def run(source, target, *, version="", only=False):
+        """Return how the run ended and its summary. The publish follows as in the workflow."""
+        places.update(source=source, target=target)
+        stages = {
+            name: {
+                "origin": front(console),
+                "audience": f"api://{name}",
+                "tenant": TENANT,
+                "check": f"{name}-check",
+                "publish": f"{name}-publish",
+            }
+            for name, console in places.items()
+        }
+        for key, value in {
+            "MOVE_STAGES": json.dumps(stages),
+            "SOURCE": "source",
+            "TARGET": "target",
+            "VERSION": version,
+            "CHECK_ONLY": str(only).lower(),
+            "GITHUB_RUN_ID": "77",
+            "GITHUB_STEP_SUMMARY": str(summary),
+            "GITHUB_OUTPUT": str(output),
+            "ACTIONS_ID_TOKEN_REQUEST_URL": f"{entra}/github?api-version=2",
+            "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "synthetic-request",
+        }.items():
+            monkeypatch.setenv(key, value)
+        for file in (summary, output):
+            file.write_text("")
+        ends = [client["main"]("check")]
+        handed = dict(line.split("=", 1) for line in output.read_text().splitlines())
+        if ends == [0] and handed:
+            monkeypatch.setenv("VERSION", handed["number"])
+            monkeypatch.setenv("RESULT", handed["result"])
+            monkeypatch.setenv("LIVE_ETAG", handed["liveEtag"])
+            ends.append(client["main"]("publish"))
+        public = capsys.readouterr().out + summary.read_text() + output.read_text()
+        for private in (RULES_TEXT, "synthetic-", *secrets):
+            assert private not in public
+        return ends, summary.read_text()
+
+    yield run
+    for server, thread in servers:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+
+def test_the_workflow_moves_a_version_and_goes_back(stages, workflow):
+    source, target = stages
+    release(source, voicePlatformRules=RULES_TEXT, idleTimeoutSeconds=50)
+    before = copy.deepcopy(target.store.items)
+    ends, summary = workflow(source, target, only=True)
+    assert ends == [0] and "R4 compared with R1, which is live in TARGET" in summary
+    assert "Platform rules change." in summary and target.store.items == before
+    ends, summary = workflow(source, target)
+    assert ends == [0, 0] and "The version is live in TARGET, there as R2." in summary
+    assert portable(graph_document(live(target))) == portable(graph_document(live(source)))
+    assert live(target)["publication"]["origin"]["run"].endswith("/actions/runs/77")
+    # The same version again changes nothing and asks nobody for an approval.
+    ends, summary = workflow(source, target)
+    assert ends == [0] and "Nothing would change." in summary and versions(target) == {1, 2}
+    ends, _summary = workflow(target, target, version="1")
+    assert ends == [0, 0] and versions(target) == {1, 2, 3}
+    assert portable(graph_document(live(target))) == portable(
+        graph_document(before[before["active"]["revisionId"]])
+    )
+
+
+@pytest.mark.parametrize(
+    ("options", "only", "end"),
+    [
+        ({"quality": True}, False, 1),
+        ({"quality": True}, True, 0),
+        ({"approval": True}, False, 1),
+    ],
+)
+def test_the_workflow_stops_where_only_a_person_can_publish(
+    stages, stage, workflow, options, only, end
+):
+    source, _ = stages
+    target = stage("TST", **options)
+    before = copy.deepcopy(target.store.items)
+    ends, summary = workflow(source, target, only=only)
+    assert ends == [end] and "### What is missing" in summary and "editor" in summary
+    assert target.store.items == before
+    # Without a change there is nothing to publish, so nothing is missing for it either.
+    ends, summary = workflow(target, target)
+    assert ends == [0] and "Nothing would change." in summary
+
+
+def test_the_workflow_stops_at_a_problem_and_an_unknown_version(stages, workflow, validator):
+    source, target = stages
+    voices = {"cedar": "German", "marin": "German"}
+    validator.conversation_limits = lambda: ConversationLimits(voices, 1024)
+    release(source, voice="marin", idleTimeoutSeconds=50)
+    del voices["marin"]
+    before = copy.deepcopy(target.store.items)
+    ends, summary = workflow(source, target, only=True)
+    assert ends == [1] and "isn't offered here" in summary and "Nothing was published." in summary
+    ends, summary = workflow(source, target, version="999")
+    assert ends == [1] and "SOURCE has no version R999." in summary
+    assert target.store.items == before

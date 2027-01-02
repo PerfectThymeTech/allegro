@@ -293,9 +293,7 @@ Environment = Literal["DEV", "TST", "INT", "PRD"]
 RevisionNumber = Annotated[int, Field(ge=1, le=1_000_000_000)]
 
 
-RunAddress = Annotated[
-    str, Field(pattern=r"^https://github\.com/[A-Za-z0-9._/-]{1,200}$", max_length=256)
-]
+RunAddress = Annotated[str, Field(pattern=r"^https://github\.com/[A-Za-z0-9._/-]{1,200}$")]
 
 
 class VersionOrigin(ConfigurationModel):

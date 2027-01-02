@@ -106,7 +106,6 @@ class DraftOrigin(ConfigurationModel):
     # Absent for a file that was changed by hand, because its content was never published.
     content: Digest | None = Field(default=None, exclude_if=lambda value: value is None)
     note: str | None = Field(default=None, exclude_if=lambda value: value is None)
-    # The run of the workflow that moved the version. Absent for an import by an editor.
     run: RunAddress | None = Field(default=None, exclude_if=lambda value: value is None)
 
     def version(self, graph: Document) -> VersionOrigin:
