@@ -726,7 +726,9 @@ included, so only output with a sample of at least 256 (of 32 768) counts as spe
 clock (`idleTimeoutSeconds`, 30 to 120 seconds) restarts on caller
 speech, each time the call changes from busy to listening, and every 10 seconds while busy. A
 long wait or a long answer therefore never ends the call; the idle limit counts from the end of
-the answer.
+the answer. The restart counts at once and is stored next to the conversation, at most every 2
+seconds. If storing it fails, the call goes on (see
+[architecture](architecture.md#feature-002-shared-test-runtime)).
 
 A silent caller is asked first. 3 seconds before the idle limit, the runtime sends GPT-Live a
 fixed instruction to ask in one short sentence, in the language of the conversation, whether the
