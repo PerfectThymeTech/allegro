@@ -15,7 +15,11 @@ from typing import Any
 from jsonschema import Draft202012Validator, SchemaError
 from pydantic import ValidationError
 
-from management_app.models.capabilities import ApprovedCapabilities, ConfigurationModel
+from management_app.models.capabilities import (
+    ApprovedCapabilities,
+    ConfigurationModel,
+    console_server_issue,
+)
 from management_app.models.configuration import DESCRIPTION_LIMIT, ConfigurationGraph
 from management_app.services import default_prompts
 from management_app.services.ai_introduction import says_ai
@@ -343,6 +347,7 @@ class ConfigurationValidator:
                 if agent.role != "ordinary" and protected.get(agent.role) != agent.agent_id:
                     reject("agents", rule="protected_identity")
 
+        reviewed = self.reviewed.including(payload)
         for index, agent in enumerate(graph.agents):
             path = f"agents[{index}]"
             if agent.enabled and not agent.prompt.strip():
@@ -381,7 +386,7 @@ class ConfigurationValidator:
                 if tool is not None:
                     try:
                         if not set(assignment.permitted_action_names) <= set(
-                            self.reviewed.actions(tool.tool_id)
+                            reviewed.actions(tool.tool_id)
                         ):
                             reject(assignment_path, rule="capability_review")
                     except ValueError:
@@ -470,15 +475,27 @@ class ConfigurationValidator:
                     reject(f"{path}[{index}].nodeId", rule="unique_position")
                 positions.add(position.node_id)
 
+        servers: set[str] = set()
         for index, connection in enumerate(graph.mcp_connections):
             path = f"mcpConnections[{index}]"
-            if not self.reviewed.permits_connection(connection):
-                reject(path, rule="capability_review")
-            errors.extend(
-                self.detector.reference(connection.credential_ref, path + ".credentialRef")
-            )
-            if connection.approved_endpoint_ref not in self.destinations:
-                reject(path + ".approvedEndpointRef", rule="approved_destination")
+            if connection.address is not None:
+                broken = console_server_issue(connection)
+                if broken is None:
+                    servers.add(connection.connection_id)
+                elif broken == "public_address":
+                    reject(path, rule="public_address")
+                else:
+                    reject(path, rule="console_server")
+            else:
+                if not reviewed.permits_connection(connection):
+                    reject(path, rule="capability_review")
+                errors.extend(
+                    self.detector.reference(
+                        connection.credential_ref or "", path + ".credentialRef"
+                    )
+                )
+                if connection.approved_endpoint_ref not in self.destinations:
+                    reject(path + ".approvedEndpointRef", rule="approved_destination")
             actions = [item.action_name for item in connection.reviewed_capability_catalog]
             if len(actions) != len(set(actions)):
                 reject(path, rule="reviewed_actions")
@@ -487,9 +504,9 @@ class ConfigurationValidator:
                     reject(path + ".reviewedCapabilityCatalog", rule="input_schema")
         for index, tool in enumerate(graph.tools):
             path = f"tools[{index}]"
-            if not self.reviewed.permits_tool(tool):
+            if not reviewed.permits_tool(tool):
                 reject(path, rule="capability_review")
-            if tool.approved_destination_ref not in self.destinations:
+            if tool.approved_destination_ref not in {*self.destinations, *servers}:
                 reject(path + ".approvedDestinationRef", rule="approved_destination")
             if tool.mcp_connection_id is not None and tool.mcp_connection_id not in connections:
                 reject(path + ".mcpConnectionId", rule="connection_reference")

@@ -17,10 +17,10 @@ from typing import Any, Protocol
 # The MCP SDK 2 takes only httpx2 clients; the API is the same as httpx.
 import httpx2 as httpx
 
+from management_app.models.capabilities import public_destination
 from management_app.services.capability_policy import (
     AuthorizedCapability,
     public_address,
-    public_destination,
 )
 
 Resolver = Callable[[str], Awaitable[Sequence[str]]]

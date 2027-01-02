@@ -496,13 +496,13 @@ nonempty and at most 128 characters; agent-name uniqueness is case-sensitive.
 | Community connection | `connectionId`, `sourceCommunityId`, `targetCommunityId`, `allowedContextFields`; distinct existing communities and a unique ordered pair, never an implied reverse path. A connection is a direct handover to the target's entry agent; its context names are kept but ignored |
 | Layout | `communities` positions and `agentsByCommunity`; each position has `nodeId`, finite `x`/`y` within -100000 through 100000, belongs to that view and grants no permission |
 | Tool | `toolId`, `name`, `description`, `schemaVersion`, `inputSchema`, `outputAllowlist`, `enabled`, `approvedDestinationRef`, optional `mcpConnectionId`, fixed `effect=read_only`, fixed `classification=public` |
-| MCP connection | `connectionId`, `name`, `approvedEndpointRef`, `enabled`, opaque `credentialRef`, `reviewedCapabilityCatalog` |
-| Reviewed action | `actionName`, `inputSchema`, `outputAllowlist`, fixed `effect=read_only`, fixed `classification=public` |
+| MCP connection | `connectionId`, `name`, `approvedEndpointRef`, `enabled`, `reviewedCapabilityCatalog`, and either an opaque `credentialRef` or, for a server added in the console (schema 2.7.0), its public `address` |
+| Reviewed action | `actionName`, `inputSchema`, `outputAllowlist`, fixed `effect=read_only`, fixed `classification=public`; for a server added in the console also `allowed`: the `description` the editor saw, `readOnly` if the server said so, `allowedBy` and `allowedAt` |
 | Assignment | `agentId`, `toolId`, exact `permittedActionNames`, JSON-object `allowedInputConstraints`; owner matches the enclosing ordinary agent, with no classification override |
 
 Input schemas use JSON Schema 2020-12 and cannot fetch external references. Output allowlists
-are nonempty. Approved destinations are administrator-owned HTTPS references, not arbitrary
-URLs entered by managers. Input constraints configure a desired restriction object; the later
+are nonempty. Approved destinations are administrator-owned HTTPS references. The only
+addresses that editors enter are those of public MCP servers (schema 2.7.0); they have no credential. Input constraints configure a desired restriction object; the later
 capability gateway must interpret/enforce them before live attempts. Catalog editing alone
 does not execute a tool or grant permission to private/mutating data.
 
@@ -1092,8 +1092,8 @@ then uses one of the two:
 - If a request to the fast model fails, it ends as with the strong one. The strong one doesn't step
   in.
 - Every other value is refused, also `null`.
-- A revision is written as `2.5.0` only when an agent has the field, or as `2.6.0` if it also has a
-  language or voice for calls. Users with only the tester role don't receive it. A changed choice
+- A revision is written as `2.5.0` only when an agent has the field, as `2.6.0` if it also has a
+  language or voice for calls, or as `2.7.0` if it also has an MCP server from the console. Users with only the tester role don't receive it. A changed choice
   applies to conversations started after publication.
 - Before you go back to an earlier release, follow the
   [rollback order](runbooks/configuration.md#schema-250-rollback-order).

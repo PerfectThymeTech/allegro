@@ -10,14 +10,13 @@ errors.
 import ipaddress
 import json
 import math
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
 from jsonschema import Draft202012Validator
 
-from management_app.models.capabilities import ApprovedCapabilities
+from management_app.models.capabilities import ApprovedCapabilities, public_destination
 from management_app.models.configuration import ConfigurationGraph
 from management_app.models.permissions import CapabilityAttempt, PermissionAuthority
 from management_app.services.configuration_validation import GRAPH_FIELDS, encoded, invalid_schema
@@ -40,8 +39,6 @@ SPECIAL_NETWORKS = tuple(
         "192.175.48.0/24",
     )
 )
-# One spelling for each host: small ASCII labels, and a last label that can't be a number.
-HOST = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]")
 
 
 def public_address(value: str) -> bool:
@@ -55,21 +52,6 @@ def public_address(value: str) -> bool:
         and not address.is_multicast
         and not any(address in network for network in SPECIAL_NETWORKS)
     )
-
-
-def public_destination(value: str) -> str:
-    """Return the address unchanged if it is the one spelling of a public HTTPS address."""
-    host, _, path = value.removeprefix("https://").partition("/")
-    if (
-        not value.startswith("https://")
-        or len(host) > 253
-        or not HOST.fullmatch(host)
-        or host.endswith((".localhost", ".local", ".internal"))
-        or any(character in "?#\\" or not "!" <= character <= "~" for character in path)
-        or any(part.lower().replace("%2e", ".") in {".", ".."} for part in path.split("/"))
-    ):
-        raise ValueError("invalid_capability_destination")
-    return value
 
 
 @dataclass(frozen=True, slots=True)

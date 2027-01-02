@@ -205,6 +205,55 @@ def capability_graph_document() -> dict:
     return configuration_graph
 
 
+CONSOLE_ADDRESS = "https://docs.example.invalid/mcp"
+
+
+def with_console_server(graph: dict, address: str = CONSOLE_ADDRESS, **descriptions: str) -> dict:
+    """Return the graph with an allowed server from the console; agent-alpha gets its tools."""
+    from management_app.models.capabilities import allowed_action, console_tool, server_identifier
+
+    graph = copy.deepcopy(graph)
+    identifier = server_identifier(address)
+    connection = {
+        "connectionId": identifier,
+        "name": "Synthetic docs",
+        "approvedEndpointRef": identifier,
+        "enabled": True,
+        "address": address,
+        "reviewedCapabilityCatalog": [
+            allowed_action(
+                name,
+                {"type": "object", "properties": {"query": {"type": "string"}}},
+                {
+                    "description": description,
+                    "readOnly": True,
+                    "allowedBy": "editor-fixture",
+                    "allowedAt": "2027-01-02T09:00:00Z",
+                },
+            )
+            for name, description in (descriptions or {"search": "Search the docs"}).items()
+        ],
+    }
+    graph["mcpConnections"].append(connection)
+    for action in connection["reviewedCapabilityCatalog"]:
+        tool = console_tool(connection, action)
+        graph["tools"].append(tool)
+        graph["agents"][3]["capabilityAssignments"].append(
+            {
+                "agentId": "agent-alpha",
+                "toolId": tool["toolId"],
+                "permittedActionNames": [action["actionName"]],
+                "allowedInputConstraints": {},
+            }
+        )
+    return graph
+
+
+@pytest.fixture
+def console_graph(configuration_graph) -> dict:
+    return with_console_server(configuration_graph)
+
+
 @pytest.fixture
 def capability_graph() -> dict:
     return capability_graph_document()

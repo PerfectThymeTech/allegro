@@ -5,13 +5,16 @@ data that rejects unknown fields and hides submitted values from errors. `Approv
 is the server-side reviewed catalog: it is built only from trusted input (never from a manager's
 submitted graph), checks sizes, duplicates, credential references and that every tool's
 connection exists, and then answers whether a tool or connection a manager submits is allowed.
-Only public, read-only actions are expressible.
+Only public, read-only actions are expressible. A server that an editor added in the console has an
+address instead of a credential, and each of its tools says who allowed it; `including` adds these
+servers of one version to the reviewed catalog.
 """
 
+import hashlib
 import json
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints, TypeAdapter
@@ -26,11 +29,50 @@ class ConfigurationModel(BaseModel):
     )
 
 
+# The fields of every result of a tool from the console.
+RESULT_FIELDS = ("result", "note")
+SERVER_TOOL_LIMIT = 128
+TOOL_INPUT_LIMIT = 16 * 1024
+TOOL_DESCRIPTION_LIMIT = 4096
+
+
+# One spelling for each host: small ASCII labels, and a last label that can't be a number.
+HOST = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]")
+
+
+def public_destination(value: str) -> str:
+    """Return the address unchanged if it is the one spelling of a public HTTPS address."""
+    host, _, path = value.removeprefix("https://").partition("/")
+    if (
+        not value.startswith("https://")
+        or len(host) > 253
+        or not HOST.fullmatch(host)
+        or host.endswith((".localhost", ".local", ".internal"))
+        or any(character in "?#\\" or not "!" <= character <= "~" for character in path)
+        or any(part.lower().replace("%2e", ".") in {".", ".."} for part in path.split("/"))
+    ):
+        raise ValueError("invalid_capability_destination")
+    return value
+
+
+def _absent(value: object) -> bool:
+    return value is None
+
+
 class CapabilityAssignment(ConfigurationModel):
     agent_id: Identifier = Field(alias="agentId")
     tool_id: Identifier = Field(alias="toolId")
     permitted_action_names: list[Name] = Field(alias="permittedActionNames", min_length=1)
     allowed_input_constraints: dict[str, JsonValue] = Field(alias="allowedInputConstraints")
+
+
+class AllowedTool(ConfigurationModel):
+    """What an editor allowed (schema 2.7.0): the text on the server, its mark, who and when."""
+
+    description: str = Field(max_length=TOOL_DESCRIPTION_LIMIT)
+    read_only: Literal[True] | None = Field(default=None, alias="readOnly", exclude_if=_absent)
+    allowed_by: Identifier = Field(alias="allowedBy")
+    allowed_at: str = Field(alias="allowedAt", pattern=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 
 
 class ReviewedCapability(ConfigurationModel):
@@ -39,6 +81,7 @@ class ReviewedCapability(ConfigurationModel):
     output_allowlist: list[Name] = Field(alias="outputAllowlist", min_length=1)
     effect: Literal["read_only"]
     classification: Literal["public"]
+    allowed: AllowedTool | None = Field(default=None, exclude_if=_absent)
 
 
 class ToolDefinition(ConfigurationModel):
@@ -60,8 +103,68 @@ class MCPConnection(ConfigurationModel):
     name: Name
     approved_endpoint_ref: Identifier = Field(alias="approvedEndpointRef")
     enabled: bool
-    credential_ref: str = Field(alias="credentialRef")
+    # Either a credential from the reviewed catalog or, for a server from the console, an address.
+    credential_ref: str | None = Field(default=None, alias="credentialRef", exclude_if=_absent)
+    address: str | None = Field(default=None, max_length=2048, exclude_if=_absent)
     reviewed_capability_catalog: list[ReviewedCapability] = Field(alias="reviewedCapabilityCatalog")
+
+
+def server_identifier(address: str) -> str:
+    return "mcp-" + hashlib.sha256(address.encode()).hexdigest()[:32]
+
+
+def allowed_action(
+    name: str, input_schema: dict[str, Any], allowed: dict[str, Any]
+) -> dict[str, Any]:
+    return {
+        "actionName": name,
+        "inputSchema": input_schema,
+        "outputAllowlist": list(RESULT_FIELDS),
+        "effect": "read_only",
+        "classification": "public",
+        "allowed": allowed,
+    }
+
+
+def console_tool(connection: Mapping[str, Any], action: Mapping[str, Any]) -> dict[str, Any]:
+    """The tool for one allowed action; its inputs are checked against those of the action."""
+    name = action["actionName"]
+    identity = f"{connection['address']}\n{name}"
+    return {
+        "toolId": "mcp-tool-" + hashlib.sha256(identity.encode()).hexdigest()[:32],
+        "name": name,
+        "description": action["allowed"]["description"],
+        "schemaVersion": "1.0.0",
+        "inputSchema": {"type": "object"},
+        "outputAllowlist": list(RESULT_FIELDS),
+        "enabled": True,
+        "approvedDestinationRef": connection["connectionId"],
+        "mcpConnectionId": connection["connectionId"],
+        "effect": "read_only",
+        "classification": "public",
+    }
+
+
+def console_server_issue(connection: MCPConnection) -> str | None:
+    """The rule that a server from the console breaks, if any."""
+    try:
+        address = public_destination(connection.address or "")
+    except ValueError:
+        return "public_address"
+    catalog = connection.reviewed_capability_catalog
+    valid = (
+        connection.credential_ref is None
+        and connection.connection_id == server_identifier(address)
+        and connection.approved_endpoint_ref == connection.connection_id
+        and len(catalog) <= SERVER_TOOL_LIMIT
+        and all(
+            item.allowed is not None
+            and item.output_allowlist == list(RESULT_FIELDS)
+            and len(json.dumps(item.input_schema, ensure_ascii=False).encode()) <= TOOL_INPUT_LIMIT
+            for item in catalog
+        )
+    )
+    return None if valid else "console_server"
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,6 +192,8 @@ class ApprovedCapabilities:
             MCPConnection.model_validate(item).model_dump(mode="json", by_alias=True)
             for item in graph.get("mcpConnections", [])
         ]
+        if any("address" in row or "credentialRef" not in row for row in connections):
+            raise ValueError("unreviewed_capability")
         if len(tools) > 256 or len(connections) > 128:
             raise ValueError("reviewed_catalog_too_large")
         for rows, key in ((tools, "toolId"), (connections, "connectionId")):
@@ -130,6 +235,26 @@ class ApprovedCapabilities:
             raise ValueError("reviewed_catalog_too_large")
         return cls(documents[0], documents[1], documents[2], refs)
 
+    def including(self, graph: Mapping[str, Any]) -> Self:
+        """This list plus the servers from the console of a version that follow every rule."""
+        tools, connections = self.tools, self.connections
+        actions: dict[str, list[str]] = json.loads(self._direct_actions)
+        for connection in graph.get("mcpConnections", []):
+            if (
+                "address" not in connection
+                or console_server_issue(MCPConnection.model_validate(connection)) is not None
+            ):
+                continue
+            connections.append(connection)
+            for action in connection["reviewedCapabilityCatalog"]:
+                tool = console_tool(connection, action)
+                tools.append(tool)
+                actions[tool["toolId"]] = [action["actionName"]]
+        documents = [json.dumps(value).encode() for value in (tools, connections, actions)]
+        return replace(
+            self, _tools=documents[0], _connections=documents[1], _direct_actions=documents[2]
+        )
+
     @property
     def tools(self) -> list[dict[str, Any]]:
         rows: list[dict[str, Any]] = json.loads(self._tools)
@@ -154,10 +279,10 @@ class ApprovedCapabilities:
 
     def actions(self, tool_id: str) -> list[str]:
         tool = self.tool(tool_id)
-        if tool["mcpConnectionId"] is not None:
+        direct: dict[str, list[str]] = json.loads(self._direct_actions)
+        if tool["mcpConnectionId"] is not None and tool_id not in direct:
             connection = self.connection(tool["mcpConnectionId"])
             return [item["actionName"] for item in connection["reviewedCapabilityCatalog"]]
-        direct: dict[str, list[str]] = json.loads(self._direct_actions)
         return list(direct.get(tool_id, []))
 
     def permits_tool(self, tool: ToolDefinition) -> bool:
@@ -179,7 +304,10 @@ class ApprovedCapabilities:
             return False
         submitted = connection.model_dump(mode="json", by_alias=True)
         return (
-            connection.credential_ref in self.credential_refs
+            submitted.get("address") == approved.get("address")
+            and (
+                connection.address is not None or connection.credential_ref in self.credential_refs
+            )
             and all(
                 item in approved["reviewedCapabilityCatalog"]
                 for item in submitted["reviewedCapabilityCatalog"]

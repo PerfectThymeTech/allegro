@@ -49,10 +49,15 @@ only when an agent has the field, and tester projections don't carry it. Schema 
 1 to 20 voices by language, such as `{"German": "nuri"}`. Management writes `2.6.0` only when one
 of them is present, and tester projections carry neither. A new choice, also of the general
 `voice`, must be in the voice catalog; the runtime checks only the form and falls back when a voice
-is gone.
+is gone. Schema `2.7.0` (feature 723) adds MCP servers that an editor added in the console. Such a
+connection has an `address` instead of `credentialRef`, never both and never neither, and its
+`connectionId` and `approvedEndpointRef` are calculated from the address. Each of its actions has
+`allowed` with the `description` that the editor saw, `readOnly` if the server said so, `allowedBy`
+and `allowedAt`. Management writes `2.7.0` only when a connection has an address. The runtime gets
+the `description` of each action, but neither the address nor the person.
 `allowedContextFields` stays in relationships
 and community connections as stored but filters nothing. Both services accept `2.0.0`, `2.1.0`,
-`2.2.0`, `2.3.0`, `2.4.0`, `2.5.0` and `2.6.0`; unknown fields are refused. The optional `publication.releaseNote` (1 to
+`2.2.0`, `2.3.0`, `2.4.0`, `2.5.0`, `2.6.0` and `2.7.0`; unknown fields are refused. The optional `publication.releaseNote` (1 to
 1,000 characters) says why a revision was published. It is written only when there is a note,
 doesn't change `schemaVersion` or either hash, and never reaches the runtime or testers. An
 earlier console refuses a revision that has it: see

@@ -1400,6 +1400,9 @@ environment default; `maxOutputTokens` is capped at `CALLER_MAX_OUTPUT_TOKENS`. 
 a value outside the limits is refused when the runtime installs it, but one whose voice left the
 catalog still loads.
 
+Schema 2.7.0 adds MCP servers from the console. The runtime gets their tools with the description that
+an editor allowed, but neither the address of a server nor who allowed a tool.
+
 Schema 2.6.0 adds two optional values for voice calls: `expectedLanguage`, the name of a language in
 the voice catalog such as `German`, and `languageVoices`, one voice for single languages such as
 `{"German": "nuri"}`. A call chooses its voice once, when it starts:

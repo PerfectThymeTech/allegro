@@ -206,6 +206,8 @@ HANDOVER_SCHEMA_VERSION: Final = "2.3.0"
 INTRODUCTION_SCHEMA_VERSION: Final = "2.4.0"
 MODEL_SCHEMA_VERSION: Final = "2.5.0"
 VOICE_SCHEMA_VERSION: Final = "2.6.0"
+# A server that an editor added in the console (feature 723) makes a revision 2.7.0.
+MCP_SCHEMA_VERSION: Final = "2.7.0"
 # The 2.2.0 fields: their presence alone makes a published revision 2.2.0.
 MODALITY_SETTINGS: Final = (
     "voiceInstructions",
@@ -255,10 +257,14 @@ def uses_voice_fields(graph: dict[str, Any]) -> bool:
     return any(key in (graph.get("conversationSettings") or {}) for key in VOICE_SETTINGS)
 
 
+def uses_console_servers(graph: dict[str, Any]) -> bool:
+    return any("address" in connection for connection in graph.get("mcpConnections", []))
+
+
 class ConfigurationGraph(ConfigurationModel):
-    schema_version: Literal["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0", "2.6.0"] = Field(
-        alias="schemaVersion"
-    )
+    schema_version: Literal[
+        "2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0", "2.6.0", "2.7.0"
+    ] = Field(alias="schemaVersion")
     agents: list[Agent] = Field(max_length=200)
     communities: list[Community] = Field(max_length=50)
     relationships: list[Relationship] = Field(max_length=1000)

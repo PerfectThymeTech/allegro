@@ -91,6 +91,8 @@ SENTENCES: Final = {
     ),
     "assignment_actions": "{item} lists an action of {tool} twice. Remove one of them.",
     "unreviewed_action": "{item} uses an action of {tool} that wasn't reviewed. Remove the action.",
+    "public_address": "{item} doesn't have a public HTTPS address. Remove it and add it again.",
+    "console_server": "{item} isn't complete. Remove it and add it again.",
     "capability_review": "{item} isn't approved. Remove it or have it reviewed.",
     "protected_role": f"{PREDEFINED} must each exist once and be on. Restore them.",
     "protected_identity": f"{PREDEFINED} can't be replaced. Restore the original ones.",
