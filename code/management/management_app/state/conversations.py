@@ -523,13 +523,24 @@ class ConversationsState(ConversationPanel, rx.State):
         noun = "conversation" if self._total == 1 else "conversations"
         self.count = f"{'At least ' if self.incomplete else ''}{self._total:,} {noun}"
 
-    def _add(self, page: Page) -> None:
-        if not page.summaries:
-            # Who may not see summaries any more keeps none that an earlier read has brought.
+    def _keep_summaries(self, allowed: bool) -> None:
+        """Who may not see summaries any more keeps none that an earlier read has brought."""
+        if not allowed:
             self.rows = [replace(row, reason="") for row in self.rows]
             self.timeline = replace(self.timeline, summary=[], summarized=False)
+        self.summaries = self.summaries and allowed
+
+    def _check_summaries(self) -> None:
+        """A failed read brings no answer about the role, so ask for it."""
+        allowed = False
+        with suppress(Exception):
+            services, sid, token = self._connection()
+            allowed = services.authorize(sid, token)
+        self._keep_summaries(allowed)
+
+    def _add(self, page: Page) -> None:
+        self._keep_summaries(page.summaries)
         self.rows = [*self.rows, *page.rows]
-        self.summaries = self.summaries and page.summaries
         self._list(page.ids)
         self._cursor = page.cursor
         self.limited = page.cursor is not None and len(self.rows) >= MAX_ROWS
@@ -732,6 +743,7 @@ class ConversationsState(ConversationPanel, rx.State):
             self.answered = True
             if page is None:
                 self.failed = True
+                self._check_summaries()
                 return None
             self.summaries = page.summaries
             self._add(page)
@@ -779,6 +791,7 @@ class ConversationsState(ConversationPanel, rx.State):
             self.more_loading = False
             if page is None:
                 self.more_failed = True
+                self._check_summaries()
                 return None
             self._add(page)
             # The button goes away with the last page, so the focus moves to its place.

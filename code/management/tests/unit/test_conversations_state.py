@@ -976,6 +976,25 @@ def test_the_reasons_go_when_the_role_is_lost_before_a_later_page(tab):
     assert tab.state.timeline == dataclasses.replace(shown, summary=[], summarized=False)
 
 
+@pytest.mark.parametrize("read", [MORE, LOAD])
+@pytest.mark.parametrize("role", [EDITOR, TESTER, None])
+def test_a_failed_read_keeps_summaries_only_for_an_editor(tab, read, role):
+    tab.records.items = [record(n, summary=SUMMARY) for n in range(60)]
+    tab.go(LOAD)
+    tab.go((ConversationsState.select, tab.state.rows[0].key))
+    before = tab.state.rows, tab.state.timeline
+    tab.sign_in(*([role] if role else []))
+    tab.records.failing = {"list"}
+    tab.go(read)
+    assert tab.state.more_failed if read == MORE else tab.state.failed
+    rows, timeline = before
+    if role != EDITOR:
+        rows = [dataclasses.replace(row, reason="") for row in rows]
+        timeline = dataclasses.replace(timeline, summary=[], summarized=False)
+    assert tab.state.rows == (rows if read == MORE else [])
+    assert tab.state.timeline == timeline and tab.state.summaries == (role == EDITOR)
+
+
 def test_a_detail_names_the_voice_and_opens_without_the_catalog(tab):
     def started(**values):
         tab.records.items = [record(1, **values)]
