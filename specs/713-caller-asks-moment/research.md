@@ -29,12 +29,21 @@ would then seem to belong to the same turn. The starts are therefore kept on the
 **D2: The start of the caller's words decides.** With their end, words that overlap Allegro would
 be cut off from the turn they belong to.
 
+**D2a: The turn is worked out when the silence is decided.** Starting it afresh while words arrive
+goes wrong if a transcript is late: Allegro's earlier words between "One mo" and "ment" dropped the
+first piece, and "Of course." after "It's order twelve." ended nothing. The review found both.
+
 **D3: A list of its own for the caller.** Adding the phrases to the present list would also let
 Allegro's "One moment please, I'm checking." count, which the existing tests rule out.
 
-**D4: Compare with and without spaces.** The double of the voice service sends pieces that carry
-their own space. Whether the service always does this between two sentences isn't known. The
-second comparison covers both and needs no assumption.
+**D4: A pause separates two words.** The pieces are joined directly, with a space only where the
+next piece starts at least 0.3 seconds after the previous one ended, or on another connection, whose
+clock can't be compared. The double of the voice service sends pieces that carry their own space.
+Whether the service always does this between two sentences isn't known.
+
+Rejected after the review: a second comparison with spaces between all pieces. It made "hold on" out
+of "Can I hold on" + "to the receipt?" ([maintainer's
+decision](https://github.com/PerfectThymeTech/allegro/pull/714#issuecomment-8297287604)).
 
 **D5: Spoken forms in the list (agent decision Q4).** The issue gives its phrases as examples. In
 the trial, a list without "ich schau nach" and "ich schau mal nach" missed both. The additions

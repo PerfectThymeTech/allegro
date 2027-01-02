@@ -18,6 +18,8 @@ QUESTION: Final = (
 )
 QUESTION_SEND_SECONDS: Final = 1.0
 MOMENT: Final = timedelta(seconds=60)
+# A pause of the caller that separates two words, also when the transcript has no space there.
+WORD_PAUSE_MS: Final = 300
 # Allegro's words when the caller asked for a moment.
 MOMENT_PHRASES: Final = (
     "take your time",
@@ -105,13 +107,9 @@ def grants_a_moment(text: str) -> bool:
     return any(phrase in plain for phrase in _PHRASES)
 
 
-def asks_for_a_moment(pieces: list[str]) -> bool:
-    """Whether a turn of the caller has a listed phrase.
-
-    A transcript can split a word, and its pieces can lack the space between two sentences.
-    """
-    turns = (_plain("".join(pieces)), _plain(" ".join(pieces)))
-    return any(phrase in turn for phrase in _CALLER_PHRASES for turn in turns)
+def asks_for_a_moment(text: str) -> bool:
+    plain = _plain(text)
+    return any(phrase in plain for phrase in _CALLER_PHRASES)
 
 
 class IdleQuestion:
@@ -127,10 +125,10 @@ class IdleQuestion:
         # the GPT-Live connection `_generation`.
         self._words: list[tuple[float, str]] = []
         self._generation: int | None = None
-        # The caller's last turn: what they said since Allegro last spoke.
-        self._turn: list[str] = []
-        # When Allegro began each piece since that turn: the connection's number and the start on
-        # its clock.
+        # The caller's words in the order they arrived. Each piece has its begin, which is the
+        # connection's number and the start on its clock, and its end on that clock.
+        self._heard: list[tuple[tuple[int, float], float, str]] = []
+        # When Allegro began each piece.
         self._spoke: list[tuple[int, float]] = []
         self._quiet_since: datetime | None = None
         self._waiting = False
@@ -146,20 +144,36 @@ class IdleQuestion:
         """Counted words of the caller: the next silence gets a question of its own.
 
         The transcript lags: "One moment" can arrive after Allegro's "Take your time", which then
-        still holds. Only what Allegro began to say before these words ended is over. The words
-        begin a new turn if Allegro began to speak before they began; otherwise they go on with
-        the last one, also after a pause.
+        still holds. Only what Allegro began to say before these words ended is over.
         """
         self._speech()
         self.asked = False
         self._words = [
             piece for piece in self._words if generation == self._generation and piece[0] >= end_ms
         ]
-        began = (generation, start_ms)
-        if any(spoke < began for spoke in self._spoke):
-            self._turn = []
-            self._spoke = [spoke for spoke in self._spoke if spoke >= began]
-        self._turn.append(words)
+        self._heard.append(((generation, start_ms), end_ms, words))
+
+    def _last_turn(self) -> str:
+        """What the caller said since Allegro last spoke, in the order it was spoken.
+
+        Transcripts can arrive in any order. Words that the caller began after Allegro began to
+        speak are a new turn; a pause alone doesn't begin one.
+        """
+        heard = sorted(self._heard, key=lambda piece: piece[0])
+        if not heard:
+            return ""
+        newest = heard[-1][0]
+        spoke = max((began for began in self._spoke if began < newest), default=(-1, 0.0))
+        text = ""
+        ended = newest
+        for (generation, start_ms), end_ms, words in heard:
+            if (generation, start_ms) <= spoke:
+                continue
+            if generation != ended[0] or start_ms - ended[1] >= WORD_PAUSE_MS:
+                text += " "
+            text += words
+            ended = (generation, end_ms)
+        return text
 
     def request(self) -> None:
         """A request came, maybe before its words: a question that isn't sent yet is withheld.
@@ -172,7 +186,7 @@ class IdleQuestion:
     def clear(self) -> None:
         """Forget the words of both at the end of the call."""
         self._words.clear()
-        self._turn.clear()
+        self._heard.clear()
         self._spoke.clear()
 
     def _speech(self) -> None:
@@ -196,7 +210,7 @@ class IdleQuestion:
             return "goodbye"
         self.moment = grants_a_moment(
             "".join(words for _start, words in self._words)
-        ) or asks_for_a_moment(self._turn)
+        ) or asks_for_a_moment(self._last_turn())
         if self.moment and not over:
             self._waiting = True
             return "wait"

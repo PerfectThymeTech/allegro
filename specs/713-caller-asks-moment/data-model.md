@@ -3,10 +3,14 @@
 No stored field, format or allowed value changes. `IdleQuestion` keeps two more things in memory,
 for the call only:
 
-| Kept | Content | Starts afresh | Forgotten |
-| --- | --- | --- | --- |
-| The caller's last turn | The pieces of the caller's words, in the order they arrived | With words that the caller began after Allegro began to speak | At the end of the call |
-| When Allegro spoke | For each piece: the number of the GPT-Live connection and the start in milliseconds, without words | With a new turn, for everything before it | At the end of the call |
+| Kept | Content | Forgotten |
+| --- | --- | --- |
+| The caller's words | For each piece: the number of the GPT-Live connection, the start and end in milliseconds, and the words | At the end of the call |
+| When Allegro spoke | For each piece: the number of the GPT-Live connection and the start in milliseconds, without words | At the end of the call |
+
+The caller's last turn isn't kept. It is worked out from both when the silence is decided: the
+caller's pieces in the order they were spoken, after the last moment at which Allegro began to speak
+before one of them.
 
 `moment` in the log event `test.idle.question` stays true or false. It is now also true when the
 caller's last turn asks for a moment.

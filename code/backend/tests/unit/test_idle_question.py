@@ -221,7 +221,7 @@ def test_the_callers_list_has_every_phrase_of_the_plan():
 @pytest.mark.parametrize("phrase", CALLER_MOMENT_PHRASES)
 def test_a_listed_phrase_of_the_caller_asks_for_a_moment(phrase):
     for words in (phrase, f"Oh, {phrase.upper()}! It is here."):
-        assert asks_for_a_moment([words])
+        assert asks_for_a_moment(words)
 
 
 @pytest.mark.parametrize(
@@ -239,7 +239,7 @@ def test_a_listed_phrase_of_the_caller_asks_for_a_moment(phrase):
     ],
 )
 def test_other_words_of_the_caller_do_not(words):
-    assert not asks_for_a_moment([words])
+    assert not asks_for_a_moment(words)
 
 
 # Each piece: who speaks, the words, their start in ms and optionally the connection.
@@ -312,9 +312,51 @@ def test_other_words_of_the_caller_do_not(words):
         ),
         pytest.param([("caller", "One mo", 1000), ("caller", "ment", 1300)], 60, id="split word"),
         pytest.param(
-            [("caller", "One moment", 1000), ("caller", "It's upstairs.", 1600)],
+            [("caller", "ment", 1300), ("caller", "One mo", 1000)],
+            60,
+            id="split word in the wrong order",
+        ),
+        pytest.param(
+            [("caller", "One moment", 1000), ("caller", "It's upstairs.", 1800)],
             60,
             id="no space between sentences",
+        ),
+        pytest.param(
+            [("caller", "Can I hold on", 1000), ("caller", "to the receipt?", 1500)],
+            27,
+            id="split word that begins with a phrase",
+        ),
+        pytest.param(
+            [
+                ("caller", "One mo", 3000),
+                ("allegro", "How can I help?", 1000),
+                ("caller", "ment, please.", 3500),
+            ],
+            60,
+            id="earlier answer arrives within the turn",
+        ),
+        pytest.param(
+            [
+                ("caller", "One moment.", 1000),
+                ("caller", "It's order twelve.", 8000),
+                ("allegro", "Of course.", 2000),
+            ],
+            27,
+            id="answer arrives after the new turn",
+        ),
+        pytest.param(
+            [
+                ("caller", "It's order twelve.", 8000),
+                ("allegro", "Of course.", 2000),
+                ("caller", "One moment.", 1000),
+            ],
+            27,
+            id="everything arrives in the wrong order",
+        ),
+        pytest.param(
+            [("caller", "One moment", 50000), ("caller", "It's upstairs.", 900, 2)],
+            60,
+            id="turn across two connections",
         ),
         pytest.param(
             [
