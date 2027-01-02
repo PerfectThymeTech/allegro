@@ -81,6 +81,8 @@ All three answers: @marvinbuss in [this comment](https://github.com/PerfectThyme
 
 ## User Scenarios & Testing
 
+Acceptance scenarios: Each story below lists its own. Together they cover a slow and a failed check in all three kinds of calls, each refusal, the end after 5 seconds and the log.
+
 ### User Story 1 - Hear the whole answer (Priority: P1)
 
 As a caller, I want my call to go on when the service's database is slow for a moment, so
