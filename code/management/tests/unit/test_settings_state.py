@@ -172,7 +172,13 @@ def test_voice_cards_show_only_known_details_and_mark_the_default_and_the_sample
 
 def changes(stored: dict, defaults: dict = DEFAULTS, **edits: object) -> set[str]:
     """The settings marked as changed after editing what the page loaded from `stored`."""
-    from management_app.state.settings import changed_fields, stored_quiet, text_overrides
+    from management_app.state.settings import (
+        brand_settings,
+        changed_fields,
+        stored_brand,
+        stored_quiet,
+        text_overrides,
+    )
 
     languages = {key: stored.get(key) for key in ("expectedLanguage", "languageVoices")}
     fields = ("voice", "maxOutputTokens", "idleTimeoutSeconds")
@@ -185,10 +191,11 @@ def changes(stored: dict, defaults: dict = DEFAULTS, **edits: object) -> set[str
         bool(edits.get("announceAgentChanges", stored.get("announceAgentChanges"))),
         {key: edits.get(key, value) for key, value in languages.items()},
         edits.get("aiIntroduction", stored.get("aiIntroduction", "")),
+        brand_settings(*stored_brand(stored | edits)),
         stored,
         defaults,
     )
-    assert len(marks) == 13
+    assert len(marks) == 15
     return {field for field, changed in marks.items() if changed}
 
 
@@ -404,6 +411,90 @@ def test_a_refusal_by_the_server_reaches_the_introduction(monkeypatch, configura
         await drain(SettingsState.publish.fn(state))
         assert state.field_errors["aiIntroduction"].startswith("Say clearly that it is an AI")
         assert state.section == "introduction"
+
+    asyncio.run(scenario())
+
+
+NUVIA = {"word": "Nuvia", "sayAs": "NOO-vee-ah"}
+DUTCH = {"word": "Gouda", "sayAs": "HOW-da", "language": "Dutch"}
+
+
+def test_words_are_kept_as_typed_and_published_without_empty_rows(
+    monkeypatch, configuration_graph
+) -> None:
+    mock_settings_load(monkeypatch, {"pronunciations": [DUTCH]})
+    state = SettingsState(_reflex_internal_init=True)
+
+    async def scenario() -> None:
+        await drain(SettingsState.load.fn(state))
+        sent = mock_publication(monkeypatch, state, configuration_graph, [])
+        # The catalog of the fixture has no Dutch, but the entry keeps its language.
+        assert "Dutch" not in state.languages and "Dutch" in state.word_languages
+        SettingsState.add_word.fn(state)
+        empty = state.pronunciations[1]["key"]
+        assert state.focused_word == empty and not state.changed["pronunciations"]
+        SettingsState.add_word.fn(state)
+        added = state.pronunciations[2]["key"]
+        SettingsState.set_word.fn(state, added, "word", " Nuvia ")
+        SettingsState.set_word.fn(state, added, "sayAs", "NOO-vee-ah")
+        assert state.changed["pronunciations"] and state.dirty
+        await drain(SettingsState.publish.fn(state))
+        assert sent[-1]["conversationSettings"] == {"pronunciations": [DUTCH, NUVIA]}
+        assert [row["word"] for row in state.pronunciations] == ["Gouda", "Nuvia"]
+        assert not state.changed["pronunciations"] and not state.dirty
+
+        # A removed key is never used again.
+        for row in list(state.pronunciations):
+            await drain(SettingsState.remove_word.fn(state, row["key"]))
+        SettingsState.add_word.fn(state)
+        assert state.pronunciations[0]["key"] not in {empty, added}
+        await drain(SettingsState.publish.fn(state))
+        assert "pronunciations" not in (sent[-1].get("conversationSettings") or {})
+
+    asyncio.run(scenario())
+
+
+def test_a_refused_word_is_named_by_its_row_and_nothing_typed_is_lost(
+    monkeypatch, configuration_graph
+) -> None:
+    mock_settings_load(monkeypatch, {"pronunciations": [NUVIA]})
+    state = SettingsState(_reflex_internal_init=True)
+    issue = {
+        "path": "conversationSettings.pronunciations[1].sayAs",
+        "code": "configuration_invalid",
+        "rule_id": "brand_entry",
+    }
+    refusal = {"code": "configuration_invalid", "errors": [issue]}
+
+    async def scenario() -> None:
+        await drain(SettingsState.load.fn(state))
+        mock_publication(monkeypatch, state, configuration_graph, [(422, refusal)])
+        SettingsState.set_section.fn(state, "text")
+        SettingsState.add_word.fn(state)
+        SettingsState.add_word.fn(state)
+        SettingsState.set_word.fn(state, state.pronunciations[2]["key"], "word", "Brisa")
+        await drain(SettingsState.publish.fn(state))
+        # The empty row between them is gone, so the number is the one on the page.
+        assert [row["word"] for row in state.pronunciations] == ["Nuvia", "Brisa"]
+        assert "ntry 2" in state.field_errors["pronunciations"]
+        assert state.section == "voice" and state.dirty
+
+    asyncio.run(scenario())
+
+
+def test_a_long_voice_text_leaves_room_for_fewer_words(monkeypatch) -> None:
+    mock_settings_load(monkeypatch, {"pronunciations": [NUVIA]})
+    state = SettingsState(_reflex_internal_init=True)
+
+    async def scenario() -> None:
+        await drain(SettingsState.load.fn(state))
+        assert state.word_limit == 50
+        state._overrides = state._overrides | {"voiceInstructions": "x" * 8000}
+        limit = state.word_limit
+        assert 1 < limit < 50
+        for _ in range(60):
+            SettingsState.add_word.fn(state)
+        assert len(state.pronunciations) == limit
 
     asyncio.run(scenario())
 

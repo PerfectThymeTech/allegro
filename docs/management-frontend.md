@@ -1992,7 +1992,16 @@ press, and the button can be pressed again. `SettingsState` reads which voices h
 time Channels loads, also after **Retry** and a reload. The legacy Settings page shares this state
 but never looks for clips.
 
-Below the voices, the card "Languages" has the list "Expected language" and one row for each
+Below the voices, the card "Pronunciation" has one row for each word: the word as it is written, how
+it is said, a language or "All", and **Remove**. Each field and button carries the word in its name.
+**Add a word** puts the focus in the new row, and **Remove** puts it back on **Add a word**. Beside
+it stands how many words the list has and how many fit, for example "12 of 50 words". A long voice
+text leaves room for fewer (`words_that_fit` in `services/brand_voice.py`), and at the limit **Add a
+word** is disabled. Empty rows aren't stored. If one entry is refused, a sentence names its number and
+everything typed stays. In a narrow card, the language and **Remove** stand below the two texts. The
+legacy Settings page doesn't show the list, but keeps it when it publishes.
+
+Below it, the card "Languages" has the list "Expected language" and one row for each
 language of the catalog. A row offers only the voices made for its language and "Same as
 otherwise", which stores nothing. A chosen voice gets the same play button as on its card. While the
 catalog can't be read, nothing can be published: the lists are disabled and name the stored choices

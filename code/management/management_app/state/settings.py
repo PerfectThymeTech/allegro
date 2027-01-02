@@ -10,6 +10,7 @@ import asyncio
 import copy
 from collections.abc import AsyncIterator, Container, Iterable
 from typing import Any, cast
+from uuid import uuid4
 
 import reflex as rx
 from fastapi import FastAPI
@@ -18,6 +19,7 @@ from reflex_base.registry import RegistrationContext
 
 from management_app.api.configuration import CONFIRMATION_HEADER
 from management_app.api.voice_samples import clips
+from management_app.models.configuration import BRAND_SETTINGS
 from management_app.services import default_prompts
 from management_app.services.ai_introduction import (
     DEFAULT_WORDS,
@@ -25,8 +27,9 @@ from management_app.services.ai_introduction import (
     says_ai,
     valid_words,
 )
+from management_app.services.brand_voice import words_that_fit
 from management_app.services.configuration_validation import GRAPH_FIELDS, INTRODUCTION_UNCLEAR
-from management_app.services.issue_wording import SENTENCES
+from management_app.services.issue_wording import SENTENCES, sentences
 from management_app.services.voice_choice import DEFAULT_LANGUAGE, own_voice
 from management_app.state.editor_draft import (
     DRAFT_UNAVAILABLE,
@@ -204,6 +207,27 @@ def stored_languages(stored: Document) -> tuple[str, dict[str, str]]:
     )
 
 
+def word_row(entry: Document) -> dict[str, str]:
+    """One entry of the pronunciation list with a key of its own, which opens new text fields."""
+    texts = {name: entry.get(name) or "" for name in ("word", "sayAs", "language")}
+    return {"key": uuid4().hex, **texts}
+
+
+def brand_settings(rows: list[dict[str, str]], style: str) -> Document:
+    """Both as they are stored: one that says nothing is `None`, and empty rows don't count."""
+    entries = []
+    for row in rows:
+        entry = {"word": row["word"].strip(), "sayAs": row["sayAs"].strip()}
+        if any(entry.values()):
+            entries.append(entry | ({"language": row["language"]} if row["language"] else {}))
+    return {"pronunciations": entries or None, "speakingStyle": " ".join(style.split()) or None}
+
+
+def stored_brand(stored: Document) -> tuple[list[dict[str, str]], str]:
+    rows = [word_row(entry) for entry in stored.get("pronunciations") or []]
+    return rows, stored.get("speakingStyle") or ""
+
+
 def language_rows(
     catalog: list[Document], choices: dict[str, str], live: Iterable[str], otherwise: str
 ) -> list[Document]:
@@ -287,6 +311,8 @@ def needs_confirmation(overrides: dict[str, str | None], stored: Document) -> bo
 SECTION_FIELDS: dict[str, tuple[str, ...]] = {
     "voice": (
         "voice",
+        "pronunciations",
+        "speakingStyle",
         "expectedLanguage",
         "languageVoices",
         "idleTimeoutSeconds",
@@ -310,6 +336,8 @@ SECTION_LABELS = {
 }
 SETTING_LABELS = {
     "voice": "Voice",
+    "pronunciations": "Pronunciation",
+    "speakingStyle": "Speaking style",
     "expectedLanguage": "Expected language",
     "languageVoices": "Voices for single languages",
     "idleTimeoutSeconds": "Idle timeout",
@@ -324,6 +352,7 @@ SETTING_LABELS = {
     "aiIntroduction": "Introduction as an AI",
 }
 ALL_LANGUAGES = "All"
+ADD_WORD = "channels-add-word"
 # What both pages say about the introduction as an AI (feature 604).
 INTRODUCTION_FIXED = (
     "Every conversation says once at the start that Allegro is an AI. It can't be switched off."
@@ -356,6 +385,7 @@ def changed_fields(
     announce: bool,
     languages: Document,
     introduction: str,
+    brand: Document,
     stored: Document,
     defaults: Document,
 ) -> dict[str, bool]:
@@ -375,6 +405,8 @@ def changed_fields(
     live_languages = language_settings(*stored_languages(stored))
     marks |= {field: languages[field] != live_languages[field] for field in LANGUAGE_SETTINGS}
     marks["aiIntroduction"] = own_words(introduction) != own_words(stored_words(stored))
+    live_brand = brand_settings(*stored_brand(stored))
+    marks |= {field: brand[field] != live_brand[field] for field in BRAND_SETTINGS}
     return marks
 
 
@@ -415,6 +447,11 @@ class SettingsState(rx.State):
     language_voices: dict[str, str] = {}
     # Own words for the introduction as an AI (feature 604): empty while the default words apply.
     introduction: str = ""
+    # The pronunciation list and the speaking style of the brand (feature 733). The focused row is
+    # the one that the editor just added.
+    pronunciations: list[dict[str, str]] = []
+    speaking_style: str = ""
+    focused_word: str = ""
     _quiet: bool | None = None
     _overrides: dict[str, str | None] = {}
     _revision: Document = {}
@@ -492,6 +529,18 @@ class SettingsState(rx.State):
         catalog = (str(voice["language"]) for voice in self.voices)
         return list(dict.fromkeys([*catalog, DEFAULT_LANGUAGE, self._languages()[0]]))
 
+    @rx.var
+    def word_languages(self) -> list[str]:
+        """The languages for an entry, with those that the catalog no longer has."""
+        used = (row["language"] for row in self.pronunciations if row["language"])
+        return list(dict.fromkeys([*self.languages, *used]))
+
+    @rx.var
+    def word_limit(self) -> int:
+        """How many words fit beside the voice text and the style as they are on the page."""
+        texts = {"voiceInstructions": self._overrides.get("voiceInstructions")}
+        return words_that_fit(texts | brand_settings(self.pronunciations, self.speaking_style))
+
     def _otherwise(self) -> str:
         """The name of the voice that calls use without one for their language: the chosen one, or
         the default one when the catalog no longer has the chosen one."""
@@ -561,6 +610,7 @@ class SettingsState(rx.State):
             self.announce_changes,
             language_settings(*self._languages()),
             self.introduction,
+            brand_settings(self.pronunciations, self.speaking_style),
             self._revision.get("conversationSettings") or {},
             self._defaults,
         )
@@ -665,6 +715,7 @@ class SettingsState(rx.State):
                 self.announce_changes = current.get("announceAgentChanges") is True
                 self.expected_language, self.language_voices = stored_languages(current)
                 self.introduction = stored_words(current)
+                self.pronunciations, self.speaking_style = stored_brand(current)
             self._show_texts()
             self.reset_id += 1
         except Exception:
@@ -676,7 +727,7 @@ class SettingsState(rx.State):
     @rx.event
     def set_section(self, value: str) -> None:
         if value in SECTION_FIELDS:
-            self.section = value
+            self.section, self.focused_word = value, ""
 
     @rx.event
     def set_voice_language(self, value: str) -> None:
@@ -751,6 +802,29 @@ class SettingsState(rx.State):
         self.reset_id += 1
 
     @rx.event
+    def add_word(self) -> None:
+        if not self.read_only and len(self.pronunciations) < self.word_limit:
+            row = word_row({})
+            self.pronunciations = [*self.pronunciations, row]
+            self.focused_word, self.message, self.dirty = row["key"], "", True
+
+    @rx.event
+    def set_word(self, key: str, field: str, value: str) -> None:
+        if field in {"word", "sayAs", "language"}:
+            self.pronunciations = [
+                row | {field: value} if row["key"] == key else row for row in self.pronunciations
+            ]
+            self.message, self.dirty = "", True
+
+    @rx.event
+    async def remove_word(self, key: str) -> AsyncIterator[EventSpec | None]:
+        self.pronunciations = [row for row in self.pronunciations if row["key"] != key]
+        self.focused_word, self.message, self.dirty = "", "", True
+        # In a full list, the button can only take the focus after this update.
+        yield None
+        yield rx.set_focus(ADD_WORD)
+
+    @rx.event
     def cancel_confirmation(self) -> None:
         self.confirm_open = False
 
@@ -774,6 +848,10 @@ class SettingsState(rx.State):
             "idleTimeoutSeconds": self.idle,
         }
         stored = self._revision.get("conversationSettings") or {}
+        # Without empty rows, a refusal counts the entries as the page shows them.
+        self.pronunciations = [
+            row for row in self.pronunciations if (row["word"] + row["sayAs"]).strip()
+        ]
         # The voice that the settings already have doesn't stand in the way of another change.
         voices = {row["id"] for group in self.groups for row in group["voices"]}
         voices.add(stored.get("voice"))
@@ -801,10 +879,11 @@ class SettingsState(rx.State):
         others = {
             key: value
             for key, value in stored.items()
-            if key not in {"voice", "maxOutputTokens", "idleTimeoutSeconds", *LANGUAGE_SETTINGS}
+            if key not in {*values, *LANGUAGE_SETTINGS, *BRAND_SETTINGS}
         }
-        languages = language_settings(self.expected_language, self.language_voices)
-        others |= {key: value for key, value in languages.items() if value is not None}
+        chosen_here = language_settings(self.expected_language, self.language_voices)
+        chosen_here |= brand_settings(self.pronunciations, self.speaking_style)
+        others |= {key: value for key, value in chosen_here.items() if value is not None}
         settings = with_announce(
             with_quiet(
                 chosen(values, self._defaults) | publishable(self._overrides, others), self._quiet
@@ -855,6 +934,9 @@ class SettingsState(rx.State):
                     self._revision.get("conversationSettings") or {}
                 )
                 self.introduction = stored_words(self._revision.get("conversationSettings") or {})
+                self.pronunciations, self.speaking_style = stored_brand(
+                    self._revision.get("conversationSettings") or {}
+                )
                 self._show_texts()
                 self.reset_id += 1
                 self.message = (
@@ -886,6 +968,11 @@ class SettingsState(rx.State):
                 refused = dict(self.field_errors)
                 for item in response.json().get("errors", []):
                     path, _, field = str(item.get("path", "")).rpartition(".")
+                    where = str(item.get("path"))
+                    brand = next((key for key in BRAND_SETTINGS if key in where), "")
+                    if brand:
+                        refused.setdefault(brand, sentences([item])[0])
+                        continue
                     if path.endswith(".languageVoices"):
                         refused["languageVoices"] = f"The voice for {field} is not allowed."
                     if item.get("code") == INTRODUCTION_UNCLEAR:
@@ -920,6 +1007,7 @@ class SettingsState(rx.State):
             self.expected_language,
             dict(self.language_voices),
             self.introduction,
+            brand_settings(self.pronunciations, self.speaking_style),
         )
 
     @rx.event

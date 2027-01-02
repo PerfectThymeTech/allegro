@@ -41,7 +41,7 @@ number only after asking.
 
 **Independent test**: Add two names, publish, and read them in the published version.
 
-- [ ] T004 [US1] Add the card **Pronunciation** in `code/management/management_app/pages/channels.py` and `code/management/management_app/state/settings.py` (FR-001, FR-002, FR-011, FR-013, FR-016, SC-004)
+- [X] T004 [US1] Add the card **Pronunciation** in `code/management/management_app/pages/channels.py` and `code/management/management_app/state/settings.py` (FR-001, FR-002, FR-011, FR-013, FR-016, SC-004)
   Follow *The page* in the plan. The older Settings page keeps both settings when it saves. Tests go to `code/management/tests/unit/test_settings_state.py` and `code/management/tests/browser/test_channels_page.py`: add, change and remove by keyboard only, with the focus in the new row and back on **Add a word**; an empty row is ignored; a half row is refused with its number, and nothing typed is lost; "50 of 50 words" and a disabled **Add a word**; a smaller number with a long voice text; a language that left the catalog stays in its row; read-only; names of fields and buttons; axe in both themes; 320 px and 1280 px without a hidden control. In the same commit, describe the card in `docs/configuration-guide.md` and `docs/management-frontend.md`.
   Check: `<ci> frontend` once, then `<management> tests/unit/test_settings_state.py` and `<management> tests/browser/test_channels_page.py` pass; before the change, the card is missing.
 

@@ -24,6 +24,7 @@ from management_app.components.voice_sample import voice_sample
 from management_app.pages.community_agent import NOTICE_SECONDS
 from management_app.services.default_prompts import TEXT_LIMITS
 from management_app.state.settings import (
+    ADD_WORD,
     ALL_LANGUAGES,
     IDLE_HELP,
     INTRODUCTION_DEFAULTS,
@@ -56,6 +57,17 @@ ROW = {
     "flex_wrap": "wrap",
     "align_items": "center",
     "gap": f"{var('v-8')} {var('sp-8')}",
+}
+# In a narrow card, the language and Remove stand below the two texts.
+WORD_ROW = {
+    "display": "grid",
+    "grid_template_columns": "minmax(0, 1fr) minmax(0, 1fr) minmax(0, 150px) 76px",
+    "align_items": "center",
+    "gap": f"{var('v-8')} {var('sp-8')}",
+    "@container words (max-width: 560px)": {
+        "grid_template_columns": "minmax(0, 1fr) minmax(0, 1fr)",
+        "& > span:nth-of-type(3)": {"display": "none"},
+    },
 }
 
 
@@ -348,6 +360,89 @@ def _language_voice(row: Any) -> rx.Component:
     )
 
 
+def _word(row: Any, index: Any) -> Any:
+    """One entry: two text fields, a language and Remove, each named after the word."""
+    key = row["key"].to(str)
+    name = rx.cond(row["word"] != "", row["word"], f"word {index + 1}").to(str)
+
+    def text(field: str, label: Any, **options: Any) -> Any:
+        return rx.el.input(
+            default_value=row[field],
+            data_server_text=row[field],
+            on_change=lambda value: STATE.set_word(key, field, value),
+            read_only=STATE.read_only,
+            auto_complete="off",
+            aria_label=label,
+            aria_describedby="channels-pronunciations-error",
+            class_name="allegro-control allegro-editor allegro-input",
+            **options,
+        )
+
+    return rx.el.li(
+        text("word", f"Word {index + 1}", auto_focus=key == STATE.focused_word),
+        text("sayAs", f"How to say {name}"),
+        _select(
+            f"Language for {name}",
+            row["language"].to(str),
+            lambda value: STATE.set_word(key, "language", value),
+            rx.el.option(ALL_LANGUAGES, value=""),
+            rx.foreach(
+                STATE.word_languages, lambda language: rx.el.option(language, value=language)
+            ),
+        ),
+        button(
+            "Remove",
+            variant="ghost",
+            size="sm",
+            on_click=STATE.remove_word(key),
+            disabled=STATE.read_only,
+            accessible_name=f"Remove {name}",
+        ),
+        key=key,
+        style=WORD_ROW,
+    )
+
+
+def _pronunciation() -> rx.Component:
+    words = STATE.pronunciations
+    return card(
+        _setting(
+            "pronunciations",
+            'How names are said, in simple letters: "Allegro" is "a-LEG-roh". The voice uses the '
+            "words for the language in which a call starts, and those for all languages. Agents "
+            "and text conversations don't change.",
+            rx.cond(
+                words.length() > 0,
+                rx.el.div(
+                    *(rx.el.span(title) for title in ("Word", "How to say it", "Language")),
+                    aria_hidden="true",
+                    style=MUTED | WORD_ROW,
+                ),
+            ),
+            rx.el.ul(
+                rx.foreach(words, _word),
+                style={"display": "grid", "gap": var("v-10"), "padding": "0", "list_style": "none"},
+            ),
+            rx.el.div(
+                button(
+                    "Add a word",
+                    icon="i-plus",
+                    size="sm",
+                    on_click=STATE.add_word,
+                    disabled=STATE.read_only | (words.length() >= STATE.word_limit),
+                    element_id=ADD_WORD,
+                ),
+                rx.el.span(
+                    f"{words.length()} of {STATE.word_limit} words", role="status", style=MUTED
+                ),
+                _marks("pronunciations"),
+                style=ROW,
+            ),
+        ),
+        title=SETTING_LABELS["pronunciations"],
+    )
+
+
 def _languages() -> rx.Component:
     return card(
         rx.el.div(
@@ -541,6 +636,7 @@ def _voice_section() -> rx.Component:
         rx.Component,
         rx.fragment(
             _voices(),
+            rx.el.div(_pronunciation(), container="words / inline-size", min_width="0"),
             _languages(),
             _timing(),
             _text(

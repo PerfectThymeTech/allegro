@@ -14,7 +14,7 @@ from tests.conftest import EXPECT_TIMEOUT_MS
 
 pytestmark = pytest.mark.browser
 
-USERS = tuple(f"channels-{number}" for number in range(1, 28))
+USERS = tuple(f"channels-{number}" for number in range(1, 36))
 DISPLAY = {
     "code": "INT",
     "name": "Synthetic test",
@@ -930,7 +930,112 @@ def test_refusals_open_their_section_and_conflicts_keep_the_edits(channels: Page
     assert settings(service)["maxOutputTokens"] == 700
 
 
+def store(host: dict, **brand: object) -> None:
+    """Publish with these settings, as another editor would."""
+    with client(host, next(host["unused"])) as api:
+        current = api.get("/v2/configuration")
+        graph = {key: value for key, value in current.json().items() if key in PUBLISHED_FIELDS}
+        graph["conversationSettings"] = (graph.get("conversationSettings") or {}) | brand
+        headers = {
+            "If-Match": current.headers["ETag"],
+            "X-CSRF-Token": api.get("/auth/session").json()["csrf"],
+            "Origin": host["ui"],
+        }
+        api.put("/v2/configuration", json=graph, headers=headers).raise_for_status()
+
+
+def words(count: int) -> list[dict]:
+    return [{"word": f"Nuvia {n}", "sayAs": "NOO-vee-ah"} for n in range(1, count + 1)]
+
+
+def test_words_are_added_changed_and_removed_by_keyboard(channels: Page, service) -> None:
+    page = channels
+    card = group(page, "Pronunciation")
+    add = card.get_by_role("button", name="Add a word", exact=True)
+    expect(card.get_by_role("status")).to_have_text("0 of 50 words")
+    tab_to(page, add)
+    page.keyboard.press("Enter")
+    expect(card.get_by_role("textbox", name="Word 1", exact=True)).to_be_focused()
+    page.keyboard.type("Nuvia")
+    page.keyboard.press("Tab")
+    expect(card.get_by_role("textbox", name="How to say Nuvia", exact=True)).to_be_focused()
+    page.keyboard.type("NOO-vee-ah")
+    page.keyboard.press("Tab")
+    language = card.get_by_role("combobox", name="Language for Nuvia", exact=True)
+    expect(language).to_be_focused()
+    page.keyboard.type("German")
+    expect(language).to_have_value("German")
+    tab_to(page, add)
+    page.keyboard.press("Enter")
+    expect(card.get_by_role("textbox", name="Word 2", exact=True)).to_be_focused()
+    page.keyboard.type("Brisa")
+    expect(changes(card)).to_be_visible()
+
+    # Half an entry is refused with its number, and the page keeps everything.
+    publish(page)
+    expect(card).to_contain_text("ntry 2")
+    expect(card.get_by_role("textbox", name="How to say Nuvia")).to_have_value("NOO-vee-ah")
+    expect(card.get_by_role("textbox", name="Word 2", exact=True)).to_have_value("Brisa")
+    assert not settings(service).get("pronunciations")
+
+    remove = card.get_by_role("button", name="Remove Brisa", exact=True)
+    tab_to(page, remove)
+    page.keyboard.press("Enter")
+    expect(add).to_be_focused()
+    expect(card.get_by_role("status")).to_have_text("1 of 50 words")
+    # An empty row is no entry.
+    page.keyboard.press("Enter")
+    expect(card.get_by_role("textbox", name="Word 2", exact=True)).to_be_focused()
+    publish(page)
+    published(page)
+    expect(card.get_by_role("textbox", name=re.compile("^Word"))).to_have_count(1)
+    expect(changes(card)).to_have_count(0)
+    assert settings(service)["pronunciations"] == [
+        {"word": "Nuvia", "sayAs": "NOO-vee-ah", "language": "German"}
+    ]
+
+
+def test_a_full_list_takes_no_more_words_until_one_is_removed(browser: Browser, service) -> None:
+    store(service, pronunciations=words(50))
+    context, page = open_page(browser, service, next(service["unused"]), "/channels")
+    try:
+        card = group(page, "Pronunciation")
+        add = card.get_by_role("button", name="Add a word", exact=True)
+        expect(card.get_by_role("status")).to_have_text("50 of 50 words")
+        expect(add).to_be_disabled()
+        card.get_by_role("button", name="Remove Nuvia 50", exact=True).focus()
+        page.keyboard.press("Enter")
+        expect(card.get_by_role("status")).to_have_text("49 of 50 words")
+        expect(add).to_be_focused()
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("theme", ["dark", "light"])
+def test_the_words_are_readable_and_fit_in_both_themes(
+    browser: Browser, service, theme: str
+) -> None:
+    store(service, pronunciations=words(2))
+    context, page = open_page(browser, service, next(service["unused"]), "/channels")
+    try:
+        use_theme(page, theme)
+        card = group(page, "Pronunciation")
+        expect(card.get_by_role("status")).to_have_text("2 of 50 words")
+        check_axe(page)
+        for width in (1280, 320):
+            page.set_viewport_size({"width": width, "height": 900})
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+            edge = card.bounding_box()
+            for control in card.locator("input, select, button").all():
+                box = control.bounding_box()
+                assert box["width"] >= 24 and box["x"] >= edge["x"], (width, box)
+                assert box["x"] + box["width"] <= edge["x"] + edge["width"] + 1, (width, box)
+    finally:
+        context.close()
+
+
 def test_unreachable_service_makes_every_section_read_only(browser: Browser, service) -> None:
+    store(service, pronunciations=words(1))
     status(service, "down")
     context, page = open_page(browser, service, next(service["unused"]), "/channels")
     try:
@@ -940,6 +1045,10 @@ def test_unreachable_service_makes_every_section_read_only(browser: Browser, ser
         expect(page.get_by_role("switch", name="Quiet update on delegation")).to_be_disabled()
         rules = group(page, "Voice platform rules").get_by_role("textbox")
         expect(rules).not_to_be_editable()
+        card = group(page, "Pronunciation")
+        expect(card.get_by_role("textbox", name="How to say Nuvia 1")).not_to_be_editable()
+        for control in card.locator("select, button").all():
+            expect(control).to_be_disabled()
         section(page, "Text").click()
         limit = page.get_by_label("Reply length limit (tokens)", exact=True)
         expect(limit).not_to_be_editable()
