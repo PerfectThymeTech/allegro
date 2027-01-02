@@ -43,7 +43,7 @@ so a longer text can't break calls unnoticed.
 **Checks in one place.** The server checks all rules, and the page shows its sentence under the setting. The
 sentence names the entry, for example "Entry 4 of the pronunciation list".
 
-**List of changes.** One line for each entry, for example `Allegro: a-LEG-roh (German)`.
+**List of changes.** One line for each entry, for example `"Allegro": "a-LEG-roh" (German)`.
 
 ## The page
 

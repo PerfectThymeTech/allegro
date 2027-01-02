@@ -235,8 +235,12 @@ def _lines(key: str, value: Any, names: Document) -> list[str]:
     if key == "languageVoices":
         return [f"{language}: {voice}" for language, voice in sorted(value.items())]
     if key == "pronunciations":
-        rows = [(item["word"], item["sayAs"], item.get("language")) for item in value]
-        return [f"{word}: {say}" + (f" ({spoken})" if spoken else "") for word, say, spoken in rows]
+        # Quotes show where a text ends, so a bracket in it never looks like the language.
+        return [
+            ": ".join(json.dumps(item[part], ensure_ascii=False) for part in ("word", "sayAs"))
+            + (f" ({item['language']})" if item.get("language") else "")
+            for item in value
+        ]
     value = _named(key, value, names)
     if isinstance(value, dict | list):
         value = json.dumps(value, ensure_ascii=False, indent=2)

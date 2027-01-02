@@ -494,9 +494,9 @@ def test_a_style_is_written_or_taken_from_an_example_and_published(
         sent = mock_publication(monkeypatch, state, configuration_graph, [])
         assert (state.speaking_style, state.style_length) == ("Calm.", 5)
         shown = state.reset_id
-        SettingsState.set_speaking_style.fn(state, "  Warm,\ncalm. ")
+        SettingsState.set_speaking_style.fn(state, "  Warm,  clear\n\n calm. ")
         # Typing never replaces the text in the field; an example does.
-        assert (state.style_length, state.reset_id, state.dirty) == (11, shown, True)
+        assert (state.style_length, state.reset_id, state.dirty) == (18, shown, True)
         await drain(SettingsState.publish.fn(state))
         for example in STYLE_EXAMPLES:
             shown = state.reset_id
@@ -504,7 +504,7 @@ def test_a_style_is_written_or_taken_from_an_example_and_published(
             assert (state.speaking_style, state.reset_id) == (example, shown + 1)
         SettingsState.set_speaking_style.fn(state, " ")
         await drain(SettingsState.publish.fn(state))
-        assert sent[0]["conversationSettings"]["speakingStyle"] == "Warm, calm."
+        assert sent[0]["conversationSettings"]["speakingStyle"] == "Warm,  clear calm."
         assert "conversationSettings" not in sent[1]
 
     asyncio.run(scenario())

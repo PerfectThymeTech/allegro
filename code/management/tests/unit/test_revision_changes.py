@@ -228,15 +228,28 @@ def test_the_list_and_the_style_of_the_brand_read_line_by_line(capability_graph)
     }
     assert lines.keys() == {"Pronunciation", "Speaking style"}
     assert sorted(lines["Pronunciation"]) == [
-        "Brisa: BREE-zah",
-        "Nuvia: NOO-vee-ah (German)",
-        "Nuvia: NOO-vyah (German)",
-        "Tavo: TAH-voh",
+        '"Brisa": "BREE-zah"',
+        '"Nuvia": "NOO-vee-ah" (German)',
+        '"Nuvia": "NOO-vyah" (German)',
+        '"Tavo": "TAH-voh"',
     ]
     assert lines["Speaking style"] == ["Calm.", "Lively."]
     del after["conversationSettings"]
     gone = {item["title"]: item["lines"][-1]["text"] for item in compare(before, after)}
     assert gone == {"Pronunciation": "Default", "Speaking style": "Default"}
+
+
+def test_a_language_that_moves_out_of_the_text_of_a_word_is_shown(capability_graph):
+    before, after = capability_graph, copy.deepcopy(capability_graph)
+    noted = {"word": "Nuvia", "sayAs": "NOO-via (German)"}
+    before["conversationSettings"] = {"pronunciations": [noted]}
+    chosen = {"word": "Nuvia", "sayAs": "NOO-via", "language": "German"}
+    after["conversationSettings"] = {"pronunciations": [chosen]}
+    (change,) = compare(before, after)
+    assert [(line["kind"], line["text"]) for line in change["lines"]] == [
+        ("removed", '"Nuvia": "NOO-via (German)"'),
+        ("added", '"Nuvia": "NOO-via" (German)'),
+    ]
 
 
 @pytest.mark.parametrize(

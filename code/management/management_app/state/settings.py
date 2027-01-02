@@ -213,6 +213,11 @@ def word_row(entry: Document) -> dict[str, str]:
     return {"key": uuid4().hex, **texts}
 
 
+def one_line(style: str) -> str:
+    """A pasted text of several lines as one; everything inside a line stays."""
+    return " ".join(line.strip() for line in style.splitlines() if line.strip())
+
+
 def brand_settings(rows: list[dict[str, str]], style: str) -> Document:
     """Both as they are stored: one that says nothing is `None`, and empty rows don't count."""
     entries = []
@@ -220,7 +225,7 @@ def brand_settings(rows: list[dict[str, str]], style: str) -> Document:
         entry = {"word": row["word"].strip(), "sayAs": row["sayAs"].strip()}
         if any(entry.values()):
             entries.append(entry | ({"language": row["language"]} if row["language"] else {}))
-    return {"pronunciations": entries or None, "speakingStyle": " ".join(style.split()) or None}
+    return {"pronunciations": entries or None, "speakingStyle": one_line(style) or None}
 
 
 def stored_brand(stored: Document) -> tuple[list[dict[str, str]], str]:
@@ -537,7 +542,7 @@ class SettingsState(rx.State):
 
     @rx.var
     def style_length(self) -> int:
-        return len(" ".join(self.speaking_style.split()))
+        return len(one_line(self.speaking_style))
 
     @rx.var
     def word_limit(self) -> int:

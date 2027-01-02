@@ -19,7 +19,7 @@ The rules of each field are in the [data model](../data-model.md).
 | --- | --- |
 | neither field | as today, with today's schema version and the same instructions, byte by byte |
 | one or both | `schemaVersion` 2.8.0 |
-| a language that the catalog doesn't have | loads. No call has this language, so the entry isn't used |
+| a language that the catalog doesn't have | loads. The entry is used only in a call that starts in this language. That can still happen if it is the expected language of the settings: the call keeps it and only its voice falls back |
 | a wrong length, form or count | refused, as with other invalid settings |
 
 People who only test receive neither field.
