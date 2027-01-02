@@ -1,13 +1,13 @@
 ---
 feature: 723-add-mcp-servers
 issue: 723
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -59,3 +59,5 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q8 (plan): limits of 4,096 characters and 16 KiB for a tool, and of 512 KiB for an answer, 32 requests and 1 MiB for a call — enough for Microsoft Learn with room to spare
 - 2027-01-02 — analyze pass 1: 3 findings, all LOW, no conflict with the constitution and no requirement without a task
 - 2027-01-02 — agent decision Q9 (C1, C2, C3, LOW): name the Terraform check with its preparation in T001 and T003, and the limits of a block and the way back to an older release in T008 — each push then has its complete check and document
+- 2027-01-02 — analyze passed after 2 passes; waiting for approval
+- 2027-01-02 — approval question Q10 posted with the result of the independent review; the answered clarify list stays in the history of this branch

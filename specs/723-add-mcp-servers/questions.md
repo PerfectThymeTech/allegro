@@ -1,264 +1,65 @@
 ---
 feature: 723-add-mcp-servers
-gate: clarify
-round: 1
-status: answered
-presentation_id: M723A
+gate: analyze
+round: 2
+status: open
 ---
 
-# Open questions: clarify round 1
+# Approval: analyze round 2
 
-**Answered** by @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/725#issuecomment-8302775520) on 2 January 2027: Q1: A, Q2: A, Q3: A, Q4: A. The text below is the list as it was asked.
+The second analysis pass found nothing. The design to approve is `78eab45`:
+[spec](https://github.com/PerfectThymeTech/allegro/blob/78eab459231cacf8b1d1f1b67a298e42a64af1c0/specs/723-add-mcp-servers/spec.md), [plan](https://github.com/PerfectThymeTech/allegro/blob/78eab459231cacf8b1d1f1b67a298e42a64af1c0/specs/723-add-mcp-servers/plan.md) and
+[tasks](https://github.com/PerfectThymeTech/allegro/blob/78eab459231cacf8b1d1f1b67a298e42a64af1c0/specs/723-add-mcp-servers/tasks.md). It has 11 tasks. No product code is written yet.
 
-Four decisions were open. Nothing was built yet:
+### Analysis scan
 
-- To accept every recommendation: `@copilot M723A Q1: A, Q2: A, Q3: A, Q4: A`
-- Or change single letters. A short answer of up to five words works too, such as `Q3: 24,000 characters`.
-- Questions that you leave out stay open.
+```json
+{"revision": "commit:78eab459231cacf8b1d1f1b67a298e42a64af1c0", "pass": 2, "finding_ids": []}
+```
 
-The [spec](https://github.com/PerfectThymeTech/allegro/blob/43e3bf9959c0c590df66b10953ddebdd41ed2365/specs/723-add-mcp-servers/spec.md) has the whole behavior. Three points there are my own reading, so please say if one is wrong:
+## Independent review of the address protection
 
-- "Too many tools" means more than 128, the most that one agent can have today.
-- The address of a saved server can't be changed. An editor adds the new one and removes the old one.
-- The *Save* step says that the inputs, which can contain what a caller said, go to this server.
+An agent that didn't write the plan reviewed the section
+[*How we make sure that an address is public*](https://github.com/PerfectThymeTech/allegro/blob/78eab459231cacf8b1d1f1b67a298e42a64af1c0/specs/723-add-mcp-servers/plan.md#how-we-make-sure-that-an-address-is-public) twice.
+The [full result](https://github.com/PerfectThymeTech/allegro/blob/78eab459231cacf8b1d1f1b67a298e42a64af1c0/specs/723-add-mcp-servers/research.md#independent-review-of-the-address-protection) is in the research file.
 
-## Ready
+- **First check: sound with required changes.** It found no way to reach an inner address. It named one
+  medium and three low findings: a server could have an address and a stored key, the call could report
+  success after a refused background request, one host had several spellings, and some special ranges
+  counted as public.
+- **Second check, of the corrected section: closed.** It named nine more corrections, and all are included.
+  Two of them would have stopped Microsoft Learn from working. Nobody checked these last corrections again.
+  T011 reviews the built code before the setting is on in `int`.
 
-## Q1: Tools without a mark
+## Q10: Implementation approval
 
-**Question:** May an editor allow a tool if the server doesn't say whether it only reads?
+**Question:** Do you approve the spec, plan, and tasks for implementation? Approving also confirms these agent decisions: Visual: no mockup (the issue describes the steps, and the dialog exists); Q5: with the setting off, a version whose servers are unchanged can still be published (otherwise every other change would wait); Q6: a block also stops **Try it** (the strict reading of the rule); Q7: only names with a public IPv4 address, in one spelling, and no numeric addresses (closes the hidden forms and keeps blocks reliable); Q8: at most 4,096 characters of description and 16 KiB of inputs for a tool, and 512 KiB for an answer, 32 requests and 1 MiB for a call (enough for Microsoft Learn); Q9: three small additions to the tasks (each push then has its check and document).
 
-Why it matters: marks are optional, so some servers say nothing. A wrong guess could let an agent change data.
+Why it matters: implementation starts automatically once you approve.
 
-**Recommended:** Option A: the confirmation by the editor exists for this case, and a tool marked as changing stays closed. The console can't verify the confirmation.
-
-| Option | Description |
-| --- | --- |
-| A | Yes. The list says that the server doesn't tell, and the editor confirms it. Such a tool can be tried only after the confirmation |
-| B | No. Only tools that the server marks as only reading can be allowed or tried |
-| Short | Another answer of up to five words |
-
-Depends on: none. Covers: [FR-002, FR-007, FR-008](https://github.com/PerfectThymeTech/allegro/blob/43e3bf9959c0c590df66b10953ddebdd41ed2365/specs/723-add-mcp-servers/spec.md#functional-requirements).
-Scope: Tools of public servers without a mark.
-Known facts: A mark is only a claim of the server. Microsoft Learn marks all three tools as only reading.
-Consequences: A makes more servers usable and relies on the editor; B is stricter and excludes servers without marks.
-
-## Q2: The description that an agent reads
-
-**Question:** Which description of a tool should an agent get?
-
-Why it matters: an agent needs one to know when to use a tool, but the text comes from outside and can try to steer the agent.
-
-**Recommended:** Option A: the editor sees the whole text before allowing it, and any later change stops the calls. It needs no extra field.
+**Recommended:** Option A: the address protection was reviewed twice, every requirement has a task and a test, and the setting stays off until the built code is reviewed too.
 
 | Option | Description |
 | --- | --- |
-| A | The server's text, exactly as the editor allowed it, marked as text from outside |
-| B | A text that the editor writes. The server's text never reaches an agent |
-| C | The server's text as a suggestion that the editor can change before saving |
-| Short | Another answer of up to five words |
+| A | Approve: start implementation |
+| B | Request changes (describe them, or name an agent decision to overturn) |
 
-Depends on: none. Covers: [FR-012, FR-014](https://github.com/PerfectThymeTech/allegro/blob/43e3bf9959c0c590df66b10953ddebdd41ed2365/specs/723-add-mcp-servers/spec.md#functional-requirements).
-Scope: Descriptions of allowed tools.
-Known facts: Today an agent gets only a generated name, no description. The text of Microsoft Learn contains sentences such as Always use this tool.
-Consequences: A is the least work and keeps a small risk of steering; B is the safest and needs writing for each tool; C adds a field and a second text to compare.
+To approve, comment `@copilot approve` on the pull request. Approval doesn't authorize a merge.
 
-## Q3: Size of a result
+Worth knowing before you decide:
 
-**Question:** How much of a result should an agent get before it is cut?
-
-Why it matters: a longer result gives the agent more to read, which costs time and money in a call. A shorter one can miss the answer.
-
-**Recommended:** Option A: about 4,000 tokens. The list of hits is cut at its end, so the first hits stay.
-
-| Option | Description |
-| --- | --- |
-| A | 16,000 characters |
-| B | 32,000 characters |
-| C | 64,000 characters |
-| Short | Another answer of up to five words |
-
-Depends on: none. Covers: [FR-013](https://github.com/PerfectThymeTech/allegro/blob/43e3bf9959c0c590df66b10953ddebdd41ed2365/specs/723-add-mcp-servers/spec.md#functional-requirements).
-Scope: Every result of a tool, in calls, text and Try it.
-Known facts: Four searches on Microsoft Learn on 2 January returned 22,000 to 43,000 characters. Two whole pages had 51,000 and 244,000 characters.
-Consequences: With A all four searches were longer and would be cut, with B two of four, with C none; whole pages are often cut with A and B.
-
-## Q4: Turning the setting off
-
-**Question:** If the setting is turned off later, should published tools from such servers stop too?
-
-Why it matters: the issue only says that the button goes away. Agents may already use these tools then.
-
-**Recommended:** Option A: one setting then stops everything that came in this way, for example if the changed security rule turns out to be a problem.
-
-| Option | Description |
-| --- | --- |
-| A | Yes. Every call is refused, and the list says Off |
-| B | No. Only adding and allowing stops, and published tools go on working |
-| Short | Another answer of up to five words |
-
-Depends on: none. Covers: [FR-011, FR-016](https://github.com/PerfectThymeTech/allegro/blob/43e3bf9959c0c590df66b10953ddebdd41ed2365/specs/723-add-mcp-servers/spec.md#functional-requirements).
-Scope: Environments in which the setting was on before.
-Known facts: A manager can still block a single tool or server. The setting changes with a deployment.
-Consequences: A stops agents from using these tools at once; B keeps them working and needs a block for each one.
-
-## Blocked
-
-None.
+- **The plan has 930 new lines instead of about 900.** The corrections of the review add 34. If you want
+  to stay below 900, leave out the comparison side by side (about 35 lines). **Changed** would then show
+  only what the server offers now. Comment `@copilot Q10: B, leave out the comparison`.
+- **A block covers one exact address.** Another path or name of the same server counts as another server.
+  Turning the setting off stops all of them.
+- **An agent can't use a tool of an unpublished draft in Test Lab**, as today. **Try it** covers this.
+- **A running conversation stays refused** after a tool is allowed again, until it ends.
+- **There is no outbound firewall behind the address check.** The inputs of a tool go to the outside
+  server and can contain what a caller said. The *Save* step says so.
 
 ## Settled
 
-All by @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/725#issuecomment-8302775520):
-
-- Q1: A. A tool without a mark can be allowed and tried after the editor confirms that it only reads.
-- Q2: A. The agent gets the server's text as the editor allowed it, marked as text from outside.
-- Q3: A. 16,000 characters.
-- Q4: A. Turning the setting off also refuses every call of published tools.
-
-## Record of this list
-
-<details>
-<summary>For the agent that reads the answers</summary>
-
-```json
-{
- "presentation": {
-  "gate": "clarify",
-  "revision": "commit:43e3bf9959c0c590df66b10953ddebdd41ed2365",
-  "presentation_id": "M723A",
-  "ready_ids": [
-   "Q1",
-   "Q2",
-   "Q3",
-   "Q4"
-  ],
-  "prior_ids": []
- },
- "choices": [
-  {
-   "feature": "723-add-mcp-servers",
-   "id": "Q1",
-   "question": "May an editor allow a tool if the server doesn't say whether it only reads?",
-   "decision": "whether unmarked tools can be allowed",
-   "scope": "Tools of public servers without a mark",
-   "premises": [
-    "A mark is only a claim of the server",
-    "Microsoft Learn marks all three tools as only reading"
-   ],
-   "consequences": "A makes more servers usable and relies on the editor; B is stricter and excludes servers without marks",
-   "prerequisites": [],
-   "options": {
-    "A": "Yes. The list says that the server doesn't tell, and the editor confirms it. Such a tool can be tried only after the confirmation",
-    "B": "No. Only tools that the server marks as only reading can be allowed or tried"
-   },
-   "recommendation": "A",
-   "rationale": "the confirmation by the editor exists for this case, and a tool marked as changing stays closed. The console can't verify the confirmation.",
-   "requirements": [
-    "https://github.com/PerfectThymeTech/allegro/blob/43e3bf9959c0c590df66b10953ddebdd41ed2365/specs/723-add-mcp-servers/spec.md#functional-requirements"
-   ],
-   "findings": [],
-   "evidence": [],
-   "presented": {
-    "gate": "clarify",
-    "revision": "commit:43e3bf9959c0c590df66b10953ddebdd41ed2365",
-    "presentation_id": "M723A",
-    "status": "ready"
-   }
-  },
-  {
-   "feature": "723-add-mcp-servers",
-   "id": "Q2",
-   "question": "Which description of a tool should an agent get?",
-   "decision": "source of the tool description for agents",
-   "scope": "Descriptions of allowed tools",
-   "premises": [
-    "Today an agent gets only a generated name, no description",
-    "The text of Microsoft Learn contains sentences such as Always use this tool"
-   ],
-   "consequences": "A is the least work and keeps a small risk of steering; B is the safest and needs writing for each tool; C adds a field and a second text to compare",
-   "prerequisites": [],
-   "options": {
-    "A": "The server's text, exactly as the editor allowed it, marked as text from outside",
-    "B": "A text that the editor writes. The server's text never reaches an agent",
-    "C": "The server's text as a suggestion that the editor can change before saving"
-   },
-   "recommendation": "A",
-   "rationale": "the editor sees the whole text before allowing it, and any later change stops the calls. It needs no extra field.",
-   "requirements": [
-    "https://github.com/PerfectThymeTech/allegro/blob/43e3bf9959c0c590df66b10953ddebdd41ed2365/specs/723-add-mcp-servers/spec.md#functional-requirements"
-   ],
-   "findings": [],
-   "evidence": [],
-   "presented": {
-    "gate": "clarify",
-    "revision": "commit:43e3bf9959c0c590df66b10953ddebdd41ed2365",
-    "presentation_id": "M723A",
-    "status": "ready"
-   }
-  },
-  {
-   "feature": "723-add-mcp-servers",
-   "id": "Q3",
-   "question": "How much of a result should an agent get before it is cut?",
-   "decision": "maximum result size for agents",
-   "scope": "Every result of a tool, in calls, text and Try it",
-   "premises": [
-    "Four searches on Microsoft Learn on 2 January returned 22,000 to 43,000 characters",
-    "Two whole pages had 51,000 and 244,000 characters"
-   ],
-   "consequences": "With A all four searches were longer and would be cut, with B two of four, with C none; whole pages are often cut with A and B",
-   "prerequisites": [],
-   "options": {
-    "A": "16,000 characters",
-    "B": "32,000 characters",
-    "C": "64,000 characters"
-   },
-   "recommendation": "A",
-   "rationale": "about 4,000 tokens. The list of hits is cut at its end, so the first hits stay.",
-   "requirements": [
-    "https://github.com/PerfectThymeTech/allegro/blob/43e3bf9959c0c590df66b10953ddebdd41ed2365/specs/723-add-mcp-servers/spec.md#functional-requirements"
-   ],
-   "findings": [],
-   "evidence": [],
-   "presented": {
-    "gate": "clarify",
-    "revision": "commit:43e3bf9959c0c590df66b10953ddebdd41ed2365",
-    "presentation_id": "M723A",
-    "status": "ready"
-   }
-  },
-  {
-   "feature": "723-add-mcp-servers",
-   "id": "Q4",
-   "question": "If the setting is turned off later, should published tools from such servers stop too?",
-   "decision": "effect of the setting on published tools",
-   "scope": "Environments in which the setting was on before",
-   "premises": [
-    "A manager can still block a single tool or server",
-    "The setting changes with a deployment"
-   ],
-   "consequences": "A stops agents from using these tools at once; B keeps them working and needs a block for each one",
-   "prerequisites": [],
-   "options": {
-    "A": "Yes. Every call is refused, and the list says Off",
-    "B": "No. Only adding and allowing stops, and published tools go on working"
-   },
-   "recommendation": "A",
-   "rationale": "one setting then stops everything that came in this way, for example if the changed security rule turns out to be a problem.",
-   "requirements": [
-    "https://github.com/PerfectThymeTech/allegro/blob/43e3bf9959c0c590df66b10953ddebdd41ed2365/specs/723-add-mcp-servers/spec.md#functional-requirements"
-   ],
-   "findings": [],
-   "evidence": [],
-   "presented": {
-    "gate": "clarify",
-    "revision": "commit:43e3bf9959c0c590df66b10953ddebdd41ed2365",
-    "presentation_id": "M723A",
-    "status": "ready"
-   }
-  }
- ]
-}
-```
-
-</details>
+- Q1 to Q4, the three readings and the limits for the plan
+  ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/725#issuecomment-8302775520)). The list as it
+  was asked is in the [earlier questions](https://github.com/PerfectThymeTech/allegro/blob/bafc2e8eec0eacb83be6263b7c7286dd2a6cca87/specs/723-add-mcp-servers/questions.md).
