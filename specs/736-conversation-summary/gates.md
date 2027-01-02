@@ -2,16 +2,16 @@
 feature: 736-conversation-summary
 issue: 736
 awaiting: agent
-clarify: pending
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
-analyze_passes: 2
+plan: done
+tasks: done
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -75,3 +75,7 @@ as a person's answer or approval.
 - 2027-01-02 — resumed: answer to the approval question Q16 by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/751 (comment 8306652378), given on the design at 39f3181a: approved, with one change to Q14 and a limit of 700 new lines of product code; above it, stop and ask
 - 2027-01-02 — scope comparison: the issue is unchanged and the branch has only documents. The change concerns FR-014 and the limit, so the gates are checked again. No impact is added or dropped and every evidence item stays due
 - 2027-01-02 — the agent decision Q14 is replaced by the answer of marvinbuss in comment 8306652378, prompted at 39f3181a: about 20 conversations are checked after the switch while others go on, a hit switches nothing off, the number of hits goes into issue 297 and decides what must be better before real callers, and whether the model service may keep flagged text is a point of issue 297 due before real callers
+- 2027-01-02 — clarify rechecked after the change to Q14: a fresh full scan found no question
+- 2027-01-02 — plan, quickstart and tasks follow the change; the estimate stays at 603, now of 700 new lines of product code
+- 2027-01-02 — analyze passed after 3 pass(es) at b04a2b95: no finding, 12 tasks in 4 stories, no limit of the review size exceeded; the approval was given with exactly this change, so it is not asked again
+- 2027-01-02 — approved for implementation by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/751 (comment 8306652378): the design at 39f3181a with the change to Q14 and the limit of 700 lines, as applied in b04a2b95. The approval also confirms the agent decisions Q7, Q9, Q10, Q11, Q13, Q15 and the visual one, and the disabled increment exception
