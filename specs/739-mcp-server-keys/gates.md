@@ -1,7 +1,7 @@
 ---
 feature: 739-mcp-server-keys
 issue: 739
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -44,3 +44,4 @@ as a person's answer or approval.
 
 - 2027-01-02 — scope comparison: new feature, no earlier design; the issue, the decisions in issue 719 and the merged issue 723 match the spec; issue 771 covers the export of servers, so only the kind of sign-in and the name of the key are added here
 - 2027-01-02 — agent decision (visual): the existing dialog gets a choice of the sign-in and its fields, and a saved server gets Replace key and Delete key; no mockup
+- 2027-01-02 — clarify round 1: 7 question(s) posted
