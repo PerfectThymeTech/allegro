@@ -1,7 +1,7 @@
 ---
 feature: 721-move-version-stages
 issue: 721
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -44,3 +44,4 @@ as a person's answer or approval.
 
 - 2027-01-02 — spec created from the issue, with the enhanced evidence because a sign-in from outside can publish a version
 - 2027-01-02 — agent decision (visual): the summary goes from the result to changes, missing parts and the next step, and Releases shows the run next to the origin — both use places that exist already
+- 2027-01-02 — clarify round 1: 5 question(s) posted
