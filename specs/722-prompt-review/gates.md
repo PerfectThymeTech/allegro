@@ -11,7 +11,7 @@ analyze_passes: 4
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -87,3 +87,6 @@ as a person's answer or approval.
 - 2027-01-02 — approved for implementation by @marvinbuss: the design of commit 73928dd7 with the agent decisions Q4 to Q8, Q15 and Q17 and the correction of F13, https://github.com/PerfectThymeTech/allegro/pull/724#issuecomment-8303699961
 - 2027-01-02 — terms that the approval changes: the limit is 600 new lines of product code in total instead of 560, and above it the work stops and asks. Issue 297 replaces the closed issue 273 wherever spec, plan and tasks name it. The ledger records both, and the approved files stay as they are
 - 2027-01-02 — principle X, exception for an increment that is off: approved with the design, because int runs pinned images and a merge activates nothing. Before the merge the results of T002 and T005 are due. Deferred to before the first images with this feature go to int: the security and privacy review of the built code by an independent review agent, and the activation. Owner marvinbuss, tracked in issue 297
+- 2027-01-02 — T001 scope compared before and after the work: issue 722, the approved design and the full diff agree, with the two terms that the approval changed
+- 2027-01-02 — T001 done: its four test files pass with 71 tests. Without the product code the new unit file stopped at the missing module, so the contract cases were not seen failing one by one. In the full check every hook passed except the secret detection, which stopped because the files were edited while it ran and named no secret. Run again on the final files it passes, and so do lint, format and types of the runtime. The docs check passes
+- 2027-01-02 — T001 size: 160 new product lines against an estimate of 129. With the other estimates unchanged the total would be 585 of the 600 lines allowed

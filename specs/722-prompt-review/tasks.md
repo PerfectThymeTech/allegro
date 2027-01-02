@@ -13,7 +13,7 @@ all new lines together would pass 560. No setup or shared groundwork is needed.
 Independent test: open an agent whose prompt has a known fault, choose **Review prompt** and read the
 suggestions.
 
-- [ ] T001 [US1] Let the runtime review a prompt, per the
+- [X] T001 [US1] Let the runtime review a prompt, per the
   [contract](contracts/prompt-review-endpoint.md), with `ReviewRequest.prompt`,
   `ReviewRequest.description` and `ReviewRequest.context` of
   [data-model.md](data-model.md#reviewrequest), `Review.summary` and `Review.suggestions` of

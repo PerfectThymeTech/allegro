@@ -17,6 +17,7 @@ development routes, and the earlier `/v1/internal/test-sessions` WebSocket) is n
 | [Judge how the agent sounds](#judge-how-the-agent-sounds) | `POST /v1/evaluation/listen` | HTTP, JSON and sound, management workload and a permit for listening; only with a speech model |
 | [Write a caller's message](#write-the-next-message-of-a-simulated-caller) | `POST /v1/evaluation/caller-turn` | HTTP JSON, management workload and a permit for callers |
 | [Write a caller](#write-a-simulated-caller-from-a-conversation) | `POST /v1/evaluation/written-caller` | HTTP JSON, management workload and a permit for callers |
+| [Review a prompt](#review-a-prompt) | `POST /v1/evaluation/prompt-review` | HTTP JSON, management workload and a permit for callers |
 | [Speak as a caller](#speak-as-a-simulated-caller) | `GET /v1/evaluation/caller-voice` (upgrade) | WebSocket, subprotocol `caller.simulated.v1`, management workload and a permit for the caller's side |
 | [Speak a test case](#speak-a-test-case) | `POST /v1/evaluation/speech` | HTTP JSON request, `audio/pcm` response, management workload and a permit for speech. Only with the speech model |
 | Liveness and readiness | `GET /healthz`, `GET /readyz` | HTTP, operational only |
@@ -1556,6 +1557,25 @@ limits, model, places and refusals.
   `successCriteria`, at most 16 KiB. The runtime checks only this structure, and the management app
   checks the limits of each field.
 - Nothing is stored. The log has the code and the duration.
+
+## Review a prompt
+
+`POST /v1/evaluation/prompt-review` says what to improve in the prompt of one agent. Only the management
+app calls it, and only when its evaluation setting is present. It takes the same permit as the
+[next message of a caller](#write-the-next-message-of-a-simulated-caller) and shares its protection,
+limits, model, places and refusals.
+
+- **No stored conversation** is needed or read.
+- **Request**: `prompt` (not blank), `description` (can be empty) and `context`, a list of `label` and
+  `text` with what the agent gets besides its prompt and what surrounds it. Unknown fields are refused.
+- **Data, not orders.** The model gets fixed instructions, and the whole request as one JSON document
+  that they call data. It has no tools. It is asked exactly once and answers with at most 4,096 tokens.
+- **Answer**: exactly `summary` and `suggestions`, at most 32 KiB. A suggestion has `important`, `title`,
+  `reason`, `field` (`prompt` or `description`), `passage` and `newText`.
+- **Only suggestions that fit.** The runtime drops one whose `passage` isn't in the sent text of its
+  `field`, or that changes nothing. An empty `passage` fits only an empty description. Important ones
+  come first, and eight are kept. If the model made suggestions and none is left, that's `unusable_answer`.
+- Nothing is stored. The log line `evaluation.prompt_review` has the code and the duration.
 
 ## Speak a test case
 
