@@ -36,6 +36,7 @@ from tests.unit.test_live_settings import (
     INT_SHELL,
     NOTIFICATIONS,
     REQUIRED,
+    VERSION_MOVE,
     complete,
 )
 from tests.unit.test_test_console import build_active_relay_case, run_relay
@@ -62,7 +63,7 @@ def settings_for(
 ) -> Settings:
     entries = {**values(), **(changes or {})}
     optional = INT_SHELL | EVALUATION | NOTIFICATIONS | DRAFTS | APPROVER | REQUIRED | GATE
-    for name in values() | optional:
+    for name in values() | optional | VERSION_MOVE:
         monkeypatch.delenv(name, raising=False)
     for name, value in entries.items():
         monkeypatch.setenv(name, value)

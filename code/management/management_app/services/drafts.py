@@ -162,11 +162,10 @@ class DraftService:
             raise ConfigurationRejected([issue])
         return file
 
-    async def export(self, scope: DraftScope, identifier: str, correlation: str) -> Document:
-        revision = await self.repository.writer.read_revision(identifier)
-        if revision is None:
-            raise ValueError("unknown_revision")
-        file = await asyncio.to_thread(self._file, revision)
+    async def record(
+        self, scope: DraftScope, identifier: str, correlation: str, *, checked: bool = False
+    ) -> None:
+        """Record an export or a check of the workflow before anybody gets its answer."""
         if self.log is None:
             raise RuntimeError("audit_store_unavailable")
         self.access.recheck(scope)
@@ -174,15 +173,22 @@ class DraftService:
             AuditRecord(
                 id="audit-version-" + uuid4().hex,
                 timestamp=datetime.fromtimestamp(self.repository.clock(), UTC),
-                action="configuration.export",
+                action="configuration.check" if checked else "configuration.export",
                 outcome="success",
                 actor_ref=scope.actor_id,
                 revision_id=identifier,
                 correlation_id=correlation,
-                reason_code="version_exported",
+                reason_code="version_checked" if checked else "version_exported",
             )
         )
         self.access.recheck(scope)
+
+    async def export(self, scope: DraftScope, identifier: str, correlation: str) -> Document:
+        revision = await self.repository.writer.read_revision(identifier)
+        if revision is None:
+            raise ValueError("unknown_revision")
+        file = await asyncio.to_thread(self._file, revision)
+        await self.record(scope, identifier, correlation)
         name = f"allegro-{self.environment}-r{revision['revisionNumber']}.json".lower()
         return {"name": name, "file": file.decode()}
 
