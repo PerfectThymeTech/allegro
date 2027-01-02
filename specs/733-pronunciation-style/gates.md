@@ -1,7 +1,7 @@
 ---
 feature: 733-pronunciation-style
 issue: 733
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -44,3 +44,4 @@ as a person's answer or approval.
 
 - 2027-01-02 — spec created from the issue
 - 2027-01-02 — agent decision (visual): two cards below the voice as the issue describes them, a plain table and one text field with three examples; no diagram, because the flow of a call does not change
+- 2027-01-02 — clarify round 1: 2 question(s) posted
