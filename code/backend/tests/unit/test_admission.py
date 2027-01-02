@@ -3,7 +3,7 @@
 import asyncio
 import copy
 import json
-from datetime import datetime, timedelta
+from datetime import timedelta
 from unittest.mock import ANY, AsyncMock, Mock
 
 import pytest
@@ -4984,7 +4984,7 @@ def test_words_are_stored_every_two_seconds_and_never_wait(running, mode):
                 await background()
             running.clock.advance(0.125)
         assert writes == [start, start + timedelta(seconds=2)]
-        assert datetime.fromisoformat(stored_slot(running)["lastUserAt"]) == writes[1]
+        assert type(start).fromisoformat(stored_slot(running)["lastUserAt"]) == writes[1]
 
     asyncio.run(scenario())
 
