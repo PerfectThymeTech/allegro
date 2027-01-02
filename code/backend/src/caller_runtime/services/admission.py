@@ -65,6 +65,8 @@ WATCH_CHECK_SECONDS = 0.9
 AUTHORITY_ATTEMPTS = 10
 # A running call goes on with the last confirmed state for this long (issue 709).
 CONFIRMED_SECONDS = 5.0
+# The idle clock of a call is stored at most this often, but again at once after a failure.
+IDLE_WRITE_SECONDS = 2.0
 CHECK_RETRY_SECONDS = 0.25
 # How a disturbance of the check once per second ended, with its cause and its length.
 CheckReport = Callable[[str, Literal["recovered", "ended"], CheckCause, float], None]
@@ -152,6 +154,9 @@ class TestAdmissionService:
         self._recheck: tuple[asyncio.Task[AuthoritySnapshot], float] | None = None
         # The changes of this copy take turns, so they never conflict with each other.
         self._changes = asyncio.Lock()
+        # When each caller was last active, and the running or last write of that and its start.
+        self._heard: dict[str, datetime] = {}
+        self._idle_writes: dict[str, tuple[asyncio.Task[TestSlot], float]] = {}
 
     async def _replace(
         self, current: AuthoritySnapshot, candidate: TestAuthority, *, deadline: float
@@ -311,12 +316,20 @@ class TestAdmissionService:
                 return slot
         raise AdmissionError("stale_owner")
 
-    @staticmethod
-    def _owned(current: AuthoritySnapshot, session_id: str, owner_id: str, epoch: int) -> TestSlot:
+    def _owned(
+        self, current: AuthoritySnapshot, session_id: str, owner_id: str, epoch: int
+    ) -> TestSlot:
         slot = current.slot(session_id)
         if slot is not None and slot.owner_id == owner_id and slot.owner_epoch == epoch:
-            return slot
+            return self._newest(slot)
         raise AdmissionError("stale_owner")
+
+    def _newest(self, slot: TestSlot) -> TestSlot:
+        """The slot with the caller's last activity, also while that isn't stored yet."""
+        heard = self._heard.get(slot.session_id)
+        if heard is None or slot.phase != "active" or heard == slot.last_user_at:
+            return slot
+        return self._restart_idle(slot, heard)
 
     def _track(self, slot: TestSlot, revision: RevisionSnapshot) -> TestSlot:
         if (
@@ -473,6 +486,7 @@ class TestAdmissionService:
     def _business(
         self, slot: TestSlot, now: datetime, work: WorkBudget | None, *, media: bool = False
     ) -> None:
+        slot = self._newest(slot)
         if slot.terminal_fence or self._stopped_here(slot.session_id):
             raise AdmissionError("terminal")
         checked = now + timedelta(seconds=self._skew)
@@ -526,7 +540,7 @@ class TestAdmissionService:
                 authority = current.authority
                 slot = self._owned_authority(authority, session_id, self.owner_id, epoch)
                 candidate, now = self._candidate(current, authority)
-                candidate_slot = transform(slot, now)
+                candidate_slot = transform(self._newest(slot), now)
                 if candidate_slot == slot:
                     return slot
                 candidate.slots[candidate.slots.index(slot)] = candidate_slot
@@ -537,7 +551,7 @@ class TestAdmissionService:
                 except AuthorityUnavailable:
                     observed = await self._read(deadline=deadline)
                 confirmed = self._owned(observed, session_id, self.owner_id, epoch)
-                if confirmed != candidate_slot:
+                if observed.slot(session_id) != candidate_slot:
                     raise AdmissionError("authority_unavailable")
                 return confirmed
             raise AdmissionError("authority_conflict")
@@ -755,19 +769,37 @@ class TestAdmissionService:
     async def user_activity(
         self, session_id: str, owner_epoch: int, *, generation: int, mode: Mode
     ) -> TestSlot:
+        """Restart the idle clock at once, and store it next to the conversation."""
         if session_id not in self._locks or session_id not in self._startup:
             raise AdmissionError("stale_owner")
-        deadline = min(self._deadline(), asyncio.get_running_loop().time() + 1)
-
-        def mutate(slot: TestSlot, now: datetime) -> TestSlot:
-            self._business(slot, now, None, media=True)
-            if slot.mode != mode:
-                raise AdmissionError("mode_mismatch")
-            if slot.generation != generation:
-                raise AdmissionError("stale_generation")
-            return self._restart_idle(slot, now)
-
-        return await self._change(session_id, owner_epoch, deadline, mutate)
+        try:
+            current = await self._media_snapshot()
+        except AuthorityUnavailable:
+            raise AdmissionError("authority_unavailable") from None
+        slot = self._owned(current, session_id, self.owner_id, owner_epoch)
+        now = self._checked_now(current)
+        if slot.phase == "closing":
+            raise AdmissionError("session_closing")
+        self._business(slot, now, None, media=True)
+        if slot.mode != mode or slot.phase != "active":
+            raise AdmissionError("mode_mismatch")
+        if slot.generation != generation:
+            raise AdmissionError("stale_generation")
+        self._heard[session_id] = now
+        write, began = self._idle_writes.get(session_id, (None, -math.inf))
+        tick = self._monotonic()
+        if write is None or (
+            write.done()
+            and (tick - began >= IDLE_WRITE_SECONDS or write.cancelled() or write.exception())
+        ):
+            limit = asyncio.get_running_loop().time() + 1
+            # Every change stores the newest activity, so this one has nothing else to change.
+            write = asyncio.create_task(
+                self._change(session_id, owner_epoch, limit, lambda newest, _now: newest)
+            )
+            write.add_done_callback(lambda task: task.cancelled() or task.exception())
+            self._idle_writes[session_id] = (write, tick)
+        return self._newest(slot)
 
     async def renew_idle(self, session_id: str, owner_epoch: int, *, generation: int) -> TestSlot:
         """Restart a voice test's idle clock (`lastUserAt` = now); refused once it is closing.
@@ -775,21 +807,9 @@ class TestAdmissionService:
         Called on caller speech, on each change from busy to listening and every 10 s while busy
         (R8). Text keeps `user_activity`.
         """
-        if session_id not in self._locks or session_id not in self._startup:
-            raise AdmissionError("stale_owner")
-        deadline = min(self._deadline(), asyncio.get_running_loop().time() + 1)
-
-        def mutate(slot: TestSlot, now: datetime) -> TestSlot:
-            if slot.phase == "closing":
-                raise AdmissionError("session_closing")
-            self._business(slot, now, None, media=True)
-            if slot.mode != "speech" or slot.phase != "active":
-                raise AdmissionError("mode_mismatch")
-            if slot.generation != generation:
-                raise AdmissionError("stale_generation")
-            return self._restart_idle(slot, now)
-
-        return await self._change(session_id, owner_epoch, deadline, mutate)
+        return await self.user_activity(
+            session_id, owner_epoch, generation=generation, mode="speech"
+        )
 
     async def begin_closing(
         self,
@@ -1199,6 +1219,8 @@ class TestAdmissionService:
         self._ended.pop(session_id, None)
         self._goodbye.discard(session_id)
         self._pins.pop(session_id, None)
+        self._heard.pop(session_id, None)
+        self._idle_writes.pop(session_id, None)
         self._terminal.pop(session_id, None)
         self._locks.pop(session_id, None)
         for key in tuple(self._dispatched):

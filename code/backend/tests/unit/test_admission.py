@@ -3,7 +3,7 @@
 import asyncio
 import copy
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta
 from unittest.mock import ANY, AsyncMock, Mock
 
 import pytest
@@ -4496,12 +4496,12 @@ def running(admission_case):
             await answer()
         return await stored(**options)
 
-    async def begin(number=1):
+    async def begin(number=1, mode="speech"):
         if not container.records:
             await repository.initialize(
                 now=clock.utc_now(), deadline=asyncio.get_running_loop().time() + 1
             )
-        slot = await service.reserve(permit(number, actor=f"manager-{number}", mode="speech"))
+        slot = await service.reserve(permit(number, actor=f"manager-{number}", mode=mode))
         return await service.mark_ready(slot.session_id, slot.owner_epoch)
 
     def media(slot, generation=1):
@@ -4905,6 +4905,188 @@ def test_a_sweep_without_an_answer_gives_its_turn_back_after_one_limit(running, 
                     await running.service.sweep()
         assert await running.service.heartbeat()
         assert await running.media(slot) == slot
+
+    asyncio.run(scenario())
+
+
+def words(running, slot, mode="speech"):
+    return running.service.user_activity(slot.session_id, slot.owner_epoch, generation=1, mode=mode)
+
+
+def count_writes(running, answer=None):
+    """Counts the writes, which fail or hang as `answer` says."""
+    write, writes = running.container.replace_item, []
+
+    async def replace_item(*arguments, **options):
+        writes.append(running.clock.utc_now())
+        if answer is not None:
+            await answer()
+        return await write(*arguments, **options)
+
+    running.container.replace_item = replace_item
+    return writes
+
+
+def stored_slot(running):
+    return running.container.records["browser-test-authority-v1"]["slots"][0]
+
+
+@pytest.mark.parametrize("mode", ["speech", "text"])
+def test_words_that_cannot_be_stored_count_and_do_not_end_the_call(running, mode):
+    from caller_runtime.services.admission import AdmissionError
+
+    async def scenario():
+        slot = await running.begin(mode=mode)
+        running.clock.advance(slot.idle_seconds - 1)
+        store = running.container.replace_item
+        writes = count_writes(running, failed)
+        for number in (1, 2, 3):
+            running.clock.advance(0.25)
+            heard = await words(running, slot, mode)
+            await background()
+            assert len(writes) == number and heard.last_user_at == running.clock.utc_now()
+        running.container.replace_item = store
+        last = running.clock.utc_now()
+        # The stored limit is over, and the call goes on for the full time from the last words.
+        running.clock.advance(slot.idle_seconds - 0.25)
+        checked = await running.media(slot)
+        assert stored_slot(running)["lastUserAt"] is None
+        assert checked.idle_expires_at == last + timedelta(seconds=slot.idle_seconds)
+        assert not running.service.expired(slot)
+        await background()
+        running.clock.advance(0.25)
+        assert running.service.expired(slot)
+        with pytest.raises(AdmissionError, match="^session_expired$"):
+            await running.media(slot)
+        with pytest.raises(AdmissionError, match="^session_expired$"):
+            await words(running, slot, mode)
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("mode", ["speech", "text"])
+def test_words_are_stored_every_two_seconds_and_never_wait(running, mode):
+    async def scenario():
+        slot = await running.begin(mode=mode)
+        start, answer = running.clock.utc_now(), asyncio.Event()
+        writes = count_writes(running, answer.wait)
+        for _ in range(32):
+            # The first write has no answer yet: `words` would hang here if it waited for it.
+            async with asyncio.timeout(0.5):
+                heard = await words(running, slot, mode)
+            assert heard.last_user_at == running.clock.utc_now()
+            if running.clock.utc_now() - start == timedelta(seconds=1):
+                answer.set()
+            await asyncio.sleep(0)
+            if answer.is_set():
+                await background()
+            running.clock.advance(0.125)
+        assert writes == [start, start + timedelta(seconds=2)]
+        assert datetime.fromisoformat(stored_slot(running)["lastUserAt"]) == writes[1]
+
+    asyncio.run(scenario())
+
+
+def test_words_at_the_very_start_are_stored(running):
+    async def scenario():
+        slot = await running.begin()
+        assert (await words(running, slot)).last_user_at == slot.started_at
+        await background()
+        assert stored_slot(running)["lastUserAt"] is not None
+
+    asyncio.run(scenario())
+
+
+def test_another_change_stores_the_words_and_the_closing_freezes_them(running):
+    from caller_runtime.domain.conversation import CLOSING_GRACE
+    from caller_runtime.services.admission import AdmissionError
+
+    async def scenario():
+        slot = await running.begin()
+        running.clock.advance(100)
+        store = running.container.replace_item
+        count_writes(running, failed)
+        heard = await words(running, slot)
+        await background()
+        running.container.replace_item = store
+        running.clock.advance(slot.idle_seconds - 1)
+        closed = await running.service.begin_closing(
+            slot.session_id, slot.owner_epoch, reason="inactivity"
+        )
+        assert closed.idle_expires_at == heard.idle_expires_at > slot.idle_expires_at
+        assert closed.closing.close_by == heard.idle_expires_at + CLOSING_GRACE
+        running.clock.advance(0.5)
+        with pytest.raises(AdmissionError, match="^session_closing$"):
+            await words(running, slot)
+        await background()
+        checked = await running.media(slot)
+        assert (checked.last_user_at, checked.idle_expires_at) == (
+            heard.last_user_at,
+            heard.idle_expires_at,
+        )
+        ended = await running.service.mark_terminal(slot.session_id, slot.owner_epoch)
+        assert ended.last_user_at == heard.last_user_at
+
+    asyncio.run(scenario())
+
+
+def test_a_refusal_that_the_write_of_the_words_finds_ends_the_call_with_the_next_check(running):
+    from caller_runtime.services.admission import AdmissionError
+
+    async def scenario():
+        slot = await running.begin()
+        changed_elsewhere(running)
+        assert await words(running, slot)
+        await background()
+        reads = running.reads
+        with pytest.raises(AdmissionError, match="^stale_owner$"):
+            await running.media(slot)
+        assert running.reads == reads
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("seconds", [550, 600], ids=["sign-in", "call"])
+def test_words_do_not_move_the_limits_of_the_call_and_the_sign_in(running, seconds):
+    from caller_runtime.services.admission import AdmissionError
+
+    async def scenario():
+        slot = await running.begin()
+        ends = slot.started_at + timedelta(seconds=seconds)
+        if seconds < 600:
+            changed_elsewhere(running, authExpiresAt=ends.isoformat())
+        for pause in (*[100] * 5, seconds - 500.5):
+            running.clock.advance(pause)
+            await words(running, slot)
+            await background()
+        running.clock.advance(0.5)
+        with pytest.raises(AdmissionError, match="^session_expired$"):
+            await words(running, slot)
+        with pytest.raises(AdmissionError, match="^session_expired$"):
+            await running.media(slot)
+
+    asyncio.run(scenario())
+
+
+def test_the_watch_keeps_a_call_whose_words_could_not_be_stored(running):
+    async def scenario():
+        slot, stopped, seen = await running.begin(), asyncio.Event(), []
+        running.clock.advance(slot.idle_seconds - 1)
+        count_writes(running, failed)
+        heard = await words(running, slot)
+        await background()
+        # Past the stored limit: first a failed check with the known state, then a good one.
+        running.clock.advance(1)
+        running.next = [failed]
+
+        async def observed(current):
+            seen.append(current.idle_expires_at)
+            stopped.set()
+
+        await running.service.watch(
+            slot.session_id, slot.owner_epoch, stopped=stopped, observed=observed
+        )
+        assert seen == [heard.idle_expires_at] and not running.next
 
     asyncio.run(scenario())
 

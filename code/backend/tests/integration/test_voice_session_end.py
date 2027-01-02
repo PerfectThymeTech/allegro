@@ -518,7 +518,7 @@ def test_a_question_is_withheld_when_the_caller_speaks_before_it_is_sent(
         settle(endpoint)
         to_idle_limit(endpoint, clock)
         wait_for(waiting.is_set)
-        clock.advance(1)
+        clock.advance(2)
         caller_says(endpoint, "I have it now")
         wait_for(lambda: renewed_now(endpoint, clock))
         go.set()
