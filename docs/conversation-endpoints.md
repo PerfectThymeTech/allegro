@@ -1480,6 +1480,9 @@ its results.
   `invalid_request`.
 - **People first.** At most two requests run at a time, and a model is asked only while one of the
   five conversation slots is free.
+- **Summaries share these two places.** The short summary of a finished conversation takes a place
+  only if it is free, and otherwise looks again each second until 30 seconds after the end. Only one
+  summary runs at a time, so a judge can always get the other place. A running summary isn't stopped.
 - The answer has `outcome` (`pass`, `fail`, `unsure` or `score`), `score`, `turn`, `reason` and
   `model` (`null` for a rule). Nothing is stored. The log has the kind of judge, the code and the
   duration.
@@ -1492,7 +1495,7 @@ its results.
 | 409 | `trace_gone`, `trace_shortened` | The conversation has expired, or it isn't complete: older parts were condensed, or a turn is missing |
 | 413 | `too_long` | Over 1 MiB, or over the model's input limit |
 | 502 | `unusable_answer` | The model's answer isn't in the format, or it took over 30 seconds |
-| 503 | `capacity_unavailable` | Two requests run already, no slot is free, or the model is busy |
+| 503 | `capacity_unavailable` | Two requests run already (one can be a summary), no slot is free, or the model is busy |
 | 503 | `upstream_unavailable` | The history store or the model can't be reached |
 
 ## Judge how the agent sounds
