@@ -870,6 +870,9 @@ take it back and speak to the caller itself.
 | The voice connection breaks during the call | Nothing | `ended`, like every other server-side end |
 | Two messages in a row of a text conversation get no answer | Not a call | The event `ended` in the place of the second `error` |
 
+A text conversation keeps its history after this end: a later message with the same
+`conversationId` goes on with it, as after every other end except a goodbye.
+
 One failed request doesn't end the call. Faults of the store, the sign-in or the configuration
 keep their own error codes. The endpoint of the simulated caller also keeps its `error`.
 

@@ -35,6 +35,10 @@ data: {"code": "service_unavailable"}
 
 The first message without an answer gives today's error, and the person can ask again.
 
+The history stays. As after any other end except a goodbye, a later message with the same
+`conversationId` goes on with the conversation, and its record is open again. So nobody has to start
+over once the models work again.
+
 ## Log
 
 | Entry | Code | When |

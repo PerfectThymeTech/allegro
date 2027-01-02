@@ -567,7 +567,7 @@ class GptLiveAdapter:
         following: list[tuple[ModelName, LiveVoice]] = [("voice", own)]
         if other is not None:
             following.append(("other_voice", other))
-            if self._health.avoided("voice", "other_voice") == "voice":
+            if self._health.avoided("voice", "other_voice"):
                 following.reverse()
                 self._health.replaced("speech", "voice_avoided")
         name, first = following[0]
@@ -614,11 +614,11 @@ class GptLiveAdapter:
                         failure = attempt.failure = error
                     if not following or not await attempt.closed(within=2):
                         raise failure
-                    left = cast(float, limit.when()) - asyncio.get_running_loop().time()
-                    if left <= SECOND_ATTEMPT_PAUSE_SECONDS:
-                        raise failure
                     name, voice = following.pop(0)
                     if voice is first:
+                        left = cast(float, limit.when()) - asyncio.get_running_loop().time()
+                        if left <= SECOND_ATTEMPT_PAUSE_SECONDS:
+                            raise failure
                         # No lock is held here, so the call can end during the pause.
                         await asyncio.sleep(SECOND_ATTEMPT_PAUSE_SECONDS)
                     try:

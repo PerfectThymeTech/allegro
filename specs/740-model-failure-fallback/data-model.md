@@ -37,7 +37,7 @@ One count for each of the four models: main text, fast text, voice, other voice.
 | --- | --- |
 | Success | The count starts again, and the model is no longer broken |
 | Third failure in a row within 60 seconds | The model is broken for 60 seconds; one log entry and one alarm |
-| The 60 seconds are over | The next conversation tries the model first; the others avoid it for another 60 seconds or until it works |
+| The 60 seconds are over | The next conversation that wants this model tries it first; the others avoid it for another 60 seconds or until it works |
 | Failure of a broken model | The 60 seconds start again, without a new alarm |
 
 A restart forgets everything.

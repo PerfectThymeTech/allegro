@@ -36,15 +36,15 @@ class ModelHealth:
                     self._telemetry.diagnostic("test.model.broken", mode=mode, code=model)
                     self._telemetry.event("test.alert", "failure", mode=mode, reason="model_broken")
 
-    def avoided(self, *pair: ModelName) -> ModelName | None:
-        """The model of this pair that a new conversation tries last."""
-        broken = [model for model in pair if model in self._broken]
-        now = self._clock()
-        if len(broken) != 1 or now < self._broken[broken[0]]:
-            return broken[0] if len(broken) == 1 else None
+    def avoided(self, model: ModelName, other: ModelName) -> bool:
+        """Whether a conversation that wants this model tries the other one first."""
+        if model not in self._broken or other in self._broken:
+            return False
+        if (now := self._clock()) < self._broken[model]:
+            return True
         # This conversation tries it again, and the next ones wait for the result.
-        self._broken[broken[0]] = now + SECONDS
-        return None
+        self._broken[model] = now + SECONDS
+        return False
 
     def replaced(self, mode: str, code: str, error: BaseException | None = None) -> None:
         """Log that another model took the place of this one, and why."""

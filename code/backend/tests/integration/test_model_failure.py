@@ -3,7 +3,9 @@
 import asyncio
 import contextlib
 import json
+import time
 from concurrent.futures import CancelledError
+from datetime import timedelta
 
 import httpx2
 import pytest
@@ -22,7 +24,7 @@ from tests.contract.test_voice_endpoint import (
     wait_for,
 )
 from tests.contract.test_voice_endpoint import endpoint as endpoint
-from tests.doubles import parse_sse
+from tests.doubles import model_capped, model_reply, parse_sse
 from tests.integration.test_conversation import (
     reviewed_runtime_options as one_model_options,  # noqa: F401
 )
@@ -189,6 +191,22 @@ def test_all_three_attempts_share_the_ten_seconds_of_one_start(voice_start, othe
     assert all(socket.closed for socket in voice_start.sockets)
 
 
+def test_the_other_voice_can_still_begin_in_the_last_second(voice_start, other):
+    """Only the repeated start waits a second, so only that one needs it."""
+
+    async def refused_late():
+        await asyncio.sleep(4.3)
+        return refusal_event()
+
+    voice_start.scripts.extend([{"recv": refused_late}] * 2)
+
+    async def scenario():
+        return await voice_start.start(other=other)
+
+    session = asyncio.run(scenario(), loop_factory=JumpingClock().loop)
+    assert session.model == other.model
+
+
 def test_a_caller_who_hangs_up_during_the_third_start_leaves_a_free_place(
     endpoint, refuse, short_pause, live_case, monkeypatch
 ):
@@ -269,6 +287,16 @@ def faults(talk, monkeypatch):
             late = await healthy.handle_async_request(request)
             monkeypatch.setitem(talk.controls, "reply", "Synthetic answer")
             return late
+        if fault == "wordless":
+            # It answers, but with nothing that a person could hear or read.
+            if not json.loads(request.content).get("stream"):
+                return httpx2.Response(200, json=model_reply() | {"output": []})
+            event = {"type": "response.incomplete", "response": model_capped()}
+            return httpx2.Response(
+                200,
+                headers={"Content-Type": "text/event-stream"},
+                content=f"data: {json.dumps(event | {'sequence_number': 0})}\n\n",
+            )
         if fault is not None:
             return httpx2.Response(fault, json={"error": {"message": PRIVATE}})
         return await healthy.handle_async_request(request)
@@ -297,7 +325,7 @@ def answers(talk):
 @pytest.mark.usefixtures("answers_are_spoken")
 @MODES
 @pytest.mark.parametrize("first, second", [(STRONG, FAST), (FAST, STRONG)])
-@pytest.mark.parametrize("fault", [503, 429, "slow", "late"])
+@pytest.mark.parametrize("fault", [503, 429, "slow", "late", "wordless"])
 async def test_the_other_text_model_answers_the_same_request_once(
     talk, faults, mode, first, second, fault
 ):
@@ -321,7 +349,7 @@ async def test_the_other_text_model_answers_the_same_request_once(
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("line", ["greeting", "goodbye", "ready"])
-@pytest.mark.parametrize("fault", [503, "slow"])
+@pytest.mark.parametrize("fault", [503, "slow", "wordless"])
 async def test_a_short_line_and_the_check_before_a_call_also_change_the_model(
     talk, faults, line, fault
 ):
@@ -363,6 +391,28 @@ async def test_a_request_without_a_successor_ends_as_today_and_the_next_one_is_a
 
 
 @pytest.mark.anyio
+async def test_two_silent_models_dont_block_the_next_request(talk, faults, monkeypatch):
+    await talk.start("text")
+    faults.update({STRONG: "slow", FAST: "slow"})
+    accepted = await talk.controller.submit_text("text-1", "Synthetic beta request")
+    talk.clock.advance(accepted.receipt.work.remaining(talk.clock.utc_now()) - 1.6)
+    # From here on, the clock of the adapter runs, so both timers of the turn end together.
+    now, started = talk.clock.utc_now(), time.monotonic()
+    with monkeypatch.context() as running:
+        running.setattr(
+            talk.adapter, "utc_now", lambda: now + timedelta(seconds=time.monotonic() - started)
+        )
+        await talk.controller.process_next(emit=talk.emit)
+    assert faults["asked"] == [STRONG, FAST] and not answers(talk)
+    assert talk.controller.unanswered == 1
+    for model in (STRONG, FAST):
+        del faults[model]
+    await talk.ask("Synthetic beta request")
+    assert answers(talk) == 1 and talk.controller.unanswered == 0
+    await talk.end()
+
+
+@pytest.mark.anyio
 async def test_no_other_model_after_the_first_words(talk, faults):
     await talk.start("text")
     await talk.controller.policy.handover("routing", "lifecycle", talk.work())
@@ -392,7 +442,7 @@ async def test_the_whole_time_counts_if_less_is_left_than_for_the_first_words(
         await talk.adapter.ready(talk.controller.policy.slot, work, instructions="Synthetic")
     assert faults["asked"] == [STRONG] and not replaced(talk)
     # There was no answer, so it counts as a failure of the model.
-    assert health.avoided("strong", "fast") == "strong"
+    assert health.avoided("strong", "fast")
     await talk.end()
 
 
@@ -802,11 +852,11 @@ def test_one_call_tries_the_broken_voice_again_after_a_minute(endpoint, refuse, 
 @pytest.mark.parametrize(
     "scripts, broken",
     [
-        ([{"recv": never}], "voice"),
-        ([REFUSED, REFUSED], "voice"),
-        ([INVALID], "voice"),
-        ([SIGN_IN], None),
-        ([REFUSED], None),
+        ([{"recv": never}], True),
+        ([REFUSED, REFUSED], True),
+        ([INVALID], True),
+        ([SIGN_IN], False),
+        ([REFUSED], False),
     ],
     ids=["no-answer", "refused-twice", "invalid", "sign-in", "second-works"],
 )
@@ -820,7 +870,7 @@ def test_a_voice_start_counts_once_if_the_model_did_not_work(voice_start, other,
             await voice_start.start(other=other)
 
     asyncio.run(scenario(), loop_factory=JumpingClock().loop)
-    assert health.avoided("voice", "other_voice") == broken
+    assert health.avoided("voice", "other_voice") is broken
 
 
 @pytest.mark.parametrize(
@@ -885,16 +935,30 @@ async def test_an_interrupted_request_is_no_failure_of_the_model(talk, faults):
         async with asyncio.timeout(0.05):
             await talk.adapter.ready(slot, talk.work(), instructions="Synthetic")
     assert faults["asked"] == [STRONG]
-    assert health.avoided("strong", "fast") is None
+    assert not health.avoided("strong", "fast")
     fail(health, 1, "strong")
-    assert health.avoided("strong", "fast") == "strong"
+    assert health.avoided("strong", "fast")
     await talk.end()
 
 
 @pytest.mark.anyio
 async def test_a_conversation_keeps_the_order_that_it_began_with(talk, faults):
     await talk.start("text")
+    await talk.ask("Synthetic beta request")
     fail(talk.adapter._health, 3, "strong")
     await talk.ask("Synthetic beta request")
     assert set(faults["asked"]) == {STRONG} and not replaced(talk)
+    await talk.end()
+
+
+@pytest.mark.anyio
+async def test_a_conversation_with_the_other_model_leaves_the_next_try_to_others(talk, faults):
+    health, now = talk.adapter._health, [0.0]
+    health._clock = lambda: now[0]
+    await talk.start("text")
+    fail(health, 3, "fast")
+    now[0] = 60
+    await talk.ask("Synthetic beta request")
+    assert set(faults["asked"]) == {STRONG}
+    assert not health.avoided("fast", "strong")
     await talk.end()
