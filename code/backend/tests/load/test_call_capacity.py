@@ -3,12 +3,15 @@
 import asyncio
 import json
 import os
+import socket
 import subprocess
 import sys
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 
 import httpx
+import jwt
+import psutil
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import unused_port
@@ -17,7 +20,8 @@ from azure.cosmos.exceptions import CosmosHttpResponseError
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
-from tests.load.capacity import peers, runtime
+from tests.load.capacity import __main__ as capacity
+from tests.load.capacity import peers, report, runtime
 
 BACKEND = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -148,3 +152,120 @@ def test_the_runtime_starts_against_the_stand_ins():
             except httpx.ConnectError:
                 time.sleep(0.1)
         assert answer.status_code == 200
+
+
+def command(*arguments):
+    return subprocess.Popen(
+        [sys.executable, "-m", "tests.load.capacity", *arguments],
+        cwd=BACKEND,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
+
+
+def programs(started):
+    """What still runs of the command and the programs that it started."""
+    found = []
+    for one in psutil.process_iter(["cmdline"]):
+        with suppress(ProcessLookupError):
+            if os.getsid(one.pid) == started.pid:
+                found.append(" ".join(one.info["cmdline"] or []))
+    return found
+
+
+def test_the_short_version_holds_five_calls_and_reports_every_figure(tmp_path):
+    saved = tmp_path / "result.json"
+    started = command("--calls", "5", "--seconds", "15", "--output", str(saved))
+    shown, errors = started.communicate(timeout=90)
+    assert started.returncode == 0, errors
+    text = saved.read_text()
+    result = json.loads(text)
+    (step,) = result["steps"]
+    assert step["lost"] == {}, step["lost"]
+    assert (step["calls"], step["held"], step["handovers"]) == (5, 5, 5)
+    # Two requests for each call, at the start and after ten seconds.
+    assert (step["answers"], step["unanswered"]) == (10, 0)
+    for name in ("processors", "memory_mb", "reads", "writes"):
+        assert step[name] > 0, name
+    for name in ("sound_in_ms", "sound_out_ms", "added_ms"):
+        assert len(step[name]) == 3 and None not in step[name], name
+    assert step.keys() == {
+        "calls",
+        "held",
+        "handovers",
+        "processors",
+        "memory_mb",
+        "sound_in_ms",
+        "sound_out_ms",
+        "added_ms",
+        "answers",
+        "unanswered",
+        "reads",
+        "writes",
+        "repeated_writes",
+        "lost",
+        "reliable",
+        "broken",
+    }
+    # Nothing that names a person, a computer or the words of a call.
+    for private in ("person-", "case", "synthetic", "Synthetic", socket.gethostname(), "127.0.0.1"):
+        assert private not in text
+    if result["limits"] is None:
+        assert "Without limits" in shown and "runtime: no limits" in shown
+    assert str(saved) in shown
+    assert programs(started) == []
+
+
+def test_the_command_says_when_it_cannot_limit_the_runtime(capfd, monkeypatch):
+    monkeypatch.setattr(capacity.shutil, "which", lambda _name: None)
+    assert capacity.limits() == []
+    assert "Without limits of the processor" in capfd.readouterr().out
+
+
+@pytest.mark.parametrize("calls", ["0", "101"])
+def test_a_wrong_number_of_calls_is_a_wrong_option(calls):
+    with pytest.raises(SystemExit) as stopped:
+        capacity.main(["--calls", calls])
+    assert stopped.value.code == 2
+
+
+def test_a_program_that_does_not_start_ends_the_command(tmp_path, monkeypatch, capfd):
+    saved = tmp_path / "result.json"
+    monkeypatch.setattr(capacity.sys, "executable", "/bin/false")
+    assert capacity.main(["--calls", "5", "--output", str(saved)]) == 1
+    assert "didn't start" in capfd.readouterr().err
+    assert not saved.exists()
+
+
+def test_a_step_that_is_not_carried_is_no_failure(monkeypatch, tmp_path, capfd):
+    async def measured(calls, seconds, slower, limited):
+        return report.step(
+            calls=calls,
+            held=calls - 1,
+            handovers=calls,
+            seconds=seconds,
+            processors=1,
+            memory_mb=1,
+            sound_in=[1],
+            sound_out=[500],
+            added=[1],
+            unanswered=0,
+            database={},
+            lost={"refused: busy": 1},
+            own=[1],
+        )
+
+    monkeypatch.setattr(capacity, "step", measured)
+    assert capacity.main(["--calls", "5", "--output", str(tmp_path / "result.json")]) == 0
+    assert "1 refused: busy" in capfd.readouterr().out
+
+
+def test_each_call_has_a_person_of_its_own():
+    people = [
+        jwt.decode(capacity.permit(number)["permit"], options={"verify_signature": False})
+        for number in range(100)
+    ]
+    for claim in ("actorId", "managementSessionDigest", "nonce", "requestId"):
+        assert len({person[claim] for person in people}) == 100
