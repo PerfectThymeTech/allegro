@@ -11,11 +11,21 @@ from azure.cosmos.exceptions import CosmosHttpResponseError
 from caller_runtime.adapters.text_history_repository import TextHistoryRepository
 from caller_runtime.domain.shared_history import HistoryEntry
 from caller_runtime.services.admission import AdmissionError
-from tests.doubles import ContainerDouble
+from caller_runtime.services.conversation_policy import ConversationPolicy
+from tests.contract.test_text_endpoint import FIRST_REPLY, PATH, REPLY
+from tests.contract.test_voice_endpoint import (
+    WORKLOAD,
+    authority_slots,
+    wait_for,
+)
+from tests.contract.test_voice_endpoint import endpoint as endpoint
+from tests.doubles import LOOKUP, ContainerDouble, parse_sse
+from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
 from tests.integration.test_voice_delegation_context import delegate, say, voice
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
 from tests.unit.test_admission import live_case as live_case
+from tests.unit.test_admission import signed_test_permit as signed_test_permit
 from tests.unit.test_conversation import text_execution_case as text_execution_case
 
 TTL = 86400
@@ -302,3 +312,152 @@ async def test_a_call_that_failed_is_not_copied(call):
     with pytest.raises(SwitchFailed):
         await call.save(store)
     assert store.calls == []
+
+
+WORDS = "My name is Ada."
+WORKING_NOTE = (
+    "The person's last request was not answered: the call ended first. The tool public_lookup "
+    "was still running and may have finished. Check before using it again."
+)
+
+
+@pytest.fixture
+def both(endpoint):
+    """The runtime with both channels and a store of its own for conversations by text."""
+    endpoint.store = Store()
+    endpoint.runtime.history = TextHistoryRepository(
+        container=endpoint.store, ttl_seconds=TTL, utc_now=endpoint.clock.utc_now
+    )
+    endpoint.controls["prepare"] = False
+
+    def post(number, identifier, text="And my order?", actor="manager-1"):
+        body = endpoint.message(number, actor, mode="text")
+        body.pop("type")
+        response = endpoint.client.post(
+            f"https://runtime.fixture.example{PATH}",
+            headers=WORKLOAD,
+            json=body | {"text": text, "conversationId": identifier},
+        )
+        # The next turn of the same person needs the place again.
+        wait_for(lambda: response.status_code != 200 or not authority_slots(endpoint))
+        return response
+
+    endpoint.post = post
+    return endpoint
+
+
+@pytest.fixture
+def switched(both, runtime_revision_v2):
+    """A stored call, as the switch writes it."""
+    from caller_runtime.domain.conversation import owner_key
+
+    now = both.clock.utc_now().isoformat()
+    tool = {"agentId": "b-entry", "communityId": "beta", "callId": "call_1", "name": LOOKUP}
+    both.store.records["spoken"] = {
+        "id": "spoken",
+        "ownerKey": owner_key(both.tenant, "manager-1"),
+        "historyVersion": 2,
+        "entries": [
+            {
+                "kind": "assistant_speech",
+                "content": "Hello, I'm your digital assistant.",
+                "delivery": "transcribed",
+            },
+            {"kind": "caller_speech", "content": WORDS, "delivery": "transcribed"},
+            {"kind": "tool_call", "content": '{"inputs":{}}'} | tool,
+            {"kind": "tool_result", "content": '{"status":"shipped"}'} | tool,
+            {"kind": "progress", "content": WORKING_NOTE, "state": "failed"},
+        ],
+        "activeAgentId": "b-entry",
+        "activeCommunityId": "beta",
+        "pendingDestination": None,
+        "createdAt": now,
+        "updatedAt": now,
+        "continuedFrom": "voice-session",
+        "policyHash": runtime_revision_v2()["policyHash"],
+        "ttl": 5,
+        "_etag": '"etag-seed"',
+    }
+    both.stored = both.store.records["spoken"]
+    return both
+
+
+def test_the_agent_of_the_call_goes_on_by_text_and_knows_everything(switched, monkeypatch):
+    runs = []
+
+    async def capability(self, *arguments, **fields):
+        runs.append(arguments)
+        return {"status": "shipped"}
+
+    monkeypatch.setattr(ConversationPolicy, "capability", capability)
+    policy_hash = switched.stored["policyHash"]
+    for number in (1, 2):
+        response = switched.post(number, "spoken")
+        assert response.status_code == 200
+        events = parse_sse(response.text)
+        # No greeting, and no second introduction: the call has said that it is an AI.
+        assert "".join(data["text"] for kind, data in events if kind == "text.delta") == REPLY
+        document = switched.store.records["spoken"]
+        assert (document["policyHash"], document["continuedFrom"]) == (policy_hash, "voice-session")
+        # Each message starts the time again, as in a typed conversation.
+        assert document["ttl"] == TTL
+    assert not switched.controls.get("greeting_requests")
+    request = switched.requests[-1]
+    assert request["instructions"].endswith("Synthetic prompt for b-entry")
+    sent = json.dumps(request["input"])
+    assert WORDS in sent and "may have finished" in sent
+    outputs = [i["output"] for i in request["input"] if i.get("type") == "function_call_output"]
+    assert outputs == ['{"status":"shipped"}']
+    assert runs == []
+
+
+def test_a_call_that_never_said_that_it_is_an_ai_says_it_by_text(switched):
+    del switched.stored["entries"][0]
+    events = parse_sse(switched.post(1, "spoken").text)
+    said = "".join(data["text"] for kind, data in events if kind == "text.delta")
+    assert said == FIRST_REPLY
+
+
+def test_a_handover_in_progress_goes_on_by_text(switched, monkeypatch):
+    restored = []
+    monkeypatch.setattr(
+        ConversationPolicy, "restore_pending", lambda self, pending: restored.append(pending)
+    )
+    switched.stored |= {
+        "activeAgentId": "routing",
+        "activeCommunityId": None,
+        "pendingDestination": "beta",
+    }
+    assert switched.post(1, "spoken").status_code == 200
+    assert restored == ["beta"]
+    assert switched.requests[-1]["instructions"].endswith("Synthetic routing prompt")
+
+
+@pytest.mark.parametrize("later", [False, True])
+@pytest.mark.parametrize("other", ["person", "id", "version", "expired"])
+def test_nobody_else_and_no_other_version_goes_on_with_it(switched, other, later):
+    if later:
+        assert switched.post(1, "spoken").status_code == 200
+    asked = len(switched.requests)
+    if other == "version":
+        # Another version and a changed draft both have another fingerprint.
+        switched.store.records["spoken"]["policyHash"] = "d" * 64
+    elif other == "expired":
+        switched.store.records.clear()
+    response = switched.post(
+        2,
+        "unknown" if other == "id" else "spoken",
+        actor="manager-2" if other == "person" else "manager-1",
+    )
+    assert response.status_code == 400
+    assert response.json() == {
+        "error": {"code": "invalid_request", "reason": "conversation_not_found"}
+    }
+    assert len(switched.requests) == asked
+    wait_for(lambda: not authority_slots(switched))
+
+
+def test_a_typed_conversation_without_a_fingerprint_goes_on_as_today(switched):
+    del switched.stored["policyHash"], switched.stored["continuedFrom"]
+    assert switched.post(1, "spoken").status_code == 200
+    assert not {"policyHash", "continuedFrom"} & switched.store.records["spoken"].keys()

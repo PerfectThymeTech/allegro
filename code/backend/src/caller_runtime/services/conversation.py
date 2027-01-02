@@ -1314,10 +1314,13 @@ class ConversationExecutor:
             self.history.record_assistant_speech(content, at_ms=at_ms)
 
     def _introduced(self) -> bool:
-        """Whether this conversation has said that it is an AI: a text greeting or answer has."""
+        """Whether this conversation has said that it is an AI: a text greeting or answer has,
+        and so has a call that went on by text, if its words say so."""
         if not self.introduced and self.policy.slot.mode == "text":
             self.introduced = any(
-                entry.kind in {"agent_answer", "condensed"} for entry in self.history.entries
+                entry.kind in {"agent_answer", "condensed"}
+                or (entry.kind == "assistant_speech" and says_ai(entry.content))
+                for entry in self.history.entries
             )
         return self.introduced
 
