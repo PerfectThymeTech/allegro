@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -51,3 +51,5 @@ as a person's answer or approval.
 - 2027-01-02 — scope reassessed: the answers stay within issue 723 and add no new impact; nothing was approved or built before
 - 2027-01-02 — clarify rescan after round 1: no question left; function, data, interface, limits, failures, privacy and terms are clear
 - 2027-01-02 — plan written with the new lines for each file, about 900 together, and a section in plain words on how an address is checked; the independent review of that section is running
+- 2027-01-02 — independent review of the address protection: sound with required changes, one medium and three low findings; the plan, contracts, data model and tasks now include the corrections, 930 lines instead of 896
+- 2027-01-02 — tasks written: 11 tasks in 6 phases, each with its tests and its check; stories 4 and 5 share one phase

@@ -38,7 +38,7 @@ Each answer has a fixed code and no text from the server. Without the editor rol
 | 422 | `mcp_no_tools`, `mcp_too_many_tools` | no tool, or more than 128 |
 | 422 | `mcp_tool_gone` | the server doesn't offer this tool any more |
 | 429 | `mcp_busy` | four requests are running already |
-| 503 | `mcp_not_reachable` | no connection, or the address isn't public when connecting |
+| 503 | `mcp_not_reachable` | no connection, the address isn't public when connecting, a redirect, or an answer beyond the limits |
 | 504 | `mcp_too_slow` | no answer within 10 seconds |
 
 A name that leads to an inner address gets the same answer as one that doesn't exist. So the page can't be

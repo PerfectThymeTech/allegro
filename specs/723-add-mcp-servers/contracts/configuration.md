@@ -2,7 +2,7 @@
 
 `code/contracts/configuration.schema.json` is generated from the models and gets these optional fields:
 
-- on a server: `address`; `credentialRef` may be absent if `address` is there;
+- on a server: `address`. A server has either `address` or `credentialRef`, never both and never neither;
 - on a tool: `allowed` with `description`, `readOnly`, `allowedBy` and `allowedAt`.
 
 Example, shortened:

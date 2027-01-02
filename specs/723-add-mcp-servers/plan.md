@@ -27,11 +27,15 @@ Only the console's server connects to MCP servers, and only through one class, `
 list of tools, **Try it** and the calls of agents all use it. The runtime never connects to an MCP
 server. It asks the console's gateway, at one fixed address.
 
+Some of this works today, and some is new in this plan. New parts are marked **(new)**.
+
 **1. When an editor enters an address.** It must start with `https://` and use the normal port. An
-address with a user name, a password, anything after `?` or `#`, or unusual characters is refused. So is
-a name that is only valid inside a network, such as `localhost` or one that ends in `.internal`. No
-connection is made for a refused address. The same check runs again when the draft is saved, when it is
-published, and for each call.
+address with a user name, a password, or anything after `?` or `#` is refused. So is a name that is only
+valid inside a network, such as `localhost` or one that ends in `.internal`. **(new)** The host must be a
+name in small letters without accents, without a port and without a dot at the end. A number instead of a
+name is refused, in every notation. So each server has only one spelling, and a block can't be avoided
+with another one. No connection is made for a refused address. The same check runs again when the draft is
+saved, when it is published, and for each call.
 
 **2. At the moment of each connection.** One call consists of several web requests. For **each** of them
 the console does this, in this order:
@@ -42,13 +46,17 @@ the console does this, in this order:
    change between the check and the connection.
 4. The server must still prove with its certificate that it has the name the editor entered.
 
-**3. Redirects.** The console follows none. An answer that points elsewhere ends the call. Each request
-must also go to exactly the address that the editor allowed, so a server can't send the console to
-another path either.
+**3. Redirects.** The console follows none. Each request must also go to exactly the address that the
+editor allowed, so a server can't send the console to another path either.
 
 **4. A name that later points to an inner address.** An earlier check never counts. The next request
 looks the name up again and is refused, also in the middle of a call. Connections aren't kept between
 calls.
+
+**5. One refusal ends the call (new).** The MCP library also sends requests in the background and ignores
+their errors. Today such a request is refused, but the call can still report success. With this plan,
+`PinnedTransport` remembers the first refusal, blocks every later request of this call, and the call
+fails.
 
 **What counts as public.** Today the code relies on one test of Python, `is_global`. That test lets a few
 inner or special addresses through. One new function, `public_address`, replaces it in both places:
@@ -57,7 +65,8 @@ inner or special addresses through. One new function, `public_address`, replaces
 | --- | --- | --- |
 | Private and local ones, and the metadata service `169.254.169.254` | refused | refused |
 | `168.63.129.16`, an inner address of the Azure platform | **allowed** | refused |
-| Addresses for groups (multicast), such as `224.0.0.1`, and the old relay range `192.88.99.0/24` | **allowed** | refused |
+| Addresses for groups (multicast), such as `224.0.0.1` | **allowed** | refused |
+| Special ranges without normal servers: `192.0.0.0/24`, `192.31.196.0/24`, `192.52.193.0/24`, `192.88.99.0/24`, `192.175.48.0/24` | **allowed**, the first in part | refused |
 | IPv6 forms that hide an IPv4 address, such as `64:ff9b::a00:1` for `10.0.0.1` | **allowed** | refused |
 | All other IPv6 addresses | allowed | refused |
 | Public IPv4 addresses | allowed | allowed |
@@ -66,22 +75,29 @@ The console looks up and uses only IPv4. This closes all hidden forms at once in
 server that has only an IPv6 address can't be added. Nobody loses a server by this, because the list in
 the program is empty in every live environment.
 
+Our own network must not use a public range, because the check would take its addresses for public ones.
+`int` uses `10.60.0.0/22`. **(new)** Terraform refuses a public range for a network that it creates, and
+`docs/azure.md` says the same for a network that exists already.
+
 **What else limits a connection.**
 
-- It carries no key, sign-in or cookie, and it uses no proxy.
-- It ends after 10 seconds, all its requests together.
-- One answer may have at most 512 KiB. Today the limit is 64 KiB, but one page of Microsoft Learn has
-  252 KB. The console asks for uncompressed answers and refuses compressed ones, so that a small answer
-  can't grow.
-- At most four lists or tries run at the same time.
+- It carries no cookie and uses no proxy. **(new)** A server with an address can't have a stored key:
+  this is refused when saving, when publishing and for each call.
+- It ends after 10 seconds, all its requests together. Only the lookup of a name can go on a little longer
+  in the background. Its result is then thrown away.
+- **(new)** One answer may have at most 512 KiB. Today the limit is 64 KiB, but one page of Microsoft Learn
+  has 252 KB. One call may have at most 32 requests and 1 MiB together.
+- **(new)** The console asks for uncompressed answers and refuses compressed ones before it unpacks them,
+  so that a small answer can't grow.
+- **(new)** At most four lists or tries run at the same time.
 
 **What this doesn't do.** An editor can make the console contact any public address. The owner of that
 server sees the console's public address and the inputs. Nobody can know what a public server does
 behind its own address. A key inside the path of an address can't be recognized for sure, so the page asks
 for an address without one. There is no outbound firewall behind this check.
 
-An independent agent reviews this section before the approval. The result is in
-[research.md](research.md), *Independent review of the address protection*.
+An independent agent reviewed this section on 2 January 2027. Its corrections are included. The result is
+in [research.md](research.md), *Independent review of the address protection*.
 
 ## Design
 
@@ -159,17 +175,17 @@ Accessible use: Every control is one that the console already has, with a visibl
 ## Size: new lines of product code
 
 Paths without a folder in front start at `code/management/management_app/`, those of the runtime at
-`code/backend/src/caller_runtime/`, and the Terraform files are in
-`code/infra/terraform/app_environment/`. Tests, documents and the generated schema file aren't counted.
+`code/backend/src/caller_runtime/`, and the Terraform files are in `code/infra/terraform/`, without a folder
+named in `app_environment/`. Tests, documents and the generated schema file aren't counted.
 
 | File | New lines | For |
 | --- | ---: | --- |
-| **Console: rules and calls** | **332** | |
+| **Console: rules and calls** | **362** | |
 | `models/capabilities.py` | 70 | the allowed tool, the address, and what a server from the console permits |
 | `models/configuration.py` | 10 | version 2.7.0 of the contract |
-| `services/capability_policy.py` | 45 | what a public address is; server and allowed tool in the decision about a call |
+| `services/capability_policy.py` | 55 | what a public address is, one spelling; server and allowed tool in the decision about a call |
 | `services/capability_gateway.py` | 40 | list and **Try it** in the gateway that exists |
-| `adapters/public_tools.py` | 15 | the address check at each connection, no compression, the limit for an answer |
+| `adapters/public_tools.py` | 35 | the address check at each connection, no compression, limits for a call, one refusal ends the call |
 | `adapters/mcp.py` | 85 | list, comparison, one text as result, a reason for each problem |
 | `services/configuration_validation.py` | 30 | the same rules for a draft and a version |
 | `services/configuration_publication.py` | 12 | write 2.7.0; what the runtime gets |
@@ -182,16 +198,17 @@ Paths without a folder in front start at `code/management/management_app/`, thos
 | `state/agent_tools.py` and `state/editor_draft.py` | 45 | **Changed** in the Tools tab; save into the draft |
 | `services/agent_tools.py` | 25 | the states |
 | `services/issue_wording.py` and `services/revision_changes.py` | 12 | words for problems and changes |
-| **Setting** | **25** | |
+| **Setting and network** | **29** | |
 | `settings.py`, `live.py` and `composition.py` | 20 | the setting and the wiring |
 | `container_apps.tf` and `variables.tf` | 5 | the setting, off by default |
+| `bootstrap/variables.tf` | 4 | no public range for our own network |
 | **Runtime** | **35** | |
 | `domain/configuration.py` and `domain/visibility.py` | 5 | accept 2.7.0 and the description |
 | `services/conversation.py` | 30 | description and inputs of the tool, marked results, a refused call |
-| **Together** | **896** | |
+| **Together** | **930** | |
 
-These are estimates, and there is no reserve. If the work needs more, these parts could be left out, in
-this order:
+These are estimates. Without the independent review it would be 896 lines. Its corrections add 34, and they
+aren't the place to save. To stay below 900, one of these parts could be left out, in this order:
 
 1. The comparison side by side (about 35 lines). **Changed** would show only what the server offers now.
 2. **Not reachable** in the list of servers (about 20 lines). The reason would appear only when a tool is
@@ -210,7 +227,7 @@ Checked before and after the design, without a violation.
   read). A tool that wrongly says it only reads (the editor confirms, and the console can't prove it).
   Words of a caller that go to an outside server (only as inputs, a sentence on the page, no contents in
   logs). A forged record of who allowed a tool (written by the server). **Due before the approval**: the
-  independent review of the address protection. **Due before `int`**: the independent review of the built
+  independent review of the address protection (done, its corrections are in this plan). **Due before `int`**: the independent review of the built
   rule (FR-021).
 - **III**: runbook, guide, architecture and contract change in the same pull request.
 - **V, XVI**: models, gateway and dialog that exist; one new part of a page, one state, one small API.
@@ -242,8 +259,9 @@ specs/723-add-mcp-servers/     # spec, plan, research, data-model, quickstart, c
 code/contracts/                # configuration.schema.json (generated), README.md
 code/management/               # the files of the table, tests/unit, tests/contract, tests/browser
 code/backend/                  # the files of the table, tests/unit, tests/contract
-code/infra/terraform/app_environment/   # the setting
-docs/                          # runbooks/capabilities.md, configuration-guide.md, architecture.md
+code/infra/terraform/          # app_environment: the setting; bootstrap: no public range
+docs/                          # runbooks/capabilities.md, configuration-guide.md, architecture.md,
+                               # conversation-endpoints.md, azure.md
 ```
 
 **Structure Decision**: the layout that exists, with three new files, all in `code/management`.

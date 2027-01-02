@@ -13,18 +13,18 @@ extra request is needed. Alternatives: a regular check in the background (a gap 
 new job); only a hash (the page couldn't show the difference).
 
 **3. Identifiers.** Decision: calculated from the address and the tool's name. Rationale: finds
-duplicates, and a block survives removing and adding again. Limit: another spelling of the path, such as
-a slash at the end, is another server with another identifier. A manager who wants to stop a server for
-sure can also turn the setting off. Alternative: random identifiers (a block would be lost).
+duplicates, and a block survives removing and adding again. The host has one spelling. Limit: another
+path, such as a slash at the end, is another server with another identifier. To stop every address of a
+host for sure, a maintainer turns the setting off. Alternative: random identifiers (a block would be lost).
 
 **4. Which addresses are public.** Decision: public IPv4 only, with Azure's platform address, multicast and
-the old relay range refused. Rationale: Python's `is_global` is true for `168.63.129.16`, `224.0.0.1`,
+five special ranges refused. Rationale: Python's `is_global` is true for `168.63.129.16`, `224.0.0.1`,
 `192.88.99.1`, `64:ff9b::a00:1`, `::10.0.0.1`, `fec0::1` and `ff0e::1` (checked with Python 3.15 on
 2 January 2027). Alternative: allow IPv6 and unpack each hidden form (more rules, and each forgotten one
 is a hole).
 
 **5. Size of an answer.** Decision: 512 KiB for each answer of an MCP server, then cut to 16,000 characters
-for the agent. Rationale: on 2 January 2027, a search on Microsoft Learn returned 46 to 89 KB and a page up
+for the agent; 1 MiB and 32 requests for each call. Rationale: on 2 January 2027, a search on Microsoft Learn returned 46 to 89 KB and a page up
 to 252 KB. Alternative: keep 64 KiB (most searches would fail).
 
 **6. Shape of a result.** Decision: one text and one note. Rationale: the check of results, the check for
@@ -53,4 +53,41 @@ could still be contacted.
 
 ## Independent review of the address protection
 
-Pending.
+On 2 January 2027, an agent that didn't write the plan reviewed the section of the plan at `003403e7`, the
+code it builds on and the MCP library. It changed no file. It used a simulated network and a local server
+with a certificate.
+
+**Verdict: sound with required changes.** It found no way to reach an inner address. It switched the name
+to an inner address at each of the 7 lookups of a call, and only the checked public address was ever
+contacted.
+
+| # | Severity | Finding | Correction in the plan |
+| --- | --- | --- | --- |
+| 1 | Medium | A server could have an address and a stored key. The key could then go to an editor's own server. Live environments have no such keys today. | Both together are refused when saving, publishing and calling. |
+| 2 | Low | The library ignores errors of its background requests. Such a request is refused, but the call still reports success. | The first refusal ends the call. |
+| 3 | Low | One server can have several spellings (capital letters, port, final dot, numbers), so a blocked server could be added again. | Only one spelling is accepted. |
+| 4 | Low | `is_global` allows some special ranges. Terraform accepts a public range for our own network. | The ranges are refused. Terraform refuses a public range. |
+
+It also corrected statements: what is new and what exists is now marked, a call has a limit for all its
+requests together (the reviewer's server caused 10,170 requests in 2 seconds), compressed answers are
+refused before unpacking (29 KB grew to 30 MB), and the lookup of a name can outlive the 10 seconds.
+
+**Confirmed**, by experiment unless noted:
+
+- Each request looks up the name again and connects only to the checked address. One inner address among
+  several stops the request.
+- A wrong certificate is refused.
+- Each call has its own connections (by reading). This must stay so, because a shared pool reused a
+  connection for another name on the same address.
+- Every redirect is refused before the library sees it, and another path, host or scheme too. A redirect
+  inside a page or a header caused no request.
+- Proxy variables and cookies are ignored.
+- The runtime calls only its gateway (by reading).
+- Azure's metadata service and private endpoints in our network are refused.
+
+**Not verified**: how long the page needs to answer for an inner address and for an unknown name (both get
+the same code, but the times may differ slightly), and what the product's own public names resolve to inside
+Azure. An editor can enter those names like every other public one; no key is sent there.
+
+The corrections weren't reviewed a second time. T011 reviews them in the built code, before the setting is
+on in `int`.
