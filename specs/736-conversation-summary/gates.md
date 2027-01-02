@@ -4,7 +4,7 @@ issue: 736
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -50,3 +50,8 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q8: a summary that is being written stops when a judge needs its place and is not asked again — this is what judges go first means with one request for each end
 - 2027-01-02 — agent decision Q9: a number with separators is one group of digits — the form of a phone or card number is hidden too
 - 2027-01-02 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2027-01-02 — agent decision Q10: a text with nothing but replaced digits makes the answer unusable — it says nothing
+- 2027-01-02 — agent decision Q11: a conversation has content if the person wrote or said something recognized — a greeting alone says nothing about the person
+- 2027-01-02 — clarify rechecked: Q10 and Q11 only name what the edge cases already said, the two assumptions point to the plan, no requirement changed and a fresh scan found no question
+- 2027-01-02 — disabled increment exception (constitution X), to be confirmed with the approval. Rationale: one setting, off in every environment before the merge, and reversible. Planned proof: tests that nothing is asked or written while it is off and that no environment switches it on. Deferred: the reviews of security and privacy by the affected owner, due before anybody else, real callers or another environment use it. Owner: marvinbuss; activation issue 297. Not deferred: the privacy review of this design before the approval, the one of the code before the activation, and the pull request reviews
+- 2027-01-02 — plan created or updated

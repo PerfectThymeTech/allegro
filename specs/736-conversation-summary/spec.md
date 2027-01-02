@@ -76,6 +76,10 @@ Diagram decision: required. The maintained documentation gets one diagram of the
   place? → A: it stops at once, isn't asked again, and the page says "No summary". (agent decision Q8)
 - Q9: Is a number with separators one group of digits? → A: yes, so "0151 234-567" becomes one "…",
   which shows nothing of its form. (agent decision Q9)
+- Q10: What if a text has nothing but replaced digits? → A: it says nothing, so the answer is
+  unusable, and the page says "No summary". (agent decision Q10)
+- Q11: When does a conversation have content? → A: if the person wrote a message or said something
+  that was recognized. A greeting of Allegro alone isn't content. (agent decision Q11)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -207,7 +211,8 @@ Callers notice nothing of the summaries, whatever happens to them.
 - A record can't be deleted by hand today; it only expires, after 90 days, or after 30 days for test conversations. The summary follows that and adds no delete action.
 - The sentence on Conversations that promises "Events, timings and outcomes only" changes, because it would no longer be true.
 - The fixed words on the page are in English, as everywhere in the console.
-- The feature stays at about 500 new lines of product code.
+- The limit is about 500 new lines of product code. The plan counts more and names what could be left out. A person decides about it with the approval.
+- The setting is switched on in `int` by a small pull request of its own, after the second privacy review.
 
 ## Out of Scope
 
