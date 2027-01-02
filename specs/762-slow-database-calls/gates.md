@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -74,3 +74,10 @@ as a person's answer or approval.
 - 2027-01-02 — resumed: T006, by the comment of marvinbuss of 15:33, who read the changed product code, found nothing to correct and agreed with the changed greeting test
 - 2027-01-02 — scope reassessed before T006: issue 762, the approved design and the full diff agree; T006 only describes the rules in three documents, so no obligation and no impact is new. The run of 5, 10 and 20 calls that the comment asks for is a measurement only.
 - 2027-01-02 — T006: the three documents state the new rules and no page says that sound waits for the store for 0.3 seconds. The docs check passes with 1787 documents and 178 diagrams.
+- 2027-01-02 — scope reassessed before T007: issue 762, the approved design and the full diff agree; reading every document against FR-010 showed that the capacity page still names one write per turn for the words of the caller. T007 adds this fourth document, so no obligation and no impact is new
+- 2027-01-02 — measured with the capacity tool of pull request 753 on the product code of this branch plus its 14 added product lines, which only make the limit of five calls changeable. AMD EPYC 7763, 4 processors, runtime limited to 0.5 processors and 1024 MB. Five calls, 30 seconds, store 0.1 seconds slower: 5 of 5 held, sound in 1, 2 and 3 ms and sound out 1, 2 and 3 ms at half, 90 and 99 percent. SC-001 is met. The time added to an answer was 543, 1628 and 2109 ms, for which this issue sets no limit
+- 2027-01-02 — measured the same way with the normal store for 120 seconds per step, as a measurement only. 5 calls: 5 held, sound in at most 2 ms at 99 percent. 10 calls: 10 held, 4 ms. 20 calls: 20 held, sound in 19, 279 and 330 ms, with the runtime at 0.48 of its 0.5 processors. One copy carries 10 calls by the limits of the tool
+- 2027-01-02 — T007: the capacity page names at most one write every 2 seconds for each call, and no other page in docs names a rate for it. The docs check passes with 178 diagrams
+- 2027-01-02 — regression {"requirement":"specs/709-slow-state-read/spec.md#FR-005","test":"code/backend/tests/integration/test_slower_database.py::test_sound_never_waits_during_constant_writes","revision":"snapshot:41a2f697dad8c4c4f504ca4a27864e83ff31363bf606fd4f58b278603f9fed2c","expected":"With a slower database and a write always going on, no piece of sound waits for a read while a confirmed state younger than 5 seconds is known, and failed writes of the silence clock don't end a call whose caller speaks.","actual":"With a slower database and a write always going on, no piece of sound waits for a read while a confirmed state younger than 5 seconds is known, and failed writes of the silence clock don't end a call whose caller speaks.","result":"pass"}
+- 2027-01-02 — scope reassessed after T007: issue 762, the approved design and the full diff agree. T007 corrects one page that FR-010 covers, so no obligation and no impact is new
+- 2027-01-02 — implementation complete

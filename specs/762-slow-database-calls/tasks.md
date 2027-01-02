@@ -48,3 +48,9 @@ ledger, not here. "Quick check" means
 
 T001 to T006 in this order, because they share files or describe the result.
 T001 and T002 are pushed together. Project checks must be green before merge.
+
+## Phase 5: A document that T006 missed
+
+- [X] T007 Describe the new rule for storing the silence clock (FR-010) in `docs/capacity.md`
+  The table of feature 008 says that the caller's speech leads to one write per turn. State that it is at most one write every 2 seconds for each call, and how many writes five callers add up to.
+  Check: no page in `docs/` names another rate for these writes, and `uv run --project code/tools --locked python code/tools/scripts/verify_docs.py` passes.
