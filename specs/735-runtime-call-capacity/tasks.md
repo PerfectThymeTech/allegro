@@ -50,7 +50,7 @@ more, leave out the parts that the plan names, in its order, and say so in the p
 
 **Independent test**: The time of the short version in the job `runtime`.
 
-- [ ] T006 [US3] Prove the failures (FR-012 and the edge cases) in `code/backend/tests/load/test_call_capacity.py` and describe the command in `docs/testing.md`
+- [X] T006 [US3] Prove the failures (FR-012 and the edge cases) in `code/backend/tests/load/test_call_capacity.py` and describe the command in `docs/testing.md`
   Tests: a refused call and a call that ends too early each appear in the result with the reason, and the assertion of the short version names it; a runtime that stops answering ends the step after its time limit. They use a small local server instead of the runtime and short limits, so they take seconds and the five calls stay the only real run. One more test stops the command while it starts, and neither program is left.
   Check: the test file passes in less than a minute. The quick check and `uv run --project code/tools --locked python code/tools/scripts/verify_docs.py` pass; the docs check needs Chromium from `ci.py frontend`, otherwise Project checks runs it.
 
