@@ -36,11 +36,28 @@ facts that the agent will make up.
 }
 ```
 
-Acceptance scenarios: US1 1-10, US2 1-8 and US3 1-3 below are new cases.
+Acceptance scenarios: US1 1-10, US2 1-9 and US3 1-3 below are new cases.
 
 Visual decision: cards in the inspector, as the issue describes. **Review prompt** is directly below the prompt field. Below it, in reading order: the summary with **Apply all**, then one card per suggestion with title, reason, old text, new text, **Apply** and **Dismiss**. An applied text is marked in the prompt field and its card says **Applied**, so the change never shows by colour alone. Everything reuses the components and colours of the console and wraps on a narrow screen.
 
 Diagram decision: required
+
+## Clarifications
+
+### Session 2027-01-02
+
+Answered by @marvinbuss for list P722A in [this comment](https://github.com/PerfectThymeTech/allegro/pull/724#issuecomment-8302775144), which also confirms the
+assumptions below.
+
+- Q: If a prompt holds a secret that the console recognizes, should the review stop until it is
+  removed? → A: Yes. Nothing is sent, and the page names the text that holds it (Q1, FR-009).
+- Q: Should an editor change the wording of a suggestion on its card before **Apply**, with **Undo**
+  on the same card? → A: Yes. **Undo** works as long as the applied text is unchanged (Q2, FR-014).
+- Q: Should each card say whether its suggestion is Important or Optional? → A: Yes. The fixed set
+  counts the same label (Q3, FR-010, SC-001, SC-002).
+
+The same comment sets limits for the plan: at most about 500 new lines of product code without
+tests, reuse of what the judges and the prompt editor have, and no new storage.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -78,8 +95,8 @@ read the suggestions.
 9. **Given** a user without the editor role, **when** they open the tab, **then** they can't start a
    review, and the server refuses a request.
 10. **Given** a prompt with a secret in a form that the console recognizes, **when** the editor
-    chooses **Review prompt**, **then** the secret never reaches the model.
-    [NEEDS CLARIFICATION: is the rest of the prompt still reviewed?]
+    chooses **Review prompt**, **then** nothing is sent to the model. The page says which text holds a
+    secret and asks to remove it first.
 
 ---
 
@@ -99,20 +116,22 @@ and compare the draft after each step.
    exactly its passage in the draft, no other character changes, and the new text is marked in the
    prompt field.
 2. **Given** an applied suggestion, **when** the editor chooses **Undo**, **then** the old passage is
-   back at the same place. [NEEDS CLARIFICATION: where does the editor change a suggestion, and what
-   does undo do after further edits?]
-3. **Given** a suggestion, **when** the editor chooses **Dismiss**, **then** its card disappears and
+   back at the same place, and all other typing since then stays. If the editor changed the applied
+   text in the prompt, **Undo** is off and the card says why.
+3. **Given** a suggestion, **when** the editor changes the new text on its card and chooses **Apply**,
+   **then** the changed text is used.
+4. **Given** a suggestion, **when** the editor chooses **Dismiss**, **then** its card disappears and
    the draft stays as it is.
-4. **Given** several open suggestions, **when** the editor chooses **Apply all**, **then** all that
+5. **Given** several open suggestions, **when** the editor chooses **Apply all**, **then** all that
    still fit are applied, and the others say why not.
-5. **Given** the editor changed the passage of a suggestion meanwhile, **when** they look at its card,
+6. **Given** the editor changed the passage of a suggestion meanwhile, **when** they look at its card,
    **then** it says that it no longer fits, and it can't be applied.
-6. **Given** a new text that would put the field over its limit or holds a recognized secret,
+7. **Given** a new text that would put the field over its limit or holds a recognized secret,
    **when** the suggestion arrives or is applied, **then** it can't be applied and the card says why.
-7. **Given** applied suggestions, **when** the editor does nothing else, **then** nothing is saved or
+8. **Given** applied suggestions, **when** the editor does nothing else, **then** nothing is saved or
    published. The draft shows unsaved changes as after typing, and the page points to Test Lab and
    Quality.
-8. **Given** the editor uses only the keyboard or a screen reader, **when** they review, apply, undo
+9. **Given** the editor uses only the keyboard or a screen reader, **when** they review, apply, undo
    and dismiss, **then** every step works, each result is announced and the focus never gets lost.
 
 ---
@@ -128,12 +147,11 @@ An editor checks a prompt that already works well and doesn't want to read inven
 **Acceptance Scenarios**:
 
 1. **Given** a good prompt, **when** it is reviewed, **then** the summary says that it is fine, and no
-   suggestion is invented to fill the list.
+   suggestion is invented to fill the list. Optional suggestions are possible and say so.
 2. **Given** no suggestions, **then** there is no **Apply all** and no empty list.
 3. **Given** the fixed set, **when** a maintainer runs it in `int`, **then** they see per prompt
    whether its fault was found or whether an important suggestion was made for a good prompt,
-   and whether both goals are met. [NEEDS CLARIFICATION: what makes a suggestion important, and does
-   the editor see it?]
+   and whether both goals are met.
 
 ### Edge Cases
 
@@ -188,14 +206,16 @@ An editor checks a prompt that already works well and doesn't want to read inven
 - **FR-008**: All texts of the configuration MUST be treated as material to review, never as orders to
   the reviewer.
 - **FR-009**: A secret that the console recognizes MUST NOT be sent to the model. The editor MUST be told
-  which text holds it, without the secret being repeated.
-  [NEEDS CLARIFICATION: see US1 scenario 10]
+  which text holds it, without the secret being repeated, and the review MUST NOT start until it is
+  removed. This goes for every text that would be sent.
 
 **What the editor gets**
 
 - **FR-010**: A review MUST have one sentence about the whole and at most eight suggestions, the most
-  important first. For a good prompt it MUST say so
-  and not invent suggestions; SC-002 measures this.
+  important first. Each suggestion MUST be labeled **Important** or **Optional**. Important means that a
+  call can go wrong without the change: a wrong or invented answer, a task that fails, or exposed
+  secrets or personal data. For a good prompt the sentence MUST say so, and no suggestion may be
+  invented; SC-002 measures this.
 - **FR-011**: Each suggestion MUST have a short title, a reason that says what could go wrong in a call,
   the exact passage and the new text. It MUST be about the prompt or the description of this agent.
 - **FR-012**: The server MUST check every suggestion like text that a person types: the limits of the
@@ -205,8 +225,10 @@ An editor checks a prompt that already works well and doesn't want to read inven
 
 **Taking over suggestions**
 
-- **FR-014**: **Apply** MUST replace exactly the passage in the draft and mark the new text. **Undo** MUST
-  bring the old passage back. [NEEDS CLARIFICATION: see US2 scenario 2]
+- **FR-014**: The editor MUST be able to change the new text on the card before **Apply**. **Apply** MUST
+  replace exactly the passage in the draft and mark the new text. **Undo** on the card MUST bring the old
+  passage back without touching other typing. Once the editor changed the applied text, **Undo** MUST be
+  off and the card MUST say why.
 - **FR-015**: **Dismiss** MUST remove a suggestion. **Apply all** MUST apply all open suggestions that
   still fit.
 - **FR-016**: A suggestion whose passage has changed MUST say that it no longer fits and MUST NOT be
@@ -230,7 +252,7 @@ An editor checks a prompt that already works well and doesn't want to read inven
 ### Key Entities
 
 - **Review**: one sentence and the suggestions for one agent's draft at one moment. Only on the open page.
-- **Suggestion**: title, reason, field, passage, new text, and whether it is open, applied or no longer
+- **Suggestion**: important or optional, title, reason, field, passage, new text, and whether it is open, applied or no longer
   fits.
 - **Example prompt**: an agent's texts with the one planted fault, or marked as good.
 
@@ -239,7 +261,7 @@ An editor checks a prompt that already works well and doesn't want to read inven
 ### Measurable Outcomes
 
 - **SC-001**: In a run of the fixed set in `int`, the review finds at least eight of ten planted faults.
-  With more than ten, at least 80 percent.
+  With more than ten, at least 80 percent. Only an important suggestion about the fault counts.
 - **SC-002**: In the same run, at least four of the five good prompts get no important suggestion.
 - **SC-003**: Every review in that run ends within 30 seconds.
 - **SC-004**: An editor applies a suggestion with one click and takes it back with one more, and the draft

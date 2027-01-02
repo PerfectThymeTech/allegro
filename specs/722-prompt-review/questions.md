@@ -2,11 +2,14 @@
 feature: 722-prompt-review
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P722A
 ---
 
 # Open questions: clarify round 1
+
+**Answered** on 2027-01-02 by @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/724#issuecomment-8302775144): Q1 A, Q2 A, Q3 A, and the assumptions
+are right.
 
 These three decisions need a person. Answer them in one comment on the pull request, for example:
 
