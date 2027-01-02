@@ -1,6 +1,6 @@
 # Data model: A test run holds two simulated calls at the same time
 
-One optional fact is added to a stored run.
+One optional fact is added to a stored run (`Run`).
 
 | Field | Type | Meaning |
 | --- | --- | --- |
