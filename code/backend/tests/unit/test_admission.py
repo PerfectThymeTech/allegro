@@ -4568,3 +4568,42 @@ def test_a_late_answer_of_an_older_own_write_does_not_replace_a_newer_state(runn
         assert (await interruption).generation == 2
 
     asyncio.run(scenario())
+
+
+def test_a_late_answer_of_an_older_read_does_not_bring_back_a_released_slot(running):
+    from caller_runtime.services.admission import AdmissionError
+
+    async def scenario():
+        slot = await running.begin()
+        read, taken, answer = running.container.read_item, asyncio.Event(), asyncio.Event()
+
+        async def late_answer(**options):
+            running.container.read_item = read
+            document = await read(**options)
+            taken.set()
+            await answer.wait()
+            return document
+
+        running.clock.advance(0.5)
+        running.container.read_item = late_answer
+        older = asyncio.create_task(
+            running.service.check_work(
+                slot.session_id,
+                slot.owner_epoch,
+                generation=slot.generation,
+                work=running.budget(),
+            )
+        )
+        await taken.wait()
+        running.container.records["browser-test-authority-v1"]["slots"] = []
+        running.clock.advance(0.25)
+        with pytest.raises(AdmissionError, match="^stale_owner$"):
+            await running.media(slot)
+        answer.set()
+        await older
+        running.always = failed
+        running.clock.advance(0.5)
+        with pytest.raises(AdmissionError, match="^stale_owner$"):
+            await running.media(slot)
+
+    asyncio.run(scenario())

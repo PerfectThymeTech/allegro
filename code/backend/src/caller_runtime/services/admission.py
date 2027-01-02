@@ -173,7 +173,8 @@ class TestAdmissionService:
     async def _read(self, *, deadline: float) -> AuthoritySnapshot:
         writes, tick = self._writes, self._monotonic()
         current = await self.repository.read(deadline=deadline)
-        if writes == self._writes:
+        # A late answer never replaces what a newer read has confirmed.
+        if writes == self._writes and (self._confirmed is None or self._confirmed[1] <= tick):
             self._confirmed = (current, tick, writes)
         return current
 
