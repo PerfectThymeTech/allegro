@@ -135,7 +135,8 @@ expected outcome. Do not invent a command or waive other checks.
    `SDD gates` is no such check. If it was skipped because only `specs/` changed since
    the last green commit, record `success` with the `run` and `attempt` of that one.
 
-   If the full-suite check is queued or running, or doesn't exist yet:
+   If the full-suite check is queued or running, or doesn't exist yet, first follow
+   *Look at the last full run* in `.github/copilot-instructions.md`. Then:
    - For a pull request targeting another branch, push the code and wait for
      the check.
    - For a pull request targeting the default branch, record `pending` without

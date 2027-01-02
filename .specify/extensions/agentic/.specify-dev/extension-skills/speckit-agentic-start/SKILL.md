@@ -66,9 +66,9 @@ specify → [human] clarify loop → plan → tasks → [human] analyze loop + a
   refreshes the status block, and ends the session. A hook also checks the budget after every tool call and adds
   a ⏱️ stop notice to the tool's result under the reserve: pause the same way
   as soon as you see it. Otherwise go on with the next task, phase or gate.
-- Follow *This project's working rules* and *Keep the branch mergeable* in
-  `.github/copilot-instructions.md`: merge the default branch only for a reason
-  named there, on resume and before the last push of a session.
+- Follow *This project's working rules*, *Look at the last full run* and *Keep the
+  branch mergeable* in `.github/copilot-instructions.md`: merge the default branch
+  only for a reason named there, on resume and before the last push of a session.
 - End every session with a clean working tree: commit and push everything,
   ledger updates included, and make sure the pull request's status block
   matches the ledger (step 7).

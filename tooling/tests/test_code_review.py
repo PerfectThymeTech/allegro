@@ -615,7 +615,9 @@ class NextReviewTest(LivePullRequest):
         self.ready_and_reviewed()
         self.opened("copilot-pull-request-reviewer")
         self.push()
-        self.assertEqual(self.steps(), ([], ""), "findings are open")
+        with mock.patch.object(code_review.auto_continue, "ledger_dir", return_value=self.feature) as ledger_dir:
+            self.assertEqual(self.steps(), ([], ""), "findings are open")
+            ledger_dir.assert_not_called()
         self.threads[0]["isResolved"] = True
         self.assertEqual(self.steps(), (["label"], ""), "the last finding of the spec review is closed")
         self.close_threads()
@@ -746,6 +748,22 @@ class NextReviewTest(LivePullRequest):
             self.assertEqual(self.next(), [code_review.SPEC_WORKFLOW])
             self.assertEqual(self.since(), [], "a first review is complete")
             self.assertEqual(self.steps(), ([], ""))
+
+    def test_a_pull_request_opened_as_ready_gets_the_first_reviews_that_nothing_else_starts(self):
+        """#661: it has no ready_for_review event, and the ruleset covers only the default branch."""
+        self.hub.pr["draft"] = False
+        exempt = [{"name": "sdd:exempt"}]
+        for labels, feature, expected in (([], self.feature, ["spec", "copilot"]), ([], "", ["copilot"]),
+                                          (exempt, "", ["copilot"]), (exempt, self.feature, ["copilot"])):
+            with self.subTest(labels=labels, feature=feature):
+                self.hub.pr["labels"], self.feature = labels, feature
+                self.assertEqual(self.steps(), (expected, ""))
+        self.hub.asked("marvinbuss")
+        self.assertEqual(self.steps(), ([], ""), "the ruleset already asked for it")
+        self.hub.timeline.clear()
+        self.hub.pr["labels"], self.feature = [], "specs/007-login"
+        self.assertEqual(self.next(), [code_review.SPEC_WORKFLOW, "sdd-triage-sweep.yml"])
+        self.assertEqual(self.steps(), ([], ""), "both are under way")
 
     def test_a_review_that_a_person_asked_for_stays_complete_when_the_sweep_starts_it(self):
         self.ready_and_reviewed()

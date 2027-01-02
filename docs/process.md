@@ -213,6 +213,7 @@ When every finding is closed, `SDD gates` removes
 | Code changed and no Copilot review covers it | One new Copilot review |
 | No code changed | No new review |
 | The pull request became ready during a conflict | Its first review, once the conflict is resolved |
+| A first review didn't start, because the pull request was opened as ready | That review |
 
 **The follow-up review is smaller than the first one.** It checks whether the
 [reported cases still happen](../REVIEW.md#how-serious-a-finding-is), what the
