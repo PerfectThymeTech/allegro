@@ -34,7 +34,7 @@ ledger, not here. "Quick check" means
 
 ## Phase 3: User Story 1 - Five calls (P1)
 
-- [ ] T005 [US1] Show that five calls hold (FR-001, FR-008, SC-001, SC-006) in `code/backend/tests/integration/test_slower_database.py`
+- [X] T005 [US1] Show that five calls hold (FR-001, FR-008, SC-001, SC-006) in `code/backend/tests/integration/test_slower_database.py`
   Hold five calls for 30 seconds with a store that is 0.1 seconds slower. Expect all five to hold, and 99 % of the sound in each direction to be at most 1 second late. If #753 is merged, start its capacity test for this instead of a second one. Then run it once by hand with the command of the quickstart, or the smaller test if #753 isn't merged, and expect at most 200 ms. Record the numbers, the computer and the added lines of product code in the ledger.
   Check: the test passes, `git diff --numstat origin/main...HEAD -- code/backend/src` shows at most 140 added lines, and the quick check passes.
 
