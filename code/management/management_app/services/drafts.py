@@ -54,10 +54,12 @@ from management_app.services.release_approval import (
 from management_app.services.test_revisions import checked_graph
 from management_app.services.version_file import (
     FILE_LIMIT,
+    DraftOrigin,
     FileRefused,
     digest,
     fitted,
     portable,
+    portable_digest,
     read,
     written,
 )
@@ -185,8 +187,8 @@ class DraftService:
         name = f"allegro-{self.environment}-r{revision['revisionNumber']}.json".lower()
         return {"name": name, "file": file.decode()}
 
-    def _imported(self, text: str, live: Document) -> tuple[Document, Document]:
-        """The graph of a file for this environment, and what the page shows of the check."""
+    def _imported(self, text: str, live: Document) -> tuple[Document, Document, DraftOrigin]:
+        """A file's graph for this environment, what the page shows of the check, and its origin."""
         validator = self.repository.writer.validator
         try:
             file, later = read(text.encode())
@@ -205,7 +207,13 @@ class DraftService:
             "environmentValues": differs,
             "blockers": sentences(issues, graph),
         }
-        return graph, shown | {"result": digest([graph, shown])}
+        origin = DraftOrigin(
+            environment=file["environment"],
+            revisionNumber=file["revisionNumber"],
+            content=None if file["changed"] else portable_digest(file["configuration"]),
+            note=file["releaseNote"] or None,
+        )
+        return graph, shown | {"result": digest([graph, shown])}, origin
 
     async def import_file(self, scope: DraftScope, command: Document) -> tuple[Document, bool]:
         """Check a file, which stores nothing, or make the checked file the user's draft."""
@@ -215,7 +223,7 @@ class DraftService:
             raise ValueError("invalid_command")
         view = await self.repository.load(scope)
         live, etag = view.live
-        graph, shown = await asyncio.to_thread(self._imported, command["file"], live)
+        graph, shown, _ = await asyncio.to_thread(self._imported, command["file"], live)
         self.access.recheck(scope)
         body = self.response(replace(view, base=live, base_etag=etag, graph=graph, stamps={}))
         needed = ("changes", "version", "operation", "liveEtag")
@@ -535,7 +543,9 @@ class DraftService:
                     raise DraftConflict
                 graph = await self._revision(command["revision"], view.live[0])
                 # The whole revision replaces the draft, so every change dates from now.
-                view = replace(view, base=view.live[0], base_etag=view.live[1], stamps={})
+                view = replace(
+                    view, base=view.live[0], base_etag=view.live[1], stamps={}, origin=None
+                )
             elif (
                 imported
                 and isinstance(command["file"], str)
@@ -543,7 +553,9 @@ class DraftService:
             ):
                 action = "draft.import"
                 live = view.live[0]
-                graph, shown = await asyncio.to_thread(self._imported, command["file"], live)
+                graph, shown, origin = await asyncio.to_thread(
+                    self._imported, command["file"], live
+                )
                 if (command["result"], command["replace"]) != (
                     shown["result"],
                     view.created is not None,
@@ -551,7 +563,7 @@ class DraftService:
                     raise DraftConflict
                 if shown["blockers"] or not compare(live, graph, actor="", now=datetime.now(UTC)):
                     raise ValueError("unusable_file")
-                view = replace(view, base=live, base_etag=view.live[1], stamps={})
+                view = replace(view, base=live, base_etag=view.live[1], stamps={}, origin=origin)
             else:
                 raise ValueError("invalid_command")
             issues = self.repository.writer.validator.validate(

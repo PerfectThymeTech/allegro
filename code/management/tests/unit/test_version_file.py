@@ -17,9 +17,12 @@ from management_app.services.configuration_validation import ConversationLimits,
 from management_app.services.draft_changes import compare
 from management_app.services.version_file import (
     FILE_LIMIT,
+    DraftOrigin,
     FileRefused,
     digest,
     fitted,
+    portable,
+    portable_digest,
     read,
     written,
 )
@@ -582,6 +585,11 @@ def test_an_action_that_is_not_approved_is_left_out_with_who_uses_it(full, offer
     assert not offered.validate(graph, previous_revision=full, publishing=True)
 
 
+def origin_of(graph):
+    content = portable_digest(portable(graph))
+    return DraftOrigin(environment="INT", revisionNumber=28, content=content)
+
+
 def test_address_and_sign_in_always_come_from_this_environment(full, offered):
     """Also if the address of the file is approved here, but for another server."""
     here = copy.deepcopy(full)
@@ -598,6 +606,7 @@ def test_address_and_sign_in_always_come_from_this_environment(full, offered):
     used = " This environment's is used."
     for live in (here, without(full)):
         graph, missing, differs = fit(full, live, offered)
+        assert not origin_of(full).version(graph).changed
         assert graph["tools"] == here["tools"]
         assert graph["mcpConnections"] == here["mcpConnections"][:1]
         assert missing == []

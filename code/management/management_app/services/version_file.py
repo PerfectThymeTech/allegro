@@ -10,7 +10,7 @@ import copy
 import hashlib
 import json
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Annotated, Any, Final, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Final
 
 from pydantic import Field, JsonValue, StringConstraints
 
@@ -20,7 +20,14 @@ from management_app.models.capabilities import (
     MCPConnection,
     ToolDefinition,
 )
-from management_app.models.configuration import EMPTY_LAYOUT, NOTE_LIMIT, ConfigurationGraph
+from management_app.models.configuration import (
+    EMPTY_LAYOUT,
+    NOTE_LIMIT,
+    ConfigurationGraph,
+    Environment,
+    RevisionNumber,
+    VersionOrigin,
+)
 from management_app.services.configuration_publication import UNSTORABLE, plain_note
 from management_app.services.configuration_validation import (
     GRAPH_FIELDS,
@@ -60,8 +67,6 @@ REST: Final = {"schemaVersion": "2.6.0", "layout": EMPTY_LAYOUT}
 
 Fingerprint = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{16}$")]
 Digest = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
-Environment = Literal["DEV", "TST", "INT", "PRD"]
-RevisionNumber = Annotated[int, Field(ge=1, le=1_000_000_000)]
 
 
 class FileRefused(Exception):
@@ -91,6 +96,24 @@ class VersionFile(ConfigurationModel):
     configuration: dict[str, JsonValue]
     environment_values: EnvironmentValues = Field(alias="environmentValues")
     checksum: Digest
+
+
+class DraftOrigin(ConfigurationModel):
+    """Which file a draft came from, without the content."""
+
+    environment: Environment
+    revision_number: RevisionNumber = Field(alias="revisionNumber")
+    # Absent for a file that was changed by hand, because its content was never published.
+    content: Digest | None = Field(default=None, exclude_if=lambda value: value is None)
+    note: str | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    def version(self, graph: Document) -> VersionOrigin:
+        """The origin of a version with this content."""
+        return VersionOrigin(
+            environment=self.environment,
+            revisionNumber=self.revision_number,
+            changed=self.content != portable_digest(portable(graph)),
+        )
 
 
 def digest(value: object) -> str:

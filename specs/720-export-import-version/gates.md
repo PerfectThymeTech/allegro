@@ -1,7 +1,7 @@
 ---
 feature: 720-export-import-version
 issue: 720
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -90,3 +90,6 @@ as a person's answer or approval.
 - 2027-01-02 — repair of T002: the list of files that may copy or download lacked the new export. The file of a version holds no times, so the export was added to the list in test_time_source
 - 2027-01-02 — deviation avoided in T003: the first version of the publish rule also refused broken input constraints, which an existing test allows. It now refuses only constraints that refer to another document, as approved in Q11
 - 2027-01-02 — line count after T003: 601 new lines of product code, planned about 386 for this part. T004 and T005 need about 225 more by the plan, so the limit of 620 would be passed. Work stops and Q16 asks the maintainer
+- 2027-01-02 — Q16 answered A by the maintainer in comment 8305086720: at most 950 new lines of product code, everything as approved. The page of the import has three states: checking, result, refused, with one sentence for a refusal. This replaces the 620 in the plan and in T005 and changes no requirement
+- 2027-01-02 — resumed: T004. Scope comparison: the issue, the approved spec, plan, tasks and contract and the diff so far agree. T004 is the approved origin and adds no obligation. Main merges without conflict and the rules of the agents are unchanged, so it was not merged
+- 2027-01-02 — T004: the origin tests failed first because no origin was kept, then passed. They are in their own file test_version_origin, because the fixtures of two existing test files share a name. Whether an import was changed is decided in the draft repository, where a publish already compares the content. The 19 test files that use the changed code and the quick check pass. Product code is at 700 of at most 950 new lines.

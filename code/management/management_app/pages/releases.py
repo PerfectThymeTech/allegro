@@ -47,7 +47,14 @@ def _number(revision: Any) -> rx.Component:
 
 def _author(revision: Any) -> Any:
     author = revision["author"].to(str)
-    return rx.cond(author != "", author, "Author not recorded")
+    return rx.fragment(
+        rx.cond(author != "", author, "Author not recorded"),
+        # Only a version from an imported file has one.
+        rx.cond(
+            revision["origin"].to(bool),
+            rx.fragment(" \u00b7 ", revision["origin"].to(str)),
+        ),
+    )
 
 
 def _row(revision: Any) -> rx.Component:

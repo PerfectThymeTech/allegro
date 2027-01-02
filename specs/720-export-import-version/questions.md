@@ -2,7 +2,7 @@
 feature: 720-export-import-version
 gate: implement
 round: 1
-status: open
+status: answered
 ---
 
 # Open question: size of the product code
@@ -41,3 +41,9 @@ kind of damaged file, and fitting voices, tools, servers and assignments to this
 Earlier question: Q15, the approval of the implementation, was
 [answered by @marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/726#issuecomment-8303492106)
 with 611 lines and the decisions Q6 to Q14. It stays valid with A.
+
+## Answer
+
+Q16: A, by @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/726#issuecomment-8305086720): at most 950 new lines,
+everything as approved. The page of the import has three states: checking, result and refused.
+One sentence is enough for everything that is wrong with a file.

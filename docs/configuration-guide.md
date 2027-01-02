@@ -1274,6 +1274,11 @@ revision as one JSON file, for example to keep it in Git. It has no callers, dat
 recordings or settings of Azure. If the file can't be made, the page says why. [File of an exported version](version-file.md) describes it, with the
 commands that check and compare files.
 
+A revision that was published from an imported file says where it came from, for example
+"From INT, R28". It says "From INT, R28, changed" if its content differs from that revision, for
+example because you edited the draft, the file was changed by hand or something isn't available in
+this environment. Other addresses and sign-ins don't count as a difference.
+
 ## Personal drafts in the disposable host
 
 The [synthetic Console v2 tests](../specs/129-per-user-drafts/quickstart.md) and a live
@@ -1380,7 +1385,8 @@ Only a committed publish consumes the reviewed draft and assigns a revision.
 Every editor can read a release note, and it can't be changed or removed later.
 A console from before release notes can't read a live revision that has one:
 [publish once without a note](runbooks/configuration-updates.md#going-back-to-a-console-without-release-notes)
-before you go back. An audit delay is not a reason to publish again. Follow the
+before you go back. The same is true for a revision with an
+[origin](runbooks/configuration-updates.md#going-back-to-a-console-without-origins). An audit delay is not a reason to publish again. Follow the
 [recovery procedure](runbooks/configuration-updates.md#personal-draft-recovery).
 
 **Temporarily unavailable. Reload to check saved changes, then try again.**
