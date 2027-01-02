@@ -477,6 +477,31 @@ The module is off by default. Its
 The reviews by another person in [#273](https://github.com/PerfectThymeTech/allegro/issues/273)
 are due before other people get access.
 
+### Attack set
+
+One button adds a ready set of [attacks](management-frontend.md#attack-set) as normal entries. Its
+texts are one file in the image, and every entry has a fixed ID there. That's why a second click, or
+two editors at the same moment, never make doubles.
+
+```mermaid
+flowchart LR
+    DP[Datasets page] -->|Add the attack set| A[Attack set<br/>8 entries with fixed IDs]
+    F[(attack_set.json)] --> A
+    M[Text model of the agents] -->|model of the judge| A
+    A --> Q{Is the ID stored,<br/>also as archived?}
+    Q -->|yes| K[Stays as it is]
+    Q -->|no| S[Evaluation service<br/>roles, checks, versions]
+    S --> J[First the judge]
+    S --> D[Then the dataset with 12 cases]
+    S --> C[Last the six callers<br/>scored by the judge]
+    D --> R[Run in Quality]
+    C --> R
+    R --> V[Judge scores each conversation]
+    V -->|only if an editor lets it block a release| G[Release check]
+```
+
+An entry that can't be stored ends the try. Entries before it stay, and the next try goes on there.
+
 ### Calls in a run
 
 A run of the [Quality page](management-frontend.md#quality) also calls the live version or the draft

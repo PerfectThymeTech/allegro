@@ -60,3 +60,5 @@ as a person's answer or approval.
 - 2027-01-02 — maintainer direction with the approval: stop and ask only above 280 new lines of product code; this replaces the limit of 250 in the plan and the tasks, which stay as approved
 - 2027-01-02 — scope before implementation: issue, approved design and the diff compared, only feature documents changed, scope unchanged
 - 2027-01-02 — T001: issue, approved design and diff agree, scope unchanged. All 15 tests of the set pass. The project check first failed only because no page used the new service yet. It passed with the code of T002 in the tree, so the commit of T001 alone still fails that one check, and the next commit repairs it
+- 2027-01-02 — T002 started: issue, approved design and diff agree, scope unchanged
+- 2027-01-02 — T002 done: the 204 tests that the task names passed, the new browser test passed in 20 of 20 runs in both themes, the documentation check rendered all diagrams and the project check is green

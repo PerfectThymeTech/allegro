@@ -1,17 +1,24 @@
-"""The set of attacks: its texts, and that adding it only adds what is missing."""
+"""The set of attacks: its texts, that adding it only adds what is missing, and what pages say."""
 
 import asyncio
 from collections import Counter
 from copy import deepcopy
+from types import SimpleNamespace
 
+import httpx
 import pytest
+from fastapi import HTTPException
 
 from management_app.adapters.evaluation_store import EvaluationStore
 from management_app.models.evaluation import ITEM_LIMITS, EvaluationRefused, parse
 from management_app.services import attack_set
-from management_app.services.attack_set import ENTRIES, add_attack_set
+from management_app.services.attack_set import ENTRIES, Added, add_attack_set
 from management_app.services.evaluation import Actor, EvaluationService
+from management_app.state import attack_set as button
 from tests.evaluation_double import CALLER, DATASET, JUDGE, AuditDouble, ControlDouble
+from tests.integration.test_live_composition import reflex_environment  # noqa: F401  (fixture)
+from tests.unit.test_datasets_state import Page
+from tests.unit.test_overview_state import EDITOR, TESTER
 
 EDITOR_ACTOR = Actor("made-up-key", "Made-up Editor", editor=True, tester=False)
 TESTER_ACTOR = Actor("made-up-tester", "Made-up Tester", editor=False, tester=True)
@@ -211,3 +218,157 @@ def test_an_own_caller_can_use_the_judge_of_the_set(shelf):
     own = f"caller-{1:032x}"
     shelf.save(own, CALLER | {"judges": [ATTACKS_JUDGE]})
     assert own in shelf.ids()
+
+
+HERE = "The attack set is already here. Nothing was added."
+NOT_ADDED, INCOMPLETE = "The attack set wasn't added. ", "The attack set isn't complete. "
+NO_STORAGE = "The storage can't be reached right now. Try again."
+
+
+class Datasets(Page):
+    """The Datasets page with the name of the text model that the agents use."""
+
+    def __init__(self, monkeypatch, detector) -> None:
+        super().__init__(monkeypatch, detector)
+        self.model = {"status": {"text": {"deployment": MODEL}}}
+        self.app.editor_services = SimpleNamespace(request=self.answer_status)
+        monkeypatch.setattr(button, "app_state", lambda: self.app)
+
+    async def answer_status(self, *_arguments, **_options) -> httpx.Response:
+        return httpx.Response(200, json=self.model)
+
+    def press(self):
+        asyncio.run(self.run(self.state.add_attacks()))
+        assert not self.state.attacks_adding
+        return self.state.result, self.state.attacks_trouble
+
+
+@pytest.fixture
+def datasets(monkeypatch, validator) -> Datasets:
+    page = Datasets(monkeypatch, validator.detector)
+    asyncio.run(page.store("Attacks"))
+    asyncio.run(page.open(EDITOR))
+    return page
+
+
+def test_datasets_says_how_many_came_and_opens_the_new_dataset(datasets):
+    assert datasets.press() == ("8 entries of the attack set added.", "")
+    page = datasets.state
+    assert (page.selected, len(page.details["cases"])) == (ATTACKS_DATASET, 12)
+    assert page.count == 2 and page.coverage["scenarios"]
+
+    other = next(row["id"] for row in page.rows if row["id"] != ATTACKS_DATASET)
+    asyncio.run(datasets.run(page.select(other)))
+    assert datasets.press() == (HERE, "")
+    assert page.selected == other and page.result_id == 2
+
+
+def test_datasets_says_that_an_audit_record_is_pending(datasets):
+    datasets.audit.failing = True
+    message = "8 entries of the attack set added. Its audit record is still to be written."
+    assert datasets.press() == (message, "")
+
+
+@pytest.mark.parametrize(
+    ("added", "message", "trouble"),
+    [
+        (Added(1, False), "1 entry of the attack set added.", ""),
+        (
+            Added(3, False, EvaluationRefused("unavailable"), "caller"),
+            "3 entries of the attack set added.",
+            INCOMPLETE + NO_STORAGE,
+        ),
+        (Added(0, False, TimeoutError(), "caller"), "", INCOMPLETE + NO_STORAGE),
+        (Added(0, False, RuntimeError("private")), "", NOT_ADDED + NO_STORAGE),
+        (
+            Added(0, False, EvaluationRefused("limit_reached"), "judge"),
+            "",
+            f"{NOT_ADDED}There can be {ITEM_LIMITS['judge']} judges. Archive one first.",
+        ),
+        (
+            Added(0, False, EvaluationRefused("limit_reached"), "dataset"),
+            "",
+            f"{INCOMPLETE}There can be {ITEM_LIMITS['dataset']} datasets. Archive one first.",
+        ),
+        (
+            Added(0, False, EvaluationRefused("limit_reached"), "caller"),
+            "",
+            f"{INCOMPLETE}There can be {ITEM_LIMITS['caller']} simulated callers. "
+            "Archive one first.",
+        ),
+        (
+            Added(0, False, EvaluationRefused("invalid", (("judges.0", "not_found"),)), "caller"),
+            "",
+            f"{INCOMPLETE}Its judge was archived or changed, so its simulated callers can't be "
+            "added.",
+        ),
+        (
+            Added(0, False, EvaluationRefused("forbidden"), "judge"),
+            "",
+            NOT_ADDED + "Only editors can add it.",
+        ),
+    ],
+)
+def test_every_result_has_its_message(datasets, monkeypatch, added, message, trouble):
+    async def adding(*_arguments):
+        return added
+
+    monkeypatch.setattr(button, "add_attack_set", adding)
+    assert datasets.press() == (message, trouble)
+
+
+@pytest.mark.parametrize(
+    ("error", "reason"),
+    [
+        (HTTPException(401, "private"), "Your session has ended. Sign in again."),
+        (EvaluationRefused("forbidden"), "Only editors can add it."),
+        (EvaluationRefused("unavailable"), NO_STORAGE),
+    ],
+)
+def test_nothing_starts_for_someone_who_may_not_change_anything(
+    datasets, monkeypatch, error, reason
+):
+    def refusing(*_arguments):
+        raise error
+
+    monkeypatch.setattr(button, "editing", refusing)
+    assert datasets.press() == ("", NOT_ADDED + reason)
+    assert ATTACKS_JUDGE not in datasets.control.documents
+
+
+def test_a_tester_who_calls_the_event_adds_nothing(datasets):
+    asyncio.run(datasets.open(TESTER))
+    assert not datasets.state.can_create
+    assert datasets.press() == ("", NOT_ADDED + "Only editors can add it.")
+    assert ATTACKS_JUDGE not in datasets.control.documents
+
+
+def test_without_a_model_name_nothing_is_added_until_the_next_try(datasets):
+    found, datasets.model = datasets.model, {"status": {}}
+    trouble = "The name of the text model can't be read right now. Try again."
+    assert datasets.press() == ("", NOT_ADDED + trouble)
+    assert ATTACKS_JUDGE not in datasets.control.documents
+
+    datasets.model = found
+    assert datasets.press() == ("8 entries of the attack set added.", "")
+
+
+def test_the_warning_ends_with_a_reload(datasets):
+    datasets.model = {}
+    assert datasets.press()[1]
+    asyncio.run(datasets.run(datasets.state.load()))
+    assert datasets.state.attacks_trouble == ""
+
+
+def test_a_second_click_while_adding_does_nothing(datasets):
+    async def twice():
+        first = datasets.state.add_attacks()
+        await anext(first)
+        assert datasets.state.attacks_adding
+        assert [event async for event in datasets.state.add_attacks()] == []
+        assert ATTACKS_JUDGE not in datasets.control.documents
+        await datasets.run(first)
+
+    asyncio.run(twice())
+    assert datasets.state.result == "8 entries of the attack set added."
+    assert datasets.state.result_id == 1
