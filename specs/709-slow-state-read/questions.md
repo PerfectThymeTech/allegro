@@ -1,67 +1,73 @@
 ---
 feature: 709-slow-state-read
 gate: analyze
-round: 3
-status: answered
+round: 4
+status: open
 ---
 
 # Implementation approval
 
-**Answered** by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/710#issuecomment-8296511687): Q16: approve.
+## Q17: Implementation approval
 
-## Q16: Implementation approval
+**Question:** Do you approve the smaller spec, plan and tasks at `53562259` for implementation, also as the owner of the runtime and its security? Approving also confirms these agent decisions, which your comment doesn't mention: after a failed read, sound asks the store again only after half a second (D1); the log line also says `ended` when the call ends for another reason during a disturbance (D2); a state that overlapped another own write isn't kept (D3); no answer from the sign-in service becomes its own error (D4); every failed read that wasn't slow counts as refused by the store (Q4, as before).
 
-**Question:** Do you approve the spec, plan and tasks at `1b4c4f5c` for implementation, also as the owner of the runtime and its security? Approving also confirms these agent decisions: every failed read that wasn't slow counts as refused by the store (Q4); a successful check by any part of the call ends the repeat (Q6); each disturbance writes exactly one log line with the ID of the call (Q7); the documents say that a voice call that ends this way gives the browser another existing reason (Q8); an interruption during a disturbance has the same effect as at any other time (Q9); the tests of the 5 seconds cover voice, text and the simulated caller (Q10); a read that began during one of our own writes may be used again until the write ends, as today (Q14); one more test covers a slot that is released while the model in a text conversation is silent (Q15).
+**Recommended:** A, approve. It is the design that you described. In the trial, `admission.py` grows by 82 lines, within your 60 to 100.
 
-**Recommended:** A, approve. The last check of the design found nothing HIGH, and its three smaller points are corrected. The main part worked in a trial copy outside the repository, with a stand-in for the store.
+Read the [spec](https://github.com/PerfectThymeTech/allegro/blob/53562259844a6e22427e390ec89712998cfe684f/specs/709-slow-state-read/spec.md),
+[plan](https://github.com/PerfectThymeTech/allegro/blob/53562259844a6e22427e390ec89712998cfe684f/specs/709-slow-state-read/plan.md) and
+[tasks](https://github.com/PerfectThymeTech/allegro/blob/53562259844a6e22427e390ec89712998cfe684f/specs/709-slow-state-read/tasks.md) at `53562259`.
 
-Read the [spec](https://github.com/PerfectThymeTech/allegro/blob/1b4c4f5cbaa1e3cf394add41be26746d5ff16f73/specs/709-slow-state-read/spec.md),
-[plan](https://github.com/PerfectThymeTech/allegro/blob/1b4c4f5cbaa1e3cf394add41be26746d5ff16f73/specs/709-slow-state-read/plan.md) and
-[tasks](https://github.com/PerfectThymeTech/allegro/blob/1b4c4f5cbaa1e3cf394add41be26746d5ff16f73/specs/709-slow-state-read/tasks.md) at `1b4c4f5c`.
+Why it matters: your approval of the larger plan doesn't cover this one, and implementation starts as
+soon as you approve. The change decides how long a call may go on without a confirmed right, and the
+constitution wants the owner of that area to review such a design first.
 
-Why it matters: implementation starts as soon as you approve. The change decides how long a call
-may go on without a confirmed right, and the constitution wants the owner of that area to review
-such a design first.
+Why the agent decisions are needed:
 
-What is built:
-
-1. A running call survives a slow or failed check. It ends after 5 seconds without a successful
-   one, or at once after a confirmed refusal.
-2. The log line `test.check` names the cause.
-3. Tests for voice, text and the simulated caller, and corrected pages in `docs/`.
+- **D1, the pause for sound:** without it, each piece of sound waited 0.3 seconds for a slow store. In
+  the trial only 41 of 300 pieces arrived, and the call ended after 3 seconds.
+- **D2, `ended`:** sound can reach the 5 seconds before `watch` does and end the call. Without this, the
+  log wouldn't name the cause.
+- **D3, overlapping writes:** you asked for no order of reads and writes. This keeps only the counter
+  that `main` already has and uses it for writes too. Without it, a late answer brought back an older
+  state, and a call that was ready was refused its sound.
+- **D4, the sign-in service:** today its silence looks like a wrong identity, which ends the call at once.
 
 Good to know:
 
-- **The price:** if the right of a call is withdrawn while the store gives no answer, the call can
-  go on for about 5 seconds more. Tools and requests to the model wait during that time.
-- **Not tried in code:** the rule for a fresh state, the exact reason while an agent works (Q12),
-  and the rule for overlapping reads and writes (Q13 and Q14). For the last one I only ran a
-  simulation. T002 and T003 test all of them.
-- **Not checked independently:** my corrections after the last check (Q14 and Q15), because you
-  asked for only one more check.
+- **The price:** a right that is withdrawn during a disturbance can take up to about 6 seconds to end
+  the call.
+- **Text conversations are protected less than the issue asks.** They have no `watch`, so they have no
+  log line. After a bad check they go on only while the last confirmed state is under 5 seconds old.
+  That is almost always so, but one bad check can still end such a conversation.
+- **Other files:** four more source files get 37 new lines together. Four existing tests need another
+  setup; what they expect of a call stays the same.
+- **More tests than you listed:** the simulated caller, the work of an agent, the sign-in service, a
+  text conversation, and the corrections from the check.
+- **Not checked independently:** my corrections after the check of this design. The trial has tests
+  for those in the code.
 - **The real store in `int`** hasn't been part of any trial.
 
 Approval doesn't authorize a merge.
 
 | Option | Description |
 | --- | --- |
-| A | Approve: comment `@copilot approve` or `@copilot Q16: A` on the pull request. |
-| B | Request changes: comment `@copilot Q16: B` and describe them, or name the agent decision to overturn. |
+| A | Approve: comment `@copilot approve` or `@copilot Q17: A` on the pull request. |
+| B | Request changes: comment `@copilot Q17: B` and describe them, or name the agent decision to overturn. |
 
 ## Settled
 
-- Q1 to Q3: [answered by @marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/710#issuecomment-8295132104).
-- Q11, Q12 and the rule for a fresh state: [answered by @marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/710#issuecomment-8295871524).
-- Q13 and the simpler rule for reads: [answered by @marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/710#issuecomment-8296216055). It replaces my
-  decision Q5. The question is in the
-  [earlier version](https://github.com/PerfectThymeTech/allegro/blob/98be510e4328a8c19e1ef58af6cef999c3e2487e/specs/709-slow-state-read/questions.md).
+- The five points of the smaller design, its size, its tests and what is dropped:
+  [decided by @marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/710#issuecomment-8298159838).
+- Q1 and Q2 still count: [answered by @marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/710#issuecomment-8295132104).
+- All other earlier answers belong to the larger design. They are in the
+  [earlier version](https://github.com/PerfectThymeTech/allegro/blob/3b516733203ec031bd037e772949c012b684c311/specs/709-slow-state-read/questions.md).
 
-The reasons for the agent decisions are in the [ledger](gates.md#history).
+The reasons are in the [research](research.md#decisions) and the [ledger](gates.md#history).
 
 ### Analysis scan
 
-The three findings are settled at `1b4c4f5c`.
+All findings of this pass are settled at `53562259`.
 
 ```json
-{"revision": "commit:98be510e4328a8c19e1ef58af6cef999c3e2487e", "pass": 3, "finding_ids": ["F11", "F12", "F13"]}
+{"revision": "commit:53562259844a6e22427e390ec89712998cfe684f", "pass": 4, "finding_ids": ["F14", "F15", "F16", "F17", "F18", "F19"]}
 ```
