@@ -2,10 +2,12 @@
 feature: 709-slow-state-read
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
 # Implementation approval
+
+**Answered** by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/710#issuecomment-8296511687): Q16: approve.
 
 ## Q16: Implementation approval
 

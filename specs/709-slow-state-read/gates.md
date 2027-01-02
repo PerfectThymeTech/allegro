@@ -1,7 +1,7 @@
 ---
 feature: 709-slow-state-read
 issue: 709
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -83,3 +83,5 @@ as a person's answer or approval.
 - 2027-01-02 — a second simulation, again of the rule and not of the code, compared the reads with the rule of today in 60000 random sequences. The plan before Q14 needed more reads in many of them. With Q14 none did, and no call fell back to an older state
 - 2027-01-02 — design reset: plan, contract, data model, research and T003 changed after pass 3, the spec did not. Tasks and analyze were reopened. Issue, answers, scope and impacts are unchanged, no code has changed, and high-risk stays
 - 2027-01-02 — analyze passed after 3 pass(es); waiting for approval. All three findings are settled. The agent reread the corrections itself, and no further independent check followed, because marvinbuss asked for only one. Q16 asks for the approval of the design at commit 1b4c4f5c
+- 2027-01-02 — approved for implementation by @marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/710#issuecomment-8296511687 at design commit 1b4c4f5c, also as the owner of the runtime and its security. He asked to run only the test files that the change touches, to search all tests for stand-ins of the checks before the last push, and to stop and ask if the fresh state, Q12, Q13 or Q14 needs more than the plan says
+- 2027-01-02 — scope comparison before implementation: issue 709, the answers, the approved design and the impacts are unchanged, and no code has changed. High-risk stays
