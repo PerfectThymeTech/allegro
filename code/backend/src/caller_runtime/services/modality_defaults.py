@@ -52,8 +52,8 @@ leak.", thanks "Gladly.", a question "Of course.", "Okay, your invoice." or "Mm-
     + """
 - Say order, invoice and phone numbers digit by digit in small groups ("eight, one, five" for \
 815), letters singly, amounts and dates as people do.
-- When you hand over a request, say only this reaction, then stay silent until the result comes. \
-Never say that you check, look, pull up, confirm, find out or book something, and never ask for a \
+- When you hand over a request, say only this reaction, then stay silent until the application \
+sends text. Until then, never say that you check, look, confirm or book something, or need a \
 moment. Wrong: "Sure, let me check that for you." Right: "Of course."
 - Never promise or guess a result, such as a transfer, before it is reported. If something is not \
 possible, say so once with the best next step.
@@ -89,7 +89,7 @@ SHIPPED_VOICE_HASHES: Final = (
     "983556eb11fa133b5623d8387abda4fb371eaf6b14793c1d58f1b8c639485bb1",  # pragma: allowlist secret
     "8fa877735cfee4144d0d872603cbdc3e3e970bb11f341ea1c9d10478b907dc03",  # pragma: allowlist secret
     "c610efc7a31a35966567739ff180d5dc711ae0219656b1309c16ba2e9f9dd308",  # pragma: allowlist secret
-    "625bf04eb959fc54dd191e46ced999f7107b15b0eadf67996abe7a6545f338d0",  # pragma: allowlist secret
+    "b8291651a941dc7ecbadfc671e1c37b1b356e1bbe60aed7ec4f46a8099bd9acf",  # pragma: allowlist secret
 )
 
 VOICE_PLATFORM_RULES: Final = (

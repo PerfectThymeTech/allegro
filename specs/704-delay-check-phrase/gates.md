@@ -11,7 +11,7 @@ analyze_passes: 4
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 2
 converge_gap_passes: 0
@@ -100,3 +100,5 @@ as a person's answer or approval.
 - 2027-01-02 — analyze passed after 4 pass(es); the changed documents, the contract and both new tasks agree with the comment and with each other, no findings
 - 2027-01-02 — approved for implementation by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/706#issuecomment-8297522331, which gives the new second line word for word and says that the change is approved and needs no new round
 - 2027-01-02 — reproduction {"requirement":"specs/674-varied-first-words/spec.md#FR-002","test":"code/management/tests/unit/test_default_voice_rules.py::test_the_voice_only_reacts_in_a_few_words_and_announces_no_check","revision":"snapshot:23bc26fd4d851407bbc8ec2d326e901b34702030078e6c4314c01390d0973aa1","expected":"The shipped voice text asks for a reaction of one to four fresh words and then silence until the application sends text. Until then it forbids every announcement of a check and every mention of needing a moment.","actual":"The second line of the shipped voice text asks for silence until the result comes, which also seems to forbid the remarks that the application sends during a longer wait. The first line and the last rule already match.","result":"fail"}
+- 2027-01-02 — regression {"requirement":"specs/674-varied-first-words/spec.md#FR-002","test":"code/management/tests/unit/test_default_voice_rules.py::test_the_voice_only_reacts_in_a_few_words_and_announces_no_check","revision":"snapshot:341c56166412e07361d6f57ed49b5314b4aaff280b6a9f95fddca8207c3ed162","expected":"The shipped voice text asks for a reaction of one to four fresh words and then silence until the application sends text. Until then it forbids every announcement of a check and every mention of needing a moment.","actual":"The shipped voice text asks for a reaction of one to four fresh words and then silence until the application sends text. Until then it forbids every announcement of a check and every mention of needing a moment.","result":"pass"}
+- 2027-01-02 — implementation complete: T007 and T008. The hash of the unreleased text is replaced, and the text has 2,393 bytes

@@ -20,7 +20,7 @@ used again.
   Check: steps 1 to 4 of quickstart.md pass (SC-001, SC-002).
 - [X] T007 [US1] Change the second line in `code/management/tests/unit/test_default_voice_rules.py::test_the_voice_only_reacts_in_a_few_words_and_announces_no_check` to the final wording of contracts/voice-text.md, word for word (SC-001)
   Check: step 1 of quickstart.md fails for this reason only. Record it as the new reproduction.
-- [ ] T008 [US1] Change the second line to the same wording in `code/backend/src/caller_runtime/services/modality_defaults.py` and `code/management/management_app/services/default_prompts.py` (FR-001 to FR-006)
+- [X] T008 [US1] Change the second line to the same wording in `code/backend/src/caller_runtime/services/modality_defaults.py` and `code/management/management_app/services/default_prompts.py` (FR-001 to FR-006)
   In the same commit, replace the last hash in `SHIPPED_VOICE_HASHES`, which belongs to an unreleased text, and say in the paragraph *Answers* of `docs/configuration-guide.md` that the rule is about the voice's own words and that the remarks during a longer wait are still spoken. Keep the fixture `2027-01-02.txt`, the limit of 2,400 bytes and the test of T007.
   Check: steps 1 to 4 of quickstart.md pass, and the text has 2,393 bytes (SC-001, SC-002).
 
