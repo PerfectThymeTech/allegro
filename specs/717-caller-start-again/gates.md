@@ -1,7 +1,7 @@
 ---
 feature: 717-caller-start-again
 issue: 717
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -59,3 +59,6 @@ as a person's answer or approval.
 - 2027-01-02 — tasks rechecked against the corrected plan: only the expected log entries of T004 change
 - 2027-01-02 — analyze passed after 2 pass(es); waiting for approval
 - 2027-01-02 — asked for implementation approval as Q6 for the clean design of pass 2
+- 2027-01-02 — Q6 answered with A by marvinbuss for the design revision 970495ad, which also confirms the agent decisions Q3 to Q5: https://github.com/PerfectThymeTech/allegro/pull/718#issuecomment-8302331663
+- 2027-01-02 — approved for implementation by @marvinbuss
+- 2027-01-02 — scope comparison: issue, answers and the approved design are unchanged; no code has changed yet; the main branch merges without conflict and isn't needed
