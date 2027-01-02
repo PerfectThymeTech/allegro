@@ -11,8 +11,8 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2027-01-02
@@ -66,3 +66,4 @@ as a person's answer or approval.
 - 2027-01-02 — T002: the unchanged test of T001 passes completely, also in 12 of 12 runs while the other backend tests ran. The unit, goodbye and privacy tests and the repository check pass. The task stays within the approved scope.
 - 2027-01-02 — T003: scope compared with the issue, the approved design and the full diff, unchanged. The section on idle time describes the rule and agrees with FR-001 to FR-004. The documentation check passed with all diagrams. The seven test files that use the changed names passed with 230 tests.
 - 2027-01-02 — regression {"requirement":"specs/584-ask-before-goodbye/spec.md#FR-004","test":"code/backend/tests/integration/test_caller_asks_moment.py::test_a_caller_who_asks_for_a_moment_gets_60_seconds","revision":"snapshot:a4fa9141f69b28763fc5c1dfb08b34dae4f819209fdcceb7788768cc98bf96ae","expected":"After the caller's last turn asks for a moment in English or German, the question whether they are still there comes after 60 seconds at the earliest, also when the voice says nothing.","actual":"After the caller's last turn asks for a moment in English or German, the question whether they are still there comes after 60 seconds at the earliest, also when the voice says nothing.","result":"pass"}
+- 2027-01-02 — implementation complete
