@@ -28,6 +28,10 @@ BODY_LIMIT = 64 * 1024
 CALL_LIMIT, REQUEST_LIMIT = 1024 * 1024, 32
 
 
+class CapabilityRefused(RuntimeError):
+    """One of our own rules ended the call."""
+
+
 class SecretPort(Protocol):
     async def resolve(self, reference: str) -> str: ...
 
@@ -75,10 +79,10 @@ class PinnedTransport(httpx.AsyncBaseTransport):
         self.body_limit, self.received, self._requests = body_limit, 0, 0
         self.refused: str | None = None
 
-    def refuse(self, code: str) -> RuntimeError:
+    def refuse(self, code: str) -> CapabilityRefused:
         """Remember the first refusal: the MCP library ignores errors of background requests."""
         self.refused = self.refused or code
-        return RuntimeError(self.refused)
+        return CapabilityRefused(self.refused)
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         if self.refused:
@@ -178,9 +182,13 @@ class PublicReadTransport:
             timeout=httpx.Timeout(remaining),
             headers=headers,
         ) as client:
-            yield client
+            try:
+                yield client
+            except Exception:
+                if not transport.refused:
+                    raise
         if transport.refused:
-            raise RuntimeError(transport.refused)
+            raise CapabilityRefused(transport.refused)
 
     async def execute(
         self, selected: AuthorizedCapability, *, request_id: str, deadline: float

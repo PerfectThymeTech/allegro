@@ -10,11 +10,13 @@ revocation moves the ETag and forces another pass, so a revoked grant cannot run
 import asyncio
 import json
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
 from management_app.metrics import ManagementMetrics
+from management_app.models.capabilities import public_destination
 from management_app.models.permissions import (
     CapabilityAdmission,
     CapabilityAttempt,
@@ -35,6 +37,19 @@ ERROR_CODES = {
     504: "capability_deadline_exceeded",
 }
 
+MCP_ERRORS = {
+    "mcp_servers_off": 403,
+    "mcp_address_refused": 422,
+    "mcp_sign_in_needed": 422,
+    "mcp_not_a_server": 422,
+    "mcp_no_tools": 422,
+    "mcp_too_many_tools": 422,
+    "mcp_busy": 429,
+    "mcp_not_reachable": 503,
+    "mcp_too_slow": 504,
+}
+SERVER_REQUESTS = 4
+
 
 class GatewayError(RuntimeError):
     def __init__(self, status: int, *, revision_id: str | None = None) -> None:
@@ -42,6 +57,14 @@ class GatewayError(RuntimeError):
         self.revision_id = revision_id
         self.code = ERROR_CODES[status]
         super().__init__(self.code)
+
+
+class McpProblem(RuntimeError):
+    """Why an editor gets no answer from a server; the code is the whole message."""
+
+    def __init__(self, code: str) -> None:
+        self.code, self.status = code, MCP_ERRORS[code]
+        super().__init__(code)
 
 
 class RetryableCapabilityError(RuntimeError):
@@ -66,6 +89,10 @@ class CapabilityTransport(Protocol):
     ) -> dict[str, Any]: ...
 
 
+class ServerTransport(Protocol):
+    async def tools(self, address: str, *, deadline: float) -> list[dict[str, Any]]: ...
+
+
 class CapabilityGateway:
     def __init__(
         self,
@@ -76,12 +103,37 @@ class CapabilityGateway:
         telemetry: Telemetry,
         metrics: ManagementMetrics | None = None,
         read_pinned: Callable[[str], Awaitable[dict[str, Any] | None]] | None = None,
+        servers: ServerTransport | None = None,
     ) -> None:
+        # Absent while the environment doesn't allow servers from the console.
+        self._servers, self._server_requests = servers, 0
         # Only a host with drafts passes `read_pinned`, which also reads their frozen copies.
         self._read_pinned = read_pinned
         self._repository, self._policy = repository, policy
         self._transport, self._telemetry = transport, telemetry
         self._metrics = metrics
+
+    @asynccontextmanager
+    async def _server(self, address: str) -> AsyncIterator[tuple[ServerTransport, float]]:
+        """The editor's role and the setting allow this request, not a published version."""
+        if self._servers is None:
+            raise McpProblem("mcp_servers_off")
+        try:
+            public_destination(address)
+        except ValueError:
+            raise McpProblem("mcp_address_refused") from None
+        if self._server_requests >= SERVER_REQUESTS:
+            raise McpProblem("mcp_busy")
+        self._server_requests += 1
+        try:
+            yield self._servers, asyncio.get_running_loop().time() + 10
+        finally:
+            self._server_requests -= 1
+
+    async def server_tools(self, address: str) -> list[dict[str, Any]]:
+        """What a public server offers now. Agents can't reach this, and nothing is saved."""
+        async with self._server(address) as (servers, deadline):
+            return await servers.tools(address, deadline=deadline)
 
     async def execute(self, request: CapabilityAttempt, *, actor_id: str) -> dict[str, Any]:
         started = time.perf_counter()

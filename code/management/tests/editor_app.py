@@ -2044,6 +2044,7 @@ def serve():
                 "/v1/evaluation/clips",
                 "/v1/security/revocations",
                 "/v1/security/revocations/lift",
+                "/v2/mcp-servers/tools",
             }
         ),
     )

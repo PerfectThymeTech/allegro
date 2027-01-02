@@ -392,3 +392,146 @@ def test_a_server_that_never_answers_ends_with_a_timeout():
     with pytest.raises(TimeoutError):
         asyncio.run(call(never, seconds=0.2))
     assert time.monotonic() - started < 5
+
+
+def offers(server, *rounds, seconds=5.0):
+    from management_app.adapters.mcp import McpTransport
+
+    async def run():
+        transport = McpTransport(resolver=resolver(*rounds), network=httpx.MockTransport(server))
+        deadline = asyncio.get_running_loop().time() + seconds
+        return await transport.tools(ADDRESS, deadline=deadline)
+
+    return asyncio.run(run())
+
+
+def no_list(server, *rounds, seconds=5.0):
+    from management_app.services.capability_gateway import McpProblem
+
+    with pytest.raises(McpProblem) as problem:
+        offers(server, *rounds, seconds=seconds)
+    assert problem.value.__cause__ is None
+    return problem.value.code
+
+
+def tool(name="lookup", **fields):
+    return {"name": name, "inputSchema": {"type": "object"}, **fields}
+
+
+@pytest.mark.parametrize(
+    "fields,mark,problem",
+    [
+        ({"annotations": {"readOnlyHint": True}}, "reads", None),
+        ({}, "unknown", None),
+        ({"annotations": {"title": "Lookup"}}, "unknown", None),
+        ({"annotations": {"readOnlyHint": False}}, "changes", "changes_data"),
+        ({"annotations": {"destructiveHint": True}}, "changes", "changes_data"),
+        (
+            {"annotations": {"readOnlyHint": True, "destructiveHint": True}},
+            "changes",
+            "changes_data",
+        ),
+        ({"description": "x" * 4096}, "unknown", None),
+        ({"description": "x" * 4097}, "unknown", "too_large"),
+        ({"name": "n" * 129}, "unknown", "too_large"),
+        ({"inputSchema": {"type": "object", "title": "x" * 16_384}}, "unknown", "too_large"),
+        (
+            {"inputSchema": {"type": "object", "properties": {"a": {"type": "strin"}}}},
+            "unknown",
+            "invalid_inputs",
+        ),
+        ({"name": " lookup"}, "unknown", "invalid_inputs"),
+    ],
+)
+def test_a_list_says_what_the_server_says_and_why_a_tool_cannot_be_chosen(fields, mark, problem):
+    wanted = tool(**fields)
+    server = FakeServer(tools=[wanted, tool("other")])
+    shown, other = offers(server)
+    assert other == {**tool("other"), "description": "", "mark": "unknown"}
+    assert shown["mark"] == mark and shown.get("problem") == problem
+    assert shown["name"] == wanted["name"] and shown["inputSchema"] == wanted["inputSchema"]
+    assert shown["description"] == wanted.get("description", "")
+    assert "tools/call" not in server.seen
+
+
+@pytest.mark.parametrize(
+    "server,rounds,code",
+    [
+        (FakeServer(initialize=httpx.Response(401)), (), "mcp_sign_in_needed"),
+        (FakeServer(initialize=httpx.Response(403)), (), "mcp_sign_in_needed"),
+        (FakeServer(**{"tools/list": httpx.Response(401)}), (), "mcp_sign_in_needed"),
+        (FakeServer(initialize=httpx.Response(200, html="<p>Hello")), (), "mcp_not_a_server"),
+        (FakeServer(initialize=httpx.Response(404)), (), "mcp_not_a_server"),
+        (FakeServer(initialize=httpx.Response(405)), (), "mcp_not_a_server"),
+        (FakeServer(tools=[tool(), tool()]), (), "mcp_not_a_server"),
+        (FakeServer(tools=[{"name": "lookup", "inputSchema": 1}]), (), "mcp_not_a_server"),
+        (FakeServer(tools=[]), (), "mcp_no_tools"),
+        (FakeServer(tools=[tool(f"t{n}") for n in range(129)]), (), "mcp_too_many_tools"),
+        (FakeServer(tools=[tool(f"t{n}") for n in range(257)]), (), "mcp_too_many_tools"),
+        (FakeServer(initialize=httpx.Response(503)), (), "mcp_not_reachable"),
+        (
+            FakeServer(initialize=httpx.Response(302, headers={"location": ADDRESS})),
+            (),
+            "mcp_not_reachable",
+        ),
+        (FakeServer(**{"tools/list": httpx.Response(500)}), (), "mcp_not_reachable"),
+        (FakeServer(tools=[tool(description="x" * 600_000)]), (), "mcp_not_reachable"),
+        (FakeServer(), ([INNER],), "mcp_not_reachable"),
+        (FakeServer(), ([],), "mcp_not_reachable"),
+        (FakeServer(), ([PUBLIC], [INNER]), "mcp_not_reachable"),
+    ],
+)
+def test_each_problem_of_a_server_has_one_code(server, rounds, code):
+    assert no_list(server, *rounds) == code
+
+
+def test_a_host_without_connection_and_a_slow_one_have_their_own_codes():
+    def closed(request):
+        raise httpx.ConnectError("refused", request=request)
+
+    async def slow(request):
+        await asyncio.sleep(5)
+
+    assert no_list(closed) == "mcp_not_reachable"
+    assert no_list(slow, seconds=0.2) == "mcp_too_slow"
+
+
+def test_at_most_128_tools_over_several_pages_are_listed():
+    def page(payload):
+        cursor = (payload["params"] or {}).get("cursor") if payload.get("params") else None
+        names = range(64) if cursor is None else range(64, 128)
+        rest = {"nextCursor": "second"} if cursor is None else {}
+        answer = {"tools": [tool(f"t{n}") for n in names], **rest}
+        body = {"jsonrpc": "2.0", "id": payload["id"], "result": answer}
+        return httpx.Response(200, json=body)
+
+    assert len(offers(FakeServer(**{"tools/list": page}))) == 128
+
+
+def test_a_fifth_request_at_the_same_time_is_refused_and_the_next_one_works():
+    from management_app.services.capability_gateway import CapabilityGateway, McpProblem
+
+    async def run():
+        release, started = asyncio.Event(), asyncio.Semaphore(0)
+
+        class Servers:
+            async def tools(self, address, *, deadline):
+                started.release()
+                await release.wait()
+                return [address]
+
+        gateway = CapabilityGateway(
+            repository=None, policy=None, transport=None, telemetry=None, servers=Servers()
+        )
+        tasks = [asyncio.create_task(gateway.server_tools(ADDRESS)) for _ in range(4)]
+        for _ in tasks:
+            await started.acquire()
+        with pytest.raises(McpProblem, match="^mcp_busy$"):
+            await gateway.server_tools(ADDRESS)
+        tasks[0].cancel()
+        await asyncio.gather(tasks[0], return_exceptions=True)
+        release.set()
+        assert await asyncio.gather(*tasks[1:]) == [[ADDRESS]] * 3
+        assert await gateway.server_tools(ADDRESS) == [ADDRESS]
+
+    asyncio.run(run())

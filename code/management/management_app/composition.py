@@ -72,6 +72,7 @@ from management_app.api.clips import create_router as clip_router
 from management_app.api.configuration import create_router as configuration_router
 from management_app.api.draft_review import create_router as draft_review_router
 from management_app.api.drafts import create_router as draft_router
+from management_app.api.mcp_servers import create_router as mcp_servers_router
 from management_app.api.notifications import create_router as notifications_router
 from management_app.api.recordings import RecordingAccess
 from management_app.api.recordings import create_router as recording_router
@@ -674,13 +675,14 @@ async def compose_management(
                 allowed_client_ids=frozenset(request.runtime_clients),
             )
             secrets = ApprovedSecrets(resolved.secrets, resolved.secret_aliases)
+            mcp = McpTransport(
+                resolver=resolved.resolver, network=resolved.network, secrets=secrets
+            )
             transport = ReviewedTransport(
                 direct=PublicReadTransport(
                     resolver=resolved.resolver, network=resolved.network, secrets=secrets
                 ),
-                mcp=McpTransport(
-                    resolver=resolved.resolver, network=resolved.network, secrets=secrets
-                ),
+                mcp=mcp,
             )
             telemetry, metrics = (
                 Telemetry(
@@ -787,6 +789,7 @@ async def compose_management(
                 telemetry=telemetry,
                 metrics=metrics,
                 read_pinned=revisions.pinned if copies is not None else None,
+                servers=mcp if request.mcp_servers_enabled else None,
             )
             await bootstrap(repository)
             await startup.require(settings, deadline=deadline)
@@ -845,6 +848,9 @@ async def compose_management(
                     agent_tools_router(repository=repository, identity=identity, audit=audit)
                 )
                 api.include_router(voice_samples_router(identity=identity, audit=audit))
+                api.include_router(
+                    mcp_servers_router(gateway=gateway, identity=identity, audit=audit)
+                )
             api.include_router(
                 runtime_router(
                     repository=repository, identity=runtime_identity, telemetry=telemetry
@@ -1153,6 +1159,7 @@ async def compose_management(
                         "/v1/security/revocations",
                         "/v1/security/revocations/lift",
                         "/v1/evaluation/clips",
+                        "/v2/mcp-servers/tools",
                     }
                 )
                 | (frozenset({"/v1/console/tickets"}) if request.tests is not None else frozenset())

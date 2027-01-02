@@ -69,3 +69,8 @@ as a person's answer or approval.
 - 2027-01-02 — T003 scope check: same issue, approved design and impacts; nothing new found
 - 2027-01-02 — T003 evidence: the new cases failed first because the setting was unknown; now they pass. One named test, that local mode keeps the existing shell, needs a prepared frontend and fails here in the same way without the change; it is left to CI. The fingerprint without the setting is unchanged. No file of an environment was changed
 - 2027-01-02 — T003 quick check passed on the finished code; the docs check for the new guide section is still open
+- 2027-01-02 — T004 scope check: same issue, approved design and impacts; nothing new found
+- 2027-01-02 — T004 evidence: 45 new cases failed first because the request and the list were missing; now all 144 tests of the two named files pass, 10 times in a row. Of the other affected tests 796 pass in the same run, and 10 need a prepared frontend and fail in the same way without the change; they are left to CI
+- 2027-01-02 — T004 notes: two small places outside the named files, the list of allowed requests in reflex_security and the wiring in composition. A tool list that breaks the protocol counts as not an MCP server. An error inside an open connection arrives wrapped in a group, so T008 must decide about a changed tool outside of it
+- 2027-01-02 — T004 quick check passed on the finished code
+- 2027-01-02 — size after T004: 596 new lines of product code, 139 removed, so 457 more than before. The plan still expects about 570 for the rest, which would be about 1,170 new lines or 1,020 more than before. Work stops and asks the maintainer when the new lines pass 1,050

@@ -349,6 +349,7 @@ class ProtectedReflexBoundary:
             "/v1/console/tickets",
             "/v1/recordings",
             "/v1/evaluation/clips",
+            "/v2/mcp-servers/tools",
         }:
             raise ValueError("unreviewed_business_ingress")
         self.app = app
