@@ -26,6 +26,7 @@ from management_app.adapters.draft_repository import (
 from management_app.adapters.test_copies import DraftCopies
 from management_app.observability import draft_alert
 from management_app.security import DraftAccess, DraftScope
+from management_app.services.audit import AuditRecord, AuditService
 from management_app.services.configuration_publication import ConfigurationRejected
 from management_app.services.configuration_validation import (
     GRAPH_FIELDS,
@@ -51,6 +52,7 @@ from management_app.services.release_approval import (
     status,
 )
 from management_app.services.test_revisions import checked_graph
+from management_app.services.version_file import FILE_LIMIT, portable, written
 
 COMMON = {"operation", "version", "liveEtag", "action"}
 PUBLISH = COMMON | {"draftId"}
@@ -127,6 +129,51 @@ class DraftService:
     approval: ApprovalPolicy = NO_APPROVAL
     # None without the evaluation setting.
     quality: QualityGate | None = None
+    # The code of this environment in exported files, and the log that names each export.
+    environment: str = ""
+    log: AuditService | None = None
+
+    def _file(self, revision: Document) -> bytes:
+        content = portable(graph_document(revision))
+        note = (revision.get("publication") or {}).get("releaseNote", "")
+        # Whole texts, because a secret can have several lines.
+        issues = self.repository.writer.validator.detector.scan({"releaseNote": note} | content)
+        if issues:
+            raise ConfigurationRejected(issues)
+        file = written(revision, self.environment)
+        if len(file) > FILE_LIMIT:
+            raise ConfigurationRejected(
+                [
+                    self.repository.writer.validator.detector.issue(
+                        "file", "configuration_too_large", "file_limit"
+                    )
+                ]
+            )
+        return file
+
+    async def export(self, scope: DraftScope, identifier: str, correlation: str) -> Document:
+        revision = await self.repository.writer.read_revision(identifier)
+        if revision is None:
+            raise ValueError("unknown_revision")
+        file = await asyncio.to_thread(self._file, revision)
+        if self.log is None:
+            raise RuntimeError("audit_store_unavailable")
+        self.access.recheck(scope)
+        await self.log.record(
+            AuditRecord(
+                id="audit-version-" + uuid4().hex,
+                timestamp=datetime.fromtimestamp(self.repository.clock(), UTC),
+                action="configuration.export",
+                outcome="success",
+                actor_ref=scope.actor_id,
+                revision_id=identifier,
+                correlation_id=correlation,
+                reason_code="version_exported",
+            )
+        )
+        self.access.recheck(scope)
+        name = f"allegro-{self.environment}-r{revision['revisionNumber']}.json".lower()
+        return {"name": name, "file": file.decode()}
 
     async def _deliver(self, scope: DraftScope, operation: str) -> bool:
         correlation = None

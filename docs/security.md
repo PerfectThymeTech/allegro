@@ -496,6 +496,15 @@ it there. It can't be removed later, because a revision never changes, and later
 revisions repeat it for each agent that they don't change. *Notifications* shows
 the name to testers too, for 30 days. The call service never gets it.
 
+Where drafts are on, every editor can export a published version as
+[one file](version-file.md). It holds the complete content: prompts, settings, tools and
+servers. It never holds secrets, the names of approved addresses and sign-ins (only short
+fingerprints that somebody who guesses a name can confirm), names of people, callers or
+conversations. The content and the note pass today's secret check first, also if the version
+is older than the check. Each export is recorded before the file is returned, with the person,
+the time and the version, without content or file name; without the audit log there is no file.
+Once a file has left the console, its copies are no longer under its control.
+
 A draft is deleted when its lifetime ends, counted from the last change of its
 content. The server refuses it from that moment, also if the store still returns it. Overlap checks return only intersections with the draft's changed
 targets, never who else changed them.

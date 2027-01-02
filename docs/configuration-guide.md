@@ -1269,6 +1269,10 @@ To go back to earlier values, enter them and publish a new revision. Where
 [drafts](#draft-storage) are on, you can
 [load an earlier revision](#personal-drafts-in-the-disposable-host) into your draft instead.
 
+Where drafts are on, an editor can also get a complete published revision as one JSON file, for
+example to keep it in Git. [File of an exported version](version-file.md) describes it, with the
+commands that check and compare files.
+
 ## Personal drafts in the disposable host
 
 The [synthetic Console v2 tests](../specs/129-per-user-drafts/quickstart.md) and a live

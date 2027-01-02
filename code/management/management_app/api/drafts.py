@@ -39,6 +39,7 @@ def create_router(service: DraftService) -> APIRouter:
 
     @router.get("/draft/v1")
     @router.get("/draft/v1/review")
+    @router.get("/draft/v1/export")
     @router.put("/draft/v1")
     @router.put("/draft/v1/drafts/{draft_id}/decision")
     async def draft(request: Request) -> JSONResponse:
@@ -46,13 +47,18 @@ def create_router(service: DraftService) -> APIRouter:
         try:
             async with asyncio.timeout(10):
                 review = request.url.path.endswith("/review")
+                export = request.url.path.endswith("/export")
                 scope = service.access.require(
-                    request, parameters=frozenset(SHOWN if review else ())
+                    request,
+                    parameters=frozenset(SHOWN if review else ("revision",) if export else ()),
                 )
                 command = await read_graph(request) if request.method == "PUT" else None
                 draft_id = request.path_params.get("draft_id")
                 if draft_id is not None:
                     body, pending = await service.decide(scope, draft_id, command or {})
+                elif export:
+                    (revision,) = request.query_params.getlist("revision")
+                    body, pending = await service.export(scope, revision, correlation), False
                 elif review:
                     body, pending = await service.review(scope, shown_draft(request)), False
                 elif command is not None and command.get("action") == "request-review":

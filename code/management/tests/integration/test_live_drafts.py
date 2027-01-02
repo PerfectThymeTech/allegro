@@ -82,7 +82,9 @@ def desk(security, signing_key, validator, configuration_graph):
     asyncio.run(repository.writer.initialize(configuration_graph, actor_id="fixture"))
     app = FastAPI()
     sender = SimpleNamespace(send=events.append)
-    live = compose_live_drafts(app, access, repository, sink, SystemClock(), notifications=sender)
+    live = compose_live_drafts(
+        app, access, repository, sink, SystemClock(), notifications=sender, environment="INT"
+    )
 
     def sign_in(name, *roles, actor=None):
         """The headers of a new sign-in."""
