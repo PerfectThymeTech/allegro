@@ -322,8 +322,11 @@ def test_a_program_that_does_not_start_ends_the_command(tmp_path, monkeypatch, c
     assert not saved.exists()
 
 
-def test_a_step_that_is_not_carried_is_no_failure(monkeypatch, tmp_path, capfd):
+def test_all_steps_run_and_one_that_is_not_carried_is_no_failure(monkeypatch, tmp_path, capfd):
+    steps = []
+
     async def measured(calls, seconds, slower, limited):
+        steps.append((calls, seconds))
         return report.step(
             calls=calls,
             held=calls - 1,
@@ -341,7 +344,8 @@ def test_a_step_that_is_not_carried_is_no_failure(monkeypatch, tmp_path, capfd):
         )
 
     monkeypatch.setattr(capacity, "step", measured)
-    assert capacity.main(["--calls", "5", "--output", str(tmp_path / "result.json")]) == 0
+    assert capacity.main(["--output", str(tmp_path / "result.json")]) == 0
+    assert steps == [(5, 120), (20, 120), (50, 120), (100, 120)]
     assert "1 refused: busy" in capfd.readouterr().out
 
 
