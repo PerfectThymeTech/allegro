@@ -4719,6 +4719,196 @@ def test_a_late_answer_of_an_older_read_does_not_bring_back_a_released_slot(runn
     asyncio.run(scenario())
 
 
+def changed_elsewhere(running, **changes):
+    """Another copy stores a change of the first slot, or removes it."""
+    record = running.container.records["browser-test-authority-v1"]
+    if changes:
+        record["slots"][0] |= changes
+    else:
+        del record["slots"][0]
+    record["utcHighWater"] = running.clock.utc_now().isoformat()
+    record["_etag"] = '"another-copy"'
+
+
+@pytest.mark.parametrize("later", [0, 0.25], ids=["same-time", "later-time"])
+def test_a_late_answer_of_an_own_write_does_not_hide_a_refusal(running, later):
+    from caller_runtime.services.admission import AdmissionError
+
+    async def scenario():
+        slot = await running.begin()
+        write, written, answer = running.container.replace_item, asyncio.Event(), asyncio.Event()
+
+        async def late_answer(*arguments, **options):
+            document = await write(*arguments, **options)
+            written.set()
+            await answer.wait()
+            return document
+
+        running.container.replace_item = late_answer
+        own = asyncio.create_task(running.service.heartbeat())
+        await written.wait()
+        running.clock.advance(later)
+        changed_elsewhere(running)
+        running.clock.advance(0.5)
+        await running.media(slot)
+        await background(own)
+        answer.set()
+        assert await own
+        running.always = failed
+        with pytest.raises(AdmissionError, match="^stale_owner$"):
+            await running.media(slot)
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("changes", "code"),
+    [
+        ({}, "stale_owner"),
+        ({"ownerId": "another-owner"}, "stale_owner"),
+        ({"ownerEpoch": 2}, "stale_owner"),
+        ({"phase": "ending", "terminalFence": True, "generation": 2}, "terminal"),
+    ],
+    ids=["released", "owner", "epoch", "fenced"],
+)
+def test_sound_ends_with_the_check_after_the_read_that_shows_a_refusal(running, changes, code):
+    from caller_runtime.services.admission import AdmissionError
+
+    async def scenario():
+        slot = await running.begin()
+        running.clock.advance(0.5)
+        fenced = {"fencedAt": running.clock.utc_now().isoformat()} if code == "terminal" else {}
+        changed_elsewhere(running, **changes, **fenced)
+        assert await running.media(slot) == slot
+        await background()
+        for check in (running.service.check_media, running.service.check_output):
+            with pytest.raises(AdmissionError, match=f"^{code}$"):
+                await check(slot.session_id, slot.owner_epoch, generation=1)
+
+    asyncio.run(scenario())
+
+
+def test_a_failed_read_next_to_the_sound_is_repeated_after_half_a_second(running):
+    async def scenario():
+        slot = await running.begin()
+        running.clock.advance(0.5)
+        running.always, reads = failed, running.reads
+        for seconds, expected in ((0, 1), (0.25, 1), (0.25, 2), (0.25, 2), (0.25, 3)):
+            running.clock.advance(seconds)
+            for _ in range(5):
+                assert await running.media(slot) == slot
+            await background()
+            assert running.reads == reads + expected
+
+    asyncio.run(scenario())
+
+
+def test_changes_of_one_copy_take_turns_and_start_from_the_known_state(running):
+    async def scenario():
+        slots = [await running.begin(number) for number in (1, 2, 3)]
+        write, writing, most = running.container.replace_item, [], []
+
+        async def slow_write(*arguments, **options):
+            writing.append(True)
+            most.append(len(writing))
+            await asyncio.sleep(0.01)
+            writing.pop()
+            return await write(*arguments, **options)
+
+        running.container.replace_item, reads = slow_write, running.reads
+
+        def interrupt(slot):
+            return running.service.retire_generation(
+                slot.session_id, slot.owner_epoch, generation=1, work=running.budget()
+            )
+
+        changed = await asyncio.gather(*(interrupt(slot) for slot in slots))
+        assert [slot.generation for slot in changed] == [2, 2, 2]
+        assert (most, running.reads) == ([1, 1, 1], reads)
+        # A change of another copy makes the next one start again, from a fresh read.
+        changed_elsewhere(running, generation=5)
+        running.container.replace_item = write
+        again = await running.service.retire_generation(
+            slots[1].session_id, slots[1].owner_epoch, generation=2, work=running.budget()
+        )
+        record = running.container.records["browser-test-authority-v1"]
+        assert again.generation == 3 and running.reads == reads + 1
+        assert [slot["generation"] for slot in record["slots"]] == [5, 3, 2]
+
+    asyncio.run(scenario())
+
+
+def test_waiting_for_the_turn_counts_toward_the_limit_of_a_change(running):
+    from caller_runtime.domain.conversation import WorkBudget
+    from caller_runtime.services.admission import AdmissionError
+
+    async def scenario():
+        slot, loop = await running.begin(), asyncio.get_running_loop()
+        write, started = running.container.replace_item, asyncio.Event()
+
+        async def no_answer(*_arguments, **_options):
+            started.set()
+            await silent()
+
+        def interrupt():
+            now = running.clock.utc_now()
+            return running.service.retire_generation(
+                slot.session_id,
+                slot.owner_epoch,
+                generation=1,
+                work=WorkBudget(now, now + timedelta(seconds=0.25)),
+            )
+
+        running.container.replace_item = no_answer
+        hanging = asyncio.create_task(running.service.heartbeat())
+        await started.wait()
+        begun = loop.time()
+        with pytest.raises(AdmissionError, match="^authority_unavailable$"):
+            await interrupt()
+        assert 0.2 <= loop.time() - begun < 2
+        hanging.cancel()
+        await background()
+        # The turn is free again, and nothing of the change that waited is stored.
+        running.container.replace_item = write
+        assert (await interrupt()).generation == 2
+
+    asyncio.run(scenario())
+
+
+def test_a_start_takes_the_place_that_another_copy_has_just_freed(running):
+    async def scenario():
+        for number in range(1, 6):
+            await running.begin(number)
+        changed_elsewhere(running)
+        sixth = await running.begin(6)
+        slots = running.container.records["browser-test-authority-v1"]["slots"]
+        assert len(slots) == 5 and slots[-1]["sessionId"] == sixth.session_id
+
+    asyncio.run(scenario())
+
+
+def test_a_sweep_without_an_answer_gives_its_turn_back_after_one_limit(running, monkeypatch):
+    from caller_runtime.services import admission
+
+    async def scenario():
+        slot, loop = await running.begin(), asyncio.get_running_loop()
+
+        async def hanging_release(*_arguments, **_options):
+            await silent()
+
+        with monkeypatch.context() as patch:
+            patch.setattr(admission, "candidates", lambda *_arguments, **_options: ["other"])
+            patch.setattr(admission, "release", hanging_release)
+            patch.setattr(running.service, "_deadline", lambda *_: loop.time() + 0.25)
+            async with asyncio.timeout(3):
+                with pytest.raises(admission.AdmissionError, match="^authority_unavailable$"):
+                    await running.service.sweep()
+        assert await running.service.heartbeat()
+        assert await running.media(slot) == slot
+
+    asyncio.run(scenario())
+
+
 def test_a_first_read_that_fails_late_is_repeated_too(running, monkeypatch):
     from caller_runtime.services import admission
 
