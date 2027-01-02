@@ -961,6 +961,16 @@ def test_only_an_editor_gets_the_reasons_of_the_list(tab, caplog):
     assert SUMMARY["reason"] not in json.dumps(tab.state.dict(), default=str) + caplog.text
 
 
+def test_the_reasons_go_when_the_role_is_lost_before_a_later_page(tab):
+    tab.records.items = [record(n, summary=SUMMARY) for n in range(60)]
+    tab.go(LOAD)
+    assert tab.state.summaries and len(tab.state.rows) == 50
+    tab.sign_in(TESTER)
+    tab.go(MORE)
+    assert not tab.state.summaries and len(tab.state.rows) == 60
+    assert not any(row.reason for row in tab.state.rows[50:])
+
+
 def test_a_detail_names_the_voice_and_opens_without_the_catalog(tab):
     def started(**values):
         tab.records.items = [record(1, **values)]
