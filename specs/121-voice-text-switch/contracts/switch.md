@@ -41,7 +41,8 @@ and with a `revision`, because the conversation must keep its version. A repeate
 
 `GET /v1/conversation-records/{id}` sends `linkedId` only if the request has the preference
 `linked-record` in `Prefer` and the entry has a link. Without the preference the answer is the one of
-today, because an older console refuses unknown fields.
+today, because an older console refuses unknown fields. The list never sends it. The published schema
+is [version 1.4.0](conversation-records.openapi.json).
 
 ## Log events
 

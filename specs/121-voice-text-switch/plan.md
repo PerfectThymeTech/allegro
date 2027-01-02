@@ -71,9 +71,12 @@ would go above 460, the work stops and the maintainer decides.
    (`user_text`). If that message failed and is sent again, the entry may exist already. Then the
    second try continues it instead of creating it again.
 5. **Log**: `test.switch` with success or failure and the time.
-6. **Documents**: `docs/architecture.md`, `docs/conversation-endpoints.md`,
+6. **Published schema**: `code/contracts/` gets a byte copy of
+   [version 1.4.0](contracts/conversation-records.openapi.json) with `linkedId`, as for earlier fields.
+7. **Documents**: `docs/architecture.md`, `docs/conversation-endpoints.md`,
    `docs/configuration-guide.md` (it says that a conversation never changes its channel),
-   `docs/security.md`, `docs/runbooks/text-history.md` and `docs/runbooks/monitoring.md`.
+   `docs/security.md`, and in `docs/runbooks/` the files `text-history.md`, `monitoring.md` and
+   `conversation-records.md`.
 
 ## What changes in the start, the end and the slot
 
@@ -121,7 +124,7 @@ Rollout: The runtime first, then the console. An older runtime refuses the new m
 
 Success and failure checks: `test.switch` shows successes, failures and times. The manual check in `int` has to pass: the same agent, the same knowledge, typing within 2 seconds. A failure rate above 5 percent in a week is looked at.
 
-Recovery: The former console image removes the button, and every conversation is in one channel again. Stored words expire on their own. The new fields are optional, but the former runtime may refuse a document or entry that has them; those conversations can't go on and expire.
+Recovery: The former console image removes the button, and every conversation is in one channel again. Stored words expire on their own. Going back to the former runtime needs more care: it refuses an entry with the link, and then the whole list in Conversations answers 503. The steps for the voice of a call in `docs/runbooks/conversation-records.md` apply here too: switch recording off first and wait until the entries with a link have expired. A stored conversation with the new fields can't go on there and expires.
 
 ## Constitution Check
 
@@ -141,4 +144,4 @@ Before design: no violation. After design: no violation.
 ## Project Structure
 
 New: `services/channel_switch.py` and the tests named in [quickstart](quickstart.md). Changed: the
-files in the table and six documents.
+files in the table, the published schema with its README, and seven documents.

@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 3
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -57,3 +57,5 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q6 (clarify): without a message after the switch there is only the entry of the call — an empty text entry would be a conversation that never took place
 - 2027-01-02 — clarify passed after 3 round(s); fresh scan found no remaining questions
 - 2027-01-02 — plan final for option A of Q5: 410 lines counted in the trial, 50 in reserve, 460 at most
+- 2027-01-02 — tasks created or updated
+- 2027-01-02 — plan extended before analyze: the published schema of the records gets version 1.4.0 with the link, and the recovery names the steps for an older runtime
