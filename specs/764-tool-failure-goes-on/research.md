@@ -14,6 +14,7 @@ the times that the maintainer named for Q1.
 | Up to six different failing calls in one answer | Text makes three, voice after a handover two. The last step answers |
 | A tool that only reads fails three times in a row | Each call is sent, and each attempt is closed as no answer |
 | A changing tool fails, then two more calls | One call is sent, the later two are refused |
+| A call is interrupted, then the same tool is called twice | Tool that only reads: both calls work. Without closing the interrupted call, both were refused. Changing tool: both are refused |
 
 In `test_conversation.py` and `test_console_tools.py`, 188 tests passed and 13 failed, all of them
 cases that the plan changes on purpose. In `test_tool_status.py`, 4 passed and 2 failed, also planned.

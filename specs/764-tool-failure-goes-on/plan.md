@@ -41,8 +41,8 @@ second text, as today.
 ### What still ends the work (FR-009)
 
 After a failed call, the same check as today runs (`_gate`). It ends the work after a stop, an expiry,
-the time limit of the whole answer or a newer request. A cancelled task isn't an exception of the
-tool and isn't caught.
+the time limit of the whole answer or a newer request. When the work is cancelled during a call, for
+example by an interruption, it ends as today.
 
 ### Time (FR-006)
 
@@ -57,6 +57,10 @@ An answer has at most eight steps, and a tool call needs one step for itself and
 after it. In the last steps the agent therefore gets no tools. Until now this applied only after a
 handover. Without it, a call there always ended the conversation, even if the tool worked.
 
+Known limit: if the model calls a tool that it wasn't offered in this step, the turn still ends with an
+error, as the documents say today. No tool runs then. The model doesn't see the tool in such a step, so
+this should be rare.
+
 ### The same call (FR-004)
 
 The work item counts failed calls by tool, action and inputs. The order of the inputs doesn't matter.
@@ -69,6 +73,7 @@ After two failures the call isn't made again in this answer, and the agent gets 
 - **Only reads**: the client closes the failed attempt as `no-answer-<id>` in a task of its own, so that
   it takes no time from the answer. The next call waits for this task within its own time limit. If
   the store failed, the next call isn't made, the agent gets the first text, and closing is tried again.
+  A call that an interruption cancels is closed in the same way, so the tool works in the next answer.
 - **Anything else**: the attempt stays open, and the client reports `capability_outcome_unknown`. Every
   later call in this conversation is refused with the same code before anything is sent.
 
@@ -94,9 +99,9 @@ Counted in a trial that passes the linter, the formatter and the type check:
 | Product file | New lines | Removed lines |
 | --- | --- | --- |
 | `services/conversation.py` | 67 | 28 |
-| `adapters/capability_client.py` | 48 | 18 |
+| `adapters/capability_client.py` | 51 | 17 |
 | `services/delegation.py` | 18 | 1 |
-| **Total** | **133 of 250** | **47** |
+| **Total** | **136 of 250** | **46** |
 
 If it gets larger than 250, these parts can be left out, in this order:
 
@@ -107,8 +112,9 @@ If it gets larger than 250, these parts can be left out, in this order:
 
 ### Documents (FR-010)
 
-- `docs/conversation-endpoints.md`: the table "When a call gives no result", and the time limits of
-  tools next to those of the whole answer.
+- `docs/conversation-endpoints.md`: the table "When a call gives no result"; the time limits of tools
+  next to those of the whole answer under "Model settings"; and the order of `ended` and `error` under
+  "Tool status", because a failed tool no longer ends the turn.
 - `docs/runbooks/capabilities.md`: what follows after a failed call of each kind of tool.
 
 ### Existing tests that change

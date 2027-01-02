@@ -4,7 +4,7 @@ No stored field or format changes. An existing field gets one new kind of value:
 
 | Value | Where | Before | Now |
 | --- | --- | --- | --- |
-| Reference of a closed tool attempt | the slot of the session | `completed-<id>` or `denied-<id>` | also `no-answer-<id>` for a failed call of a tool that only reads |
+| Reference of a closed tool attempt | the slot of the session | `completed-<id>` or `denied-<id>` | also `no-answer-<id>` for a failed or interrupted call of a tool that only reads |
 
 These values exist only while the runtime works:
 
@@ -19,5 +19,5 @@ States of a tool attempt:
 | From | Event | To |
 | --- | --- | --- |
 | open | a result or a refusal arrives | closed, as today |
-| open | a tool that only reads fails | closed as no answer |
-| open | any other tool fails | stays open until the session ends, and every later call is refused |
+| open | a call of a tool that only reads fails or is interrupted | closed as no answer |
+| open | a call of any other tool fails or is interrupted | stays open until the session ends, and every later call is refused |

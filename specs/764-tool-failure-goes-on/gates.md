@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -50,3 +50,7 @@ as a person's answer or approval.
 - 2027-01-02 — clarify passed after 1 round; fresh scan found no remaining questions
 - 2027-01-02 — plan done: every failed call is told to the agent, failed reads are closed beside the answer, 133 of 250 product lines counted in a trial outside the repository, and a three-way merge with pull request 757 has no conflict
 - 2027-01-02 — tasks done: a regression with the real client, the fix with its tests, and the documents
+- 2027-01-02 — analyze pass 1: 4 findings. F1 MEDIUM, an interruption during a call leaves the attempt of a reading tool open. F2 MEDIUM, the first two tasks don't name the restored chapter and a phase names no story. F3 LOW, the plan misses a known limit and three places in the documents. F4 LOW, the changed voice tests have no check before the push
+- 2027-01-02 — agent decision Q5 (F1, MEDIUM): an interrupted call of a tool that only reads is closed like a failed one — the spec already asks that it works again in the next answer, and a trial showed that it was refused without this
+- 2027-01-02 — agent decision Q6 (F2, MEDIUM and F4, LOW): the tasks name the restored chapter and the stories, and run the two changed voice tests by name — this changes no scope and shows a fault before the push
+- 2027-01-02 — agent decision Q7 (F3, LOW): a call of a tool that the agent was not offered still ends the turn, as documented today, and the plan says so — no tool runs there, and features 582 and 660 set that rule
