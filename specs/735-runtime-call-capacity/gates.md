@@ -107,3 +107,4 @@ as a person's answer or approval.
 - 2027-01-02 — converged after 3 pass(es); Project checks pending
 - 2027-01-02 — review of b089c340: a step now also needs one handover for each held call, a damaged file for --compare and a duration that isn't above zero end the command with 2, each with tests that fail on the old code; the tables in docs/capacity.md don't change. The finding about the process of systemd-run is not a fault, because with --scope it replaces itself with the command
 - 2027-01-02 — review of b089c340, two more points: a comparison keeps each step when a run measured a number of calls twice, and a negative, endless or wrong extra time also ends the command with 2; new tests for both
+- 2027-01-02 — main with feature 749 is merged; one conflict in docs/capacity.md, both sides only added a section. The page now starts with the results after the repair of issue 762, measured by its pull request 768, and says that the other tables are from before it

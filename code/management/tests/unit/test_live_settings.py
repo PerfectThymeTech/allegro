@@ -24,6 +24,7 @@ DRAFTS = {"CALLER_DRAFT_STORAGE": "enabled"}
 APPROVER = {"CALLER_APPROVER_ROLE": "Configuration.Approver"}
 REQUIRED = {"CALLER_DRAFT_APPROVAL": "required"}
 GATE = {"CALLER_QUALITY_GATE": "required"}
+MCP_SERVERS = {"CALLER_MCP_SERVERS": "enabled"}
 INT_SHELL = DISPLAY | {"CALLER_ENVIRONMENT_CODE": "INT", "CALLER_MANAGEMENT_SHELL": "v2"}
 
 
@@ -58,7 +59,7 @@ def complete() -> dict[str, str]:
 
 def load(monkeypatch: pytest.MonkeyPatch, values: dict[str, str]) -> Settings:
     optional = INT_SHELL | EVALUATION | NOTIFICATIONS | DRAFTS | APPROVER | REQUIRED | GATE
-    for name in complete() | optional:
+    for name in complete() | optional | MCP_SERVERS:
         monkeypatch.delenv(name, raising=False)
     for name, value in values.items():
         monkeypatch.setenv(name, value)
@@ -224,6 +225,27 @@ def test_the_quality_gate_starts_with_evaluation_and_drafts_and_needs_a_new_revi
     off = complete() | INT_SHELL | EVALUATION | DRAFTS
     assert read(off)[0] is None and read(off | GATE)[0] == "required"
     assert read(off)[1] != read(off | GATE)[1]
+
+
+def test_servers_from_the_console_are_off_until_a_reviewed_setting_turns_them_on(monkeypatch):
+    from management_app.live import management_request, reviewed_fingerprint
+    from management_app.page_registry import LEGACY, V2
+
+    def read(values, registry):
+        live = load(monkeypatch, values).live(registry=registry)
+        return management_request(live).mcp_servers_enabled, reviewed_fingerprint(live)
+
+    v2 = complete() | INT_SHELL
+    assert read(complete() | MCP_SERVERS, LEGACY) == read(complete(), LEGACY)
+    enabled, off = read(v2 | MCP_SERVERS, V2), read(v2, V2)
+    assert enabled[0] is True and off[0] is False
+    assert enabled[1] != off[1]
+
+
+@pytest.mark.parametrize("value", ["", "true", "Enabled", "disabled"])
+def test_any_other_value_for_servers_from_the_console_refuses_the_start(monkeypatch, value):
+    with pytest.raises(StartupError, match="^settings_invalid$"):
+        load(monkeypatch, complete() | INT_SHELL | {"CALLER_MCP_SERVERS": value}).validate_startup()
 
 
 def test_only_a_named_approver_role_in_v2_needs_a_new_review(monkeypatch):

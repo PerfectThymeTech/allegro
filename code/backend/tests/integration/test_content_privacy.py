@@ -467,6 +467,34 @@ def test_the_timing_of_a_voice_turn_holds_no_content(voice_endpoint, clock, monk
     assert_timing_holds_no_content(timing, telemetry, endpoint.requests, prompts, received)
 
 
+def test_the_load_line_counts_both_sides_of_a_simulated_call_and_names_nobody(
+    voice_endpoint, monkeypatch
+):
+    from caller_runtime.services import load
+    from tests.contract.test_caller_voice_endpoint import CALLER, CONTRACT, connect, opened
+    from tests.contract.test_voice_endpoint import next_event, wait_for
+
+    endpoint, caller = voice_endpoint, CONTRACT["CALLER_IDENTITIES"][1]
+    telemetry = endpoint.client.app.state.telemetry
+
+    def lines():
+        return [event for event in telemetry.events if event["event"] == "runtime.load"]
+
+    monkeypatch.setattr(load, "EVERY_SECONDS", 0.05)
+    with endpoint.connect() as answering, connect(endpoint) as calling:
+        answering.send_json(endpoint.message(1, "evaluation-made-up-side"))
+        sessions = [next_event(answering, "ready")["sessionId"]]
+        sessions.append(opened(endpoint, calling, number=2, actor=caller)["sessionId"])
+        wait_for(lambda: any(line["conversations"] == "2" for line in lines()))
+        written = json.dumps(lines())
+        for known in (*sessions, *CALLER.values(), caller, "evaluation-made-up-side", "request-"):
+            assert known not in written
+    task = endpoint.runtime._load
+    assert not task.done()
+    endpoint.client.__exit__(None, None, None)
+    assert task.cancelled()
+
+
 # --- live mode: no token, key or input value in an error, a log event or a health body ---
 
 PRIVATE_VALUE = "synthetic private value <that> must never appear"

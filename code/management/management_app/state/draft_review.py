@@ -100,7 +100,7 @@ class DraftReviewState(rx.State):
     # What a decision needs: the request that was on screen and an operation.
     _ticket: Document = {}
     # The load command and displayed revision number awaiting confirmation.
-    _pending: tuple[Document, int] | None = None
+    _pending: tuple[Document, str] | None = None
     # The top bar asked for the user's draft before the page was open.
     _wanted: bool = False
 
@@ -177,7 +177,7 @@ class DraftReviewState(rx.State):
             self._show(body)
             if self.own:
                 self._view = {key: view[key] for key in ("version", "operation", "liveEtag")}
-                self._saved = {"graph": view.get("graph"), "changes": view["changes"]}
+                self._saved = {key: view.get(key) for key in ("graph", "changes", "note")}
             self.select_change(change)
         except Exception:
             if self.selected == draft_id:
@@ -255,8 +255,10 @@ class DraftReviewState(rx.State):
 
     async def _select(self, draft_id: str, *, own: bool) -> None:
         from management_app.state.release_approval import ReleaseApprovalState
+        from management_app.state.version_transfer import VersionTransferState
 
         (await self.get_state(ReleaseApprovalState))._drop()
+        (await self.get_state(VersionTransferState)).importing = False
         releases = await self.get_state(ReleasesState)
         releases.selected, releases.comparing = "", False
         self.selected, self.own = draft_id, own
@@ -340,6 +342,13 @@ class DraftReviewState(rx.State):
     def show_live(self) -> Any:
         """Leave an ended draft. The list may have a new live revision."""
         return [ReleasesState.load, rx.set_focus(PAGE)]
+
+    async def _put(self, path: str, command: Document) -> Any:
+        _drafts, services = await self._host()
+        session = self.router.session
+        return await services.request(
+            session.session_id, session.client_token, "PUT", path=path, graph=command
+        )
 
     async def _unsaved(self) -> bool:
         studio = await self.get_state(ConfigurationEditorState)
@@ -444,7 +453,7 @@ class DraftReviewState(rx.State):
             or revision["live"]
         ):
             return
-        number = revision["number"]
+        label = f"R{revision['number']}"
         self.refused, self.refusal = revision_id, ""
         if await self._unsaved():
             self.refusal = "Save or reload unsaved edits before loading a revision."
@@ -459,9 +468,9 @@ class DraftReviewState(rx.State):
         command = {key: view[key] for key in ("version", "operation", "liveEtag")}
         command |= {"action": "load", "revision": revision_id, "replace": bool(view["changes"])}
         if view["changes"]:
-            self._pending, self.asking, self.busy = (command, number), True, False
+            self._pending, self.asking, self.busy = (command, label), True, False
             return
-        async for event in self._load(command, number):
+        async for event in self._load(command, label):
             yield event
 
     @rx.event
@@ -478,16 +487,16 @@ class DraftReviewState(rx.State):
         async for event in self._load(*pending):
             yield event
 
-    async def _load(self, command: Document, number: int) -> AsyncIterator[Any]:
+    async def _load(self, command: Document, label: str) -> AsyncIterator[Any]:
+        """Replace the user's draft with an earlier revision or an imported file."""
         from management_app.state.release_card import ReleaseCardState
+        from management_app.state.version_transfer import RESULT, VersionTransferState
 
+        imported = "file" in command
         refusal = ""
         try:
-            _drafts, services = await self._host()
-            session = self.router.session
-            response = await services.request(
-                session.session_id, session.client_token, "PUT", path="/draft/v1", graph=command
-            )
+            path = "/draft/v1/import" if imported else "/draft/v1"
+            response = await self._put(path, command)
             if response.status_code == 409:
                 refusal = "Your draft or live changed. Nothing was loaded. Try again."
             elif response.status_code == 503:
@@ -504,11 +513,17 @@ class DraftReviewState(rx.State):
             refusal = "Loaded, but your draft can't be shown now. Reload the page."
         if refusal:
             self.refusal, self.busy = refusal, False
+            if imported:
+                await (await self.get_state(VersionTransferState))._drop("refused", refusal)
+                yield rx.set_focus(RESULT)
             yield DraftState.refresh
             return
         await self._select(mine, own=True)
         await self._read()
-        self.status, self.busy = f"R{number} loaded into your draft. Live is unchanged.", False
+        if imported:
+            # The note of the file is suggested, also if the draft had another note before.
+            (await self.get_state(ReleaseCardState))._drop_note()
+        self.status, self.busy = f"{label} loaded into your draft. Live is unchanged.", False
         yield DraftState.refresh
         yield ReleaseCardState.check
         # The button that started this is gone.

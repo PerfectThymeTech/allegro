@@ -25,6 +25,7 @@ class Server:
         self.guard = SimpleNamespace(authorize=lambda sid, token: "editor-one")
         self.v2 = True
         self.reviewed = None
+        self.mcp_servers = False
 
     async def request(self, sid, token, method, *, graph=None, etag=None, path=""):
         if method == "PUT" and self.personal:

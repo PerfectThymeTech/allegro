@@ -760,7 +760,21 @@ A number of calls is carried if all of this is true:
 - The runtime adds at most 0.5 seconds to 90 % of the answers. This is the time from a request until
   its answer, without the time in which a model works.
 
-### Results with half a processor and 1 GB, 2 January 2027
+### With the repair of the slow database, 2 January 2027
+
+**One copy carries 10 calls.** With 20, all calls hold, but the processor is used up, and the sound of the
+callers comes up to 0.3 seconds late. So the processor is the next limit.
+
+| Calls (held) | Processor | Sound in (ms) | Sound out (ms) | Added time (ms) | Reads / writes / repeated per second |
+| --- | --- | --- | --- | --- | --- |
+| 5 (5) | 0.15 | 1 / 1 / 2 | 1 / 2 / 2 | 109 / 159 / 1,990 | 6.6 / 2.3 / 0.0 |
+| 10 (10) | 0.29 | 1 / 1 / 4 | 1 / 2 / 4 | 113 / 148 / 1,654 | 12.6 / 4.4 / 0.0 |
+| 20 (20) | 0.48 | 19 / 279 / 330 | 15 / 59 / 99 | 226 / 1,934 / 3,037 | 24.5 / 8.7 / 0.0 |
+
+Half a processor and 1 GB, two minutes each, one run, with the code of
+[#768](https://github.com/PerfectThymeTech/allegro/pull/768). The results below are from before this repair. They
+show why it was needed.
+### Results before it with half a processor and 1 GB, 2 January 2027
 
 **One copy carries 5 calls. With 10, the sound of the callers comes too late first, and with 20 no call
 lasts until the end.** The processor isn't used up at that point.
@@ -801,7 +815,7 @@ lasts until the end.** The processor isn't used up at that point.
 | Greeting | 1 s | Measured in `int`: sound after 2.4 s, less the first words |
 | First words of the voice | 1.4 s | Measured in `int`, [#587](https://github.com/PerfectThymeTech/allegro/issues/587) |
 
-### Results with two processors and 1 GB, 2 January 2027
+### Results before it with two processors and 1 GB, 2 January 2027
 
 **A larger copy hardly carries more.** With two processors, 10 calls are carried, but only just, and with
 20 again no call lasts until the end.
@@ -857,6 +871,15 @@ repeat the first one, run the command above with `--calls 5 --seconds 30 --slowe
 - A simulated caller keeps its sound while it waits for the runtime. The runtime accepts sound only at
   the speed of speech, so a caller who was delayed once stays late. A real browser drops the sound that
   it may not send, so there it is missing instead of late.
+
+## Load of the Runtime
+
+A simulated call takes two of the five places. A run with two calls at the same time takes four, so one
+is always left for a person. While conversations run, the runtime logs its processor time, its memory and
+the longest delay of its event loop every 30 seconds, as
+[`runtime.load`](runbooks/monitoring.md#load-of-the-runtime). Entries of both calls can have the same
+second. To see what more calls cost, [compare runs with one and two
+calls](runbooks/evaluation.md#compare-runs-with-one-and-two-calls-at-the-same-time).
 
 ## Current State
 

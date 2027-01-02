@@ -22,6 +22,7 @@ from management_app.adapters.configuration_repository import (
     verified_revision,
 )
 from management_app.api.problems import problem_response, record_denial
+from management_app.models.capabilities import console_servers, stamp_allowed
 from management_app.models.configuration import (
     AGENT_ADDITIONS,
     AGENT_HANDOVER_FIELDS,
@@ -113,6 +114,8 @@ def problem(status: int, correlation: str, issues: list[Issue] | None = None) ->
         "community_description_required",
         INTRODUCTION_UNCLEAR,
         "approval_required",
+        "file_damaged",
+        "file_newer",
         *QUALITY,
     }
     code = next((item["code"] for item in safe if item["code"] in allowed), ERROR_CODES[status])
@@ -137,11 +140,11 @@ def publication_condition(request: Request) -> str:
     return values[0]
 
 
-async def read_graph(request: Request) -> Document:
+async def read_graph(request: Request, limit: int = SNAPSHOT_LIMIT) -> Document:
     body = bytearray()
     async for chunk in request.stream():
         body.extend(chunk)
-        if len(body) > SNAPSHOT_LIMIT:
+        if len(body) > limit:
             raise HTTPException(413, "configuration_too_large")
     try:
         document = json.loads(body, object_pairs_hook=unique_object)
@@ -175,6 +178,15 @@ def revision_response(
         for agent in revision.get("agents", []):
             for key in AGENT_ADDITIONS + AGENT_HANDOVER_FIELDS + AGENT_MODEL_FIELDS:
                 agent.pop(key, None)
+        # Nor anything about the servers that editors added.
+        added = {row["connectionId"] for row in revision["mcpConnections"] if "address" in row}
+        tools = {row["toolId"] for row in revision["tools"] if row["mcpConnectionId"] in added}
+        for holder, key, field, hidden in (
+            (revision, "mcpConnections", "connectionId", added),
+            (revision, "tools", "toolId", tools),
+            *((agent, "capabilityAssignments", "toolId", tools) for agent in revision["agents"]),
+        ):
+            holder[key] = [row for row in holder[key] if row[field] not in hidden]
     # Advisory only: an unreachable community never blocks publication.
     revision["warnings"] = [
         {"code": "community_unreachable", "communityId": identifier}
@@ -246,15 +258,17 @@ def create_router(
                     raise HTTPException(422, "unsupported_configuration_parameters")
                 if_match = publication_condition(request)
                 payload = await read_graph(request)
-                issues = validator.validate(payload, publishing=True)
+                servers = bool(console_servers(payload))
+                issues = [] if servers else validator.validate(payload, publishing=True)
                 voices = any(issue["rule_id"] == "conversation_voice" for issue in issues)
                 confirmed = request.headers.get(CONFIRMATION_HEADER) == "confirmed"
                 previous = None
-                if voices or not (issues or confirmed):
+                if servers or voices or not (issues or confirmed):
                     current = await repository.read_active()
                     previous = current[0] if current is not None else None
-                if voices:
-                    # Voices that are already published stay valid without the catalog.
+                if servers or voices:
+                    # Voices and servers that are already published stay valid.
+                    stamp_allowed(payload, (previous,), actor)
                     issues = validator.validate(
                         payload, previous_revision=previous, publishing=True
                     )

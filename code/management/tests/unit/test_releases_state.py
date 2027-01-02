@@ -3,8 +3,10 @@
 import asyncio
 
 import pytest
+import reflex as rx
 from reflex.istate.data import ReflexURL, RouterData
 
+from management_app.pages import releases
 from management_app.state.releases import ReleasesState
 
 PAGE = 20
@@ -16,6 +18,7 @@ class Releases:
     def __init__(self, monkeypatch, *, total: int = 45, live: int | None = None) -> None:
         self.total, self.live = total, live or total
         self.refused: set[str] = set()
+        self.origins: dict[int, str] = {}
         self.paths: list[str] = []
         self.state = ReleasesState(_reflex_internal_init=True)
 
@@ -29,6 +32,7 @@ class Releases:
             return {
                 "revisions": [
                     {"id": f"revision-{n}", "number": n, "live": n == self.live}
+                    | ({"origin": self.origins[n]} if n in self.origins else {})
                     for n in [*first, *numbers[:PAGE]]
                 ],
                 "next": numbers[PAGE - 1] if len(numbers) > PAGE else None,
@@ -54,6 +58,17 @@ def test_without_a_link_the_live_revision_is_selected(monkeypatch):
     events = page.visit()
     assert (page.state.selected, page.state.missing, len(page.paths)) == ("revision-45", "", 1)
     assert len(events) == 1
+
+
+def test_the_details_say_where_an_imported_version_came_from(monkeypatch):
+    page = Releases(monkeypatch)
+    page.origins = {45: "From INT, R28", 44: "From INT, R28, changed"}
+    page.visit()
+    for number, origin in ((45, "From INT, R28"), (44, "From INT, R28, changed"), (43, None)):
+        page.state.select(f"revision-{number}")
+        assert page.state.revision.get("origin") == origin
+    shown = str(releases._detail()) + str(releases._row(rx.Var("row").to(dict)))
+    assert shown.count('["origin"]') == 4
 
 
 @pytest.mark.parametrize("number, pages", [(40, 1), (13, 2)])

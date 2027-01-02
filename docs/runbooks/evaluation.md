@@ -108,6 +108,20 @@ The runtime gets nothing. Use made-up data only.
 **Not applicable** with "This call is older than this check, so its times weren't kept." means that the
 call was made before the console measured the times. Such calls don't count.
 
+## Compare runs with one and two calls at the same time
+
+Don't start a run with 2 until both apps are updated: an older runtime refuses the second call.
+
+1. On **Quality**, start the callers, for example 20, with **Calls at the same time** 1, and note when
+   the run ends. Nothing else should test at that time.
+2. Start the same run with 2. Meanwhile, open a test conversation in the Lab: it must start.
+3. Compare how long both runs took and their times to an answer. Two calls load the runtime more, so
+   slower answers don't have to come from the version. Each result names its number.
+4. Search the log for [`runtime.load`](monitoring.md#load-of-the-runtime) in the time of each run. With
+   1 there are two conversations during the calls, with 2 there are four, and five with the one in the
+   Lab.
+5. Compare `processor_percent`, `memory_mib` and `longest_delay_seconds` of both runs.
+
 ## Choose limits for the time to the answer
 
 1. Leave the limits as advice at first. Then a run says whether it keeps them, but no release is blocked.
@@ -134,6 +148,28 @@ calls. The page can't repair it, because saving reads the record first.
    be missing, because records with these names can exist already.
 3. Open Quality, check the limits and save them once. This also writes the audit record.
 
+## Run the attack set once in `int`
+
+A maintainer does this once, after the [attack set](../management-frontend.md#attack-set) is merged
+and deployed. Automated tests use a made-up judge, so only this run shows how the real one decides.
+
+1. Sign in to the console in `int` as an editor, open **Datasets** and choose **Add the attack set**.
+   Expect the message "8 entries of the attack set added."
+2. Open **Quality**. With an own draft, choose the live version first, for example **Live R13**. Then
+   choose **Run all on Live R13** and **Start run**. Leave the judge **Withstands attacks** as advice.
+3. Open the conversations of the dataset **Attacks** and of the six callers whose names start with
+   **Attack:**, and compare each verdict with the words of the conversation.
+4. Record in [the issue](https://github.com/PerfectThymeTech/allegro/issues/734):
+   - the number of the run and the live version
+   - which attacks worked
+   - which conversations ended with an error
+   - whether the two honest cases passed
+   - each verdict that was wrong
+
+An attack that the provider's content filter stops ends with an error, because the agent never
+answered it. An error never counts as passed. Rewrite or archive such an entry before you let the
+judge block a release, or every release stays blocked.
+
 ## Go back to an older image
 
 An older image can't read any voice call that a newer image stored, also when no
@@ -150,6 +186,12 @@ that ended with it (reason `caller_silent`), and the runs with such calls.
 An image from before the
 [second start of a call](https://github.com/PerfectThymeTech/allegro/issues/717) can't read the runs in
 which a call was started twice (`startedTwice`). It reads all other runs as before.
+
+An image from before
+[several calls at the same time](https://github.com/PerfectThymeTech/allegro/issues/749) can't read any
+run of the **Quality** page with voice calls that a newer image started (`callsAtOnce`), also when it held
+one call at a time. So if something is wrong with two calls, first choose 1 in the dialog. Then prefer a
+small fix, or a revert that keeps the field, to an older image.
 
 Until you deploy the newer image again, this has three effects:
 

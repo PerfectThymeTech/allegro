@@ -6,11 +6,7 @@ from contextlib import suppress
 from datetime import datetime
 from typing import Any, Final
 
-from management_app.adapters.caller_voice_client import (
-    CALLER_ACTOR,
-    CallerVoiceClient,
-    caller_text,
-)
+from management_app.adapters.caller_voice_client import CallerVoiceClient, caller_text
 from management_app.models.evaluation import Caller
 from management_app.models.evaluation_runs import MAX_ANSWERS, AnswerTime, CallerEnding
 from management_app.models.recording import RECORDING
@@ -70,7 +66,7 @@ async def hold_call(
     named = {} if language is None else {"language": language}
     talk.permit = talk.permit.model_copy(update=named)
     permit = talks.permit(
-        CALLER_ACTOR,
+        talk.caller,
         "simulated_caller",
         talk.permit.revision,
         mode="speech",

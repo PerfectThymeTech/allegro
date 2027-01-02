@@ -12,6 +12,7 @@ import reflex as rx
 
 from management_app.models.evaluation import EvaluationRefused
 from management_app.models.evaluation_runs import (
+    CALLS_AT_ONCE,
     COPY_ID,
     RUN_CALLS,
     RUN_ITEMS,
@@ -34,6 +35,7 @@ from management_app.state.answer_times import (
     GROUPS,
     answer_notes,
     answer_rows,
+    calls_at_once,
     compared_with,
     limits_rule,
     limits_sentence,
@@ -79,6 +81,8 @@ REFUSED_START = {
     "limit_reached": "Too many runs are waiting. Start again when one of them has ended.",
     "unavailable": "The draft, the live version or the storage can't be reached. Try again.",
 }
+# The numbers of calls at the same time that the dialog offers.
+AT_ONCE = [str(number) for number in range(1, CALLS_AT_ONCE + 1)]
 # Why the failures of a draft have no labels.
 NOTES = {
     "missing": "To see what is new, choose {} and run all once.",
@@ -184,13 +188,15 @@ def _numbers(seen: QualityOverview) -> dict[str, Any]:
     summary = latest.summary
     if summary.verdict not in {"passed", "failed", "no_verdict"}:
         return {}
+    calls = any(is_call(item) for item in latest.run.items)
+    at_once = [calls_at_once(latest.run.calls_at_once or 1)] if calls else []
     return (
         {
             "rate": _rate(summary),
             "response": _response(latest),
             "below": f"{len(summary.below)} of {len(summary.gates)}",
             "ended": latest.run.ended_at.isoformat(),
-            "beside": " · ".join(beside(summary) + started_twice(latest)),
+            "beside": " · ".join(at_once + beside(summary) + started_twice(latest)),
         }
         | _lines(seen)
         | _live_numbers(seen, latest)
@@ -253,14 +259,20 @@ def _live_numbers(seen: QualityOverview, latest: Latest) -> dict[str, Any]:
         better = points > 0
         changes["rate_change"] = _change(points, f"{abs(points)} {unit}", name, better=better)
     mine, theirs = (side.figures.response_ms if side.figures else None for side in (latest, there))
-    if mine is not None and theirs is not None:
+    held, other_held = (side.run.calls_at_once or 1 for side in (latest, there))
+    response = _response(there) or "No calls"
+    if mine is not None and theirs is not None and held != other_held:
+        text = f"With {calls_at_once(held)}, so not compared with {name}"
+        changes["response_change"] = {"text": text}
+        response = f"{response} with {calls_at_once(other_held)}"
+    elif mine is not None and theirs is not None:
         longer = tenths(mine) - tenths(theirs)
         amount = f"{abs(longer) / 10:.1f} s"
         changes["response_change"] = _change(longer, amount, name, better=longer < 0)
     return changes | {
         "live": name,
         "live_rate": _rate(live.latest.summary),
-        "live_response": _response(there) or "No calls",
+        "live_response": response,
         "live_ended": live.latest.run.ended_at.isoformat(),
     }
 
@@ -283,6 +295,8 @@ class QualityState(RunView, rx.State):
     asks_to_start: bool = False
     # The choice for the next run. It is off each time the question opens.
     record: bool = False
+    # How many calls the next run holds at the same time. It is 1 each time the question opens.
+    at_once: int = 1
     _recordable: bool = False
     # What is wrong with the draft, for its owner.
     problems: list[str] = []
@@ -351,19 +365,23 @@ class QualityState(RunView, rx.State):
         missed = {limit.group for limit in limits if limit.state == "missed"}
         return [
             row | {"missed": "true" if GROUPS[row["listed"]][0] in missed else ""}
-            for row in answer_rows(measured, caller_names(latest), self._seen.earlier)
+            for row in answer_rows(
+                measured, caller_names(latest), self._seen.earlier, latest.run.calls_at_once or 1
+            )
         ]
 
     @rx.var
     def answers_compared(self) -> str:
         """The run whose times stand next to those of the shown one."""
-        if self._seen is None or self.answers_state != "measured":
+        latest = self._seen.latest if self._seen else None
+        if self._seen is None or latest is None or self.answers_state != "measured":
             return ""
         comparison = self._seen.comparison
         if comparison and comparison.state == "scoring":
             return NOTES["scoring"].format(self.choices["live"])
         draft = self._seen.target.kind == "draft"
-        return compared_with(self._seen.earlier, target_name(self._seen.live), draft=draft)
+        name, at_once = target_name(self._seen.live), latest.run.calls_at_once or 1
+        return compared_with(self._seen.earlier, name, draft=draft, at_once=at_once)
 
     @rx.var
     def answers_verdict(self) -> dict[str, str]:
@@ -518,8 +536,10 @@ class QualityState(RunView, rx.State):
         if parts.callers_left_out:
             left_out.append(f"{many(parts.callers_left_out, 'caller')} with both channels.")
         total = estimate.conversations
-        minutes = max(1, -(-estimate.seconds // 60))
-        calls = f"{many(len(parts.voices), 'call')}, at most {parts.call_minutes} min."
+        calling = parts.call_seconds(self.at_once)
+        longest = estimate.seconds - parts.call_seconds(1) + calling
+        minutes = max(1, -(-longest // 60))
+        calls = f"{many(len(parts.voices), 'call')}, at most {calling // 60} min."
         return {
             "title": f"Run all on {target_name(seen.target)}?",
             "total": f"{many(total, 'conversation')}, up to about {minutes} min",
@@ -577,6 +597,7 @@ class QualityState(RunView, rx.State):
         elif not self.off and not self.asks_to_start:
             self._confirmation = self._seen
             self.asks_to_start, self.record, self._recordable = True, False, False
+            self.at_once = 1
             if self._seen.parts.voices:
                 return type(self).read_recordable
         return None
@@ -600,6 +621,11 @@ class QualityState(RunView, rx.State):
         self.record = on
 
     @rx.event
+    def choose_at_once(self, number: str) -> None:
+        if number in AT_ONCE:
+            self.at_once = int(number)
+
+    @rx.event
     def keep_waiting(self, _open: bool = False) -> None:
         self.asks_to_start = False
         self._confirmation = None
@@ -620,11 +646,12 @@ class QualityState(RunView, rx.State):
             target, total = seen.target, seen.parts.estimate.conversations
             # A choice that isn't offered any more doesn't count.
             record = self.record and self.offers_recording
+            at_once = self.at_once
         problems: list[str] = []
 
         async def ask(actor: Actor, service: QualityRuns) -> None:
             try:
-                await service.start(actor, target, total, record=record)
+                await service.start(actor, target, total, record=record, at_once=at_once)
             except EvaluationRefused as refused:
                 problems.extend(text for field, text in refused.problems if field == "draft")
                 raise

@@ -24,6 +24,7 @@ from management_app.adapters.text_relay import send_turn
 from management_app.metrics import ManagementMetrics
 from management_app.models.evaluation import EvaluationRefused, parse, summary
 from management_app.models.evaluation_runs import (
+    CALLS_AT_ONCE,
     OPEN_RUNS,
     Answer,
     CallerTurn,
@@ -36,7 +37,9 @@ from management_app.models.judging import Result
 from management_app.services.caller_conversation import ask_caller
 from management_app.services.evaluation import Actor
 from management_app.services.evaluation_runs import EvaluationRuns, EvaluationTask
+from management_app.services.evaluation_talk import VOICE_CALLERS
 from management_app.services.judging import ModelPlaces
+from tests.contract.test_permit_vector import CONTRACT
 from tests.evaluation_double import (
     CALLER,
     DATASET,
@@ -402,6 +405,35 @@ async def refused(operation, code, problems=()):
     with pytest.raises(EvaluationRefused, match=f"^{code}$") as error:
         await operation
     assert error.value.problems == problems
+
+
+def test_the_calls_at_the_same_time_have_the_identities_that_the_runtime_expects():
+    assert VOICE_CALLERS == tuple(CONTRACT["CALLER_IDENTITIES"])
+    assert len(VOICE_CALLERS) >= CALLS_AT_ONCE
+
+
+@pytest.mark.parametrize(
+    ("choice", "stored"),
+    [
+        ({"purpose": "quality", "calls": True}, 1),
+        ({"purpose": "quality", "calls": True, "at_once": 2}, 2),
+        ({"purpose": "quality", "at_once": 2}, None),
+        ({"calls": True, "at_once": 2}, None),
+    ],
+)
+def test_only_a_quality_run_with_calls_stores_how_many_it_holds_at_the_same_time(choice, stored):
+    async def scenario():
+        setup = Queue()
+        await setup.add_caller(digit=1)
+        await setup.add_caller(digit=2, channel="voice")
+        start = partial(setup.service.start, EDITOR, conversations=1, **choice)
+        for number in (0, CALLS_AT_ONCE + 1):
+            wrong = start(at_once=number)
+            await refused(wrong, "invalid", (("calls_at_once", "range"),))
+        await start()
+        assert setup.run().get("callsAtOnce") == stored
+
+    asyncio.run(scenario())
 
 
 def test_a_run_has_one_item_per_case_of_the_exact_versions():

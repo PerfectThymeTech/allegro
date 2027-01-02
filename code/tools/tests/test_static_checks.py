@@ -1091,6 +1091,29 @@ def test_scan_starts_from_another_directory(ledger_scan: tuple[Path, Path], monk
     assert result.stderr.startswith(f"{name}:1: ")
 
 
+def test_only_the_digests_of_the_example_of_a_version_file_are_exempt(
+    ledger_scan: tuple[Path, Path],
+) -> None:
+    script, _ = ledger_scan
+    example = script.parents[3] / "docs/version-file.md"
+    example.parent.mkdir(exist_ok=True)
+    digests = [
+        f'  "checksum": "{secrets.token_hex(32)}"',
+        f'  "address": "{"4cf2a6a5" + "8fbfb62c"}",',
+    ]
+    example.write_text("\n".join(["```json", "{", *digests, "}", "```", ""]), encoding="utf-8")
+    result = invoke(str(script), str(example))
+    assert result.returncode == 0, result.stderr
+
+    other = example.with_name("other.md")
+    shutil.copyfile(example, other)
+    lines = [f'{digests[0]}, "x": 1', f'  "signing_value": "{secrets.token_hex(32)}"']
+    example.write_text("\n".join(["```json", "{", *lines, "}", "```", ""]), encoding="utf-8")
+    result = invoke(str(script), str(example), str(other))
+    reported = {tuple(line.rsplit(":", 2)[:2]) for line in result.stderr.splitlines()}
+    assert reported == {(str(path), line) for path in (example, other) for line in "34"}
+
+
 def test_only_the_scope_revision_in_a_feature_spec_is_exempt(
     ledger_scan: tuple[Path, Path],
 ) -> None:

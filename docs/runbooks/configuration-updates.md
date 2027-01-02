@@ -173,6 +173,23 @@ neither can the calls that depend on it. Return to the current console, then fol
 Earlier revisions with a note stay in the list. The earlier console can't show their details or
 compare with them; the current one can again. Never edit a stored revision to remove its note.
 
+## Going back to a console without origins
+
+A revision that was made from an imported file has an origin, and so has its draft. A console from
+before the import can't read a draft or a revision with an origin, nor a draft whose history has an
+import. One such draft stops its whole list of drafts. Before you go back:
+
+1. Ask every editor to publish or discard their draft. **Releases** lists all open drafts.
+2. Wait until no audit record is pending. The console delivers them every 300 seconds and logs
+   `draft.audit` with the reason `pending` or `backlog` while one is waiting.
+3. If the live revision shows an origin, for example "From INT, R28", publish once more without
+   importing a file.
+4. Go back to the earlier image.
+
+Earlier revisions with an origin stay stored, and a later console can read them again. Never edit a
+stored revision or draft to remove its origin. If the earlier console already refuses drafts or the
+live revision, return to the current console, then follow the steps.
+
 ## Drafts in the live console
 
 This applies where [drafts](../configuration-guide.md#draft-storage) are on. They are items of kind `draft-v1`
