@@ -441,6 +441,8 @@ class FoundryTextAdapter:
         self._greeting_asked.set()
         self._greeting_over.set()
         self.reasoning_effort = reasoning_effort
+        # Whether the last request was sent and no model began to answer it.
+        self.no_answer = False
         self._drains: set[asyncio.Task[None]] = set()
         self._detached: set[AsyncOpenAI] = set()
         # Answers that are complete, but whose connection isn't free yet.
@@ -1024,6 +1026,7 @@ class FoundryTextAdapter:
                     return result
 
                 async def dispatch() -> asyncio.Task[Reply]:
+                    self.no_answer = True
                     dispatched.append(asyncio.create_task(request()))
                     watch.sent()
                     return dispatched[0]
@@ -1031,21 +1034,26 @@ class FoundryTextAdapter:
                 pending = await self.admission.perform(intent, dispatch, work=work)
                 stage = "request"
                 limited = follows and self._limit_first_words(limit)
-                return await asyncio.shield(pending)
+                reply = await asyncio.shield(pending)
+                self.no_answer = False
+                return reply
         except AdmissionError as error:
+            self.no_answer = False
             raise PermissionError(error.code) from None
         except PermissionError:
+            self.no_answer = False
             raise
         except TimeoutError as error:
             if limited:
-                failed = True
+                self.no_answer = failed = True
                 raise _ModelFailed("model_unavailable") from error
             # The work budget ran out; the logs must tell this apart from a failed model call.
             raise PermissionError("work_deadline_exceeded") from None
         except Exception as error:
             self._failed(slot, error, stage)
             failed = stage == "request"
-            if failed and not _sign_in_refused(error):
+            self.no_answer = failed and not _sign_in_refused(error)
+            if self.no_answer:
                 raise _ModelFailed("model_unavailable") from error
             raise PermissionError("model_unavailable") from None
         finally:
@@ -1341,6 +1349,7 @@ class FoundryTextAdapter:
                             raise
 
                 async def dispatch() -> asyncio.Task[None]:
+                    self.no_answer = True
                     dispatched.append(asyncio.create_task(pump()))
                     watch.sent()
                     return dispatched[0]
@@ -1372,6 +1381,7 @@ class FoundryTextAdapter:
                         if limited:
                             limited = False
                             limit.reschedule(whole)
+                        self.no_answer = False
                         for earlier in held:
                             yield earlier
                     if event.type == "response.output_text.delta":
@@ -1393,20 +1403,23 @@ class FoundryTextAdapter:
                     if event.type in FINISHED_EVENTS:
                         raise PermissionError("model_unavailable")
         except AdmissionError as error:
+            self.no_answer = False
             raise PermissionError(error.code) from None
         except GeneratorExit, asyncio.CancelledError:
             raise
         except PermissionError:
+            self.no_answer = False
             raise
         except TimeoutError as error:
             if limited:
-                failed = True
+                self.no_answer = failed = True
                 raise _ModelFailed("model_unavailable") from error
             raise PermissionError("work_deadline_exceeded") from None
         except Exception as error:
             self._failed(slot, error, stage)
             failed = stage == "request"
-            if failed and not begun and not _sign_in_refused(error):
+            self.no_answer = failed and not begun and not _sign_in_refused(error)
+            if self.no_answer:
                 raise _ModelFailed("model_unavailable") from error
             raise PermissionError("model_unavailable") from None
         finally:

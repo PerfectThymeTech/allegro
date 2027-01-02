@@ -620,7 +620,7 @@ def test_an_expiry_that_the_relay_of_sound_notices_first_closes_as_expired(endpo
     ("cause", "expected"),
     [
         ("lost_authority", (4403, ["session_terminal"])),
-        ("closed_voice_model", (4502, ["model_unavailable"])),
+        ("closed_voice_model", (1000, ["service_unavailable"])),
     ],
 )
 def test_the_first_cause_stays_when_the_session_expires_before_the_connection_closes(
@@ -655,9 +655,12 @@ def test_the_first_cause_stays_when_the_session_expires_before_the_connection_cl
                 "usage": {"seconds": 1},
             }
             provider_event(endpoint, closed)
+            ended = next_event(socket, "ended")
         errors, code = refusal(socket)
     assert endpoint.clock.seconds >= 121
-    assert (code, [error["reason"] for error in errors]) == expected
+    reasons = [error["reason"] for error in errors]
+    assert (code, reasons if cause == "lost_authority" else [ended["code"]]) == expected
+    assert cause == "lost_authority" or not errors
 
 
 def ask_for_work(endpoint, socket):
@@ -1120,11 +1123,17 @@ def wait_for(predicate, timeout=5.0):
         time.sleep(0.01)
 
 
-def test_ended_accepts_exactly_the_four_end_codes():
-    # Feature 008 (FR-030): the browser learns why the service ended the call.
+def test_ended_accepts_exactly_the_five_end_codes():
+    # Features 008 (FR-030) and 740: the browser learns why the service ended the call.
     from caller_runtime.api.voice import ENDED_CODES, server_control
 
-    assert ENDED_CODES == {"stopped", "inactivity", "time_limit", "ended_by_server"}
+    assert ENDED_CODES == {
+        "stopped",
+        "inactivity",
+        "time_limit",
+        "ended_by_server",
+        "service_unavailable",
+    }
     for code in sorted(ENDED_CODES):
         event = {"type": "ended", "code": code, "cleanupStatus": "complete"}
         assert server_control(event).items() >= event.items()

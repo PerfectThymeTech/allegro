@@ -856,6 +856,7 @@ def test_custom_platform_rules_without_handover_rules_show_the_notice(
         ("inactivity", "The call ended because there was no response."),
         ("time_limit", "The call reached its time limit and ended."),
         ("ended_by_server", "The call was ended by the service."),
+        ("service_unavailable", "The conversation ended because no model was available."),
     ],
 )
 def test_a_call_the_service_ended_shows_the_goodbye_then_why_it_ended(page: Page, code, row):

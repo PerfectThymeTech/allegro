@@ -293,6 +293,7 @@ CONTROL_CODE = r"""
             // The backend's public error codes (docs/conversation-endpoints.md), shown unchanged.
             const codes = {stopped: "stopped", inactivity: "inactivity",
                 time_limit: "time_limit", ended_by_server: "ended_by_server",
+                service_unavailable: "service_unavailable",
                 unauthorized: value.reason === "session_expired" ?
                 "lifetime_expired" : "permission_denied", forbidden: "permission_denied",
                 settings_not_supported: "invalid_input", limit_exceeded: "invalid_input",
@@ -300,7 +301,8 @@ CONTROL_CODE = r"""
                 "unavailable", invalid_request: "invalid_input",
                 upstream_unavailable: "unavailable", internal_error: "unavailable"};
             // `ended` is a normal end: the tester stopped, or the service ended the call.
-            const ended = ["stopped", "inactivity", "time_limit", "ended_by_server"];
+            const ended = ["stopped", "inactivity", "time_limit", "ended_by_server",
+                "service_unavailable"];
             if (!(value.code in codes) ||
                 (value.type === "ended") !== ended.includes(value.code) ||
                 !["active", "complete", "pending"].includes(value.cleanupStatus) ||
@@ -857,9 +859,9 @@ class CallerTestEngine {
             socket.onclose = event => {
                 ticket = null;
                 if (this.socket !== socket || !this.current(epoch)) return;
-                if (!this.terminal && !this.snapshot.sessionId && event.code === 1013 &&
-                    event.reason === "manager_busy") {
-                    this.finish("manager_busy", "complete"); return;
+                const end = {1013: "manager_busy", 1000: "service_unavailable"}[event.code];
+                if (!this.terminal && !this.snapshot.sessionId && end && event.reason === end) {
+                    this.finish(end, "complete"); return;
                 }
                 if (!this.terminal) this.stop("unavailable");
             };

@@ -449,7 +449,8 @@ Text submission is not part of the voice protocol. Any failure sends one `error`
 normal end sends `ended` (`cleanupStatus` is `complete` once the slot is released) and closes
 with code 1000. Its `code` says why: `stopped` (the tester stopped), or `inactivity`,
 `time_limit` or `ended_by_server` when the service ended the call after a goodbye (see
-[Server-side end](#server-side-end)). A handled `stop` always gives `stopped`, even if something
+[Server-side end](#server-side-end)), or `service_unavailable` when
+[no model works](#no-model-works). A handled `stop` always gives `stopped`, even if something
 else ends or fails at the same moment. Dispose of session audio, transcripts and provider
 bodies on close. Only [explicitly requested test audio](#test-recordings-v1) can survive
 as a separate recording. It does not persist voice history or resume a session.
@@ -837,9 +838,24 @@ sequenceDiagram
     R->>L: session.close
     L-->>R: session.closed (or 5 s timeout → local close)
     R->>A: release (verified or released_unconfirmed)
-    R-->>M: ended (inactivity | time_limit | ended_by_server)
+    R-->>M: ended (inactivity | time_limit | ended_by_server | service_unavailable)
     M-->>B: ended → status row
 ```
+
+#### No model works
+
+If no model of a kind works, the call ends with the code `service_unavailable`. The connection
+closes with code 1000 and the reason `service_unavailable`, so a platform that sent the call can
+take it back and speak to the caller itself.
+
+| What happened | What the caller hears | What the client gets |
+|---------------|-----------------------|----------------------|
+| No voice model or no text model works at the start | Nothing | `ended` in the place of `ready`, without `sessionId` and `sequence`, with `cleanupStatus` `pending` |
+| Two requests in a row get no answer from a text model | One fixed sentence in the language of the call, within the time limits of a goodbye | `ended`, like every other server-side end |
+| The voice connection breaks during the call | Nothing | `ended`, like every other server-side end |
+
+One failed request doesn't end the call. Faults of the store, the sign-in or the configuration
+keep their own error codes. The endpoint of the simulated caller also keeps its `error`.
 
 The runtime reports each server-side end as `test.session.end` with the reason, `goodbye`
 (`delivered`, `fallback` or `not_delivered`), `cancelled_wait` and `goodbye_seconds`, without
@@ -1224,7 +1240,8 @@ Only ended records include `endedAt`, `lengthSeconds`, `endReason` and one `outc
 The [lifecycle](architecture.md#conversation-records) determines the end reason. The first
 matching outcome wins:
 
-1. `error`: voice failure or lost client, restart, or the last text turn failed.
+1. `error`: voice failure or lost client, no model available (`service_unavailable`), restart, or
+   the last text turn failed.
 2. `tool_timeout`: a tool deadline or work timeout during a tool call, with no later answer.
 3. `advisor`: reserved for future human transfer; not produced today.
 4. `ended_at_routing`: the Routing agent chose Goodbye before a community answered; a forced

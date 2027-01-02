@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Allegro runtime conversation records",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "description": "HTTPS, management workload only. Content-free operational records can be dropped, truncated or expired; never an audit trail. All responses use Cache-Control: no-store. Unknown, malformed or repeated parameters return 400. No partial results. Times are UTC. Filters are exact and conjunctive, all origins by default. Latency of turns is returned only for `Prefer: turn-latency` (since 1.1.0). A runtime without a record store answers valid requests with 503 `records_off` (since 1.2.0). The voice that answered is returned only for `Prefer: call-voice` (since 1.3.0). Channel switching is a future minor version."
   },
   "security": [{"managementWorkload": []}],
@@ -245,7 +245,7 @@
           "truncated": {"type": "boolean"},
           "endedAt": {"$ref": "#/components/schemas/Time"},
           "lengthSeconds": {"type": "number", "minimum": 0},
-          "endReason": {"anyOf": [{"enum": ["stopped", "inactivity", "time_limit", "ended_by_server", "goodbye", "idle", "runtime_restart"]}, {"$ref": "#/components/schemas/Failure"}]},
+          "endReason": {"anyOf": [{"enum": ["stopped", "inactivity", "time_limit", "ended_by_server", "service_unavailable", "goodbye", "idle", "runtime_restart"]}, {"$ref": "#/components/schemas/Failure"}]},
           "outcome": {"$ref": "#/components/schemas/Outcome"}
         },
         "allOf": [

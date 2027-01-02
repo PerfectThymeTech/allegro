@@ -22,7 +22,7 @@ from caller_runtime.adapters.gpt_live import EVENT_LIMIT, GptLiveProtocol
 from caller_runtime.domain.conversation import UNCONFIRMED_PREFIX
 from caller_runtime.services.admission import AdmissionError
 from tests.contract import test_caller_voice_endpoint as simulated
-from tests.contract.test_voice_endpoint import authority_slots, refusal, wait_for
+from tests.contract.test_voice_endpoint import authority_slots, next_event, refusal, wait_for
 from tests.contract.test_voice_endpoint import endpoint as endpoint
 from tests.doubles import live_started
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
@@ -249,8 +249,7 @@ def test_two_refusals_end_the_start_and_free_the_slot(endpoint, refuse, short_pa
     refuse([refusal_event(), refusal_event("rate_limit_exceeded")])
     with endpoint.connect() as socket:
         socket.send_json(endpoint.message(1, actor="manager-twice"))
-        errors, _code = refusal(socket)
-    assert [error["code"] for error in errors] == ["upstream_unavailable"]
+        assert socket.receive_json()["code"] == "service_unavailable"
     assert len(endpoint.provider_sockets) == 2
     assert all(provider.closed for provider in endpoint.provider_sockets)
     (failure,) = log_entries(endpoint, "test.live.failure")
@@ -613,8 +612,7 @@ def test_a_call_that_breaks_after_it_began_opens_no_other_connection(
             await provider.events.put("{}")
 
         run(endpoint, lose)
-        errors, _code = refusal(socket)
-    assert errors
+        assert next_event(socket, "ended")["code"] == "service_unavailable"
     released(endpoint, failure="live_connection", unconfirmed=True)
     assert len(endpoint.provider_sockets) == refused + 1
 

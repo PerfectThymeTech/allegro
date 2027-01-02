@@ -446,19 +446,23 @@ class _Attempt:
         """Whether the service refused the start, or the connection broke before its answer."""
         if isinstance(error, (AdmissionError, PermissionError, TimeoutError)):
             return False
+        if self.sign_in_refused(error):
+            return False
         if self.answered:
             rejection = self.protocol.rejection or ""
-            return rejection not in SIGN_IN_REJECTIONS and (
-                rejection.startswith("provider_") or rejection == "live_provider_error"
-            )
+            return rejection.startswith("provider_") or rejection == "live_provider_error"
         if self.stage == "connect":
-            status = getattr(getattr(error, "response", None), "status_code", None)
-            return status not in {401, 403}
+            return True
         ended = getattr(error, "sent", None)
         return not (
             getattr(ended, "code", None) in INVALID_FRAME_CODES
             and getattr(error, "rcvd_then_sent", None) is not True
         )
+
+    def sign_in_refused(self, error: Exception) -> bool:
+        if self.answered:
+            return self.protocol.rejection in SIGN_IN_REJECTIONS
+        return getattr(getattr(error, "response", None), "status_code", None) in {401, 403}
 
     async def closed(self, *, within: float) -> bool:
         """Close the attempt's socket; False if that fails."""
@@ -523,6 +527,8 @@ class GptLiveAdapter:
         self._telemetry = telemetry
         self._sessions: dict[str, GptLiveSession] = {}
         self._failed_starts: list[AttemptIntent] = []
+        # Whether a start was sent and no voice model took it.
+        self.no_answer = False
         self._closed = False
         self._logger = logging.getLogger("caller-runtime.live.transport")
         self._logger.disabled = True
@@ -609,14 +615,19 @@ class GptLiveAdapter:
                             binding_hash=self._binding_hash(voice.deployment), replaces=intent
                         )
                     except AdmissionError:
+                        self.no_answer = False
                         raise failure from None
                     attempt = _Attempt(self._protocol(voice))
                     attempts.append(attempt)
         except AdmissionError as error:
+            self.no_answer = False
             raise PermissionError(error.code) from None
         except PermissionError:
+            self.no_answer = False
             raise
         except Exception as error:
+            if attempt.sign_in_refused(error):
+                self.no_answer = False
             # If a further attempt was never recorded, the one before is the reason.
             self._log_start("test.live.failure", attempt, attempt.failure or error)
             raise PermissionError("live_unavailable") from None
@@ -671,7 +682,7 @@ class GptLiveAdapter:
         attempt.stage = "connect"
 
         async def begin() -> LiveSocket:
-            attempt.dispatched = True
+            attempt.dispatched = self.no_answer = True
             socket = attempt.socket = await self._factory(
                 self._url,
                 token=token,
@@ -699,7 +710,7 @@ class GptLiveAdapter:
             return socket
 
         connected = await self.admission.perform(intent, begin, work=work)
-        attempt.stage = "bind"
+        attempt.stage, self.no_answer = "bind", False
         provider_id = protocol.provider_session_id
         if provider_id is None:
             raise ValueError("live_not_started")

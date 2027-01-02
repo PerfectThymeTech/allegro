@@ -324,6 +324,7 @@ class ConsoleSnapshot(TestMetadata):
             "inactivity",
             "time_limit",
             "ended_by_server",
+            "service_unavailable",
             "manager_busy",
             "unavailable",
             "permission_denied",

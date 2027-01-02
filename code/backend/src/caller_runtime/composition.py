@@ -722,6 +722,7 @@ class ConversationRuntime:
         controller: ConversationExecutor | None = None
         slot: TestSlot | None = None
         text: FoundryTextAdapter | None = None
+        live: GptLiveAdapter | None = None
         try:
             async with asyncio.timeout(remaining):
                 if self._configuration is None or not await self._configuration.refresh(
@@ -888,8 +889,11 @@ class ConversationRuntime:
                 self._schedule_unstarted(slot, text, failure=start_failure(error))
             if isinstance(error, asyncio.CancelledError):
                 raise
+            if isinstance(error, AdmissionError):
+                raise AdmissionError(error.code) from None
+            no_model = any(adapter is not None and adapter.no_answer for adapter in (text, live))
             raise AdmissionError(
-                error.code if isinstance(error, AdmissionError) else "test_runtime_unavailable"
+                "service_unavailable" if no_model else "test_runtime_unavailable"
             ) from None
         finally:
             if current_task is not None:

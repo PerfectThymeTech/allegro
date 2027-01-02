@@ -58,7 +58,10 @@ STOP_SECONDS: Final = 0.4
 LAST_TIME_SECONDS: Final = 1
 CLOSE_SECONDS: Final = 0.4
 # The start was refused only because the runtime is full, out of reach or busy with another call.
-FULL: Final = frozenset({"capacity_unavailable", "manager_busy", "upstream_unavailable"})
+# No model works for now, so a later try can succeed too.
+FULL: Final = frozenset(
+    {"capacity_unavailable", "manager_busy", "upstream_unavailable", "service_unavailable"}
+)
 
 
 # With these answers the runtime refuses the connection itself, so waiting doesn't help.
@@ -365,6 +368,8 @@ class CallerVoiceClient:
                     ready = parse_control(await socket.recv())  # type: ignore[arg-type]
                     if ready.get("type") == "error":
                         raise BackendRefusal(str(ready.get("code")), ready.get("reason"))
+                    if ready.get("type") == "ended" and ready.get("code") == "service_unavailable":
+                        raise BackendRefusal("service_unavailable", None)
                     invalid_time = partial(self._invalid_time, correlation)
                     side = Side(socket, ready, invalid_time if caller is None else None)
             except BackendRefusal as refusal:

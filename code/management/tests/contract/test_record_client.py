@@ -167,6 +167,8 @@ def test_the_voice_of_a_call_is_returned_and_checked():
         return asyncio.run(reader.detail("c1"))
 
     assert detail(voice="nuri") == RECORD | {"voice": "nuri"}
+    no_model = {"endReason": "service_unavailable"}
+    assert detail(**no_model) == RECORD | no_model
     text = {
         "channels": ["text"],
         "endReason": "idle",

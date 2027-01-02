@@ -140,7 +140,7 @@ release uncertain capacity after cancellation, transport failure or ambiguous 5x
 ## Conversation records
 
 [conversation-records.openapi.json](conversation-records.openapi.json) is the runtime-owned
-copy of the [approved 1.3.0 contract](../../specs/606-voice-per-language/contracts/conversation-records.openapi.json).
+copy of the [approved 1.4.0 contract](../../specs/740-model-failure-fallback/contracts/conversation-records.openapi.json).
 It defines four HTTPS reads under `GET /v1/conversation-records`: the collection,
 `/{id}`, `/aggregates` and `/live`. Publishing the contract does not enable the routes.
 Management's server uses the same workload identity as `GET /v1/status`, never a

@@ -74,6 +74,7 @@ EndReason = (
         "inactivity",
         "time_limit",
         "ended_by_server",
+        "service_unavailable",
         "goodbye",
         "idle",
         "runtime_restart",

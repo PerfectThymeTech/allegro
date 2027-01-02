@@ -15,6 +15,8 @@ from tests.contract.test_voice_endpoint import (
     authority_slots,
     greeting_events,
     next_event,
+    provider_event,
+    refusal,
     wait_for,
 )
 from tests.contract.test_voice_endpoint import endpoint as endpoint
@@ -26,9 +28,19 @@ from tests.integration.test_live_second_attempt import refuse as refuse
 from tests.integration.test_live_second_attempt_limits import JumpingClock, never
 from tests.integration.test_live_second_attempt_limits import short_pause as short_pause
 from tests.integration.test_live_second_attempt_limits import voice_start as voice_start
-from tests.integration.test_slot_release_failures import starts_again
+from tests.integration.test_slot_release_failures import released, starts_again
 from tests.integration.test_text_models import FAST, MODES, STRONG
 from tests.integration.test_text_models import talk as talk
+from tests.integration.test_voice_session_end import (
+    caller_says,
+    end_events,
+    forwarded,
+    outcome,
+    said,
+    settle,
+    speak,
+    start,
+)
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
 from tests.unit.test_admission import live_case as live_case
@@ -388,4 +400,192 @@ async def test_a_tool_that_ran_does_not_run_again(talk, faults):
     await talk.ask("Synthetic beta request")
     assert faults["asked"] == [STRONG, STRONG, FAST] and answers(talk) == 1
     assert handovers[1] == handovers[2]
+    await talk.end()
+
+
+def ended_at_the_start(socket):
+    """The only message of a start that no model answered, and how the connection closed."""
+    message = socket.receive_json()
+    with pytest.raises(WebSocketDisconnect) as closed:
+        socket.receive_json()
+    assert (closed.value.code, closed.value.reason) == (1000, "service_unavailable")
+    return message
+
+
+NO_MODEL_AT_THE_START = {
+    "type": "ended",
+    "code": "service_unavailable",
+    "cleanupStatus": "pending",
+}
+
+
+@pytest.fixture
+def no_text_model(endpoint, monkeypatch):
+    """Let every text request of the composed runtime fail; the number of requests."""
+    asked = []
+
+    async def refused(request):
+        asked.append(json.loads(request.content))
+        return httpx2.Response(503, json={"error": {"message": PRIVATE}})
+
+    def begin():
+        monkeypatch.setattr(endpoint.runtime._text_transport, "handler", refused)
+        for controller in endpoint.runtime._sessions.values():
+            monkeypatch.setattr(controller.text_adapter._transport, "handler", refused)
+        return asked
+
+    return begin
+
+
+def test_a_start_without_a_working_voice_ends_with_service_unavailable(
+    endpoint, refuse, short_pause
+):
+    refuse([refusal_event()] * 3)
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1, actor="manager-none"))
+        assert ended_at_the_start(socket) == NO_MODEL_AT_THE_START
+    assert len(endpoint.provider_sockets) == 3
+    released(endpoint, failure="live_start", unconfirmed=True)
+    starts_again(endpoint, 2, "manager-none")
+
+
+def test_a_start_without_a_working_text_model_ends_with_service_unavailable(
+    endpoint, no_text_model
+):
+    endpoint.controls["prepare"] = False
+    asked = no_text_model()
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1, actor="manager-none"))
+        assert ended_at_the_start(socket) == NO_MODEL_AT_THE_START
+    assert asked and not endpoint.provider_sockets
+    wait_for(lambda: not authority_slots(endpoint), timeout=10)
+
+
+def test_a_voice_that_never_answers_ends_with_service_unavailable(endpoint, monkeypatch):
+    from caller_runtime.adapters.gpt_live import GptLiveAdapter
+
+    async def silent(self, slot, attempt, intent, **options):
+        # What a connection that never answers leaves behind when the time of the start is over.
+        attempt.dispatched = self.no_answer = True
+        raise TimeoutError
+
+    monkeypatch.setattr(GptLiveAdapter, "_send", silent)
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1))
+        assert ended_at_the_start(socket) == NO_MODEL_AT_THE_START
+
+
+@pytest.mark.parametrize("fault", ["sign_in", "configuration"])
+def test_a_start_that_fails_for_another_reason_keeps_its_code(endpoint, refuse, monkeypatch, fault):
+    if fault == "sign_in":
+        refuse([refusal_event("invalid_api_key")])
+    else:
+
+        async def unreachable(**options):
+            return False
+
+        monkeypatch.setattr(endpoint.runtime._configuration, "refresh", unreachable)
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1))
+        errors, _code = refusal(socket)
+    assert [error["code"] for error in errors] == ["upstream_unavailable"]
+
+
+def delegate_words(endpoint, browser, number, text):
+    browser.capture()
+    wait_for(lambda: forwarded(endpoint.provider_sockets[-1]) == number)
+    caller_says(endpoint, text, end_ms=number * 20)
+    provider_event(
+        endpoint,
+        {
+            "type": "session.delegation.created",
+            "delegation": {
+                "id": f"delegation_{number}",
+                "type": "delegation",
+                "target": "client",
+            },
+            "offset_ms": number * 20 + 5,
+        },
+    )
+
+
+@pytest.mark.parametrize("spoken", [True, False])
+def test_two_requests_without_an_answer_end_the_call_with_the_fixed_sentence(
+    endpoint, no_text_model, monkeypatch, spoken
+):
+    from caller_runtime.services import conversation, session_end
+
+    if not spoken:
+        # The slot allows 15 s for the goodbye; the voice stays silent for all of it.
+        monkeypatch.setattr(session_end, "CLOSE_BY_MARGIN_SECONDS", 14.0)
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        settle(endpoint)
+        no_text_model()
+        delegate_words(endpoint, browser, 1, "Synthetic first request")
+        line = conversation.WORK_FAILED_LINE
+        wait_for(lambda: line in str(provider.sent), timeout=10)
+        # One failed request doesn't end the call.
+        assert browser.until_ended()[-1]["cleanupStatus"] == "active"
+        assert not said(provider, session_end.NO_MODEL_GOODBYE)
+        assert authority_slots(endpoint)[0].closing is None
+        delegate_words(endpoint, browser, 2, "Synthetic second request")
+        wait_for(lambda: said(provider, session_end.NO_MODEL_GOODBYE), timeout=10)
+        if spoken:
+            speak(endpoint, "I'm sorry, I can't help right now. Please try again later.")
+        events = browser.until_ended()
+    assert (events[-1]["type"], events[-1]["code"]) == ("ended", "service_unavailable")
+    assert "goodbye_requests" not in endpoint.controls
+    [end] = end_events(endpoint)
+    heard = ("success", "other", "fallback") if spoken else ("failure", "other", "not_delivered")
+    assert outcome(end) == (*heard, "false")
+    wait_for(lambda: not authority_slots(endpoint), timeout=10)
+
+
+def test_a_broken_voice_ends_the_call_and_the_next_one_finds_a_free_place(endpoint):
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket, actor="manager-broken")
+        settle(endpoint)
+
+        async def broken():
+            async def lost():
+                raise ConnectionResetError("synthetic connection lost")
+
+            provider.recv = lost
+            await provider.events.put("{}")
+
+        endpoint.client.portal.call(broken)
+        events = browser.until_ended()
+        with pytest.raises(WebSocketDisconnect) as closed:
+            socket.receive_json()
+    ended = events[-1]
+    assert (ended["type"], ended["code"]) == ("ended", "service_unavailable")
+    assert not [event for event in events if event["type"] == "error"]
+    assert (closed.value.code, closed.value.reason) == (1000, "service_unavailable")
+    assert [entry["error_code"] for entry in log_entries(endpoint, "test.session.failure")] == [
+        "live_unavailable"
+    ]
+    released(endpoint, failure="live_connection")
+    starts_again(endpoint, 2, "manager-broken")
+
+
+@pytest.mark.anyio
+@pytest.mark.usefixtures("answers_are_spoken")
+async def test_only_requests_in_a_row_that_no_model_answered_count(talk, faults, monkeypatch):
+    await talk.start("speech")
+    faults[STRONG] = faults[FAST] = 503
+    await talk.ask("Synthetic beta request")
+    assert (talk.controller.unanswered, talk.controller.no_model) == (1, False)
+    del faults[STRONG], faults[FAST]
+    await talk.ask("Synthetic beta request")
+    assert talk.controller.unanswered == 0
+    # A sign-in that both models refuse isn't a model that fails.
+    faults[STRONG] = faults[FAST] = 401
+    await talk.ask("Synthetic beta request")
+    await talk.ask("Synthetic beta request")
+    assert (talk.controller.unanswered, talk.controller.no_model) == (0, False)
+    faults[STRONG] = faults[FAST] = 503
+    await talk.ask("Synthetic beta request")
+    await talk.ask("Synthetic beta request")
+    assert talk.controller.no_model
     await talk.end()

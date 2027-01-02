@@ -377,6 +377,9 @@ class ConversationExecutor:
         self._closing_started = False
         # A voice conversation reached its size limit: the service ends it with a goodbye (R9).
         self.context_limit = False
+        # Requests in a row that no text model answered; the second one ends a call (feature 740).
+        self.unanswered = 0
+        self.no_model = False
         # What the close settled without the provider's confirmation (FR-016).
         self._unconfirmed: set[str] = set()
         # Open voice waits by task id, their remark runners, and the call's rotation of cues (R10).
@@ -2595,11 +2598,13 @@ class ConversationExecutor:
             failed_here = False
             ending = False
             executed = False
+            self.text_adapter.no_answer = False
             if self.policy.observer:
                 self.policy.observer.facts(working=True, last_answer=False, tool_timeout=False)
             try:
                 await self._execute(item, emit)
                 executed = True
+                self.unanswered = 0
             except Exception as error:
                 code = (
                     error.args[0]
@@ -2625,6 +2630,9 @@ class ConversationExecutor:
                 if self._closing_started:
                     # Cancelled by the goodbye (R9): it ends quietly, the session goes on.
                     ending = False
+                elif self.text_adapter.no_answer:
+                    self.unanswered += 1
+                    self.no_model = self.policy.slot.mode == "speech" and self.unanswered > 1
                 if ending:
                     self._failed = True
                 failed_here = True
@@ -2642,7 +2650,7 @@ class ConversationExecutor:
                 ):
                     # The voice endpoint closes the call with this reason.
                     raise AdmissionError("session_expired") from None
-                if self._closing_started or self.context_limit:
+                if self._closing_started or self.context_limit or self.no_model:
                     return True
                 await self._work_error(
                     emit,

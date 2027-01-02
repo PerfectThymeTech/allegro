@@ -1970,6 +1970,11 @@ goodbye included, and adds a status row that says why it ended:
 | `inactivity` | The call ended because there was no response. |
 | `time_limit` | The call reached its time limit and ended. |
 | `ended_by_server` | The call was ended by the service. |
+| `service_unavailable` | The conversation ended because no model was available. |
+
+If no model works at the start, this end comes before the call is ready. The relay then closes the
+connection with code 1000 and the reason `service_unavailable`, and the page shows the same row.
+A simulated call waits and tries again.
 
 The conversation stays until the next start or a mode change. A test that failed shows its error
 and "You can start a new test in a few seconds.", because the runtime frees a failed test's slot

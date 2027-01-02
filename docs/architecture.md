@@ -1029,14 +1029,15 @@ sign-in expiry, or the conversation size limit)
 moves to `closing`: the open wait's remarks stop, caller audio is no longer forwarded, the Goodbye
 agent writes a short goodbye within 5 seconds (or a fixed guidance stands in), GPT-Live says it, and
 the session closes normally by `closeBy` with `ended` `inactivity`, `time_limit` or
-`ended_by_server`. Details are in [conversation endpoints](conversation-endpoints.md#server-side-end)
+`ended_by_server`. If two requests in a row get no answer from a text model, the call ends the same
+way with a fixed sentence and `service_unavailable`. Details are in [conversation endpoints](conversation-endpoints.md#server-side-end)
 and [scaling](runbooks/scaling.md#slot-release-after-a-failure).
 
 ```mermaid
 stateDiagram-v2
     [*] --> active: admission
     active --> active: idle limit, the caller is asked or has a requested moment
-    active --> closing: next idle limit without a word, time limit, sign-in expiry or size limit
+    active --> closing: next idle limit without a word, time limit, sign-in expiry, size limit or no text model
     closing --> released: goodbye delivered or closeBy, verified close
     active --> released: Stop, verified close
     active --> fenced: failure (browser, GPT-Live, model, store)
@@ -1260,7 +1261,7 @@ stateDiagram-v2
     Idle --> Running: later text turn
     Restart --> Running: later text turn only
     Running --> Closed: text goodbye
-    Running --> Closed: voice stopped, inactivity, time_limit or ended_by_server
+    Running --> Closed: voice stopped, inactivity, time_limit, ended_by_server or service_unavailable
     Running --> Closed: voice lost_client or public error
     Closed --> [*]
 ```

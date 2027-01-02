@@ -26,6 +26,7 @@ SERVER_END_ROWS = {
     "inactivity": "The call ended because there was no response.",
     "time_limit": "The call reached its time limit and ended.",
     "ended_by_server": "The call was ended by the service.",
+    "service_unavailable": "The conversation ended because no model was available.",
 }
 
 
