@@ -1,13 +1,13 @@
 ---
 feature: 713-caller-asks-moment
 issue: 713
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -55,3 +55,6 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q6 (F2, LOW): words that the caller begins after Allegro started to speak over them are a new turn, because the definition in the answer to Q1 says so
 - 2027-01-02 — agent decision Q7 (F3, LOW): T002 also names several answers of the voice in its unit table, because the spec has this edge case and no task covered it
 - 2027-01-02 — analyze pass 1: three LOW findings, all settled as agent decisions Q5 to Q7. F2 is a gap in the pushed spec, which did not say what happens when Allegro speaks over the caller
+- 2027-01-02 — analyze pass 2: no findings. The phrases of the plan and the rules for a turn also gave the expected results in the trial copy
+- 2027-01-02 — analyze passed after 2 pass(es); waiting for approval
+- 2027-01-02 — approval requested as Q8 in presentation M713B
