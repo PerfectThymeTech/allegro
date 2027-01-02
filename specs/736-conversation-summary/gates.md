@@ -1,8 +1,8 @@
 ---
 feature: 736-conversation-summary
 issue: 736
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2027-01-02 — agent decision (visual): one more column and one card in the existing page, no new page or control, and one diagram in the documentation — the issue names exactly these two places
+- 2027-01-02 — clarify round 1: 6 question(s) posted
