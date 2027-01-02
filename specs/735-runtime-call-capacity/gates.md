@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 1
 converge_gap_passes: 1
@@ -99,3 +99,4 @@ as a person's answer or approval.
 - 2027-01-02 — paused in converge after pass 0: session time budget
 - 2027-01-02 — resumed: converge pass 1. Scope recheck: the issue, the approval, the spec, the plan and the approved tasks are unchanged, and the full diff stays inside them. Main has no conflict and no changed agent rules, so it is not merged
 - 2027-01-02 — converge pass 1 on head 06c460c2: everything compared, next is repair. No wrong behavior found, and the quick check and the tests of the command pass. Three gaps, all MEDIUM, are missing tests: in a copy where the stand-ins for the models answered at once, the limit of the processor was gone, the slower options were ignored and waiting sound was left out, all 51 tests of the command still passed. Tasks T009 (FR-006), T010 (FR-007) and T011 (FR-004)
+- 2027-01-02 — T009, T010 and T011 done: the nine new test cases failed in the copy with the broken behaviors and pass on the real command, which is unchanged. The lint check first found a missing note in the new test of T011, fixed in 17e78c53. Then the quick check passed with 1712 tests and 12 skipped, and the 60 tests of the command and its report passed in 44 seconds together. The docs check passed with 1,788 documents and 178 diagrams
