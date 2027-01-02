@@ -70,3 +70,4 @@ as a person's answer or approval.
 - 2027-01-02 — the documentation check passed on the design that approval is asked for
 - 2027-01-02 — analyze passed after 2 pass(es); waiting for approval
 - 2027-01-02 — approval question Q15 posted; it names the 611 lines and every agent decision
+- 2027-01-02 — approval question without a presentation ID, as the template asks; the answer is a plain approve comment

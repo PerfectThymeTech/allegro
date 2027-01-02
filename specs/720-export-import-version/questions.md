@@ -3,7 +3,6 @@ feature: 720-export-import-version
 gate: analyze
 round: 2
 status: open
-presentation_id: P720-2
 ---
 
 # Implementation approval
@@ -55,16 +54,10 @@ Approval doesn't authorize a merge.
 
 | Option | Description |
 | --- | --- |
-| A | Approve: comment `@copilot P720-2 Q15: A` on the pull request. |
-| B | Request changes: comment `@copilot P720-2 Q15: B` and describe them, or name the agent decision to overturn. |
+| A | Approve: comment `@copilot approve` on the pull request. |
+| B | Request changes: comment `@copilot Q15: B` and describe them, or name the agent decision to overturn. |
 
 Earlier round: Q1 to Q5 were answered in
 [this comment](https://github.com/PerfectThymeTech/allegro/pull/726#issuecomment-8302775848).
 The published questions are in
 [this version](https://github.com/PerfectThymeTech/allegro/blob/8a511aa3b1904a330dc8c6e949e64b4c711ef50b/specs/720-export-import-version/questions.md).
-
-## Presentation record
-
-```json
-{"gate": "analyze", "revision": "commit:30c39fde2e8a145e85a4f812cc6f811034a971ea", "presentation_id": "P720-2", "ready_ids": ["Q15"], "prior_ids": ["P720-C1"]}
-```
