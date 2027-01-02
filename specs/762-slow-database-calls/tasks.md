@@ -40,7 +40,7 @@ ledger, not here. "Quick check" means
 
 ## Phase 4: The maintained documents
 
-- [ ] T006 Describe the new rules (FR-010) in `docs/architecture.md`, `docs/conversation-endpoints.md` and `docs/runbooks/scaling.md`
+- [X] T006 Describe the new rules (FR-010) in `docs/architecture.md`, `docs/conversation-endpoints.md` and `docs/runbooks/scaling.md`
   State that sound doesn't wait while a confirmed state under 5 seconds is known, when a refusal ends a call, that the silence clock is written at most every 2 seconds next to the conversation, that a failed write of it doesn't end the call, and that the changes of one copy run one after the other. Remove the wait of 0.3 seconds. Don't edit the directories of other features.
   Check: no page in `docs/` says that sound waits for the store for 0.3 seconds, and `uv run --project code/tools --locked python code/tools/scripts/verify_docs.py` passes; it needs Chromium from `ci.py frontend`, otherwise Project checks runs it.
 
