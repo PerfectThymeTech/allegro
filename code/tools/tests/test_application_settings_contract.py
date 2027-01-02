@@ -161,6 +161,7 @@ def test_runtime_names_match_in_the_contract_terraform_and_application() -> None
         "CALLER_RECORDS_ENABLED",
         "CALLER_RECORD_PRODUCTION_TTL_SECONDS",
         "CALLER_RECORD_TEST_TTL_SECONDS",
+        "CALLER_SUMMARIES_ENABLED",
     }
     expected |= records | RECORDING_STORE | {RECORDING_FLAG, AUDIO_DEPLOYMENT} | VOICE_MODEL
     expected.add(TEXT_FAST_DEPLOYMENT)
@@ -169,6 +170,13 @@ def test_runtime_names_match_in_the_contract_terraform_and_application() -> None
     assert terraform_names("runtime_app") == expected
     runtime = application_names(ROOT / "code/backend/src/caller_runtime/settings.py")
     assert runtime == expected
+
+
+def test_no_environment_switches_summaries_on() -> None:
+    files = sorted((ROOT / "code/infra/environments").rglob("*.tfvars.json"))
+    assert files
+    for file in files:
+        assert "summaries_enabled" not in file.read_text(encoding="utf-8"), file.name
 
 
 def test_management_names_match_in_the_contract_terraform_and_application() -> None:

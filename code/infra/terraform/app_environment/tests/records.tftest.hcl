@@ -137,6 +137,45 @@ run "switched_on_again" {
   }
 }
 
+run "summaries_off_by_default" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      application = merge(var.app_environment.application, { records_enabled = true })
+      data_store  = merge(var.app_environment.data_store, { records_storage_enabled = true })
+    })
+  }
+  assert {
+    condition     = module.runtime_app.settings["CALLER_SUMMARIES_ENABLED"] == "false"
+    error_message = "Summaries must be off unless the environment file switches them on."
+  }
+}
+
+run "summaries_on" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      application = merge(var.app_environment.application, { records_enabled = true, summaries_enabled = true })
+      data_store  = merge(var.app_environment.data_store, { records_storage_enabled = true })
+    })
+  }
+  assert {
+    condition     = module.runtime_app.settings["CALLER_SUMMARIES_ENABLED"] == "true" && !contains(keys(module.management_app.settings), "CALLER_SUMMARIES_ENABLED")
+    error_message = "Only the runtime gets the setting of the summaries."
+  }
+}
+
+run "summaries_without_records" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      application = merge(var.app_environment.application, { records_enabled = false, summaries_enabled = true })
+      data_store  = merge(var.app_environment.data_store, { records_storage_enabled = true })
+    })
+  }
+  expect_failures = [var.app_environment]
+}
+
 run "longest_times" {
   command = plan
   variables {

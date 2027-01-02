@@ -79,7 +79,8 @@ RUNTIME_SETTINGS = (
     "CALLER_LIVE_REGION CALLER_LIVE_VOICE CALLER_APPROVED_HOSTS CALLER_MAX_INPUT_TOKENS "
     "CALLER_MAX_OUTPUT_TOKENS CALLER_AVAILABLE_LIVE_SESSIONS CALLER_MANAGER_ISSUER "
     "CALLER_MANAGER_AUDIENCE CALLER_PERMIT_VERIFICATION_KEYS CALLER_MAX_CLOCK_SKEW_SECONDS "
-    "CALLER_TENANT_ID CALLER_WORKLOAD_AUDIENCE CALLER_WORKLOAD_ROLE CALLER_WORKLOAD_PRINCIPAL_ID"
+    "CALLER_TENANT_ID CALLER_WORKLOAD_AUDIENCE CALLER_WORKLOAD_ROLE CALLER_WORKLOAD_PRINCIPAL_ID "
+    "CALLER_SUMMARIES_ENABLED"
 ).split()
 MANAGEMENT_SETTINGS = (
     "CALLER_MODE AZURE_CLIENT_ID CALLER_REVIEW_REFERENCE CALLER_REVIEWED_FINGERPRINT "
@@ -251,13 +252,16 @@ def settings_complete(context: Context) -> Check:
     application = environment.get("application", {})
     enabled = application.get("records_enabled")
     enabled = False if enabled is None else enabled
+    summaries = application.get("summaries_enabled")
+    summaries = False if summaries is None else summaries
     storage = environment.get("data_store", {}).get("records_storage_enabled")
     storage = False if storage is None else storage
     production_ttl = application.get("record_production_ttl", 7776000)
     test_ttl = application.get("record_test_ttl", 2592000)
     if (
-        any(type(value) is not bool for value in (enabled, storage))
+        any(type(value) is not bool for value in (enabled, storage, summaries))
         or (enabled and not storage)
+        or (summaries and not enabled)
         or (storage and context.environment != "int")
         or any(
             type(ttl) is not int or not 1 <= ttl <= longest
@@ -267,6 +271,7 @@ def settings_complete(context: Context) -> Check:
         return failed("settings-complete", "runtime", "invalid conversation record settings")
     metadata = {
         "CALLER_RECORDS_ENABLED": str(enabled).lower(),
+        "CALLER_SUMMARIES_ENABLED": str(summaries).lower(),
         "CALLER_RECORD_PRODUCTION_TTL_SECONDS": str(production_ttl),
         "CALLER_RECORD_TEST_TTL_SECONDS": str(test_ttl),
     }

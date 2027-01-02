@@ -188,6 +188,7 @@ def good_world(module):
         "CALLER_RECORDS_ENABLED": "false",
         "CALLER_RECORD_PRODUCTION_TTL_SECONDS": "7776000",
         "CALLER_RECORD_TEST_TTL_SECONDS": "2592000",
+        "CALLER_SUMMARIES_ENABLED": "false",
     }
     for setting in world[RUNTIME_ID]["properties"]["template"]["containers"][0]["env"]:
         if setting["name"] in defaults:
@@ -448,6 +449,37 @@ def test_record_values_need_storage_and_int(case, environment, storage, recordin
     assert check.status == status
     if status == "fail":
         assert check.detail == "invalid conversation record settings"
+
+
+@pytest.mark.parametrize(
+    ("records", "summaries", "deployed", "status"),
+    [
+        (True, True, "true", "pass"),
+        (True, None, "false", "pass"),
+        (False, False, "false", "pass"),
+        (True, True, "false", "fail"),
+        (True, False, "true", "fail"),
+        (False, True, "true", "fail"),
+        (True, SENTINEL, "false", "fail"),
+        (True, 1, "true", "fail"),
+    ],
+)
+def test_summaries_need_records_and_the_reviewed_value(case, records, summaries, deployed, status):
+    module, world, _, build = case
+    context = build()
+    context.files["app_environment"]["data_store"] = {"records_storage_enabled": True}
+    context.files["app_environment"]["application"] = {
+        "records_enabled": records,
+        "summaries_enabled": summaries,
+    }
+    values = {
+        "CALLER_RECORDS_ENABLED": str(records).lower(),
+        "CALLER_SUMMARIES_ENABLED": deployed,
+    }
+    for item in world[RUNTIME_ID]["properties"]["template"]["containers"][0]["env"]:
+        item["value"] = values.get(item["name"], item.get("value"))
+    check = module.settings_complete(context)
+    assert check.status == status and SENTINEL not in check.detail
 
 
 def test_recording_bindings_are_checked_even_while_capture_is_off(case):

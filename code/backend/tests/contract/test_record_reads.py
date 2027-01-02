@@ -130,6 +130,32 @@ def test_disabled_reads_preserve_auth_without_store_or_record_telemetry(
         telemetry.close()
 
 
+@pytest.mark.parametrize("on", [None, False, True])
+def test_the_application_sends_a_stored_summary_only_while_switched_on(
+    reviewed_runtime_options, signed_test_permit, on
+):
+    store = RecordStore(deletion_delay=60)
+    replica, now = store.replica("reader"), store.clock.utc_now
+    ended = Record.start(
+        id="c1", channel="text", at=now(), revision=Revision(id="r1", number=1), entry_agent_id="a"
+    ).finish(now(), "goodbye", Facts())
+    repository = RecordRepository(container=replica, utc_now=now)
+    asyncio.run(
+        repository.save(ended.model_copy(update={"summary": SUMMARY}), mutation_id="a" * 32)
+    )
+    options = {"records_enabled": True} | ({} if on is None else {"summaries_enabled": on})
+    composed = runtime(reviewed_runtime_options | options, signed_test_permit[0])
+    composed._workload_identity = Workload()
+    composed._utc_now = now
+    composed._container_factory = AsyncMock(return_value=replica)
+    app = FastAPI()
+    app.include_router(composed.router())
+    with TestClient(app, base_url="https://runtime.fixture.example") as client:
+        answer = client.get(BASE + "/c1", headers=AUTH | {"Prefer": "conversation-summary"})
+    assert answer.status_code == 200
+    assert ("summary" in answer.json()) is bool(on) and ("Late invoice" in answer.text) is bool(on)
+
+
 @pytest.mark.parametrize("path", [BASE, BASE + "/invalid.id"])
 def test_auth_precedes_parsing_and_store_access(endpoint, path):
     client, _, factory = endpoint

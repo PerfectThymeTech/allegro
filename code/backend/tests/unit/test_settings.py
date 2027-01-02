@@ -13,6 +13,7 @@ def test_local_defaults_and_startup_only_settings() -> None:
     assert settings.agents_sdk_tracing_enabled is False
     assert settings.realtime_tracing_enabled is False
     assert settings.trace_destination == "memory"
+    assert settings.summaries_enabled == "false"
     with pytest.raises(ValidationError):
         settings.mode = "live"
 

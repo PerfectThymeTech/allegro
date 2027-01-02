@@ -53,6 +53,7 @@ module "runtime_app" {
     CALLER_TEXT_HISTORY_TTL_SECONDS = tostring(var.app_environment.application.text_history_ttl)
 
     CALLER_RECORDS_ENABLED               = tostring(var.app_environment.application.records_enabled)
+    CALLER_SUMMARIES_ENABLED             = tostring(var.app_environment.application.summaries_enabled)
     CALLER_RECORD_PRODUCTION_TTL_SECONDS = tostring(var.app_environment.application.record_production_ttl)
     CALLER_RECORD_TEST_TTL_SECONDS       = tostring(var.app_environment.application.record_test_ttl)
 

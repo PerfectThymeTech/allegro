@@ -50,6 +50,7 @@ def complete() -> dict[str, str]:
 
 TUNING = (
     "CALLER_RECORDS_ENABLED",
+    "CALLER_SUMMARIES_ENABLED",
     "CALLER_RECORD_PRODUCTION_TTL_SECONDS",
     "CALLER_RECORD_TEST_TTL_SECONDS",
     "CALLER_TRANSCRIPTION_WAIT_SECONDS",
@@ -141,6 +142,28 @@ def test_invalid_record_switch_rejects_only_metadata(monkeypatch, caplog, switch
     assert "record_settings_invalid" in caplog.text and SENTINEL not in caplog.text
     with pytest.raises(StartupError, match="settings_invalid"):
         load(monkeypatch, values | {"CALLER_TEXT_HISTORY_TTL_SECONDS": "0"}).live()
+
+
+@pytest.mark.parametrize("records", ["true", "false"])
+@pytest.mark.parametrize("switch", [None, "false", "true", "TRUE", "", SENTINEL])
+def test_summaries_are_on_only_by_their_own_value_and_with_records(
+    monkeypatch, caplog, switch, records
+):
+    from caller_runtime.live import runtime_options
+
+    values = complete() | {"CALLER_RECORDS_ENABLED": records}
+    if switch is not None:
+        values["CALLER_SUMMARIES_ENABLED"] = switch
+    options = runtime_options(load(monkeypatch, values).live())
+    assert options.records_enabled is (records == "true")
+    assert options.summaries_enabled is (switch == records == "true")
+    refused = switch not in (None, "false") and not options.summaries_enabled
+    assert caplog.messages == ["summary_settings_invalid"] * refused
+
+
+def test_summaries_stay_off_with_invalid_record_settings(monkeypatch):
+    values = complete() | {"CALLER_RECORDS_ENABLED": "maybe", "CALLER_SUMMARIES_ENABLED": "true"}
+    assert not load(monkeypatch, values).live().summaries_enabled
 
 
 @pytest.mark.parametrize("deployment", ["gpt-6.2-sol", "gpt-6.1-sol"])

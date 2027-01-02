@@ -69,6 +69,7 @@ class LiveSettings:
     cosmos_database: str
     text_history_ttl_seconds: int
     records_enabled: bool
+    summaries_enabled: bool
     record_production_ttl_seconds: int
     record_test_ttl_seconds: int
     management_endpoint: str
@@ -233,6 +234,7 @@ class Settings(BaseSettings):
     cosmos_database: str | None = None
     text_history_ttl_seconds: str | None = None
     records_enabled: str = "false"
+    summaries_enabled: str = "false"
     record_production_ttl_seconds: str = str(RECORD_PRODUCTION_TTL)
     record_test_ttl_seconds: str = str(RECORD_TEST_TTL)
     management_endpoint: str | None = None
@@ -286,6 +288,12 @@ class Settings(BaseSettings):
             logging.getLogger(__name__).warning("record_settings_invalid")
             return False, RECORD_PRODUCTION_TTL, RECORD_TEST_TTL
 
+    def _summaries(self, records: bool) -> bool:
+        if self.summaries_enabled == "false" or (records and self.summaries_enabled == "true"):
+            return self.summaries_enabled == "true"
+        logging.getLogger(__name__).warning("summary_settings_invalid")
+        return False
+
     def live(self) -> LiveSettings:
         """Validate every live setting; raises `StartupError` with one fixed reason code."""
         client = _match(GUID, self.azure_client_id)
@@ -331,6 +339,7 @@ class Settings(BaseSettings):
             cosmos_database=_match(DATABASE, self.cosmos_database),
             text_history_ttl_seconds=_number(self.text_history_ttl_seconds, 1, 2_592_000),
             records_enabled=records,
+            summaries_enabled=self._summaries(records),
             record_production_ttl_seconds=production_ttl,
             record_test_ttl_seconds=test_ttl,
             management_endpoint=_match(ORIGIN, self.management_endpoint),
