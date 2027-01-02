@@ -11,6 +11,7 @@ from tests.browser.test_frame import DISPLAY, signed_in
 from tests.browser.test_releases import check_axe
 from tests.browser.test_status_page import fixture_call
 from tests.browser.test_theme import expect_theme, tab_to
+from tests.conversation_records import SUMMARY
 
 pytestmark = pytest.mark.browser
 
@@ -222,6 +223,84 @@ def test_a_click_shows_the_order_of_events_beside_the_table(browser: Browser, ho
         context.close()
 
 
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_an_editor_reads_the_summary_above_the_timeline(browser: Browser, host, theme):
+    context, page = signed_in(browser, host, target=PATH)
+    try:
+        page.emulate_media(color_scheme=theme)
+        expect_theme(page, theme)
+        expect(page.get_by_text("if summaries are on, a short summary")).to_be_visible()
+        rows(page).nth(1).click()
+        expect(panel(page).get_by_role("heading")).to_have_text(["Summary", "Conversation"])
+        labels = ["Reason", "Result", "Next step", "Open question", "Mood at the end"]
+        expect(panel(page).get_by_role("term")).to_have_text(labels)
+        # Markup in an answer stays text.
+        result = "The <b>second</b> charge is refunded."
+        values = [SUMMARY["reason"], result, SUMMARY["nextStep"], SUMMARY["openQuestion"], "Bad"]
+        expect(panel(page).get_by_role("definition")).to_have_text(values)
+        expect(panel(page).locator("b")).to_have_count(0)
+        text = panel(page).inner_text()
+        note = "Written by a model. It can be wrong."
+        order = [text.index(part) for part in ("Summary", *labels, note, "Started")]
+        assert order == sorted(order)
+        check_axe(page)
+
+        page.set_viewport_size({"width": 320, "height": 800})
+        expect(panel(page).get_by_text(note)).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth") <= 320
+        page.set_viewport_size({"width": 1400, "height": 700})
+        rows(page).nth(2).click()
+        expect(panel(page).get_by_text("No summary", exact=True)).to_be_visible()
+        expect(panel(page).get_by_text(note)).to_have_count(0)
+        expect(panel(page).get_by_role("definition")).to_have_count(0)
+    finally:
+        context.close()
+
+
+def test_an_editor_reads_down_the_reasons(browser: Browser, host):
+    context, page = signed_in(browser, host, target=PATH)
+    headings = page.get_by_role("grid", name="Conversations").get_by_role("columnheader")
+    try:
+        expect(headings.nth(0)).to_contain_text("Started")
+        expect(headings.nth(1)).to_have_text("Reason")
+        expect(headings.nth(2)).to_have_text("Channel")
+        reasons = rows(page).locator("td:nth-child(2)")
+        expect(reasons.nth(1)).to_have_text(SUMMARY["reason"])
+        expect(reasons.nth(2)).to_have_text("No summary")
+        page.set_viewport_size({"width": 320, "height": 800})
+        assert page.evaluate("document.documentElement.scrollWidth") <= 320
+        # The words of a reason stay whole; the table scrolls instead.
+        assert reasons.nth(1).bounding_box()["width"] >= 120
+    finally:
+        context.close()
+
+
+def test_a_long_panel_stays_within_reach_beside_the_table(browser: Browser, host):
+    context, page = signed_in(browser, host, target=PATH)
+    try:
+        page.set_viewport_size({"width": 1400, "height": 600})
+        rows(page).nth(1).click()
+        expect(panel(page).get_by_role("heading", name="Summary")).to_be_visible()
+        copy = panel(page).get_by_role("button", name="Copy id")
+        copy.focus()
+        expect(copy).to_be_in_viewport()
+    finally:
+        context.close()
+
+
+def test_a_tester_sees_neither_a_summary_nor_that_there_could_be_one(browser: Browser, host):
+    context, page = signed_in(browser, host, roles="tester", target=PATH)
+    try:
+        rows(page).nth(1).click()
+        expect(panel(page).get_by_role("heading")).to_have_text(["Conversation"])
+        expect(page.get_by_text("Events, timings and outcomes only.")).to_be_visible()
+        expect(page.get_by_role("columnheader", name="Reason")).to_have_count(0)
+        expect(page.get_by_role("main")).not_to_contain_text("ummar")
+        expect(page.get_by_role("main")).not_to_contain_text(SUMMARY["reason"])
+    finally:
+        context.close()
+
+
 def test_a_selection_is_announced_once_after_the_focus_has_moved_on(browser: Browser, host):
     context, page = signed_in(browser, host, target=PATH)
     late: list[str] = []
@@ -401,6 +480,56 @@ def test_an_editor_reads_a_timeline_and_copies_the_id_with_the_keyboard(
         page.get_by_role("textbox", name="Search agent, tool or id").fill(copied)
         expect(rows(page)).to_have_count(1)
         expect(rows(page)).to_contain_text("Tool timeout")
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_the_keyboard_leads_from_a_call_to_its_text_and_back(browser: Browser, host, theme):
+    context, page = signed_in(browser, host, target=PATH)
+    try:
+        page.emulate_media(color_scheme=theme)
+        expect_theme(page, theme)
+        events = panel(page).get_by_role("list", name="Timeline").get_by_role("listitem")
+        other = panel(page).get_by_role("button", name="Open the other part", exact=True)
+
+        def open_other(key: str) -> None:
+            tab_to(page, other)
+            page.keyboard.press(key)
+            expect(panel(page)).to_be_focused()
+
+        rows(page).nth(1).click()
+        expect(events.last).to_contain_text("Ended")
+        expect(other).to_have_count(0)
+
+        rows(page).nth(5).click()
+        expect(events.last).to_have_text("Went on by textOpen the other part")
+        check_axe(page)
+        open_other("Enter")
+        expect(events.first).to_have_text("Began as a callOpen the other part")
+        expect(events.last).to_contain_text("Still running")
+        expect(rows(page).first).to_have_attribute("aria-selected", "true")
+        check_axe(page)
+        open_other("Space")
+        expect(events.last).to_have_text("Went on by textOpen the other part")
+        expect(rows(page).nth(5)).to_have_attribute("aria-selected", "true")
+
+        # The text isn't in the filtered list.
+        choose(page, "Channel", "Voice")
+        expect(rows(page).filter(has_text="Text")).to_have_count(0)
+        expect(events.last).to_contain_text("Went on by text")
+        open_other("Enter")
+        expect(events.first).to_contain_text("Began as a call")
+        expect(page.locator("tr[aria-selected=true]")).to_have_count(0)
+        page.set_viewport_size({"width": 320, "height": 800})
+        check_axe(page)
+        assert page.evaluate("document.documentElement.scrollWidth") <= 320
+
+        fixture_call(host, "/_test/fault", path="conversations-detail", nothing=True)
+        open_other("Enter")
+        expect(panel(page).get_by_role("alert")).to_have_text(
+            "This conversation is no longer available."
+        )
     finally:
         context.close()
 

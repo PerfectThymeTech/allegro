@@ -465,7 +465,11 @@ def voice_upgrade_plans(tmp_path_factory):
         ("unchanged_file", {}),
         (
             "second_voice",
-            {"module.model_access.azurerm_cognitive_deployment.live_alternate[0]": ["create"]},
+            {
+                "module.model_access.azurerm_cognitive_deployment.live_alternate[0]": ["create"],
+                # It gets the names of the voice that a call can start with instead.
+                "module.runtime_app.azurerm_container_app.this": ["update"],
+            },
         ),
     ],
 )

@@ -1035,6 +1035,29 @@ def test_the_question_to_a_silent_caller_is_logged_without_words():
         telemetry.close()
 
 
+def test_entries_of_a_model_failure_hold_only_fixed_codes():
+    """Feature 740 (FR-013): no words of the call and no text of the service."""
+    telemetry = Telemetry("caller-runtime", "local")
+    words = "The caller said: my invoice"
+    try:
+        for name in ("test.model.replaced", "test.model.broken"):
+            telemetry.diagnostic(name, mode="speech", error=words, code=words)
+            entry = telemetry.events[-1]
+            assert (entry["event"], entry["outcome"]) == (name, "failure")
+            assert not {"error_class", "error_code"} & entry.keys()
+            telemetry.diagnostic(name, mode="text", error="TimeoutError", code="strong_failed")
+            entry = telemetry.events[-1]
+            assert (entry["error_class"], entry["error_code"]) == ("TimeoutError", "strong_failed")
+        for reason in ("model_broken", "service_unavailable"):
+            telemetry.event("test.alert", "failure", mode="text", reason=reason)
+            assert telemetry.events[-1]["reason_code"] == reason
+        with pytest.raises(ValueError, match="unsafe_test_metadata"):
+            telemetry.event("test.alert", "failure", mode="text", reason=words)
+        assert words not in json.dumps(telemetry.events)
+    finally:
+        telemetry.close()
+
+
 def test_delivery_events_carry_only_the_reason():
     """Feature 542 (FR-005): an answer was sent again (success) or not delivered (failure)."""
     telemetry = Telemetry("caller-runtime", "local")
@@ -1241,6 +1264,33 @@ def test_the_offer_of_routing_holds_only_the_number_of_agents_left_out():
             with pytest.raises(ValueError, match="unsafe_test_field"):
                 offer(fields=fields)
         assert len(telemetry.events) == 3
+    finally:
+        telemetry.close()
+
+
+def test_a_switch_to_text_logs_only_its_result_and_its_time():
+    """`test.switch` (feature 121, SC-005): no words and no id."""
+    telemetry = Telemetry("caller-runtime", "local")
+
+    def switch(value=0.4, measurement="switch_seconds", fields=None):
+        telemetry.event(
+            "test.switch",
+            "success",
+            reason="ready",
+            mode="text",
+            measurement=measurement,
+            value=value,
+            fields=fields,
+        )
+
+    try:
+        switch()
+        assert (telemetry.events[0]["kind"], telemetry.events[0]["value"]) == ("text", "0.4")
+        with pytest.raises(ValueError, match="unsafe_test_measurement"):
+            switch(measurement="turn_seconds")
+        with pytest.raises(ValueError, match="unsafe_test_field"):
+            switch(fields={"conversation": "c-1"})
+        assert len(telemetry.events) == 1
     finally:
         telemetry.close()
 

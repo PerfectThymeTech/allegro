@@ -7,8 +7,9 @@ the call. It moves the slot to `closing`, stops forwarding caller audio, drops a
 progress (`time_limit`, `other`), has the published Goodbye agent write a goodbye of at most two
 sentences within 5 s (or uses a fixed guidance), lets GPT-Live speak it and waits until the
 browser has played it. Then the session closes normally and the browser gets `ended` with
-`inactivity`, `time_limit` or `ended_by_server`. A broken connection or a restart skips all of
-this and ends with an error (FR-023).
+`inactivity`, `time_limit` or `ended_by_server`. If the text models don't answer (feature 740),
+GPT-Live says a fixed sentence and the browser gets `service_unavailable`. A broken connection or
+a restart skips all of this (FR-023).
 """
 
 import asyncio
@@ -40,6 +41,11 @@ FALLBACK_CANCELLED_GOODBYE: Final = (
     "End the call now: tell the caller that their last request could not be finished in this "
     "call, thank them and say goodbye in at most two short sentences, in the language of the "
     "conversation."
+)
+# No text model answers, so none can write the goodbye (feature 740).
+NO_MODEL_GOODBYE: Final = (
+    "End the call now. Say only this, in the language of the conversation: I'm sorry, I can't "
+    "help right now. Please try again later."
 )
 # The time-limit and sign-in goodbyes start this long before their deadline.
 END_LEAD: Final = timedelta(seconds=25)
@@ -127,10 +133,11 @@ class EndRecord:
     goodbye: GoodbyeOutcome
     cancelled_wait: bool
     seconds: float
+    no_model: bool = False
 
     @property
     def code(self) -> str:
-        return ENDED_CODES[self.reason]
+        return "service_unavailable" if self.no_model else ENDED_CODES[self.reason]
 
 
 async def end_session(
@@ -174,18 +181,20 @@ async def end_session(
             written,
             min(written + timedelta(seconds=GOODBYE_WRITE_SECONDS), closing.close_by),
         )
-        async with asyncio.timeout(GOODBYE_WRITE_SECONDS) as limit:
-            text = await session.goodbye_text(
-                reason, work, cancelled_request=cancelled, limit=limit
-            )
+        if not session.no_model:
+            async with asyncio.timeout(GOODBYE_WRITE_SECONDS) as limit:
+                text = await session.goodbye_text(
+                    reason, work, cancelled_request=cancelled, limit=limit
+                )
     except Exception:
         text = None
     finally:
         admission.goodbye_done(slot.session_id)
     parts = [part for part in split_reply(text) if part.strip()] if text else []
+    fallback = FALLBACK_CANCELLED_GOODBYE if cancelled else FALLBACK_GOODBYE
     delivery.arm()
     try:
-        for part in parts or [FALLBACK_CANCELLED_GOODBYE if cancelled else FALLBACK_GOODBYE]:
+        for part in parts or [NO_MODEL_GOODBYE if session.no_model else fallback]:
             await segment.append_context(None, part)
         heard = await delivery.wait(deadline)
     except Exception:
@@ -197,6 +206,7 @@ async def end_session(
         goodbye=("delivered" if parts else "fallback") if heard else "not_delivered",
         cancelled_wait=cancelled,
         seconds=max(0.0, clock() - started),
+        no_model=session.no_model,
     )
     if telemetry is not None:
         telemetry.event(

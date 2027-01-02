@@ -976,13 +976,15 @@ run "the_voice_model_adds_no_setting_without_a_choice" {
   assert {
     condition = (
       !contains(keys(module.runtime_app.settings), "CALLER_LIVE_DEPLOYMENT") &&
-      !contains(keys(module.runtime_app.settings), "CALLER_LIVE_MODEL")
+      !contains(keys(module.runtime_app.settings), "CALLER_LIVE_MODEL") &&
+      !contains(keys(module.runtime_app.settings), "CALLER_LIVE_OTHER_DEPLOYMENT") &&
+      !contains(keys(module.runtime_app.settings), "CALLER_LIVE_OTHER_MODEL")
     )
     error_message = "With the values of today, the runtime must not get a new setting."
   }
 }
 
-run "a_second_voice_deployment_alone_adds_no_setting" {
+run "a_second_voice_deployment_alone_steps_in" {
   command = plan
   variables {
     app_environment = merge(var.app_environment, {
@@ -995,9 +997,12 @@ run "a_second_voice_deployment_alone_adds_no_setting" {
     condition = (
       module.model_access.live_deployment == "gpt-live-1" &&
       !contains(keys(module.runtime_app.settings), "CALLER_LIVE_DEPLOYMENT") &&
-      !contains(keys(module.runtime_app.settings), "CALLER_LIVE_MODEL")
+      !contains(keys(module.runtime_app.settings), "CALLER_LIVE_MODEL") &&
+      module.runtime_app.settings["CALLER_LIVE_OTHER_DEPLOYMENT"] == "gpt-live-1.1" &&
+      module.runtime_app.settings["CALLER_LIVE_OTHER_MODEL"] == "gpt-live-1.1" &&
+      !contains(keys(module.management_app.settings), "CALLER_LIVE_OTHER_DEPLOYMENT")
     )
-    error_message = "A second deployment must not change the runtime."
+    error_message = "A second deployment must only become the other voice of the runtime."
   }
 }
 
@@ -1015,10 +1020,12 @@ run "the_chosen_voice_model_reaches_only_the_runtime" {
     condition = (
       module.runtime_app.settings["CALLER_LIVE_DEPLOYMENT"] == "gpt-live-1.1" &&
       module.runtime_app.settings["CALLER_LIVE_MODEL"] == "gpt-live-1.1" &&
+      module.runtime_app.settings["CALLER_LIVE_OTHER_DEPLOYMENT"] == "gpt-live-1" &&
+      module.runtime_app.settings["CALLER_LIVE_OTHER_MODEL"] == "gpt-live-1" &&
       !contains(keys(module.management_app.settings), "CALLER_LIVE_DEPLOYMENT") &&
       !contains(keys(module.management_app.settings), "CALLER_LIVE_MODEL")
     )
-    error_message = "The choice must add the two settings, and only to the runtime."
+    error_message = "The choice must add its two settings and swap the other voice, only for the runtime."
   }
 }
 

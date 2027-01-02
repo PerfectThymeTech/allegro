@@ -113,6 +113,7 @@ const labNames = authorized => {
 
 const UNTESTED = "The chosen revision couldn't be tested, and the live revision " +
     "wasn't used instead.";
+const SWITCHED = "Switched to text, same conversation";
 
 const createLabEngine = (events, authorized = null) =>
     new class CallerLabEngine extends CallerTestEngine {
@@ -124,11 +125,14 @@ const createLabEngine = (events, authorized = null) =>
     turns = new LabTurns(this);
     trace = new LabTrace(this);
     comparison = new LabComparison(this);
+    // An open try to switch to text, and the call that text goes on with.
+    switching = false;
+    continues = null;
 
     // The session behind a comparison stays as it is, so nothing starts or writes.
     canStart() {
         return !this.comparison.holds && !this.detached && !this.departed && this.terminal &&
-            (!this.snapshot.status ||
+            !this.continues && (!this.snapshot.status ||
                 (!this.snapshot.sessionId && this.snapshot.cleanupStatus === "complete"));
     }
 
@@ -145,6 +149,7 @@ const createLabEngine = (events, authorized = null) =>
     }
 
     async startFresh(mode) {
+        this.continues = null;
         this.purge();
         this.resetRecording();
         this.snapshot = {};
@@ -171,7 +176,8 @@ const createLabEngine = (events, authorized = null) =>
         input.readOnly = !this.canWrite();
         // After the end the field is off. In a hidden tab that waits until the person is back,
         // because only then New session can take the focus.
-        const over = input.readOnly && !this.departed && this.snapshot.status === "ended" &&
+        const over = input.readOnly && !this.departed && !this.continues &&
+            this.snapshot.status === "ended" &&
             this.snapshot.cleanupStatus === "complete";
         const leaves = over && document.activeElement === input;
         input.dataset.usual ??= input.placeholder;
@@ -190,12 +196,13 @@ const createLabEngine = (events, authorized = null) =>
         choose.ariaDisabled = String(choose.disabled);
         choose.tabIndex = choose.disabled ? -1 : 0;
         if (leaves) choose.focus();
-        mic.disabled = !live && (!this.canStart() || this.probing);
+        mic.disabled = this.switching || !live && (!this.canStart() || this.probing);
         const muted = live && this.budget.muted;
         mic.ariaLabel = !live ? "Start voice" :
             muted ? "Unmute the microphone" : "Mute the microphone";
         mic.dataset.microphone = !live ? "" : muted ? "off" : "on";
         this.element("mutes").hidden = !live;
+        this.element("mute").disabled = this.switching;
         this.element("mute").ariaPressed = String(live && this.budget.muted);
         this.element("mute-output").ariaPressed = String(live && this.outputMuted);
         this.element("device-menu").disabled = !this.canStart();
@@ -203,6 +210,46 @@ const createLabEngine = (events, authorized = null) =>
         this.element("voice-chip").hidden = this.mode !== "speech";
         this.element("capture").hidden = !voice;
         this.element("text-notice").hidden = voice;
+        const change = this.element("switch-action");
+        const waits = this.continues && this.terminal && !this.comparison.holds;
+        if (!live && !waits && document.activeElement === change) this.element("messages").focus();
+        change.hidden = !live && !waits;
+        change.ariaDisabled = String(this.switching);
+        this.write("switch-label", this.switching ? "Switching…" : "Switch to text");
+        this.element("switch-notice").hidden = !live;
+    }
+
+    switchAction() {
+        if (this.continues) { this.goOn(); return; }
+        if (this.switching || this.terminal || this.mode !== "speech" ||
+            this.snapshot.status !== "ready") return;
+        this.wasMuted = this.budget.muted;
+        if (!this.wasMuted) this.mute();
+        this.switching = true;
+        this.write("error", "");
+        try { this.command("switch"); } catch { this.stop("protocol_error"); }
+        this.updateComposer();
+    }
+
+    switchFailed(mayBeKept) {
+        if (!this.switching) return;
+        this.switching = false;
+        if (!this.wasMuted) this.mute();
+        this.write("error", "The switch to text failed, and the call goes on." +
+            (mayBeKept ? " Its words may have been kept." : ""));
+        this.updateComposer();
+    }
+
+    // Text goes on below the call. The call was greeted, so the next answer is a turn.
+    goOn() {
+        if (!this.terminal || this.detached || this.comparison.holds) return;
+        this.snapshot = {};
+        this.write("error", "");
+        this.write("error-hint", "");
+        this.turns.opened = this.keepThread = true;
+        void this.start("text");
+        this.keepThread = false;
+        this.element("text").focus();
     }
 
     async refreshRecording() {
@@ -218,6 +265,7 @@ const createLabEngine = (events, authorized = null) =>
     }
 
     voiceAction() {
+        if (this.switching) return;
         if (this.canStart() && !this.probing) {
             const input = this.element("input-device"), output = this.element("output-device");
             void this.start("speech", input.value, output.disabled ? "" : output.value);
@@ -322,21 +370,22 @@ const createLabEngine = (events, authorized = null) =>
             dot.classList.toggle("allegro-status-live", status === "ready");
         }
         const session = this.element("session");
-        if (status === "ready" && this.admittedAt == null) {
-            this.admittedAt = performance.now();
+        if (status === "ready" && (this.admittedAt == null || this.elapsedTimer === null)) {
+            this.admittedAt ??= performance.now();
             if (session) session.hidden = false;
             const tick = () => this.write("elapsed", this.elapsed());
             tick();
             this.elapsedTimer = setInterval(tick, 1000);
         } else if (this.terminal && status !== "stopping") {
             clearInterval(this.elapsedTimer);
+            this.elapsedTimer = null;
             if (this.admittedAt != null) this.write("elapsed", this.elapsed());
         }
     }
 
     async start(mode, ...devices) {
         const epoch = this.epoch, running = super.start(mode, ...devices);
-        if (mode === "text" && this.epoch !== epoch && !this.terminal)
+        if (mode === "text" && this.epoch !== epoch && !this.terminal && !this.continues)
             this.cue.start(!!this.firstSend);
         await running;
     }
@@ -568,21 +617,32 @@ const createLabEngine = (events, authorized = null) =>
 
     stop(code = "stopped") {
         if (this.terminal) return;
+        // Whoever ends the call or leaves it doesn't get text afterwards.
+        this.switching = false;
         const stays = this.stays(code);
-        this.keepThread = (stays || code === "stopped") && !!this.snapshot.sessionId &&
-            !this.departed;
+        this.keepThread = !this.departed && (this.snapshot.sessionId ?
+            stays || code === "stopped" : !!this.continues);
         if (this.keepThread) this.closeVoice();
         super.stop(code);
         this.keepThread = false;
     }
 
-    finish(code, cleanupStatus) {
+    finish(code, cleanupStatus, conversationId = null) {
+        const switched = this.switching && !!conversationId;
+        this.switching = false;
+        // The same version goes on, whatever is chosen on the page by now.
+        if (switched)
+            this.continues = {id: conversationId, revision: this.revision === ":draft" ?
+                this.revision : this.snapshot.revisionId, at: {conversationId,
+                agentId: this.snapshot.agentId, communityId: this.snapshot.communityId}};
+        else if (this.snapshot.sessionId) this.continues = null;
         // A stop acknowledgment after device loss or expiry confirms cleanup,
         // not success. Keep the initiating failure visible.
         if (this.snapshot.status === "stopping" && this.snapshot.code !== "stopped" &&
             code === "stopped") code = this.snapshot.code;
         this.keepThread = !this.departed && !!this.snapshot.sessionId && (this.stays(code) ||
             (cleanupStatus === "complete" && (code === "stopped" || !!SERVER_ENDS[code])));
+        this.keepThread ||= !this.departed && !!this.continues;
         if (this.keepThread) { this.closeVoice(); this.turns.close(); }
         else this.purge();
         const rowsBeforeEnd = this.rowCount;
@@ -597,6 +657,15 @@ const createLabEngine = (events, authorized = null) =>
                 " Cleanup not confirmed. Reload before trying again."));
         this.keepThread = false;
         if (this.departed) this.purge();
+        if (switched) {
+            this.status(SWITCHED, "");
+            const line = document.createElement("span");
+            line.textContent = SWITCHED;
+            this.element("completion").replaceChildren(line);
+            if (cleanupStatus === "complete") { this.goOn(); return; }
+        }
+        if (this.continues)
+            this.write("error-hint", "Text didn't start. Choose Switch to text to try again.");
         const replacement = this.replacement;
         this.replacement = null;
         if (replacement && (code === "stopped" || !!SERVER_ENDS[code]) &&
@@ -631,6 +700,7 @@ const createLabEngine = (events, authorized = null) =>
 
     leave() {
         this.departed = true;
+        this.continues = null;
         this.comparison.leave();
         this.replacement = null;
         this.awaitingMic = false;
@@ -729,6 +799,8 @@ function CallerLabAudio({
         const mic = engine.element("voice-action");
         mic.addEventListener("click", () => engine.voiceAction(), options);
         engine.element("mute").addEventListener("click", () => engine.voiceAction(), options);
+        engine.element("switch-action").addEventListener("click", () =>
+            engine.switchAction(), options);
         engine.element("mute-output").addEventListener("click", () => engine.muteOutput(), options);
         const menu = engine.element("device-menu"), devices = engine.element("devices");
         const output = engine.element("output-device");

@@ -1108,8 +1108,9 @@ of an unreachable conversation service. Editors find these details in the Servic
 ### Conversations
 
 Editors and testers look back at running and past conversations, newest first, 50 rows at a time
-up to 1,000. The page shows events, timings and outcomes only; it never shows what was said, tool
-arguments or results, or who called. Times are in the
+up to 1,000. The page shows events, timings and outcomes, and to editors a short
+summary. It never shows the words of a conversation, tool arguments or
+results, or who called. Times are in the
 [chosen zone](#header-sidebar-and-account-menu), which the heading of the first column names.
 
 - **Search** offers agents and tools of the published revision; pick one to filter by it. A
@@ -1135,7 +1136,16 @@ arguments or results, or who called. Times are in the
   running conversation has no length. It shows channel, p50, p95, interruptions and tool calls,
   then every handover, tool call, interruption and failed turn in order. A refused handover and a failed or
   denied tool call say so in words. It doesn't update by itself; select the row again to read it
-  again. A selection survives new rows while its conversation is still listed.
+  again. A selection survives new rows while its conversation is still listed. If a call went on by
+  text, one more line in each of the two timelines opens the other entry.
+- **Reason** says in at most five words why the person got in touch. Only editors have this column. It
+  says "No summary" for a conversation without a summary.
+- **Summary**: a card above the timeline says in up to five lines why the
+  person got in touch, the result, the next step, a question that stayed open and the mood at the end.
+  A line without a value is missing. A model writes the summary, so it can be wrong, and the card says
+  so. "No summary" means that there is none: the conversation is running, had no content or is older than
+  the feature, summaries are off, or the request failed. Only editors see the card. For a tester, the
+  console doesn't ask the runtime for summaries, and it checks the role before and after each read.
 - **Copy id** copies the id of the selected conversation, for example for a bug report. If the
   browser refuses, the page shows the id so that it can be copied by hand.
 - **Turn into test case** opens the same dialog as **Save to dataset** in
@@ -1197,8 +1207,9 @@ matches the filters, not only the rows shown, as one JSON Lines file:
 
 - The first line holds the export time, the environment, the filters, the count and whether
   conversations may be missing. Each further line is one conversation as the runtime returns it, with
-  the names of its agents and communities. It never holds what was said, tool arguments or results,
-  or who called.
+  the names of its agents and communities. It never holds the words of a conversation, tool arguments
+  or results, or who called. If a conversation has a [summary](#conversations), the line holds
+  it too, and a name can be in it.
 - It also holds what the page doesn't show: the origin, the end reason, the codes of failed turns, the
   action names of tools, and the ids of agents, communities, tools and revisions. The id of a text
   conversation is also the id of its stored transcript; an editor can't open the transcript with it.
@@ -2024,6 +2035,11 @@ goodbye included, and adds a status row that says why it ended:
 | `inactivity` | The call ended because there was no response. |
 | `time_limit` | The call reached its time limit and ended. |
 | `ended_by_server` | The call was ended by the service. |
+| `service_unavailable` | The conversation ended because no model was available. |
+
+If no model works at the start, this end comes before the call is ready. The relay then closes the
+connection with code 1000 and the reason `service_unavailable`, and the page shows the same row.
+A simulated call waits and tries again.
 
 The conversation stays until the next start or a mode change. A test that failed shows its error
 and "You can start a new test in a few seconds.", because the runtime frees a failed test's slot

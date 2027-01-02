@@ -194,6 +194,20 @@ data: {"messageId": "m1", "text": ""}
 `text`. A failure after the stream has started is one final `event: error` with
 `data: {"code": "...", "reason": "..."}`, then the stream ends. One request is one turn.
 
+If no text model answered a message, the stream ends with that `error`, and the person can ask again.
+If no model answered the next message either, the conversation ends, and the last event is:
+
+```text
+event: ended
+data: {"code": "service_unavailable"}
+```
+
+An answer starts this count again. Faults of the store, the sign-in or the configuration don't count.
+Each replica of the runtime keeps the count in memory, for at most 1000 conversations. If the two
+messages reach different replicas, or the runtime restarts in between, the second one gets an `error`
+too. Management passes the end on with this code, and Test Lab shows the same sentence as for a call
+(see [No model works](#no-model-works)).
+
 Agents write no status lines, because each one would take a request to the model of its own and
 delay the answer (feature 660). They don't have the tool `report_progress`, in text as in voice, and
 the stream carries no `progress` event. An agent says in its answer what it needs and what failed. If
@@ -220,7 +234,9 @@ keeps the plain-text row.
 
 The backend stores each text conversation under the manager's owner key (see
 [text history](runbooks/text-history.md)). Without `conversationId` a new conversation starts and
-its id is the first event; with it the turn continues from the stored conversation.
+its id is the first event; with it the turn continues from the stored conversation. This can also be
+a call that went on by text (`switch` at the [voice endpoint](#voice-endpoint)): no greeting follows, and a
+revision or draft that isn't the one of the call fails like an unknown id.
 
 - An unknown, expired or another manager's `conversationId` fails identically with
   `invalid_request` and reason `conversation_not_found`.
@@ -425,10 +441,19 @@ bounds and the audio format `pcm16le`, 24 kHz, mono) and starts sending `audio.c
 
 | Direction | Messages |
 |-----------|----------|
-| Client to server (text frames, each with `sequence` and `sessionId`) | `audio.played`, `ping`, `pong`, `stop` |
+| Client to server (text frames, each with `sequence` and `sessionId`) | `audio.played`, `ping`, `pong`, `stop`, `switch` |
 | Client to server (binary frames) | 9-byte header (version, generation, sequence) plus up to 1,920 bytes of PCM |
-| Server to client (text frames) | `ready`, `audio.credit`, `transcript.delta`, `agent.changed`, `history.condensed`, `progress`, `command.ack`, `ping`, `pong`, `error`, `ended`, and only when asked `turn.timing` and `request.status` |
+| Server to client (text frames) | `ready`, `audio.credit`, `transcript.delta`, `agent.changed`, `history.condensed`, `progress`, `command.ack`, `ping`, `pong`, `error`, `ended`, `switch.failed`, and only when asked `turn.timing` and `request.status` |
 | Server to client (binary frames) | the same 9-byte header plus up to 960 bytes of PCM |
+
+`switch` asks the runtime to store the call as a text conversation and then to end it. The reason of
+the end is `stopped`, as after `stop`, and `ended` then also carries `conversationId`. The same person goes
+on with it at the text endpoint, with the same revision. If that fails, `switch.failed` says with
+`mayBeKept` whether the words may be stored, and the call goes on. Another `switch` is then possible.
+Only one runs at a time. An end that comes first, such as `stop`, a lost connection or the idle limit, wins: the
+call ends without `conversationId`. Directly before `ended`, `agent.changed` names the agent that goes on. A
+simulated caller can't switch, and the console passes a switch on only with Console v2. See
+[From a call to text](architecture.md#from-a-call-to-text).
 
 A call has one GPT-Live session from `ready` to `ended`. An agent change keeps it and its
 generation: the runtime sends `agent.changed` with the current generation, and nothing on the
@@ -450,7 +475,8 @@ Text submission is not part of the voice protocol. Any failure sends one `error`
 normal end sends `ended` (`cleanupStatus` is `complete` once the slot is released) and closes
 with code 1000. Its `code` says why: `stopped` (the tester stopped), or `inactivity`,
 `time_limit` or `ended_by_server` when the service ended the call after a goodbye (see
-[Server-side end](#server-side-end)). A handled `stop` always gives `stopped`, even if something
+[Server-side end](#server-side-end)), or `service_unavailable` when
+[no model works](#no-model-works). A handled `stop` always gives `stopped`, even if something
 else ends or fails at the same moment. Dispose of session audio, transcripts and provider
 bodies on close. Only [explicitly requested test audio](#test-recordings-v1) can survive
 as a separate recording. It does not persist voice history or resume a session.
@@ -838,9 +864,28 @@ sequenceDiagram
     R->>L: session.close
     L-->>R: session.closed (or 5 s timeout → local close)
     R->>A: release (verified or released_unconfirmed)
-    R-->>M: ended (inactivity | time_limit | ended_by_server)
+    R-->>M: ended (inactivity | time_limit | ended_by_server | service_unavailable)
     M-->>B: ended → status row
 ```
+
+#### No model works
+
+If no model of a kind works, the call ends with the code `service_unavailable`. The connection
+closes with code 1000 and the reason `service_unavailable`, so a platform that sent the call can
+take it back and speak to the caller itself.
+
+| What happened | What the caller hears | What the client gets |
+|---------------|-----------------------|----------------------|
+| No voice model or no text model works at the start | Nothing | `ended` in the place of `ready`, without `sessionId` and `sequence`, with `cleanupStatus` `pending` |
+| Two requests in a row get no answer from a text model | One fixed sentence in the language of the call, within the time limits of a goodbye | `ended`, like every other server-side end |
+| The voice connection breaks during the call | Nothing | `ended`, like every other server-side end |
+| Two messages in a row of a text conversation get no answer | Not a call | The event `ended` in the place of the second `error` |
+
+A text conversation keeps its history after this end: a later message with the same
+`conversationId` goes on with it, as after every other end except a goodbye.
+
+One failed request doesn't end the call. Faults of the store, the sign-in or the configuration
+keep their own error codes. The endpoint of the simulated caller also keeps its `error`.
 
 The runtime reports each server-side end as `test.session.end` with the reason, `goodbye`
 (`delivered`, `fallback` or `not_delivered`), `cancelled_wait` and `goodbye_seconds`, without
@@ -1074,7 +1119,7 @@ status, so update the console before the runtime gets the setting.
 
 ## Conversation record reads
 
-The [OpenAPI 1.2.0 contract](../code/contracts/conversation-records.openapi.json) is for
+The [OpenAPI 1.6.0 contract](../code/contracts/conversation-records.openapi.json) is for
 the management **server**, using HTTPS and the same workload identity and role as
 `GET /v1/status`. A browser cookie or conversation permit is not sufficient. Responses use
 `Cache-Control: no-store`. The management client rejects redirects and invalid response shapes.
@@ -1224,6 +1269,21 @@ conversations, records from before 1.3.0, `live` and the totals have no `voice`.
 before 1.3.0 can't read a record with a voice; follow the
 [rollback steps](runbooks/conversation-records.md#roll-back-or-restore).
 
+When a call in Test Lab goes on by text, there are two records, one for each channel, and each stores
+the id of the other as `linkedId`. The record of the text starts with the first message, not at the
+switch, so the id can lead to a record that doesn't exist (yet) or has expired. The runtime sends
+`linkedId` only in the detail and only with `Prefer: linked-record` (since 1.4.0). A runtime from
+before 1.4.0 can't read a record with a `linkedId`; the same rollback steps apply.
+
+An ended record can have a `summary`, its only content: `reason` (at most five words), `result`,
+`mood` (`good`, `neutral`, `bad` or `not_clear`) and, where they apply, `nextStep` and
+`openQuestion`. A model writes it after the end. The runtime checks it for secrets and personal
+data before it is stored and replaces digits by "…". The runtime sends it, in the detail and in the
+list, only with `Prefer: conversation-summary` (since 1.6.0) and only while summaries are switched
+on. Otherwise the field is missing, as it is in `live` and the totals. It is removed when the
+conversation goes on. A runtime from before 1.6.0 can't read a record with a summary; follow the same
+rollback steps.
+
 `handovers` give agent ids, community, path (`peer`, `direct`, `routing`, `lifecycle`),
 result (`applied` or refusal code) and offset. `toolCalls` give tool id, action name, start
 offset, duration in milliseconds and outcome (`ok`, `error`, `timeout`, `denied`), not payloads.
@@ -1251,7 +1311,8 @@ Only ended records include `endedAt`, `lengthSeconds`, `endReason` and one `outc
 The [lifecycle](architecture.md#conversation-records) determines the end reason. The first
 matching outcome wins:
 
-1. `error`: voice failure or lost client, restart, or the last text turn failed.
+1. `error`: voice failure or lost client, no model available (`service_unavailable`), restart, or
+   the last text turn failed.
 2. `tool_timeout`: a tool deadline or work timeout during a tool call, with no later answer.
 3. `advisor`: reserved for future human transfer; not produced today.
 4. `ended_at_routing`: the Routing agent chose Goodbye before a community answered; a forced
@@ -1501,6 +1562,9 @@ its results.
   `invalid_request`.
 - **People first.** At most two requests run at a time, and a model is asked only while one of the
   five conversation slots is free.
+- **Summaries share these two places.** The short summary of a finished conversation takes a place
+  only if it is free, and otherwise looks again each second until 30 seconds after the end. Only one
+  summary runs at a time, so a judge can always get the other place. A running summary isn't stopped.
 - The answer has `outcome` (`pass`, `fail`, `unsure` or `score`), `score`, `turn`, `reason` and
   `model` (`null` for a rule). Nothing is stored. The log has the kind of judge, the code and the
   duration.
@@ -1513,7 +1577,7 @@ its results.
 | 409 | `trace_gone`, `trace_shortened` | The conversation has expired, or it isn't complete: older parts were condensed, or a turn is missing |
 | 413 | `too_long` | Over 1 MiB, or over the model's input limit |
 | 502 | `unusable_answer` | The model's answer isn't in the format, or it took over 30 seconds |
-| 503 | `capacity_unavailable` | Two requests run already, no slot is free, or the model is busy |
+| 503 | `capacity_unavailable` | Two requests run already (one can be a summary), no slot is free, or the model is busy |
 | 503 | `upstream_unavailable` | The history store or the model can't be reached |
 
 ## Judge how the agent sounds

@@ -129,7 +129,7 @@ class ConversationExport:
         parts: list[str] = []
         count, size, incomplete, more = 0, 0, False, True
         while more:
-            answer = await self.records.list_records(params)
+            answer = await self.records.list_records(params, summaries=True)
             await check()
             items, cursor = answer["items"], answer["continuationToken"]
             count, more = count + len(items), cursor is not None

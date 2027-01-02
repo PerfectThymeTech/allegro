@@ -53,6 +53,9 @@ class BackendRefusal(PermissionError):
         return cls(value["code"], reason)
 
     def browser_close(self) -> tuple[int, str]:
+        if self.code == "service_unavailable":
+            # No model worked at the start (feature 740): an orderly end, not an error.
+            return 1000, self.code
         # Why: the browser recognizes `manager_busy` to show that another test is running.
         reason = "manager_busy" if self.reason == "manager_busy" else self.code
         return PUBLIC_CODES[self.code], reason

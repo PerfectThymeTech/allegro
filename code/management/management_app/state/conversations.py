@@ -1,4 +1,6 @@
-"""Conversations state: running and past conversations, read on the server without content."""
+"""Conversations state: running and past conversations, read on the server.
+
+Only an editor gets content: the short summary of a conversation."""
 
 import asyncio
 import re
@@ -128,6 +130,8 @@ class Row:
     previous: str
     last: str
     agents: str
+    # Empty for a reader who may not see summaries.
+    reason: str
     # The last two names leave out others or may lack some.
     hides: bool
     incomplete: bool
@@ -137,6 +141,8 @@ class Row:
 @dataclass(frozen=True, slots=True)
 class Page:
     rows: list[Row]
+    # Whether the reader may see summaries.
+    summaries: bool
     ids: list[str] = field(repr=False)
     cursor: str | None = field(repr=False)
     incomplete: bool
@@ -168,7 +174,7 @@ def _visited(record: Document) -> list[str]:
     return list(dict.fromkeys(reversed(reached)))[::-1]
 
 
-def _row(record: Document, names: Names, key: str) -> Row:
+def _row(record: Document, names: Names, key: str, *, reasons: bool) -> Row:
     agents = [names.agents.get(agent, (names.unknown, "")) for agent in _visited(record)]
     shown = [agent for agent in agents if agent[1] not in {"welcome", "goodbye"}] or agents
     running = record["status"] == "active"
@@ -183,6 +189,7 @@ def _row(record: Document, names: Names, key: str) -> Row:
         previous=shown[-2][0] if len(shown) > 1 else "",
         last=shown[-1][0],
         agents=" › ".join(name for name, _ in agents),
+        reason=record.get("summary", {"reason": "No summary"})["reason"] if reasons else "",
         hides=len(agents) > len(shown[-2:]) or record["truncated"],
         incomplete=record["truncated"],
         outcome="Running" if running else OUTCOMES.get(record["outcome"], "Other"),
@@ -220,9 +227,9 @@ class Turn:
 
 @dataclass(frozen=True, slots=True)
 class ConversationsServices:
-    """Checks the role on every read and returns names, never ids or content."""
+    """Checks the role on every read and returns names, never ids. Only editors get summaries."""
 
-    authorize: Callable[[str, str], object] = field(repr=False)
+    authorize: Callable[[str, str], bool] = field(repr=False)
     person: Callable[[str, str], str] = field(repr=False)
     records: RecordClient | None = field(repr=False)
     read_revision: Callable[[str], Awaitable[Document | None]] = field(repr=False)
@@ -325,23 +332,24 @@ class ConversationsServices:
         first: int = 0,
         size: int = PAGE_ROWS,
     ) -> Page:
-        self.authorize(sid, token)
+        editor = self.authorize(sid, token)
 
         async def read(records: RecordClient) -> Page:
             params = {**query.period, **query.filters, "pageSize": str(size)}
             if cursor is not None:
                 params["continuationToken"] = cursor
-            answer = await records.list_records(params)
+            answer = await records.list_records(params, summaries=editor)
             items = answer["items"]
             names = await self._names_of(item["revision"]["id"] for item in items)
+            # The role can be lost while the rows are read.
+            reasons = self.authorize(sid, token) and editor
             rows = [
-                _row(item, names[item["revision"]["id"]], str(first + index))
+                _row(item, names[item["revision"]["id"]], str(first + index), reasons=reasons)
                 for index, item in enumerate(items)
             ]
-            # The role can be lost while the rows are read.
-            self.authorize(sid, token)
             return Page(
                 rows,
+                reasons,
                 [item["id"] for item in items],
                 answer["continuationToken"],
                 answer["potentiallyIncomplete"],
@@ -370,13 +378,13 @@ class ConversationsServices:
             return {}
 
     async def detail(self, sid: str, token: str, key: str) -> Detail:
-        self.authorize(sid, token)
+        editor = self.authorize(sid, token)
         started = time.monotonic()
         result = Detail(key, "failed")
         try:
             if self.records is None:
                 raise RuntimeError("records_unavailable")
-            record = await self.records.detail(key)
+            record = await self.records.detail(key, summaries=editor)
             revision = record["revision"]["id"]
             names, voices = await asyncio.gather(
                 self._names_of([revision]), self._voices_of(record)
@@ -392,7 +400,10 @@ class ConversationsServices:
                 seconds=time.monotonic() - started,
             )
         # The role can be lost while the record is read. The id needs it in every state.
-        self.authorize(sid, token)
+        editor = self.authorize(sid, token) and editor
+        if (shown := result.timeline) is not None:
+            summary = shown.summary if editor else []
+            result = replace(result, timeline=replace(shown, summary=summary, summarized=editor))
         return result
 
     async def offer(self, sid: str, token: str) -> Offer:
@@ -437,6 +448,8 @@ class ConversationsState(ConversationPanel, rx.State):
     no_match: bool = False
     by_id: bool = False
     rows: list[Row] = []
+    # Whether the reader may see summaries.
+    summaries: bool = False
     loading: bool = True
     # The runtime has no conversation records. Only an answer changes it, never a new read.
     off: bool = False
@@ -510,7 +523,23 @@ class ConversationsState(ConversationPanel, rx.State):
         noun = "conversation" if self._total == 1 else "conversations"
         self.count = f"{'At least ' if self.incomplete else ''}{self._total:,} {noun}"
 
+    def _keep_summaries(self, allowed: bool) -> None:
+        """Who may not see summaries any more keeps none that an earlier read has brought."""
+        if not allowed:
+            self.rows = [replace(row, reason="") for row in self.rows]
+            self.timeline = replace(self.timeline, summary=[], summarized=False)
+        self.summaries = self.summaries and allowed
+
+    def _check_summaries(self) -> None:
+        """A failed read brings no answer about the role, so ask for it."""
+        allowed = False
+        with suppress(Exception):
+            services, sid, token = self._connection()
+            allowed = services.authorize(sid, token)
+        self._keep_summaries(allowed)
+
     def _add(self, page: Page) -> None:
+        self._keep_summaries(page.summaries)
         self.rows = [*self.rows, *page.rows]
         self._list(page.ids)
         self._cursor = page.cursor
@@ -714,7 +743,9 @@ class ConversationsState(ConversationPanel, rx.State):
             self.answered = True
             if page is None:
                 self.failed = True
+                self._check_summaries()
                 return None
+            self.summaries = page.summaries
             self._add(page)
             self._keep_selection()
             self.empty = empty
@@ -760,7 +791,9 @@ class ConversationsState(ConversationPanel, rx.State):
             self.more_loading = False
             if page is None:
                 self.more_failed = True
+                self._check_summaries()
                 return None
             self._add(page)
+            self._mark_chosen()
             # The button goes away with the last page, so the focus moves to its place.
             return None if self.more else rx.set_focus(MORE)

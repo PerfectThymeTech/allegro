@@ -1,4 +1,4 @@
-"""One conversation record as the texts of its panel: events, times and names only."""
+"""One conversation record as the texts of its panel: events, times, names and the summary."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -13,6 +13,14 @@ OUTCOMES = {
     "caller_left": "Caller left",
     "resolved": "Resolved",
     "unresolved": "Unresolved",
+}
+MOODS = {"good": "Good", "neutral": "Neutral", "bad": "Bad", "not_clear": "Not clear"}
+_SUMMARY = {
+    "reason": "Reason",
+    "result": "Result",
+    "nextStep": "Next step",
+    "openQuestion": "Open question",
+    "mood": "Mood at the end",
 }
 UNKNOWN_AGENT, UNKNOWN_TOOL = "Unknown agent", "Unknown tool"
 Tone = Literal["normal", "warning", "error"]
@@ -63,6 +71,14 @@ class Entry:
     tone: Tone = "normal"
     # Instead of `time`: a moment that the browser shows in the chosen zone.
     instant: str = ""
+    # The id of the conversation that this entry leads to.
+    link: str = field(default="", repr=False)
+
+
+@dataclass(frozen=True, slots=True)
+class Line:
+    label: str
+    value: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +98,9 @@ class Timeline:
     last_agent: str = ""
     called: str = ""
     outcome: str = ""
+    # Only an editor gets the summary; then it can still be missing.
+    summary: list[Line] = field(default_factory=list)
+    summarized: bool = False
 
 
 def channel_label(record: Mapping[str, Any]) -> str:
@@ -138,6 +157,15 @@ def _path(record: Mapping[str, Any]) -> list[str]:
     return path if path[-1] == record["currentAgentId"] else [*path, record["currentAgentId"]]
 
 
+def _summary(record: Mapping[str, Any]) -> list[Line]:
+    summary = record.get("summary") or {}
+    return [
+        Line(label, MOODS[summary[key]] if key == "mood" else summary[key])
+        for key, label in _SUMMARY.items()
+        if key in summary
+    ]
+
+
 def timeline(
     record: Mapping[str, Any], names: Names, voices: Mapping[str, str] | None = None
 ) -> Timeline:
@@ -168,6 +196,11 @@ def timeline(
         )
         outcome = OUTCOMES.get(record["outcome"], "Other")
         entries.append(Entry(_since(offset), "Ended", outcome))
+    if other := record.get("linkedId"):
+        if "voice" in record["channels"]:
+            entries.append(Entry("", "Went on by text", link=other))
+        else:
+            entries.insert(0, Entry("", "Began as a call", link=other))
     calls = [row for kind, row in rows if kind == "toolCalls"]
     audible = (record.get("latency") or {}).get("audible")
     return Timeline(
@@ -186,4 +219,5 @@ def timeline(
         )
         or "None",
         outcome=outcome,
+        summary=_summary(record),
     )

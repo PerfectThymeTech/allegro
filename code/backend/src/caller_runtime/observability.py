@@ -39,6 +39,7 @@ RECORD_REASONS = {
     "conversation_record.read": frozenset(
         {"read", "invalid", "denied", "not_found", "unavailable"}
     ),
+    "conversation_record.summary": frozenset({"written", "failed"}),
     "evaluation.judge": frozenset({"judged", *get_args(RefusalCode)}),
     "evaluation.listen": frozenset({"judged", *get_args(RefusalCode)}),
     "evaluation.caller_turn": frozenset({"written", *get_args(RefusalCode)}),
@@ -76,6 +77,7 @@ TEST_OPERATIONS = frozenset(
         "test.turn",
         "test.model.request",
         "test.routing.offer",
+        "test.switch",
     }
 )
 TEST_MEASUREMENTS = {
@@ -106,6 +108,7 @@ TEST_MEASUREMENTS = {
     "test.wait": frozenset({"wait_seconds"}),
     "test.turn": frozenset({"turn_seconds"}),
     "test.routing.offer": frozenset({"agents_left_out"}),
+    "test.switch": frozenset({"switch_seconds"}),
     "history.store": frozenset({"store_seconds"}),
     "status.probe": frozenset({"text_probe_seconds", "voice_probe_seconds"}),
 }
@@ -117,6 +120,8 @@ DIAGNOSTICS = {
     "test.live.failure": frozenset(),
     "test.live.second_attempt": frozenset(),
     "test.model.failure": frozenset(),
+    "test.model.replaced": frozenset(),
+    "test.model.broken": frozenset(),
     "test.work.failure": frozenset(),
     "test.session.failure": frozenset({"since_played_ms", "since_client_ms", "pending_bytes"}),
     "test.speech.unobserved": frozenset({"end_ms", "since_first_frame_ms", "since_last_frame_ms"}),
@@ -143,6 +148,8 @@ TEST_REASONS = frozenset(
         "quota",
         "cleanup_uncertain",
         "dependency_failures",
+        "model_broken",
+        "service_unavailable",
         "latency_high",
         "fallback",
         "skipped",
@@ -212,6 +219,7 @@ WAIT_REMARKS = frozenset(str(count) for count in range(11))
 # Closed, content-free fields per event; `bool` marks a yes/no field, `float` a number of
 # seconds or percent from 0 to 600 (FR-018) and `int` a whole number.
 TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool] | type[float] | type[int]]] = {
+    "conversation_record.summary": {"question_tokens": int, "answer_tokens": int},
     "evaluation.caller_voice": {
         "turns": float,
         "second_attempts": float,
@@ -530,12 +538,14 @@ class Telemetry:
         *,
         correlation_id: str | None,
         traceparent: str | None = None,
+        fields: Mapping[str, int] | None = None,
     ) -> None:
         """A worker restores only the source traceparent, never the request context."""
         name = f"conversation_record.{operation}"
         if name not in RECORD_REASONS or reason not in RECORD_REASONS[name]:
             raise ValueError("unsafe_record_metadata")
-        if self.metrics:
+        # A failed summary is no failure of the record store.
+        if self.metrics and operation != "summary":
             with suppress(Exception):
                 self.metrics.record_duration(operation, seconds)
                 if reason in {"failed", "unavailable"}:
@@ -553,6 +563,7 @@ class Telemetry:
                 reason=reason,
                 measurement="latency_ms",
                 value=seconds * 1000,
+                fields=fields,
             )
 
     def event(

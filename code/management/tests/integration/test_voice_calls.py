@@ -526,12 +526,14 @@ def test_a_call_of_a_run_waits_for_a_try():
     play(scenario)
 
 
-@pytest.mark.parametrize("problem", ["full", "absent"])
+@pytest.mark.parametrize("problem", ["full", "no_model", "absent"])
 def test_a_call_that_finds_no_runtime_waits_and_is_made_once(problem):
     async def scenario():
         calls = Calls([("gave_up", "")])
         if problem == "full":
             calls.voices.refusals["allegro"] = "capacity_unavailable"
+        elif problem == "no_model":
+            calls.voices.refusals["allegro"] = "service_unavailable"
         else:
             calls.broken(*[OSError()] * 3)
         await calls.begun(voices=1)

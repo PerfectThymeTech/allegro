@@ -169,6 +169,7 @@ variable "app_environment" {
       live_region             = string
       text_history_ttl        = optional(number, 86400)
       records_enabled         = optional(bool, false)
+      summaries_enabled       = optional(bool, false)
       record_production_ttl   = optional(number, 7776000)
       record_test_ttl         = optional(number, 2592000)
       management_shell        = optional(string, "legacy")
@@ -340,6 +341,11 @@ variable "app_environment" {
   validation {
     condition     = var.app_environment.data_store.records_storage_enabled || !var.app_environment.application.records_enabled
     error_message = "application.records_enabled requires data_store.records_storage_enabled."
+  }
+
+  validation {
+    condition     = var.app_environment.application.records_enabled || !var.app_environment.application.summaries_enabled
+    error_message = "application.summaries_enabled requires application.records_enabled."
   }
 
   validation {

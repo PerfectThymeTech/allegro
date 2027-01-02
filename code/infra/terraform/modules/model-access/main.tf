@@ -91,6 +91,10 @@ locals {
   voice = try(one([
     for place in [var.live, var.live_alternate] : place if try(place.deployment, null) == local.live_in_use
   ]), null)
+  # A call starts with this one if the voice in use refuses it.
+  other_voice = try(one([
+    for place in [var.live, var.live_alternate] : place if try(place.deployment, local.live_in_use) != local.live_in_use
+  ]), null)
 }
 
 # Only an environment that names a speech model gets it. It waits for the others for the same reason.

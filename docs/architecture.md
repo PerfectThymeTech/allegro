@@ -872,6 +872,40 @@ backend on a text model) do the reasoning, tool calls and handovers. Text conver
 working agents only. A call has one GPT-Live session from start to end: agents hand over to each
 other behind it, and the session, its generation and its audio path stay as they are.
 
+If GPT-Live refuses the start of a call, the runtime makes a second attempt with the same voice model
+and, if the environment has another one, a third attempt with that model. All attempts share the 10
+seconds of the start, and a call keeps the voice model it began with.
+
+If a request to a text model fails, or has no first word after 6 seconds (`FIRST_WORDS_SECONDS`), the
+runtime closes it and sends the same request to the other text model once. This works in both
+directions, for the agents, the greeting, the goodbye and the check before a call. It has these limits:
+
+- The runtime holds an answer back until its first word or tool call. After that, the other model
+  stays out, so the person never hears two models. Tools that ran don't run again.
+- If less than 6 seconds of the work are left, the other model steps in only after a failure.
+- A refused sign-in, a fault of the store and an environment with one text model lead to no second request.
+- Shortening the history uses only the strong model.
+
+A model that fails three times in a row within 60 seconds counts as broken. For the next 60 seconds, a
+new call and the next message of a text conversation ask the other model of its kind first and the
+broken one last. Then one conversation tries it again, and a success ends this state. If both are
+broken, the usual order applies. A running call keeps its order. Each replica counts for itself and
+forgets the counts when it restarts ([log entries and alarm](runbooks/monitoring.md#diagnostic-events)).
+
+```mermaid
+flowchart TD
+    S[Call starts] --> V1[Voice model]
+    V1 -->|refused| V2[Same voice model again]
+    V2 -->|refused| V3[Other voice model]
+    V1 & V2 & V3 -->|begins| C[Call runs]
+    V3 -->|refused| X[The call does not begin]
+    C --> T1[Request to its text model]
+    T1 -->|first word| A[Answer]
+    T1 -->|fails, or 6 s without a word| T2[Other text model, once]
+    T2 -->|first word| A
+    T2 -->|fails| M["I could not finish that, please try again."]
+```
+
 ```mermaid
 flowchart LR
     subgraph Settings["Published configuration (schema 2.7.0)"]
@@ -926,7 +960,7 @@ flowchart LR
   text the greeting does. A free connection isn't used again after 45 seconds. After an answer, the runtime
   reads its end in the background for at most one second, and the next request waits up to 50 ms
   (`CONNECTION_WAIT_SECONDS`) for that end before it opens another connection. A request that is cut
-  closes its connection, nothing is sent twice, and the end of the conversation closes the rest.
+  closes its connection, no model gets a request twice, and the end of the conversation closes the rest.
 - The speaking model gets only the voice conversation instructions and the delegation scope: one
   line per community it may delegate for, either in its start instructions or as delegation
   updates. It never receives an agent's prompt, layers, additions or the shared history.
@@ -1063,14 +1097,15 @@ sign-in expiry, or the conversation size limit)
 moves to `closing`: the open wait's remarks stop, caller audio is no longer forwarded, the Goodbye
 agent writes a short goodbye within 5 seconds (or a fixed guidance stands in), GPT-Live says it, and
 the session closes normally by `closeBy` with `ended` `inactivity`, `time_limit` or
-`ended_by_server`. Details are in [conversation endpoints](conversation-endpoints.md#server-side-end)
+`ended_by_server`. If two requests in a row get no answer from a text model, the call ends the same
+way with a fixed sentence and `service_unavailable`. Details are in [conversation endpoints](conversation-endpoints.md#server-side-end)
 and [scaling](runbooks/scaling.md#slot-release-after-a-failure).
 
 ```mermaid
 stateDiagram-v2
     [*] --> active: admission
     active --> active: idle limit, the caller is asked or has a requested moment
-    active --> closing: next idle limit without a word, time limit, sign-in expiry or size limit
+    active --> closing: next idle limit without a word, time limit, sign-in expiry, size limit or no text model
     closing --> released: goodbye delivered or closeBy, verified close
     active --> released: Stop, verified close
     active --> fenced: failure (browser, GPT-Live, model, store)
@@ -1207,10 +1242,46 @@ flowchart LR
 Each item is keyed by owner (partition `/ownerKey`) and conversation id, holds the conversation's
 shared history (history version 2: user text, agent answers, tool calls and results, handovers,
 progress and condensed accounts) plus the agent position and a pending Routing destination, and
-carries a 30-day `ttl` rewritten on every update. Voice sessions write no history to this container. See
+carries a 30-day `ttl` rewritten on every update. A voice session writes its history to this container
+only when a person goes on by text. See
 [conversation endpoints](conversation-endpoints.md), the
 [text history runbook](runbooks/text-history.md) and the
 [threat assessment](security.md#shared-conversation-history).
+
+### From a call to text
+
+In Test Lab, a person can go on by text where a call stopped. The runtime stores the shared
+history of the call as a new text conversation and ends the call only when the store has confirmed it.
+
+```mermaid
+sequenceDiagram
+    accTitle: A call goes on by text
+    accDescr: The runtime stores the history of the call, compares it once more and then ends the call with the id of the text conversation. If storing fails, the call goes on.
+    participant P as Test Lab
+    participant R as Backend runtime
+    participant H as text-conversations
+    P->>R: switch
+    R->>H: create with a new id
+    H-->>R: confirmed
+    opt Something new was said or done
+        R->>H: replace with the newer history
+        H-->>R: confirmed
+    end
+    alt Stored within 4 seconds
+        R-->>P: ended with conversationId
+        P->>R: text turn with conversationId
+        R->>H: read
+        R-->>P: answer of the same agent, without a greeting
+    else Failed, unclear or too late
+        R-->>P: switch.failed
+        Note over P,R: The call goes on
+    end
+```
+
+The agent, the version and the pending Routing destination stay the same. A request that was still
+open is stored as not answered, so the next agent doesn't take it for done. The copy of a failed
+try isn't deleted, but its id never leaves the runtime, and it expires like any other item. See
+[what is stored](runbooks/text-history.md#words-of-a-call).
 
 ## Conversation records
 
@@ -1218,8 +1289,8 @@ Metadata is off by default, independently of test voice audio. Only `int` may sw
 One value creates the storage, a second one starts and stops recording. See
 [the two values](runbooks/conversation-records.md#the-two-values).
 
-With recording enabled, the runtime keeps one content-free operational record per admitted
-conversation. This is separate from both text history and the in-memory telemetry collector.
+With recording enabled, the runtime keeps one operational record per admitted conversation. It is
+content-free, with one exception: the [short summary](#short-summary-after-a-conversation), if summaries are on. This is separate from both text history and the in-memory telemetry collector.
 The runtime alone accesses `conversation-records` in Cosmos DB. Partitioning by `/id` keeps
 updates and detail reads on one partition; range reads use indexed queries across partitions.
 Management uses the [records API](conversation-endpoints.md#conversation-record-reads), not Cosmos.
@@ -1294,7 +1365,7 @@ stateDiagram-v2
     Idle --> Running: later text turn
     Restart --> Running: later text turn only
     Running --> Closed: text goodbye
-    Running --> Closed: voice stopped, inactivity, time_limit or ended_by_server
+    Running --> Closed: voice stopped, inactivity, time_limit, ended_by_server or service_unavailable
     Running --> Closed: voice lost_client or public error
     Closed --> [*]
 ```
@@ -1323,6 +1394,36 @@ rechecks a miss off the caller path. Confirmed expiry, even at a periodic checkp
 retires the observer and counts as missing once for the turn. An
 unconfirmed absence at the deadline counts as a drop. Neither imports history or creates
 a replacement. See [record drops](runbooks/monitoring.md#conversation-record-drops).
+
+### Short summary after a conversation
+
+With `summaries_enabled`, the runtime asks the fast text model once after the end of a conversation and adds its
+short answer to the record. This happens beside the conversation and has 30 seconds. Every way that fails ends in
+"No summary" and changes nothing else.
+
+```mermaid
+flowchart TD
+    accTitle: From the end of a conversation to its summary
+    accDescr: After the end, the runtime waits for the stored end and a free place, asks the model once, checks the answer and stores it. Every other way ends without a summary.
+    ended["The conversation ended: goodbye, or the waiting time is over"] --> stored{"Is the end stored, and has the conversation not gone on?"}
+    stored -- "no" --> none["No summary"]
+    stored -- "yes" --> said{"Did the person say or write something?"}
+    said -- "no" --> none
+    said -- "yes" --> place{"Is a place of the judges free, and could a conversation start too?"}
+    place -- "not within 30 seconds" --> none
+    place -- "yes" --> ask["One request to the fast text model"]
+    ask -- "failed, or too late" --> none
+    ask -- "answer" --> check{"Does the answer pass the check for secrets and personal data?"}
+    check -- "no" --> none
+    check -- "yes, digits replaced" --> write{"Is the record unchanged?"}
+    write -- "no" --> none
+    write -- "yes" --> summary["Summary stored with the record"]
+    restart["Restart of the runtime at any point"] --> none
+```
+
+Only one summary runs at a time, and it uses the limits of the judges, so conversations go first. At most 256
+conversations wait on a replica. What is kept and who can read it is in
+[security](security.md#conversation-records-and-model-last-calls).
 
 ## Observability, Readiness and Local Mode
 

@@ -17,6 +17,12 @@ checks refuse either one in every other environment. Neither controls test voice
 | `true` | `true` | exist | records |
 | missing or `false` | `true` | refused | refused |
 
+`application.summaries_enabled` (`CALLER_SUMMARIES_ENABLED` in the runtime) is separate and off everywhere, also in
+`int`. Set to `true`, the runtime asks the fast text model for a short summary after each conversation, stores it
+with the record and returns it to the console. It needs `records_enabled`: Terraform and the
+[environment check](terraform-delivery.md) refuse it without, and the runtime logs `summary_settings_invalid` and
+keeps summaries off.
+
 **The storage can't be taken back with a value.** Container, index, `textOrder`, the runtime's role with its
 assignment and `alert-record-drops` are protected, so a plan that would delete them fails.
 
@@ -43,6 +49,12 @@ These are due before other people or real callers use an environment with record
    app. It deletes nothing; stop if it does. The runtime starts after the storage and its access exist.
 
    To look at the storage first, set only `records_storage_enabled`, deploy, and set `records_enabled` later.
+
+**Summaries:** the independent privacy review of the summaries comes first and is recorded in
+[#297](https://github.com/PerfectThymeTech/allegro/issues/297). Then set `summaries_enabled` to `true` and deploy.
+Only conversations that end afterwards get one. In `int`, check about 20 made-up conversations for names and other
+personal data and write the number of hits into #297. Other conversations go on meanwhile, and a hit switches
+nothing off: the number decides what has to be better before real callers.
 
 How long records stay, also under `app_environment.application`:
 
@@ -82,15 +94,21 @@ be read.
 
 To switch on again, set `records_enabled` to `true` and deploy. Records that haven't expired are back.
 
+**To switch off only the summaries,** set `summaries_enabled` to `false` and deploy. The runtime then asks for none,
+stores none and returns none, so the stored ones are hidden too. They stay in their records until these expire, and
+switching on again shows them again. If one has to go, for example because of a name in it,
+[remove it](#roll-back-or-restore) first.
+
 ## Roll back or restore
 
 1. **To stop recording,** [switch off](#switch-off). Never take `records_storage_enabled` back for that: Terraform
    refuses with "Instance cannot be destroyed". Don't remove the protection, edit the state, target around the
    failure or delete retained data, access, the procedure or the alert to make a plan pass.
 2. **To go back to an older runtime image,** switch off first and let open conversations end. Check calls, chats
-   and `/v1/status`. The oldest image to go back to is the first one with the voice of a call (#606): older ones
-   refuse the voice in stored records and answer 503, as those before `193448c` (#410) do for the waiting times.
-   Once all records with a voice have expired, any image from `193448c` on works again. Never delete history or
+   and `/v1/status`. The oldest image to go back to is the first one with summaries (#736): older ones refuse the
+   optional field `summary` in stored records and answer 503. Those before #121 do so for the link between a call
+   and its text, those before #606 for the voice of a call, and those before `193448c` (#410) for the waiting
+   times. An older image works again once all records with such a field have expired. Never delete history or
    reset admission to go back further. Stay on the current image with recording off instead.
 3. **For exceptional deletion** obtain written approval and use temporary, narrowly scoped
    privileges; revoke them and verify absence through the runtime.
@@ -112,6 +130,13 @@ To switch on again, set `records_enabled` to `true` and deploy. Records that hav
   enablement, private connectivity, index readiness and read pressure. Try a smaller range
   for large responses. An outage is not zero traffic. For 404 check commit lag and retention.
   `potentiallyIncomplete` indicates lost filter evidence, not a storage error.
+- **"No summary":** this is normal if the person said nothing, the conversation went on, or `summaries_enabled` is
+  off. Otherwise count `conversation_record.summary` with `failed` in the
+  [log](monitoring.md#diagnostic-events). The entry has no cause. Check in this order: a quality run that kept
+  both places of the judges busy, errors or limits of the fast text deployment, `conversation_record.write`
+  failures, and a restart, which leaves no entry. An answer that didn't pass the check also counts as `failed`.
+  With more than 256 conversations waiting on a replica, further ones get no summary and no entry. A summary is
+  never written later.
 - **Stale status:** compare real provider completions with the one-minute write interval per
   model per replica. A restart may lose unflushed observations. A failing store read falls
   back to local state independently per model. Reachability alone does not verify persistence.

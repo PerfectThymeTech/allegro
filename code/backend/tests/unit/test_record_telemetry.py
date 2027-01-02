@@ -1,19 +1,33 @@
 """Write observations survive dispatch, but never carry conversation metadata."""
 
 import asyncio
+import json
+from functools import partial
 
 import pytest
 
+from caller_runtime.adapters.foundry_judge import Tokens
 from caller_runtime.adapters.record_repository import RecordRepository
 from caller_runtime.observability import Telemetry
+from caller_runtime.services.conversation_summary import ConversationSummaries
 from caller_runtime.services.record_writer import RecordWriter, Snapshot
 from tests.record_doubles import RecordStore
+from tests.unit.test_judging import entry
 from tests.unit.test_metrics import measured as measured
 from tests.unit.test_metrics import points
 from tests.unit.test_record_writer import anyio_backend as anyio_backend
 from tests.unit.test_record_writer import start
 
 pytestmark = pytest.mark.anyio
+USABLE = json.dumps(
+    {
+        "reason": "Invoice charged twice",
+        "result": "Refund promised",
+        "next_step": None,
+        "open_question": None,
+        "mood": "good",
+    }
+)
 
 
 @pytest.fixture
@@ -189,11 +203,56 @@ async def test_late_and_missing_are_metric_only_and_uncertainty_is_one_drop(obse
         assert point.attributes == expected
 
 
+@pytest.mark.parametrize("answer", ["{}", USABLE])
+async def test_a_summary_has_an_entry_that_leads_to_no_other(observed, answer):
+    store, replica, writer, telemetry, reader = observed
+    repository = RecordRepository(container=replica, utc_now=store.clock.utc_now)
+
+    class Judge:
+        async def summary(self, question):
+            return answer, Tokens(120, 30)
+
+    async def opened():
+        return repository
+
+    async def words():
+        return [entry("user_text", "Hello", agent=None)]
+
+    summaries = ConversationSummaries(
+        Judge(), opened, utc_now=store.clock.utc_now, telemetry=telemetry
+    )
+    async with writer:
+        with telemetry.span("http.request"):
+            turn = writer.begin(start(store, "private-id"), new=True, correlation_id="corr")
+            turn.summarize = partial(summaries.ended, words)
+            turn.end("goodbye")
+        [(*_, task)] = summaries._tasks.values()
+        await writer.flush()
+        await asyncio.wait_for(task, 5)
+    [event] = [e for e in telemetry.events if e["event"] == "conversation_record.summary"]
+    others = [e for e in telemetry.events if e["event"] != event["event"]]
+    [span] = [s for s in telemetry.spans if s.name == "conversation_record.summary"]
+    assert others and span.parent is None and not span.links
+    assert all(event["trace_id"] != other["trace_id"] for other in others)
+    assert all(event["correlation_id"] != other["correlation_id"] for other in others)
+    assert event["reason_code"] == ("written" if answer == USABLE else "failed")
+    assert (event["question_tokens"], event["answer_tokens"]) == ("120", "30")
+    assert event["measurement"] == "latency_ms" and "private-id" not in str(event)
+    # Its failure is no failure of the record store, and its duration no write.
+    assert "caller.dependency.failures" not in points(reader)
+    durations = points(reader)["caller.record.duration"]
+    assert sum(point.count for point in durations) == len(others)
+
+
 async def test_record_vocabulary_rejects_free_text(measured):
     metrics, _ = measured
     telemetry = Telemetry("caller-runtime", "local")
     try:
-        for name in ("conversation_record.write", "conversation_record.read"):
+        for name in (
+            "conversation_record.write",
+            "conversation_record.read",
+            "conversation_record.summary",
+        ):
             with pytest.raises(ValueError):
                 telemetry.event(name, "failure", reason="private")
         with pytest.raises(ValueError):

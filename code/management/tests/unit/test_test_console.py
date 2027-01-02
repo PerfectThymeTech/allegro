@@ -1030,7 +1030,7 @@ def test_relay_accepts_documented_bounded_work_error_message_id(active_relay_cas
     assert browser.close.await_args.kwargs["code"] == 1000
 
 
-def run_relay(client, browser, permit):
+def run_relay(client, browser, permit, *, close=True, **options):
     async def scenario():
         try:
             await asyncio.wait_for(
@@ -1042,17 +1042,21 @@ def run_relay(client, browser, permit):
                         expires_at=permit.auth_expires_at.timestamp()
                     ),
                     deadline=asyncio.get_running_loop().time() + 8,
+                    **options,
                 ),
                 3,
             )
         except PermissionError:
             pass
-        await client.close()
+        if close:
+            await client.close()
 
     asyncio.run(scenario())
 
 
-@pytest.mark.parametrize("code", ["stopped", "inactivity", "time_limit", "ended_by_server"])
+@pytest.mark.parametrize(
+    "code", ["stopped", "inactivity", "time_limit", "ended_by_server", "service_unavailable"]
+)
 def test_relay_passes_each_end_code_and_closes_the_browser_normally(active_relay_case, code):
     # Feature 008 (FR-030): the service's end codes reach the Test page unchanged.
     client, browser, runtime, permit, credentials, sent, displayed, clock, ticks, envelope = (
@@ -1072,10 +1076,43 @@ def test_relay_passes_each_end_code_and_closes_the_browser_normally(active_relay
     assert browser.close.await_args.kwargs == {"code": 1000, "reason": code}
 
 
+@pytest.mark.parametrize(
+    ("changes", "close"),
+    [
+        ({}, {"code": 1000, "reason": "service_unavailable"}),
+        ({"code": "inactivity"}, {"code": 1008, "reason": "test_unavailable"}),
+        ({"type": "error"}, {"code": 1011, "reason": "internal_error"}),
+        ({"sessionId": "runtime-fixture"}, {"code": 1008, "reason": "test_unavailable"}),
+    ],
+)
+def test_relay_passes_on_an_end_before_the_start_only_when_no_model_works(
+    active_relay_case, changes, close
+):
+    # Feature 740: no model worked at the start, so this end comes in the place of `ready`.
+    client, browser, runtime, permit, credentials, sent, displayed, clock, ticks, envelope = (
+        active_relay_case
+    )
+    first = {"type": "ended", "code": "service_unavailable", "cleanupStatus": "pending"}
+
+    async def receive():
+        return json.dumps(first | changes)
+
+    runtime.recv = receive
+    run_relay(client, browser, permit)
+    assert displayed == []
+    assert browser.close.await_args.kwargs == close
+
+
 def test_relay_refuses_an_end_code_outside_the_contract(active_relay_case):
     from management_app.adapters.relay_frames import ENDED_CODES
 
-    assert ENDED_CODES == {"stopped", "inactivity", "time_limit", "ended_by_server"}
+    assert ENDED_CODES == {
+        "stopped",
+        "inactivity",
+        "time_limit",
+        "ended_by_server",
+        "service_unavailable",
+    }
     client, browser, runtime, permit, credentials, sent, displayed, clock, ticks, envelope = (
         active_relay_case
     )
@@ -1093,7 +1130,9 @@ def test_relay_refuses_an_end_code_outside_the_contract(active_relay_case):
     assert browser.close.await_args.kwargs.get("code") != 1000
 
 
-@pytest.mark.parametrize("code", ["inactivity", "time_limit", "ended_by_server"])
+@pytest.mark.parametrize(
+    "code", ["inactivity", "time_limit", "ended_by_server", "service_unavailable"]
+)
 def test_console_state_accepts_a_server_side_end(code):
     from management_app.state.test_console import SERVER_END_ROWS, ConsoleControl
 
@@ -1106,6 +1145,7 @@ def test_console_state_accepts_a_server_side_end(code):
         "inactivity": "The call ended because there was no response.",
         "time_limit": "The call reached its time limit and ended.",
         "ended_by_server": "The call was ended by the service.",
+        "service_unavailable": "The conversation ended because no model was available.",
     }
     # A new test can start after it.
     control.start("speech")
@@ -1241,7 +1281,8 @@ function engine() {
 const message = (target, sequence, value) => target.message(JSON.stringify({
     sequence, generation: 1, sessionId: "fixture", ...value}), 1);
 const results = {};
-for (const code of ["stopped", "inactivity", "time_limit", "ended_by_server"]) {
+for (const code of ["stopped", "inactivity", "time_limit", "ended_by_server",
+    "service_unavailable"]) {
     elements["test-messages"] = new Element();
     const current = engine();
     message(current, 2, {type: "transcript.delta", speaker: "assistant",
@@ -1277,6 +1318,8 @@ console.log(JSON.stringify(results));
     ]
     assert results["time_limit"][2][-1] == "The call reached its time limit and ended."
     assert results["ended_by_server"][2][-1] == "The call was ended by the service."
+    no_model = "The conversation ended because no model was available."
+    assert results["service_unavailable"][2][-1] == no_model
     # An `error` never carries an end code.
     assert results["error"] is True
 
@@ -1773,7 +1816,8 @@ def test_text_mode_shows_the_static_retention_notice():
     tree = json.dumps(test_console_page().render(), default=str)
 
     assert TEXT_RETENTION_NOTICE == (
-        "Only their owner can see text test conversations, and they are deleted automatically."
+        "Only their owner can see text test conversations, and they are deleted automatically. "
+        "If summaries are on, editors can see a short summary for 30 days."
     )
     assert TEXT_RETENTION_NOTICE in tree and "test-text-notice" in tree
     # The notice is plain text next to the message form: it binds no state and runs no script.
@@ -2523,6 +2567,51 @@ def test_console_control_model_requires_explicit_start_and_immutable_published_i
     assert control.snapshot.status == "ended" and control.snapshot.revision_id == "published-one"
     control.start("speech")
     assert control.snapshot.status == "permission" and control.snapshot.session_id is None
+
+
+@pytest.mark.parametrize(
+    ("ended_mode", "had_session", "next_mode", "allowed"),
+    [
+        ("speech", True, "text", True),
+        ("text", False, "text", True),
+        ("speech", True, "speech", False),
+        ("text", True, "text", False),
+        ("text", False, "speech", False),
+    ],
+)
+def test_console_control_only_text_after_a_call_starts_before_confirmed_cleanup(
+    ended_mode, had_session, next_mode, allowed
+):
+    from management_app.state.test_console import ConsoleControl
+
+    control = ConsoleControl()
+    control.start(ended_mode)
+    ended = {"status": "cleanup_pending", "mode": ended_mode, "cleanupStatus": "pending"}
+    if had_session:
+        control.accept({"status": "starting", "mode": ended_mode})
+        control.accept(
+            {
+                "status": "ready",
+                "mode": ended_mode,
+                "sessionId": "fixture-session",
+                "revisionId": "fixture-revision",
+                "revisionNumber": 1,
+                "agentId": "agent-alpha",
+                "generation": 1,
+                "expiresAt": "2026-11-01T12:10:00Z",
+                "idleExpiresAt": "2026-11-01T12:02:00Z",
+            }
+        )
+        ended |= {"sessionId": "fixture-session", "generation": 1}
+    control.accept(ended)
+    assert control.snapshot.status == "cleanup_pending"
+    if allowed:
+        control.start(next_mode)
+        assert control.snapshot.mode == next_mode and control.snapshot.session_id is None
+    else:
+        with pytest.raises(PermissionError):
+            control.start(next_mode)
+        assert control.snapshot.status == "cleanup_pending"
 
 
 @pytest.mark.parametrize(

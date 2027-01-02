@@ -1,11 +1,11 @@
-"""Judge one test conversation, write a simulated caller or its next message, or review a prompt.
-People keep their capacity: a model is asked only while a conversation slot is free, and at most two
-requests run at a time."""
+"""Judge one test conversation, write a simulated caller or its next message, review a prompt, or
+summarize a finished conversation. People keep their capacity: a model is asked only while a
+conversation slot is free, and at most two requests run at a time."""
 
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
 
-from caller_runtime.adapters.foundry_judge import ANSWER_SECONDS, FoundryJudge
+from caller_runtime.adapters.foundry_judge import ANSWER_SECONDS, FoundryJudge, Tokens
 from caller_runtime.adapters.text_history_repository import (
     StoredConversation,
     TextHistoryRepository,
@@ -36,6 +36,7 @@ from caller_runtime.domain.prompt_review import (
     review_question,
 )
 from caller_runtime.domain.shared_history import HistoryEntry
+from caller_runtime.domain.summary import summary_format
 from caller_runtime.domain.written_caller import (
     WrittenCaller,
     WrittenCallerRequest,
@@ -48,7 +49,8 @@ from caller_runtime.services.admission import TestAdmissionService
 MAX_REQUESTS = 2
 MAX_CONVERSATIONS = 5
 READ_SECONDS = 3
-# How long a busy or unreachable model gets before the caller's model is asked again.
+# How long a busy or unreachable model gets before the caller's model is asked again, and how often
+# a summary looks for a free place.
 BUSY_SECONDS = 1.0
 
 
@@ -94,9 +96,12 @@ class JudgeService:
         history: Callable[[], TextHistoryRepository | None],
         admission: Callable[[], TestAdmissionService | None],
         model: FoundryJudge,
+        summary_model: FoundryJudge | None = None,
     ) -> None:
         self._history, self._admission, self._model = history, admission, model
+        self._summary_model = summary_model or model
         self._running = asyncio.Semaphore(MAX_REQUESTS)
+        self._summarizing = asyncio.Lock()
 
     async def judge(self, permit: JudgePermit, request: JudgeRequest) -> tuple[Verdict, str | None]:
         """The verdict, and the model that gave it."""
@@ -136,6 +141,26 @@ class JudgeService:
             await require_free_slot(self._admission())
             answer = await self._model.answer(*written_input(request), written_format())
             return check_written(answer)
+
+    async def summary(self, question: tuple[str, str]) -> tuple[str, Tokens]:
+        """The model's answer for one finished conversation, asked once. Unlike a judge, a summary
+        waits for a free place, until its caller stops it."""
+        async with self._summarizing:
+            while True:
+                if await self._has_place():
+                    async with self._running:
+                        return await self._summary_model.counted_answer(*question, summary_format())
+                await asyncio.sleep(BUSY_SECONDS)
+
+    async def _has_place(self) -> bool:
+        if self._running.locked():
+            return False
+        try:
+            await require_free_slot(self._admission())
+        except JudgeRefused:
+            return False
+        # A judge may have taken the last place during the read.
+        return not self._running.locked()
 
     async def prompt_review(self, request: PromptReviewRequest) -> PromptReview:
         """What to improve in the prompt of the request. The model is asked exactly once."""

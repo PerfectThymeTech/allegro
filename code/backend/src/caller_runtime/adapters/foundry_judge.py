@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import Callable
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 
 import httpx2
 from openai import APIStatusError, APITimeoutError
@@ -13,6 +13,11 @@ from caller_runtime.domain.ports import CredentialPort
 
 ANSWER_SECONDS = 30.0
 MAX_OUTPUT_TOKENS = 2048
+
+
+class Tokens(NamedTuple):
+    question: int = 0
+    answer: int = 0
 
 
 class FoundryJudge:
@@ -38,6 +43,18 @@ class FoundryJudge:
         max_output_tokens: int = MAX_OUTPUT_TOKENS,
     ) -> str:
         """The text of the answer, empty when the model refused; it is asked exactly once."""
+        return (
+            await self.counted_answer(instructions, document, answer_format, max_output_tokens)
+        )[0]
+
+    async def counted_answer(
+        self,
+        instructions: str,
+        document: str,
+        answer_format: dict[str, Any],
+        max_output_tokens: int = MAX_OUTPUT_TOKENS,
+    ) -> tuple[str, Tokens]:
+        """The same answer with what it cost."""
         # A token has at least one byte, so this is never too low. The rest is for the format.
         size = len(instructions.encode("utf-8")) + len(document.encode("utf-8"))
         if size + 4096 > self._max_input_tokens:
@@ -61,7 +78,9 @@ class FoundryJudge:
                         max_output_tokens=max_output_tokens,
                         text=cast(Any, {"format": answer_format}),
                     )
-            return response.output_text if response.status == "completed" else ""
+            usage = response.usage
+            tokens = Tokens(usage.input_tokens, usage.output_tokens) if usage else Tokens()
+            return response.output_text if response.status == "completed" else "", tokens
         except TimeoutError, APITimeoutError:
             raise JudgeRefused("unusable_answer") from None
         except APIStatusError as error:

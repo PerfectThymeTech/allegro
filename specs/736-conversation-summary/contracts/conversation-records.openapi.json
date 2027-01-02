@@ -1,0 +1,324 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Allegro runtime conversation records",
+    "version": "1.6.0",
+    "description": "HTTPS, management workload only. Operational records have no content except an optional short summary. They can be dropped, truncated or expired; never an audit trail. All responses use Cache-Control: no-store. Unknown, malformed or repeated parameters return 400. No partial results. Times are UTC. Filters are exact and conjunctive, all origins by default. Latency of turns is returned only for `Prefer: turn-latency` (since 1.1.0). A runtime without a record store answers valid requests with 503 `records_off` (since 1.2.0). The voice that answered is returned only for `Prefer: call-voice` (since 1.3.0). The other entry of a call that went on by text is returned only for `Prefer: linked-record`, in the detail (since 1.4.0). A conversation can end with `service_unavailable` (since 1.5.0). The summary of a conversation is returned only for `Prefer: conversation-summary` (since 1.6.0)."
+  },
+  "security": [{"managementWorkload": []}],
+  "paths": {
+    "/v1/conversation-records": {
+      "get": {
+        "operationId": "listConversationRecords",
+        "description": "Started in [from,to), at most 31 days. Active and ended, descending by startedAt then id. Repeat the same query with continuationToken until null.",
+        "parameters": [
+          {"$ref": "#/components/parameters/From"}, {"$ref": "#/components/parameters/To"},
+          {"$ref": "#/components/parameters/Origin"}, {"$ref": "#/components/parameters/Channel"},
+          {"$ref": "#/components/parameters/Outcome"}, {"$ref": "#/components/parameters/Community"},
+          {"$ref": "#/components/parameters/Revision"}, {"$ref": "#/components/parameters/Agent"},
+          {"$ref": "#/components/parameters/Tool"}, {"$ref": "#/components/parameters/RecordId"},
+          {"name": "pageSize", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 100}},
+          {"name": "continuationToken", "in": "query", "schema": {"$ref": "#/components/schemas/Cursor"}},
+          {"$ref": "#/components/parameters/Prefer"}
+        ],
+        "responses": {
+          "200": {"description": "One page", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Page"}}}},
+          "400": {"$ref": "#/components/responses/Invalid"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        }
+      }
+    },
+    "/v1/conversation-records/aggregates": {
+      "get": {
+        "operationId": "aggregateConversationRecords",
+        "description": "Started in [from,to). Maximum spans: 5m 24 hours, hour 31 days, day 366 days. UTC-aligned buckets include empty intervals. Active included except in outcome counts.",
+        "parameters": [
+          {"$ref": "#/components/parameters/From"}, {"$ref": "#/components/parameters/To"},
+          {"$ref": "#/components/parameters/Origin"}, {"$ref": "#/components/parameters/Channel"},
+          {"$ref": "#/components/parameters/Outcome"}, {"$ref": "#/components/parameters/Community"},
+          {"$ref": "#/components/parameters/Revision"}, {"$ref": "#/components/parameters/Agent"},
+          {"$ref": "#/components/parameters/Tool"}, {"$ref": "#/components/parameters/RecordId"},
+          {"name": "bucket", "in": "query", "required": true, "schema": {"$ref": "#/components/schemas/BucketSize"}},
+          {"$ref": "#/components/parameters/Prefer"}
+        ],
+        "responses": {
+          "200": {"description": "Buckets and range", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Aggregates"}}}},
+          "400": {"$ref": "#/components/responses/Invalid"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        }
+      }
+    },
+    "/v1/conversation-records/live": {
+      "get": {
+        "operationId": "liveConversationRecords",
+        "description": "All running sessions or turns with checkpoint age below 30 seconds and waiting text before the idle deadline.",
+        "responses": {
+          "200": {"description": "All live summaries", "content": {"application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/Live"}}}}},
+          "400": {"$ref": "#/components/responses/Invalid"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        }
+      }
+    },
+    "/v1/conversation-records/{id}": {
+      "get": {
+        "operationId": "getConversationRecord",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"$ref": "#/components/schemas/Id"}},
+          {"$ref": "#/components/parameters/Prefer"}
+        ],
+        "responses": {
+          "200": {"description": "Full retained record", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Record"}}}},
+          "400": {"$ref": "#/components/responses/Invalid"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "managementWorkload": {"type": "http", "scheme": "bearer", "description": "Same verified management workload and role as GET /v1/status. No user token, cookie or conversation permit."}
+    },
+    "parameters": {
+      "Prefer": {
+        "name": "Prefer", "in": "header", "required": false, "example": "turn-latency",
+        "description": "Send `turn-latency` to get `latency`. Send `call-voice` to get `voice` (since 1.3.0); send `conversation-summary` to get `summary` (since 1.6.0), which is missing while summaries are switched off; a list such as `turn-latency, call-voice` gets several. Send `linked-record` to get `linkedId` in the detail (since 1.4.0). Without them, the response has the same fields as in 1.0.0. Other preferences are ignored. Runtimes before 1.1.0 ignore this one too, so a missing `latency` means that the runtime can't report it.",
+        "schema": {"type": "string"}
+      },
+      "From": {"name": "from", "in": "query", "required": true, "schema": {"$ref": "#/components/schemas/Time"}},
+      "To": {"name": "to", "in": "query", "required": true, "schema": {"$ref": "#/components/schemas/Time"}},
+      "Origin": {"name": "origin", "in": "query", "schema": {"$ref": "#/components/schemas/Origin"}},
+      "Channel": {"name": "channel", "in": "query", "schema": {"$ref": "#/components/schemas/Channel"}},
+      "Outcome": {"name": "outcome", "in": "query", "schema": {"$ref": "#/components/schemas/Outcome"}},
+      "Community": {"name": "communityId", "in": "query", "description": "Visited community evidenced by retained metadata, not a refused target.", "schema": {"$ref": "#/components/schemas/Id"}},
+      "Revision": {"name": "revisionId", "in": "query", "description": "Start revision or one of the seven most recently used other revisions.", "schema": {"$ref": "#/components/schemas/Id"}},
+      "Agent": {"name": "agentId", "in": "query", "description": "Entry, current or retained applied destination agent, not a refused target.", "schema": {"$ref": "#/components/schemas/Id"}},
+      "Tool": {"name": "toolId", "in": "query", "description": "Tool in a retained tool-call row.", "schema": {"$ref": "#/components/schemas/Id"}},
+      "RecordId": {"name": "recordId", "in": "query", "schema": {"$ref": "#/components/schemas/Id"}}
+    },
+    "responses": {
+      "Invalid": {"description": "invalid_request", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error", "properties": {"error": {"const": {"code": "invalid_request"}}}}}}},
+      "Unauthorized": {"description": "unauthorized", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error", "properties": {"error": {"const": {"code": "unauthorized"}}}}}}},
+      "Forbidden": {"description": "forbidden", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error", "properties": {"error": {"const": {"code": "forbidden"}}}}}}},
+      "NotFound": {"description": "Unknown or expired", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error", "properties": {"error": {"const": {"code": "record_not_found"}}}}}}},
+      "Unavailable": {"description": "Within five seconds. `records_unavailable`: unavailable or deadline exceeded. `records_off`: this environment has no record store, so retrying does not help.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error", "properties": {"error": {"enum": [{"code": "records_unavailable"}, {"code": "records_off"}]}}}}}}
+    },
+    "schemas": {
+      "Error": {"type": "object", "additionalProperties": false, "required": ["error"], "properties": {"error": {"type": "object", "required": ["code"], "additionalProperties": false, "properties": {"code": {"enum": ["invalid_request", "unauthorized", "forbidden", "record_not_found", "records_unavailable", "records_off"]}}}}},
+      "Id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"},
+      "Time": {"type": "string", "format": "date-time", "pattern": "Z$"},
+      "Count": {"type": "integer", "minimum": 0},
+      "Cursor": {"type": "string", "pattern": "^[A-Za-z0-9_-]+$", "maxLength": 1024},
+      "Origin": {"enum": ["console_test", "simulated_caller", "quality_run", "production"]},
+      "Channel": {"enum": ["text", "voice"]},
+      "Channels": {"type": "array", "minItems": 1, "maxItems": 1, "items": {"$ref": "#/components/schemas/Channel"}},
+      "Outcome": {"description": "First matching outcome; unresolved is the fallback and does not replace endReason.", "enum": ["error", "tool_timeout", "advisor", "ended_at_routing", "caller_left", "resolved", "unresolved"]},
+      "Failure": {"enum": ["lost_client", "unauthorized", "forbidden", "settings_not_supported", "limit_exceeded", "capacity_unavailable", "invalid_request", "upstream_unavailable", "internal_error"]},
+      "Revision": {
+        "type": "object", "additionalProperties": false, "required": ["id", "number"],
+        "properties": {"id": {"$ref": "#/components/schemas/Id"}, "number": {"type": "integer", "minimum": 1}}
+      },
+      "Handover": {
+        "type": "object", "additionalProperties": false,
+        "required": ["fromAgentId", "toAgentId", "communityId", "path", "result", "offsetMs"],
+        "properties": {
+          "fromAgentId": {"$ref": "#/components/schemas/Id"},
+          "toAgentId": {"$ref": "#/components/schemas/Id"},
+          "communityId": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]},
+          "path": {"enum": ["peer", "direct", "routing", "lifecycle"]},
+          "result": {"enum": ["applied", "refused_graph", "refused_stale", "refused_budget", "refused_step_limit"]},
+          "offsetMs": {"$ref": "#/components/schemas/Count"}
+        }
+      },
+      "ToolCall": {
+        "type": "object", "additionalProperties": false,
+        "required": ["toolId", "actionName", "offsetMs", "durationMs", "outcome"],
+        "properties": {
+          "toolId": {"$ref": "#/components/schemas/Id"},
+          "actionName": {"type": "string", "minLength": 1, "maxLength": 128},
+          "offsetMs": {"$ref": "#/components/schemas/Count"},
+          "durationMs": {"$ref": "#/components/schemas/Count"},
+          "outcome": {"enum": ["ok", "error", "timeout", "denied"]}
+        }
+      },
+      "FailedTurn": {
+        "type": "object", "additionalProperties": false, "required": ["offsetMs", "code"],
+        "properties": {"offsetMs": {"$ref": "#/components/schemas/Count"}, "code": {"$ref": "#/components/schemas/Failure"}}
+      },
+      "Position": {
+        "type": "object", "required": ["id", "startedAt", "channels", "currentAgentId", "currentCommunityId"],
+        "properties": {
+          "id": {"$ref": "#/components/schemas/Id"},
+          "startedAt": {"$ref": "#/components/schemas/Time"},
+          "channels": {"$ref": "#/components/schemas/Channels"},
+          "currentAgentId": {"$ref": "#/components/schemas/Id"},
+          "currentCommunityId": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]}
+        }
+      },
+      "Live": {
+        "$ref": "#/components/schemas/Position", "unevaluatedProperties": false,
+        "required": ["elapsedSeconds"], "properties": {"elapsedSeconds": {"type": "number", "minimum": 0}}
+      },
+      "TurnMilliseconds": {
+        "type": "integer", "minimum": 0, "maximum": 60000,
+        "description": "Nearest-rank percentile over completed turns, from a histogram with fixed steps. At most 10 percent off when the exact value is from 100 to 60000. Longer waits count as 60000. Waits under 100 are reported as 50."
+      },
+      "TurnLatency": {
+        "type": "object", "additionalProperties": false,
+        "description": "Turns of one kind in one conversation.",
+        "required": ["turns", "estimated", "p50Ms", "p95Ms"],
+        "properties": {
+          "turns": {"type": "integer", "minimum": 1, "description": "Completed turns. Interrupted and failed turns do not count."},
+          "estimated": {"type": "integer", "minimum": 0, "description": "How many of `turns` have an estimated start."},
+          "p50Ms": {"$ref": "#/components/schemas/TurnMilliseconds"},
+          "p95Ms": {"$ref": "#/components/schemas/TurnMilliseconds"}
+        }
+      },
+      "TotalTurnLatency": {
+        "type": "object", "additionalProperties": false,
+        "description": "Turns of one kind in all matching conversations. Computed over turns, never averaged.",
+        "required": ["turns", "estimated", "p50Ms", "p95Ms", "p99Ms"],
+        "properties": {
+          "turns": {"type": "integer", "minimum": 1, "description": "Completed turns. Interrupted and failed turns do not count."},
+          "estimated": {"type": "integer", "minimum": 0, "description": "How many of `turns` have an estimated start."},
+          "p50Ms": {"$ref": "#/components/schemas/TurnMilliseconds"},
+          "p95Ms": {"$ref": "#/components/schemas/TurnMilliseconds"},
+          "p99Ms": {"$ref": "#/components/schemas/TurnMilliseconds"}
+        }
+      },
+      "Latency": {
+        "type": "object", "additionalProperties": false,
+        "description": "Only for `Prefer: turn-latency`. `audible`: voice, caller stops to first audio. `reply`: text, reply time. Null, never zero, without timed turns and in records from before 1.1.0.",
+        "required": ["audible", "reply"],
+        "properties": {
+          "audible": {"anyOf": [{"$ref": "#/components/schemas/TurnLatency"}, {"type": "null"}]},
+          "reply": {"anyOf": [{"$ref": "#/components/schemas/TurnLatency"}, {"type": "null"}]}
+        }
+      },
+      "TotalLatency": {
+        "type": "object", "additionalProperties": false,
+        "description": "Only for `Prefer: turn-latency`. Same kinds as in a record. Null without timed turns. Records without timing add nothing and are not counted separately.",
+        "required": ["audible", "reply"],
+        "properties": {
+          "audible": {"anyOf": [{"$ref": "#/components/schemas/TotalTurnLatency"}, {"type": "null"}]},
+          "reply": {"anyOf": [{"$ref": "#/components/schemas/TotalTurnLatency"}, {"type": "null"}]}
+        }
+      },
+      "SummaryText": {"type": "string", "minLength": 1, "maxLength": 160, "pattern": "^[^0-9\\r\\n]+$"},
+      "Summary": {
+        "type": "object", "additionalProperties": false, "required": ["reason", "result", "mood"],
+        "description": "Only for `Prefer: conversation-summary`. Written by a model after the end and checked before storage. Digits are replaced by \"…\". Missing if there is none, while summaries are switched off, and in records from before 1.6.0.",
+        "properties": {
+          "reason": {"type": "string", "minLength": 1, "maxLength": 60, "pattern": "^[^0-9\\s]+( [^0-9\\s]+){0,4}$"},
+          "result": {"$ref": "#/components/schemas/SummaryText"},
+          "nextStep": {"$ref": "#/components/schemas/SummaryText"},
+          "openQuestion": {"$ref": "#/components/schemas/SummaryText"},
+          "mood": {"enum": ["good", "neutral", "bad", "not_clear"]}
+        }
+      },
+      "Record": {
+        "$ref": "#/components/schemas/Position", "unevaluatedProperties": false,
+        "description": "At most 256 detail rows across all arrays and 32768 bytes including storage metadata. Counters survive truncation. End fields absent while active. Operational metadata and an optional short summary, not an audit trail.",
+        "required": ["schemaVersion", "status", "origin", "revision", "revisionsUsed", "entryAgentId", "firstCommunityId", "lastCheckpointAt", "handovers", "toolCalls", "interruptOffsetsMs", "switches", "handoverCount", "toolCallCount", "interruptCount", "switchCount", "truncated"],
+        "properties": {
+          "schemaVersion": {"const": "1.0.0"},
+          "status": {"enum": ["active", "ended"]},
+          "origin": {"$ref": "#/components/schemas/Origin"},
+          "runId": {"$ref": "#/components/schemas/Id"},
+          "itemId": {"$ref": "#/components/schemas/Id"},
+          "revision": {"$ref": "#/components/schemas/Revision"},
+          "revisionsUsed": {"type": "array", "minItems": 1, "maxItems": 8, "uniqueItems": true, "items": {"$ref": "#/components/schemas/Revision"}},
+          "entryAgentId": {"$ref": "#/components/schemas/Id"},
+          "firstCommunityId": {"anyOf": [{"$ref": "#/components/schemas/Id"}, {"type": "null"}]},
+          "lastCheckpointAt": {"$ref": "#/components/schemas/Time"},
+          "lastReplyAt": {"anyOf": [{"$ref": "#/components/schemas/Time"}, {"type": "null"}]},
+          "handovers": {"type": "array", "maxItems": 256, "items": {"$ref": "#/components/schemas/Handover"}},
+          "toolCalls": {"type": "array", "maxItems": 256, "items": {"$ref": "#/components/schemas/ToolCall"}},
+          "interruptOffsetsMs": {"type": "array", "maxItems": 256, "items": {"$ref": "#/components/schemas/Count"}},
+          "switches": {"type": "array", "maxItems": 0},
+          "failedTurns": {"type": "array", "maxItems": 256, "items": {"$ref": "#/components/schemas/FailedTurn"}},
+          "reopenOffsetsMs": {"type": "array", "maxItems": 256, "items": {"$ref": "#/components/schemas/Count"}},
+          "handoverCount": {"$ref": "#/components/schemas/Count"},
+          "toolCallCount": {"$ref": "#/components/schemas/Count"},
+          "interruptCount": {"$ref": "#/components/schemas/Count"},
+          "latency": {"$ref": "#/components/schemas/Latency"},
+          "voice": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}$", "description": "Only for `Prefer: call-voice`. The catalog id of the voice that answered. Missing for text, and in records from before 1.3.0."},
+          "summary": {"$ref": "#/components/schemas/Summary"},
+          "linkedId": {"$ref": "#/components/schemas/Id", "description": "Only for `Prefer: linked-record` and only in the detail. The other entry of a call that went on by text. Missing without a switch and in records from before 1.4.0. The entry behind it can be missing or expired."},
+          "switchCount": {"const": 0},
+          "failedTurnCount": {"$ref": "#/components/schemas/Count"},
+          "reopenCount": {"$ref": "#/components/schemas/Count"},
+          "truncated": {"type": "boolean"},
+          "endedAt": {"$ref": "#/components/schemas/Time"},
+          "lengthSeconds": {"type": "number", "minimum": 0},
+          "endReason": {"anyOf": [{"enum": ["stopped", "inactivity", "time_limit", "ended_by_server", "service_unavailable", "goodbye", "idle", "runtime_restart"]}, {"$ref": "#/components/schemas/Failure"}]},
+          "outcome": {"$ref": "#/components/schemas/Outcome"}
+        },
+        "allOf": [
+          {
+            "if": {"properties": {"status": {"const": "ended"}}},
+            "then": {"required": ["endedAt", "lengthSeconds", "endReason", "outcome"]},
+            "else": {"properties": {"endedAt": false, "lengthSeconds": false, "endReason": false, "outcome": false, "summary": false}}
+          },
+          {
+            "if": {"properties": {"origin": {"enum": ["production", "console_test"]}}},
+            "then": {"properties": {"runId": false, "itemId": false}}
+          },
+          {
+            "if": {"properties": {"channels": {"const": ["text"]}}},
+            "then": {"required": ["lastReplyAt", "failedTurns", "reopenOffsetsMs", "failedTurnCount", "reopenCount"], "properties": {"voice": false, "endReason": {"enum": ["idle", "goodbye", "runtime_restart", "service_unavailable"]}}},
+            "else": {"properties": {"lastReplyAt": false, "failedTurns": false, "reopenOffsetsMs": false, "failedTurnCount": false, "reopenCount": false, "endReason": {"not": {"enum": ["idle", "goodbye"]}}}}
+          }
+        ]
+      },
+      "PotentiallyIncomplete": {
+        "type": "boolean",
+        "description": "True if a truncated record in the full range matches the non-lossy predicates but lacks evidence for a requested agent, community, revision or tool. Only proven matches count. Independent of pagination; false for unfiltered reads, whose totals remain exact."
+      },
+      "Page": {
+        "type": "object", "additionalProperties": false, "required": ["items", "continuationToken", "potentiallyIncomplete"],
+        "properties": {
+          "potentiallyIncomplete": {"$ref": "#/components/schemas/PotentiallyIncomplete"},
+          "items": {"type": "array", "maxItems": 100, "items": {"$ref": "#/components/schemas/Record"}},
+          "continuationToken": {"anyOf": [{"$ref": "#/components/schemas/Cursor"}, {"type": "null"}]}
+        }
+      },
+      "BucketSize": {"enum": ["5m", "hour", "day"]},
+      "Counts": {
+        "type": "object", "additionalProperties": false,
+        "description": "Absent map keys count as zero. Only ended records contribute an outcome.",
+        "required": ["total", "byChannel", "switches", "byOutcome", "byFirstCommunity", "interrupts"],
+        "properties": {
+          "total": {"$ref": "#/components/schemas/Count"},
+          "byChannel": {"type": "object", "propertyNames": {"$ref": "#/components/schemas/Channel"}, "additionalProperties": {"$ref": "#/components/schemas/Count"}},
+          "switches": {"$ref": "#/components/schemas/Count"},
+          "byOutcome": {"type": "object", "propertyNames": {"$ref": "#/components/schemas/Outcome"}, "additionalProperties": {"$ref": "#/components/schemas/Count"}},
+          "byFirstCommunity": {"type": "object", "propertyNames": {"$ref": "#/components/schemas/Id"}, "additionalProperties": {"$ref": "#/components/schemas/Count"}},
+          "interrupts": {"$ref": "#/components/schemas/Count"},
+          "latency": {"$ref": "#/components/schemas/TotalLatency"}
+        }
+      },
+      "Bucket": {
+        "type": "object", "additionalProperties": false, "required": ["start", "counts"],
+        "properties": {"start": {"$ref": "#/components/schemas/Time"}, "counts": {"$ref": "#/components/schemas/Counts"}}
+      },
+      "Aggregates": {
+        "type": "object", "additionalProperties": false, "required": ["bucket", "buckets", "totals", "potentiallyIncomplete"],
+        "properties": {
+          "potentiallyIncomplete": {"$ref": "#/components/schemas/PotentiallyIncomplete"},
+          "bucket": {"$ref": "#/components/schemas/BucketSize"},
+          "buckets": {"type": "array", "maxItems": 745, "items": {"$ref": "#/components/schemas/Bucket"}},
+          "totals": {"$ref": "#/components/schemas/Counts"}
+        }
+      }
+    }
+  }
+}

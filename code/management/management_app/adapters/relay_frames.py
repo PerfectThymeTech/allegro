@@ -15,8 +15,11 @@ from typing import Any
 from management_app.api.configuration import unique_object
 
 # Why a test ended normally: the tester stopped it, or the service ended it after a goodbye
-# (feature 008, FR-030). An older runtime sends only `stopped`, which stays valid.
-ENDED_CODES = frozenset({"stopped", "inactivity", "time_limit", "ended_by_server"})
+# (feature 008, FR-030) or because no model worked (feature 740). An older runtime sends only
+# `stopped`, which stays valid.
+ENDED_CODES = frozenset(
+    {"stopped", "inactivity", "time_limit", "ended_by_server", "service_unavailable"}
+)
 
 
 class RelayLimit(PermissionError):
@@ -109,6 +112,7 @@ class RelayFrames:
         # Mute input and Mute output act only in the browser and send nothing (feature 007).
         fields = {
             "stop": set(),
+            "switch": set(),
             "ping": {"nonce"},
             "pong": {"nonce"},
             "audio.played": {"generation", "audioSequence"},

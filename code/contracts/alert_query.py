@@ -6,7 +6,7 @@ from pathlib import Path
 
 MODULE = Path(__file__).parents[1] / "infra/terraform/modules/monitoring/main.tf"
 HAS = re.compile(r"Log_s has '([^']+)'")
-FIELD = re.compile(r"tostring\(entry\['(\w+)'\]\) == '([^']*)'")
+FIELD = re.compile(r"tostring\(entry\['(\w+)'\]\) (?:== |in \()'(.*?)'\)?")
 
 
 def alert_query(name):
@@ -42,7 +42,7 @@ def count(query, lines):
                 lines = [
                     line
                     for line in lines
-                    if entries[line].get(field[1], "") == field[2]
+                    if entries[line].get(field[1], "") in field[2].split("', '")
                 ]
             else:
                 raise ValueError(f"unsupported_condition: {condition}")

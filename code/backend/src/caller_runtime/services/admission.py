@@ -560,8 +560,9 @@ class TestAdmissionService:
     ) -> AttemptIntent:
         """Record an attempt before it is dispatched.
 
-        `replaces` names the failed first voice attempt of the call, whose socket is closed. The
-        same write settles it as unconfirmed, so a running call never lacks an open attempt.
+        `replaces` names the failed voice attempt of the call, whose socket is closed. The same
+        write settles it as unconfirmed, so a running call never lacks an open attempt. After the
+        second attempt, only another voice model can take its place.
 
         If the caller is cancelled or the call ends once the attempt may be stored, nobody else
         knows it. It is then confirmed within its deadline and settled as unsent before the
@@ -592,7 +593,12 @@ class TestAdmissionService:
             progress = slot.resources[kind]
             settlement: dict[str, Any] = {}
             if replaces is not None:
-                if kind != "live" or progress.attempt != replaces or progress.settled:
+                if (
+                    kind != "live"
+                    or progress.attempt != replaces
+                    or progress.settled == progress.attempted
+                    or (progress.settled and replaces.binding_hash == binding_hash)
+                ):
                     raise AdmissionError("stale_attempt")
                 settlement = {
                     "settled": replaces.number,

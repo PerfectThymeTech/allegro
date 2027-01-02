@@ -112,6 +112,8 @@ class Observer:
         self.previous = record
         self.acknowledged = 0
         self.unconfirmed_etag: str | None = None
+        # Takes this turn and the time of its end, and only if summaries are on.
+        self.summarize: Callable[[Observer, datetime], None] | None = None
         self._reply_at: datetime | None = None
         self._disconnect_at: datetime | None = None
         self.closed = self.discard = False
@@ -160,13 +162,26 @@ class Observer:
         if kind in ("waiting", "final"):
             self.closed = True
             self.writer.active.discard(self)
+            if self.summarize and not self.discard:
+                idle = self.delta.idle_seconds if kind == "waiting" else 0
+                with suppress(Exception):
+                    self.summarize(self, now + timedelta(seconds=idle))
+            self.summarize = None
 
     def waiting(self, failure: Failure | None = None) -> None:
         self.submit("waiting", failure=failure)
 
     @_isolated
-    def restored(self, agent: str, community: str | None) -> None:
+    def link(self, identifier: str) -> None:
+        self.delta = self.delta.model_copy(update={"linked_id": identifier})
+
+    @_isolated
+    def restored(self, agent: str, community: str | None, *, linked: str | None = None) -> None:
         self.position(agent, community)
+        if linked:
+            self.link(linked)
+            # Without an entry yet, it starts with the agent that goes on.
+            self.previous = self.previous.model_copy(update={"entry_agent_id": agent})
         self.writer.active.add(self)
         self.submit("running")
 
@@ -381,6 +396,8 @@ def reconcile(current: Record, job: Snapshot) -> Record | None:
             )
         current = repaired
     updated = _append(current, delta, turn.previous, turn.nonce if turn.ordered else None)
+    if delta.linked_id:
+        updated = updated.model_copy(update={"linked_id": delta.linked_id})
     latest, earlier = (current, delta) if older else (delta, current)
     facts = latest.facts
     if earlier.facts.community_answer and not facts.community_answer:
@@ -830,6 +847,15 @@ class RecordWriter:
         rechecked = False
         rejected_etag = None
         turn = job.observer
+        # Text after a call has no entry before its first message. If it has one that this replica
+        # can't see yet, the store refuses the second, and the turn continues the first.
+        unseen = bool(
+            turn
+            and not turn.acknowledged
+            and job.delta
+            and job.delta.linked_id
+            and job.delta.channels == ("text",)
+        )
 
         def unresolved() -> None:
             self.counts["unresolved"] += 1
@@ -850,6 +876,7 @@ class RecordWriter:
 
         for _ in range(2):
             previous = None
+            starts = False
             if job.kind == "create":
                 assert job.delta is not None
                 current = job.delta
@@ -857,7 +884,8 @@ class RecordWriter:
                 previous = await store.load(job.key, deadline=deadline)
                 if rejected_etag and (previous is None or previous.etag == rejected_etag):
                     raise RecordConflict
-                if previous is None:
+                starts = unseen and previous is None
+                if previous is None and not starts:
                     if turn is None:
                         return
                     # Another replica's session may lag the create. A second miss
@@ -872,9 +900,13 @@ class RecordWriter:
                         await asyncio.sleep(max(0, deadline - asyncio.get_running_loop().time()))
                         unresolved()
                         return
-                current = previous.record
-                if turn and turn.unconfirmed_etag and previous.etag != turn.unconfirmed_etag:
-                    raise AmbiguousCommit
+                if previous is None:
+                    assert turn is not None
+                    current = turn.previous
+                else:
+                    current = previous.record
+                    if turn and turn.unconfirmed_etag and previous.etag != turn.unconfirmed_etag:
+                        raise AmbiguousCommit
             if turn and job.delta:
                 if current.end_reason != "goodbye" and not turn.verified:
                     rechecked = await turn.verify_order(deadline, rechecked=rechecked)
@@ -949,6 +981,9 @@ class RecordWriter:
                     before_attempt=pace,
                 )
             except RecordConflict as conflict:
+                if starts:
+                    unseen, attempts = False, 0
+                    continue
                 if job.kind == "periodic" and turn:
                     turn.unconfirmed_etag = prior_ambiguity
                 if rechecked or attempts >= 2 or job.kind == "create":

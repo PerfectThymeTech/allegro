@@ -130,7 +130,8 @@ def replay_dialog() -> rx.Component:
                     replayed_turns(Replays.turns),
                     " replayed as a text test on ",
                     rx.cond(Replays.version_name != "", Replays.version_name, "this version"),
-                    ". Only you can see it, and it is deleted automatically.",
+                    ". Only you can see it, and it is deleted automatically. "
+                    "If summaries are on, editors can see a short summary for 30 days.",
                 ),
                 rx.el.div(
                     rx.cond(voice, None, _version_choice()),

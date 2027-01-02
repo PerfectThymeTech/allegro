@@ -43,6 +43,7 @@ def lab_host(editor_host_factory):
             "lab-denied",
             "lab-late",
             "lab-voice",
+            "lab-no-model",
             "lab-clock",
             "lab-end",
             "lab-revoke",
@@ -582,6 +583,7 @@ def test_lab_session_facts_are_copied_and_stay_after_the_end(browser, lab_host):
         message.press("Enter")
         expect(page.locator("#test-messages")).to_contain_text("Synthetic shared reply")
         expect(panel).to_contain_text("Only its owner can see the conversation, and it is deleted")
+        expect(panel).to_contain_text("editors can see a short summary for 30 days.")
         for name in ("revision", "conversation"):
             page.get_by_role("button", name=f"Copy {name} id").press("Enter")
             expect(toast).to_have_text(f"{name.capitalize()} id copied")
@@ -1417,6 +1419,27 @@ def test_lab_device_loss_stops_tracks_and_keeps_failure_reason(voice_page):
     expect(page.locator("#test-error")).to_have_text("Unavailable")
     expect(page.locator("#test-error-hint")).to_contain_text("a few seconds")
     expect(page.locator("#test-messages")).to_be_empty()
+
+
+@pytest.mark.parametrize("voice_page", ["lab-no-model"], indirect=True)
+def test_lab_says_that_no_model_was_available_when_the_call_cannot_start(voice_page):
+    # Feature 740: the relay closes with this reason before the call is ready.
+    page = voice_page
+    install_synthetic_microphone(page)
+    page.route_web_socket(
+        "**/v1/console/sessions",
+        lambda socket: socket.on_message(
+            lambda _: socket.close(code=1000, reason="service_unavailable")
+        ),
+    )
+    page.get_by_role("button", name="Start voice").click()
+    expect(page.locator("#test-status")).to_have_text("Ended")
+    row = page.locator("#test-messages [data-kind=status]")
+    expect(row).to_have_text("The conversation ended because no model was available.")
+    expect(page.locator("#test-error-hint")).to_be_empty()
+    # Nothing is left of the call, so a new one can start at once.
+    assert page.evaluate("media.stopped") == 1
+    expect(page.get_by_role("button", name="New session")).to_be_enabled()
 
 
 @pytest.mark.parametrize("voice_page", ["lab-voice"], indirect=True)
@@ -2436,6 +2459,7 @@ def test_lab_ten_minute_watchdog_purges_unfinished_words(voice_clock):
         ("inactivity", None),
         ("time_limit", None),
         ("ended_by_server", None),
+        ("service_unavailable", None),
         ("inactivity", "rows"),
         ("time_limit", "bytes"),
     ],

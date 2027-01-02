@@ -183,7 +183,7 @@ def test_the_limit_for_the_answers_of_judges_stays(monkeypatch):
 
     async def create(**options):
         sent.append(options["max_output_tokens"])
-        return SimpleNamespace(status="completed", output_text="{}")
+        return SimpleNamespace(status="completed", output_text="{}", usage=None)
 
     class Client:
         responses = SimpleNamespace(create=create)

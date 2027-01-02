@@ -44,7 +44,8 @@ both owned apps under one 120-second readiness deadline. Open its emitted HTTPS 
 through the fixture-only declared manager route and use the sidebar: Community and Agent, Test,
 Status and Settings. On the Test page, start is explicit;
 text acquires no microphone, shows a notice that only their owner can see text test conversations
-and that they are deleted automatically, speech permission precedes tickets, and Ctrl+C disposes
+and that they are deleted automatically, and that editors can see a short summary if summaries are on,
+speech permission precedes tickets, and Ctrl+C disposes
 owned processes and temporary test keys/trust. No actual provider, cloud identity/store or physical
 device qualification is performed by this controlled fixture. Do not load fixture logins or
 keys into the shipped app.

@@ -254,6 +254,9 @@ async def send_turn(
                 elif kind == "history.condensed":
                     # Older parts were condensed before this answer (feature 007).
                     valid = data == {}
+                elif kind == "ended":
+                    # No model answered two messages in a row.
+                    valid = data == {"code": "service_unavailable"}
                 elif kind == "progress":
                     valid = (
                         isinstance(data, dict)
@@ -303,6 +306,7 @@ class TextRelay:
         validate_current: Callable[[], ServerSession],
         deadline: float,
         current: Callable[[], object],
+        conversation_id: str | None = None,
     ) -> None:
         now, started = utc(self._utc_now()), self._monotonic()
         # The tested revision of the permit, or the live one.
@@ -318,7 +322,6 @@ class TextRelay:
         session_id = "console-" + secrets.token_hex(8)
         correlation = correlation_for(permit.request_id)
         sequence = 0
-        conversation_id: str | None = None
         queue: asyncio.Queue[str | None] = asyncio.Queue()
         ended = asyncio.Event()
         seen: dict[int, str] = {}
@@ -414,6 +417,9 @@ class TextRelay:
                             )
                         conversation_id = data["conversationId"]
                         continue
+                    if kind == "ended":
+                        await finish(data["code"])
+                        return
                     await send(kind, **data)
                     if kind in {"text.delta", "text.completed"}:
                         texts.setdefault(data["messageId"], []).append(data["text"])
@@ -435,7 +441,9 @@ class TextRelay:
         async def worker() -> None:
             # The open request comes first, so the greeting precedes any early user message,
             # which waits in the queue and is answered right after it.
-            await attempt(None)
+            # A conversation that goes on after a call was greeted there.
+            if conversation_id is None:
+                await attempt(None)
             while not ended.is_set():
                 text = await queue.get()
                 if text is None:

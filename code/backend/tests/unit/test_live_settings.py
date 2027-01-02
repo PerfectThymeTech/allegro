@@ -50,6 +50,7 @@ def complete() -> dict[str, str]:
 
 TUNING = (
     "CALLER_RECORDS_ENABLED",
+    "CALLER_SUMMARIES_ENABLED",
     "CALLER_RECORD_PRODUCTION_TTL_SECONDS",
     "CALLER_RECORD_TEST_TTL_SECONDS",
     "CALLER_TRANSCRIPTION_WAIT_SECONDS",
@@ -57,6 +58,9 @@ TUNING = (
     "CALLER_VOICE_DELEGATION_UPDATES",
     "CALLER_LIVE_DEPLOYMENT",
     "CALLER_LIVE_MODEL",
+    "CALLER_LIVE_OTHER_DEPLOYMENT",
+    "CALLER_LIVE_OTHER_MODEL",
+    "CALLER_TEXT_FAST_DEPLOYMENT",
 )
 
 
@@ -141,6 +145,28 @@ def test_invalid_record_switch_rejects_only_metadata(monkeypatch, caplog, switch
     assert "record_settings_invalid" in caplog.text and SENTINEL not in caplog.text
     with pytest.raises(StartupError, match="settings_invalid"):
         load(monkeypatch, values | {"CALLER_TEXT_HISTORY_TTL_SECONDS": "0"}).live()
+
+
+@pytest.mark.parametrize("records", ["true", "false"])
+@pytest.mark.parametrize("switch", [None, "false", "true", "TRUE", "", SENTINEL])
+def test_summaries_are_on_only_by_their_own_value_and_with_records(
+    monkeypatch, caplog, switch, records
+):
+    from caller_runtime.live import runtime_options
+
+    values = complete() | {"CALLER_RECORDS_ENABLED": records}
+    if switch is not None:
+        values["CALLER_SUMMARIES_ENABLED"] = switch
+    options = runtime_options(load(monkeypatch, values).live())
+    assert options.records_enabled is (records == "true")
+    assert options.summaries_enabled is (switch == records == "true")
+    refused = switch not in (None, "false") and not options.summaries_enabled
+    assert caplog.messages == ["summary_settings_invalid"] * refused
+
+
+def test_summaries_stay_off_with_invalid_record_settings(monkeypatch):
+    values = complete() | {"CALLER_RECORDS_ENABLED": "maybe", "CALLER_SUMMARIES_ENABLED": "true"}
+    assert not load(monkeypatch, values).live().summaries_enabled
 
 
 @pytest.mark.parametrize("deployment", ["gpt-6.2-sol", "gpt-6.1-sol"])
@@ -256,6 +282,46 @@ def test_an_invalid_voice_deployment_stops_the_start(monkeypatch, deployment, mo
     values = complete() | {"CALLER_AUDIO_DEPLOYMENT": "speech"} | voice_model(deployment, model)
     with pytest.raises(StartupError, match="^settings_invalid$"):
         load(monkeypatch, values).live()
+
+
+def other_voice(deployment: str | None, model: str | None) -> dict[str, str]:
+    given = {"CALLER_LIVE_OTHER_DEPLOYMENT": deployment, "CALLER_LIVE_OTHER_MODEL": model}
+    return {name: value for name, value in given.items() if value is not None}
+
+
+@pytest.mark.parametrize(
+    ("values", "expected"),
+    [
+        ({}, (None, None)),
+        (other_voice("voice-next", "gpt-live-1.1"), ("voice-next", "gpt-live-1.1")),
+        (
+            voice_model("voice-next", "gpt-live-1.1") | other_voice("gpt-live-1", "gpt-live-1"),
+            ("gpt-live-1", "gpt-live-1"),
+        ),
+    ],
+)
+def test_the_settings_can_name_the_other_voice(monkeypatch, values, expected) -> None:
+    live = load(monkeypatch, complete() | values).live()
+    assert (live.live_other_deployment, live.live_other_model) == expected
+
+
+@pytest.mark.parametrize(
+    ("deployment", "model"),
+    [
+        ("voice-next", None),
+        (None, "gpt-live-1.1"),
+        ("", ""),
+        ("voice-next", "gpt-live-2"),
+        ("gpt-live-1", "gpt-live-1"),  # The voice in use.
+        ("gpt-text", "gpt-live-1.1"),
+        ("speech", "gpt-live-1.1"),
+        ("fast", "gpt-live-1.1"),
+    ],
+)
+def test_an_invalid_other_voice_stops_the_start(monkeypatch, deployment, model) -> None:
+    others = {"CALLER_AUDIO_DEPLOYMENT": "speech", "CALLER_TEXT_FAST_DEPLOYMENT": "fast"}
+    with pytest.raises(StartupError, match="^settings_invalid$"):
+        load(monkeypatch, complete() | others | other_voice(deployment, model)).live()
 
 
 def test_the_options_refuse_a_voice_deployment_that_another_model_uses(monkeypatch) -> None:

@@ -13,6 +13,7 @@ from caller_runtime.adapters.record_repository import RecordRepository
 from caller_runtime.api import records
 from caller_runtime.domain.latency import Latency
 from caller_runtime.domain.records import Facts, Handover, Record, Revision, ToolCall
+from caller_runtime.domain.summary import Summary
 from caller_runtime.observability import Telemetry
 from tests.contract.test_record_schema import BASE, START, response_validator
 from tests.contract.test_record_schema import contract as contract
@@ -27,6 +28,7 @@ from tests.unit.test_admission import authority_store as authority_store
 from tests.unit.test_admission import signed_test_permit as signed_test_permit
 
 RANGE = {"from": START, "to": "2027-01-01T00:00:00Z"}
+SUMMARY = Summary(reason="Late invoice", result="Sent again.", mood="good")
 
 
 def read_latency(endpoint, key):
@@ -126,6 +128,32 @@ def test_disabled_reads_preserve_auth_without_store_or_record_telemetry(
         metrics.dependency_failure.assert_not_called()
     finally:
         telemetry.close()
+
+
+@pytest.mark.parametrize("on", [None, False, True])
+def test_the_application_sends_a_stored_summary_only_while_switched_on(
+    reviewed_runtime_options, signed_test_permit, on
+):
+    store = RecordStore(deletion_delay=60)
+    replica, now = store.replica("reader"), store.clock.utc_now
+    ended = Record.start(
+        id="c1", channel="text", at=now(), revision=Revision(id="r1", number=1), entry_agent_id="a"
+    ).finish(now(), "goodbye", Facts())
+    repository = RecordRepository(container=replica, utc_now=now)
+    asyncio.run(
+        repository.save(ended.model_copy(update={"summary": SUMMARY}), mutation_id="a" * 32)
+    )
+    options = {"records_enabled": True} | ({} if on is None else {"summaries_enabled": on})
+    composed = runtime(reviewed_runtime_options | options, signed_test_permit[0])
+    composed._workload_identity = Workload()
+    composed._utc_now = now
+    composed._container_factory = AsyncMock(return_value=replica)
+    app = FastAPI()
+    app.include_router(composed.router())
+    with TestClient(app, base_url="https://runtime.fixture.example") as client:
+        answer = client.get(BASE + "/c1", headers=AUTH | {"Prefer": "conversation-summary"})
+    assert answer.status_code == 200
+    assert ("summary" in answer.json()) is bool(on) and ("Late invoice" in answer.text) is bool(on)
 
 
 @pytest.mark.parametrize("path", [BASE, BASE + "/invalid.id"])
@@ -269,6 +297,75 @@ def test_the_voice_is_returned_only_when_asked_for(endpoint, contract):
     timed = read("turn-latency")
     _, both, _, _ = read("turn-latency, call-voice")
     assert "voice" not in timed[1] and both == timed[1] | {"voice": "nuri"}
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_a_summary_is_returned_only_when_asked_for_and_switched_on(contract, on):
+    store = RecordStore()
+    now = store.clock.utc_now
+    for key, summary in (("summed", SUMMARY), ("plain", None)):
+        ended = start(store, key).finish(now(), "stopped", Facts())
+        asyncio.run(seed(store, ended.model_copy(update={"summary": summary})))
+    repository = RecordRepository(container=store.replica("reader"), utc_now=now)
+    app = FastAPI()
+    app.include_router(
+        records.create_router(
+            workload_identity=Workload(),
+            repository=AsyncMock(return_value=repository),
+            utc_now=now,
+            summaries=on,
+        )
+    )
+    client = TestClient(app, base_url="https://runtime.fixture.example")
+    reads = [
+        ("", RANGE),
+        ("/summed", {}),
+        ("/plain", {}),
+        ("/live", {}),
+        ("/aggregates", RANGE | {"bucket": "day"}),
+    ]
+
+    def read(prefer):
+        headers = AUTH | ({"Prefer": prefer} if prefer else {})
+        answers = []
+        for suffix, params in reads:
+            response = client.get(BASE + suffix, params=params, headers=headers)
+            assert response.status_code == 200
+            path = "/{id}" if suffix in ("/summed", "/plain") else suffix
+            response_validator(contract, path).validate(response.json())
+            answers.append(response.json())
+        return answers
+
+    unasked = read(None)
+    assert "summary" not in str(unasked) and "Late invoice" not in str(unasked)
+    assert "summary" not in str(read("turn-latency, call-voice"))
+    asked = read("Conversation-Summary, call-voice")
+    if not on:
+        assert asked == unasked
+        return
+    page, summed, plain, live, totals = asked
+    expected = {"reason": "Late invoice", "result": "Sent again.", "mood": "good"}
+    assert summed == unasked[1] | {"summary": expected}
+    assert {row["id"]: row for row in page["items"]} == {"summed": summed, "plain": plain}
+    assert [plain, live, totals] == unasked[2:]
+
+
+def test_the_other_entry_is_named_only_in_the_detail_and_only_when_asked_for(endpoint, contract):
+    client, store, _ = endpoint
+    asyncio.run(seed(store, start(store, "spoken").model_copy(update={"linked_id": "text-1"})))
+
+    def read(path, prefer=None, **params):
+        headers = AUTH | ({"Prefer": prefer} if prefer else {})
+        response = client.get(BASE + path, params=params, headers=headers)
+        assert response.status_code == 200
+        response_validator(contract, "/{id}" if path else "").validate(response.json())
+        return response.json()
+
+    plain = read("/spoken")
+    assert "linkedId" not in plain and read("/spoken", "call-voice") == plain
+    assert read("/spoken", "Linked-Record") == plain | {"linkedId": "text-1"}
+    assert read("/c1", "linked-record") == read("/c1")
+    assert read("", "linked-record", **RANGE) == read("", **RANGE)
 
 
 @pytest.mark.parametrize("path,params", [(BASE, RANGE), (BASE + "/c1", {})])

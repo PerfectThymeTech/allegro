@@ -69,6 +69,7 @@ class LiveSettings:
     cosmos_database: str
     text_history_ttl_seconds: int
     records_enabled: bool
+    summaries_enabled: bool
     record_production_ttl_seconds: int
     record_test_ttl_seconds: int
     management_endpoint: str
@@ -100,6 +101,8 @@ class LiveSettings:
     text_fast_deployment: str | None = None
     live_deployment: str = LIVE_MODEL
     live_model: LiveModel = LIVE_MODEL
+    live_other_deployment: str | None = None
+    live_other_model: LiveModel | None = None
 
     @property
     def recording_endpoint(self) -> str | None:
@@ -233,6 +236,7 @@ class Settings(BaseSettings):
     cosmos_database: str | None = None
     text_history_ttl_seconds: str | None = None
     records_enabled: str = "false"
+    summaries_enabled: str = "false"
     record_production_ttl_seconds: str = str(RECORD_PRODUCTION_TTL)
     record_test_ttl_seconds: str = str(RECORD_TEST_TTL)
     management_endpoint: str | None = None
@@ -246,6 +250,8 @@ class Settings(BaseSettings):
     live_voice: str | None = None
     live_deployment: str | None = None
     live_model: str | None = None
+    live_other_deployment: str | None = None
+    live_other_model: str | None = None
     approved_hosts: str | None = None
     max_input_tokens: str | None = None
     max_output_tokens: str | None = None
@@ -286,6 +292,12 @@ class Settings(BaseSettings):
             logging.getLogger(__name__).warning("record_settings_invalid")
             return False, RECORD_PRODUCTION_TTL, RECORD_TEST_TTL
 
+    def _summaries(self, records: bool) -> bool:
+        if self.summaries_enabled == "false" or (records and self.summaries_enabled == "true"):
+            return self.summaries_enabled == "true"
+        logging.getLogger(__name__).warning("summary_settings_invalid")
+        return False
+
     def live(self) -> LiveSettings:
         """Validate every live setting; raises `StartupError` with one fixed reason code."""
         client = _match(GUID, self.azure_client_id)
@@ -321,7 +333,11 @@ class Settings(BaseSettings):
             self.live_deployment, self.live_model, (text_deployment, audio_deployment)
         )
         text_fast_deployment = _deployment(self.text_fast_deployment)
-        used = (text_deployment, audio_deployment, live_deployment, LIVE_MODEL)
+        other: tuple[str, LiveModel] | tuple[None, None] = (None, None)
+        used: tuple[str | None, ...] = (text_deployment, audio_deployment, live_deployment)
+        if self.live_other_deployment is not None or self.live_other_model is not None:
+            other = _voice_model(self.live_other_deployment, self.live_other_model, used)
+        used = (*used, other[0], LIVE_MODEL)
         if text_fast_deployment in used and text_fast_deployment is not None:
             raise StartupError("settings_invalid")
         return LiveSettings(
@@ -331,6 +347,7 @@ class Settings(BaseSettings):
             cosmos_database=_match(DATABASE, self.cosmos_database),
             text_history_ttl_seconds=_number(self.text_history_ttl_seconds, 1, 2_592_000),
             records_enabled=records,
+            summaries_enabled=self._summaries(records),
             record_production_ttl_seconds=production_ttl,
             record_test_ttl_seconds=test_ttl,
             management_endpoint=_match(ORIGIN, self.management_endpoint),
@@ -362,6 +379,8 @@ class Settings(BaseSettings):
             text_fast_deployment=text_fast_deployment,
             live_deployment=live_deployment,
             live_model=live_model,
+            live_other_deployment=other[0],
+            live_other_model=other[1],
         )
 
     def validate_startup(self) -> None:

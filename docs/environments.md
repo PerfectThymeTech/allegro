@@ -218,7 +218,8 @@ The reviews by another person in
 [switching it on](runbooks/evaluation.md#switch-it-on) and [off](runbooks/evaluation.md#switch-it-off).
 
 Conversation records are on in `int` since 2026-12-28, for tests of the maintainer with made-up data. See
-[the two values](runbooks/conversation-records.md#the-two-values). The reviews by another person in
+[the two values](runbooks/conversation-records.md#the-two-values). Their short summaries (`summaries_enabled`) are
+off, also in `int`. The reviews by another person in
 [#287](https://github.com/PerfectThymeTech/allegro/issues/287) are due before other people get access.
 
 ## Private evaluation services

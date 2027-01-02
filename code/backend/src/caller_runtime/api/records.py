@@ -31,11 +31,16 @@ def _error(status: int, code: str) -> JSONResponse:
     return JSONResponse({"error": {"code": code}}, status_code=status, headers=HEADERS)
 
 
-def _wanted(request: Request) -> tuple[bool, bool]:
-    """Older clients reject unknown fields, so `latency` and `voice` are sent only on request."""
+def _wanted(request: Request) -> tuple[bool, bool, bool, bool]:
+    """Older clients reject unknown fields, so newer fields are sent only on request."""
     preferences = ",".join(request.headers.getlist("prefer")).split(",")
     wanted = {value.strip().lower() for value in preferences}
-    return "turn-latency" in wanted, "call-voice" in wanted
+    return (
+        "turn-latency" in wanted,
+        "call-voice" in wanted,
+        "linked-record" in wanted,
+        "conversation-summary" in wanted,
+    )
 
 
 async def _disconnect(request: Request, budget: asyncio.Timeout) -> None:
@@ -49,6 +54,7 @@ def create_router(
     workload_identity: WorkloadIdentity,
     repository: Callable[[], Awaitable[RecordRepository]] | None,
     utc_now: Callable[[], datetime],
+    summaries: bool = False,
 ) -> APIRouter:
     router = APIRouter()
     capacity = asyncio.Semaphore(4)
@@ -81,9 +87,18 @@ def create_router(
             return _error(503, "records_unavailable")
         async with capacity:
             store = await repository()
-            latency, voice = _wanted(request)
+            latency, voice, linked, summary = _wanted(request)
+            summary = summary and summaries
             if key is not None:
-                result = await detail(store, key, utc_now, latency=latency, voice=voice)
+                result = await detail(
+                    store,
+                    key,
+                    utc_now,
+                    latency=latency,
+                    voice=voice,
+                    linked=linked,
+                    summary=summary,
+                )
                 if result is None:
                     return _error(404, "record_not_found")
             elif route == "record_live":
@@ -91,7 +106,9 @@ def create_router(
             elif query.bucket is not None:
                 result = await aggregates(store, query, utc_now, latency=latency)
             else:
-                result = await page(store, query, utc_now, latency=latency, voice=voice)
+                result = await page(
+                    store, query, utc_now, latency=latency, voice=voice, summary=summary
+                )
             response = JSONResponse(result.data, headers=HEADERS)
             if len(response.body) > MAX_BYTES:
                 return _error(503, "records_unavailable")

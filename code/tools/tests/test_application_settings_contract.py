@@ -38,6 +38,8 @@ AUDIO_DEPLOYMENT = "CALLER_AUDIO_DEPLOYMENT"
 TEXT_FAST_DEPLOYMENT = "CALLER_TEXT_FAST_DEPLOYMENT"
 # Terraform sets them only if the voice in use isn't `gpt-live-1`, deployed under that name.
 VOICE_MODEL = {"CALLER_LIVE_DEPLOYMENT", "CALLER_LIVE_MODEL"}
+# Terraform sets them only for an environment with two voices. They name the one that isn't in use.
+OTHER_VOICE = {"CALLER_LIVE_OTHER_DEPLOYMENT", "CALLER_LIVE_OTHER_MODEL"}
 INTERNAL = {
     "instance_id",
     "trace_destination",
@@ -162,14 +164,22 @@ def test_runtime_names_match_in_the_contract_terraform_and_application() -> None
         "CALLER_RECORDS_ENABLED",
         "CALLER_RECORD_PRODUCTION_TTL_SECONDS",
         "CALLER_RECORD_TEST_TTL_SECONDS",
+        "CALLER_SUMMARIES_ENABLED",
     }
     expected |= records | RECORDING_STORE | {RECORDING_FLAG, AUDIO_DEPLOYMENT} | VOICE_MODEL
-    expected.add(TEXT_FAST_DEPLOYMENT)
+    expected |= {TEXT_FAST_DEPLOYMENT} | OTHER_VOICE
     check = (ROOT / "code/tools/scripts/check_environment.py").read_text(encoding="utf-8")
     assert all(name in check for name in records)
     assert terraform_names("runtime_app") == expected
     runtime = application_names(ROOT / "code/backend/src/caller_runtime/settings.py")
     assert runtime == expected
+
+
+def test_no_environment_switches_summaries_on() -> None:
+    files = sorted((ROOT / "code/infra/environments").rglob("*.tfvars.json"))
+    assert files
+    for file in files:
+        assert "summaries_enabled" not in file.read_text(encoding="utf-8"), file.name
 
 
 def test_management_names_match_in_the_contract_terraform_and_application() -> None:
@@ -181,7 +191,9 @@ def test_management_names_match_in_the_contract_terraform_and_application() -> N
     assert terraform_names("management_app") == expected | optional
     management = application_names(ROOT / "code/management/management_app/settings.py")
     assert management == expected | optional | {DRAFT_APPROVAL}
-    runtime_only = {RECORDING_FLAG, AUDIO_DEPLOYMENT, TEXT_FAST_DEPLOYMENT} | VOICE_MODEL
+    runtime_only = (
+        {RECORDING_FLAG, AUDIO_DEPLOYMENT, TEXT_FAST_DEPLOYMENT} | VOICE_MODEL | OTHER_VOICE
+    )
     assert not runtime_only & management
 
 

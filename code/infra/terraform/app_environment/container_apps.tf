@@ -53,6 +53,7 @@ module "runtime_app" {
     CALLER_TEXT_HISTORY_TTL_SECONDS = tostring(var.app_environment.application.text_history_ttl)
 
     CALLER_RECORDS_ENABLED               = tostring(var.app_environment.application.records_enabled)
+    CALLER_SUMMARIES_ENABLED             = tostring(var.app_environment.application.summaries_enabled)
     CALLER_RECORD_PRODUCTION_TTL_SECONDS = tostring(var.app_environment.application.record_production_ttl)
     CALLER_RECORD_TEST_TTL_SECONDS       = tostring(var.app_environment.application.record_test_ttl)
 
@@ -88,6 +89,10 @@ module "runtime_app" {
     module.model_access.live_deployment == "gpt-live-1" && module.model_access.live_model == "gpt-live-1" ? {} : {
       CALLER_LIVE_DEPLOYMENT = module.model_access.live_deployment
       CALLER_LIVE_MODEL      = module.model_access.live_model
+    },
+    module.model_access.live_other_deployment == null ? {} : {
+      CALLER_LIVE_OTHER_DEPLOYMENT = module.model_access.live_other_deployment
+      CALLER_LIVE_OTHER_MODEL      = module.model_access.live_other_model
   })
 
   depends_on = [

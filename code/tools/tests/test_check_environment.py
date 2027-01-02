@@ -188,6 +188,7 @@ def good_world(module):
         "CALLER_RECORDS_ENABLED": "false",
         "CALLER_RECORD_PRODUCTION_TTL_SECONDS": "7776000",
         "CALLER_RECORD_TEST_TTL_SECONDS": "2592000",
+        "CALLER_SUMMARIES_ENABLED": "false",
     }
     for setting in world[RUNTIME_ID]["properties"]["template"]["containers"][0]["env"]:
         if setting["name"] in defaults:
@@ -448,6 +449,37 @@ def test_record_values_need_storage_and_int(case, environment, storage, recordin
     assert check.status == status
     if status == "fail":
         assert check.detail == "invalid conversation record settings"
+
+
+@pytest.mark.parametrize(
+    ("records", "summaries", "deployed", "status"),
+    [
+        (True, True, "true", "pass"),
+        (True, None, "false", "pass"),
+        (False, False, "false", "pass"),
+        (True, True, "false", "fail"),
+        (True, False, "true", "fail"),
+        (False, True, "true", "fail"),
+        (True, SENTINEL, "false", "fail"),
+        (True, 1, "true", "fail"),
+    ],
+)
+def test_summaries_need_records_and_the_reviewed_value(case, records, summaries, deployed, status):
+    module, world, _, build = case
+    context = build()
+    context.files["app_environment"]["data_store"] = {"records_storage_enabled": True}
+    context.files["app_environment"]["application"] = {
+        "records_enabled": records,
+        "summaries_enabled": summaries,
+    }
+    values = {
+        "CALLER_RECORDS_ENABLED": str(records).lower(),
+        "CALLER_SUMMARIES_ENABLED": deployed,
+    }
+    for item in world[RUNTIME_ID]["properties"]["template"]["containers"][0]["env"]:
+        item["value"] = values.get(item["name"], item.get("value"))
+    check = module.settings_complete(context)
+    assert check.status == status and SENTINEL not in check.detail
 
 
 def test_recording_bindings_are_checked_even_while_capture_is_off(case):
@@ -1863,25 +1895,38 @@ def test_the_voice_model_in_use_needs_its_settings_and_every_deployment(case):
         {"name": "CALLER_LIVE_DEPLOYMENT", "value": "voice-next"},
         {"name": "CALLER_LIVE_MODEL", "value": "gpt-live-1.1"},
     ]
+    other_next, other_first = (
+        [
+            {"name": "CALLER_LIVE_OTHER_DEPLOYMENT", "value": deployment},
+            {"name": "CALLER_LIVE_OTHER_MODEL", "value": model},
+        ]
+        for deployment, model in (("voice-next", "gpt-live-1.1"), ("gpt-live-1", "gpt-live-1"))
+    )
     both = {"live": live, "live_alternate": later}
     chosen = {**both, "live_in_use": "voice-next"}
     for model, added, status in (
         ({"live": live}, {}, "pass"),
-        (both, {}, "pass"),
-        ({**both, "live_in_use": "gpt-live-1"}, {}, "pass"),
-        (both, {"runtime": settings}, "fail"),
-        (chosen, {}, "fail"),
-        (chosen, {"runtime": settings[:1]}, "fail"),
-        (chosen, {"runtime": settings}, "pass"),
+        ({"live": live}, {"runtime": other_next}, "fail"),
+        (both, {}, "fail"),
+        (both, {"runtime": other_next[:1]}, "fail"),
+        (both, {"runtime": other_first}, "fail"),
+        (both, {"runtime": other_next}, "pass"),
+        ({**both, "live_in_use": "gpt-live-1"}, {"runtime": other_next}, "pass"),
+        (both, {"runtime": settings + other_next}, "fail"),
+        (chosen, {"runtime": other_first}, "fail"),
+        (chosen, {"runtime": settings[:1] + other_first}, "fail"),
+        (chosen, {"runtime": settings}, "fail"),
+        (chosen, {"runtime": settings + other_first}, "pass"),
         ({"live_alternate": later, "live_in_use": "voice-next"}, {"runtime": settings}, "pass"),
-        (chosen, {"runtime": settings, "management": settings}, "fail"),
+        (chosen, {"runtime": settings + other_first, "management": settings}, "fail"),
+        (both, {"runtime": other_next, "management": other_next}, "fail"),
     ):
         context.files["app_environment"]["model"] = model
         runtime.extend(added.get("runtime", []))
         management.extend(added.get("management", []))
         assert module.settings_complete(context).status == status, (model, added)
         for env in (runtime, management):
-            env[:] = [item for item in env if item not in settings]
+            env[:] = [item for item in env if item not in settings + other_next + other_first]
 
     context.files["app_environment"]["model"] = both
     deployments = world[f"{MODEL_ID}/deployments"]["value"]

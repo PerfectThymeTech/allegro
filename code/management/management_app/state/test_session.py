@@ -118,10 +118,14 @@ class LabView(NamedTuple):
     run_source: str = ""
 
 
-TEXT_KEPT = "Only its owner can see the conversation, and it is deleted automatically."
+TEXT_KEPT = (
+    "Only its owner can see the conversation, and it is deleted automatically. "
+    "If summaries are on, editors can see a short summary for 30 days."
+)
 VOICE_KEPT = (
-    "No transcript is stored. A recording is kept only if you turned it on, for 30 days. "
-    "Only its owner can play it."
+    "No transcript is stored unless you switch to text. A recording is kept only if you turned "
+    "it on, for 30 days. Only its owner can play it. "
+    "If summaries are on, editors can see a short summary for 30 days."
 )
 
 

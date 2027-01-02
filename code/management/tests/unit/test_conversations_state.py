@@ -7,6 +7,7 @@ import inspect
 import json
 import logging
 from datetime import timedelta
+from unittest.mock import Mock
 
 import pytest
 import reflex as rx
@@ -18,7 +19,7 @@ from management_app.services.conversation_insights import Finding
 from management_app.state import conversations
 from management_app.state.conversation_insights import ConversationInsightsState
 from management_app.state.conversations import ConversationsServices, ConversationsState
-from tests.conversation_records import NOW, Records, handover, record, waits
+from tests.conversation_records import NOW, SUMMARY, Records, handover, record, waits
 from tests.unit.test_overview_state import (  # noqa: F401  (fixture and helpers)
     EDITOR,
     TESTER,
@@ -895,7 +896,14 @@ def test_a_detail_holds_only_what_the_panel_shows(tab, caplog, role):
             "interrupts": 0,
             "tools": 1,
             "entries": [
-                {"time": time, "title": title, "detail": said, "tone": "normal", "instant": at}
+                {
+                    "time": time,
+                    "title": title,
+                    "detail": said,
+                    "tone": "normal",
+                    "instant": at,
+                    "link": "",
+                }
                 for at, time, title, said in [
                     ("2026-12-26T11:55:00Z", "", "Started", "Voice · R13"),
                     ("", "+0:00", "Handover to Routing", "From Reception to Routing"),
@@ -908,11 +916,90 @@ def test_a_detail_holds_only_what_the_panel_shows(tab, caplog, role):
             "last_agent": "Billing Desk",
             "called": "lookup_billing",
             "outcome": "Resolved",
+            "summary": [],
+            "summarized": role == EDITOR,
         },
     }
     (event,) = tab.telemetry.events
     assert event.pop("seconds") >= 0 and event == {"outcome": "success"}
     assert f"{1:032x}" not in caplog.text and f"{1:032x}" not in repr(detail)
+
+
+def test_only_an_editor_gets_the_summary_of_a_conversation(tab, caplog):
+    caplog.set_level(logging.DEBUG)
+    tab.records.items = [record(1, summary=SUMMARY), record(2)]
+
+    def read(number):
+        detail = asyncio.run(tab.services.detail(*tab.session, f"{number:032x}"))
+        return detail.timeline.summarized, [line.value for line in detail.timeline.summary]
+
+    assert read(1) == (True, [*list(SUMMARY.values())[:4], "Bad"])
+    assert read(2) == (True, [])
+
+    # The checks before and after the read: a person who turned into a tester, or into an editor.
+    for before, after in ((True, False), (False, True), (False, False)):
+        check = Mock(side_effect=(before, after))
+        tab.services = dataclasses.replace(tab.services, authorize=check)
+        assert read(1) == (False, [])
+    assert tab.records.asked == [True, True, True, False, False]
+    assert SUMMARY["reason"] not in caplog.text
+
+
+def test_only_an_editor_gets_the_reasons_of_the_list(tab, caplog):
+    caplog.set_level(logging.DEBUG)
+    tab.records.items = [record(1, summary=SUMMARY), record(2)]
+
+    def read():
+        tab.go(LOAD)
+        return tab.state.summaries, [row.reason for row in tab.state.rows]
+
+    assert read() == (True, ["No summary", SUMMARY["reason"]])
+    browser = json.dumps(tab.state.dict(), default=str)
+    assert SUMMARY["result"] not in browser and SUMMARY["nextStep"] not in browser
+
+    # An editor turns into a tester while the list is read, then reads again.
+    check = Mock(side_effect=(True, False, False))
+    tab.services = dataclasses.replace(tab.services, authorize=check)
+    assert read() == (False, ["", ""])
+    tab.serve(tab.records)
+    tab.sign_in(TESTER)
+    assert read() == (False, ["", ""])
+    assert tab.records.asked == [True, True, False]
+    assert SUMMARY["reason"] not in json.dumps(tab.state.dict(), default=str) + caplog.text
+
+
+def test_the_reasons_go_when_the_role_is_lost_before_a_later_page(tab):
+    tab.records.items = [record(n, summary=SUMMARY) for n in range(60)]
+    tab.go(LOAD)
+    assert tab.state.summaries and len(tab.state.rows) == 50
+    tab.go((ConversationsState.select, tab.state.rows[0].key))
+    assert tab.state.timeline.summarized and tab.state.timeline.summary
+    shown = tab.state.timeline
+    tab.sign_in(TESTER)
+    tab.go(MORE)
+    assert not tab.state.summaries and len(tab.state.rows) == 60
+    browser = json.dumps(tab.state.dict(), default=str)
+    assert not [text for text in SUMMARY.values() if text != "bad" and text in browser]
+    assert tab.state.timeline == dataclasses.replace(shown, summary=[], summarized=False)
+
+
+@pytest.mark.parametrize("read", [MORE, LOAD])
+@pytest.mark.parametrize("role", [EDITOR, TESTER, None])
+def test_a_failed_read_keeps_summaries_only_for_an_editor(tab, read, role):
+    tab.records.items = [record(n, summary=SUMMARY) for n in range(60)]
+    tab.go(LOAD)
+    tab.go((ConversationsState.select, tab.state.rows[0].key))
+    before = tab.state.rows, tab.state.timeline
+    tab.sign_in(*([role] if role else []))
+    tab.records.failing = {"list"}
+    tab.go(read)
+    assert tab.state.more_failed if read == MORE else tab.state.failed
+    rows, timeline = before
+    if role != EDITOR:
+        rows = [dataclasses.replace(row, reason="") for row in rows]
+        timeline = dataclasses.replace(timeline, summary=[], summarized=False)
+    assert tab.state.rows == (rows if read == MORE else [])
+    assert tab.state.timeline == timeline and tab.state.summaries == (role == EDITOR)
 
 
 def test_a_detail_names_the_voice_and_opens_without_the_catalog(tab):
@@ -975,6 +1062,7 @@ def test_no_search_text_or_filter_value_reaches_the_logs(tab, caplog):
 
 
 SELECT, READ_AGAIN = ConversationsState.select, ConversationsState.read_again
+OTHER = ConversationsState.open_other
 
 
 def listed(tab, *items):
@@ -1118,3 +1206,70 @@ def test_a_late_copy_result_says_nothing_about_another_conversation(tab):
     assert tab.state.copy_result == "copied"
     tab.go((SELECT, second), (copied, [f"{1:032x}", "copied"]))
     assert tab.state.copy_result == ""
+
+
+def switched(tab):
+    """A call and the text that it went on by, as the keys of their rows, the text first."""
+    text = record(1, minutes=1, channels=["text"], linkedId=f"{2:032x}")
+    return listed(tab, text, record(2, linkedId=f"{1:032x}"))
+
+
+def titles(tab):
+    return [entry.title for entry in tab.state.timeline.entries]
+
+
+def test_each_part_of_a_switched_conversation_opens_the_other(tab):
+    text, call = switched(tab)
+    tab.go((SELECT, call))
+    assert titles(tab)[-1] == "Went on by text"
+    tab.go(OTHER)
+    assert shown(tab) == ("shown", text, f"{1:032x}") and titles(tab)[0] == "Began as a call"
+    tab.go(OTHER)
+    assert shown(tab) == ("shown", call, f"{2:032x}")
+
+
+def test_the_other_part_opens_without_a_row_in_the_list(tab):
+    switched(tab)
+    tab.go(tab.choice("channel", "Voice"))
+    (call,) = [row.key for row in tab.state.rows]
+    tab.go((SELECT, call), OTHER)
+    assert shown(tab) == ("shown", "", f"{1:032x}") and titles(tab)[0] == "Began as a call"
+    tab.go(READ_AGAIN, OTHER)
+    assert shown(tab) == ("shown", call, f"{2:032x}")
+
+
+def test_the_other_part_stays_open_while_its_row_comes_and_goes(tab):
+    call = record(900, minutes=1, linkedId=f"{901:032x}")
+    text = record(901, minutes=90, channels=["text"], linkedId=f"{900:032x}")
+    first, *_ = listed(tab, call, *(record(n) for n in range(1, 61)), text)
+    assert tab.state.more
+    tab.go((SELECT, first), OTHER)
+    assert shown(tab) == ("shown", "", f"{901:032x}")
+    # A list that was still loading doesn't close what the link opened.
+    tab.go(LOAD)
+    assert shown(tab) == ("shown", "", f"{901:032x}")
+    tab.go(MORE)
+    assert shown(tab) == ("shown", tab.state.rows[-1].key, f"{901:032x}")
+    # A row that the person chose is cleared with its list, as before.
+    tab.go((SELECT, tab.state.rows[-1].key), LOAD)
+    assert shown(tab) == ("none", "", "")
+
+
+def test_a_link_to_a_part_that_is_gone_says_so(tab):
+    (call,) = listed(tab, record(2, linkedId=f"{1:032x}"))
+    tab.go((SELECT, call), OTHER)
+    assert shown(tab) == ("gone", "", f"{1:032x}") and titles(tab) == []
+
+
+def test_without_a_link_or_a_role_no_other_part_is_read(tab):
+    (key,) = listed(tab, record(3))
+    tab.go(OTHER, (SELECT, key), OTHER)
+    assert shown(tab) == ("shown", key, f"{3:032x}")
+    assert tab.records.of("detail") == [f"{3:032x}"]
+    _, call = switched(tab)
+    tab.go((SELECT, call))
+    tab.sign_in()
+    tab.go(OTHER)
+    assert tab.state.panel == "failed" and tab.state.conversation_id == ""
+    assert f"{1:032x}" not in json.dumps(tab.state.dict(), default=str)
+    assert tab.records.of("detail") == [f"{3:032x}", f"{2:032x}"]

@@ -1,5 +1,6 @@
-"""Conversations at `/conversations` in Console v2: running and past ones, without content."""
+"""Conversations at `/conversations` in Console v2: no content but a short summary, for editors."""
 
+from collections.abc import Callable
 from typing import Any, cast
 
 import reflex as rx
@@ -47,6 +48,7 @@ COLUMNS = (
     TableColumn("Path"),
     TableColumn("Outcome"),
 )
+EDITOR_COLUMNS = (COLUMNS[0], TableColumn("Reason"), *COLUMNS[1:])
 EXPORT = "conversations-export"
 RECORDS_OFF = "Conversations aren't set up here"
 _RETRY = [rx.set_focus(TABLE), ConversationsState.load, ConversationsState.load_options]
@@ -114,6 +116,25 @@ def _row(row: Any) -> TableRow:
             _path(row),
             _whole(_outcome(row)),
         ),
+    )
+
+
+def _editor_row(row: Any) -> TableRow:
+    """The row with the reason after the start."""
+    start, *rest = _row(row).cells
+    reason = rx.el.div(row.reason, min_width="130px", overflow_wrap="anywhere")
+    return TableRow(row.key, (start, reason, *rest))
+
+
+def _rows(columns: tuple[TableColumn, ...], render_row: Callable[[Any], TableRow]) -> rx.Component:
+    return data_table(
+        "Conversations",
+        columns,
+        cast(rx.Var[list[Row]], ConversationsState.rows),
+        empty="",
+        render_row=render_row,
+        selected=cast(rx.Var[str], ConversationsState.selected),
+        on_select=cast(Any, ConversationsState.select),
     )
 
 
@@ -354,14 +375,10 @@ def _results() -> Any:
                 ),
             ),
             rx.fragment(
-                data_table(
-                    "Conversations",
-                    COLUMNS,
-                    cast(rx.Var[list[Row]], ConversationsState.rows),
-                    empty="",
-                    render_row=_row,
-                    selected=cast(rx.Var[str], ConversationsState.selected),
-                    on_select=cast(Any, ConversationsState.select),
+                rx.cond(
+                    ConversationsState.summaries,
+                    _rows(EDITOR_COLUMNS, _editor_row),
+                    _rows(COLUMNS, _row),
                 ),
                 _more(),
             ),
@@ -376,7 +393,12 @@ def _table() -> rx.Component:
             card(
                 rx.el.p(
                     rx.el.span(icon("i-shield", size=14), color=var("ok-ink")),
-                    "Events, timings and outcomes only. Production transcripts are not stored. "
+                    rx.cond(
+                        ConversationsState.summaries,
+                        "Events, timings, outcomes and, if summaries are on, a short summary. ",
+                        "Events, timings and outcomes only. ",
+                    ),
+                    "Production transcripts are not stored. "
                     "Only their owner can see test transcripts, "
                     "and they are deleted automatically.",
                     display="grid",

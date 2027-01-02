@@ -431,3 +431,38 @@ async def test_a_truncated_or_older_record_still_counts_its_turns():
     long = store._container.records["v"]
     assert long["truncated"] and waits(long) == {"audible": (1, 0)}
     assert waits(store._container.records["chat"]) == {"reply": (1, 0)}
+
+
+@pytest.mark.parametrize("misses", [0, 1, 3])
+async def test_text_after_a_call_has_one_entry_however_late_the_first_one_is_seen(misses):
+    store = RecordStore()
+    async with worker(store, "a") as a:
+        first = a.begin(start(store, "chat", "text"), new=False, restoring=True)
+        first.restored("billing", "beta", linked="call-1")
+        first.waiting("internal_error")
+        await a.flush()
+    began = store._container.records["chat"]["startedAt"]
+    store.clock.advance(5)
+    replica = store.replica("b")
+    read, missed = replica.read_item, 0
+
+    async def late(*args, **kwargs):
+        nonlocal missed
+        if missed < misses:
+            missed += 1
+            raise CosmosHttpResponseError(status_code=404)
+        return await read(*args, **kwargs)
+
+    replica.read_item = late
+    repository = RecordRepository(container=replica, utc_now=store.clock.utc_now)
+    async with RecordWriter(repository, utc_now=store.clock.utc_now) as b:
+        second = b.begin(start(store, "chat", "text"), new=False, restoring=True)
+        second.restored("billing", "beta", linked="call-1")
+        second.waiting()
+        await b.flush()
+        assert not b.counts["dropped"] and not b.counts["unresolved"]
+    assert missed == misses
+    entry = store._container.records["chat"]
+    assert (entry["startedAt"], entry["linkedId"]) == (began, "call-1")
+    assert (entry["entryAgentId"], entry["currentAgentId"]) == ("billing", "billing")
+    assert (entry["failedTurnCount"], len(entry["recent"])) == (1, 2)

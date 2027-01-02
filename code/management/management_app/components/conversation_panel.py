@@ -1,4 +1,4 @@
-"""The selected conversation beside the Conversations table: four values and its timeline."""
+"""The selected conversation beside the table: its summary, four values and its timeline."""
 
 from typing import Any, Final, cast
 
@@ -18,7 +18,7 @@ from management_app.components.save_case import save_case_dialog, save_case_resu
 from management_app.components.states import error_state
 from management_app.components.time_display import time_display, zone_name
 from management_app.state.conversation_panel import PANEL
-from management_app.state.conversation_timeline import Entry, Timeline
+from management_app.state.conversation_timeline import Entry, Line, Timeline
 from management_app.state.conversations import ConversationsState
 from management_app.state.save_case import SaveCaseState
 from management_app.theme import var
@@ -30,14 +30,17 @@ _COPY: Final = rx.Var(
     "catch { return [id, 'refused']; } })"
 ).to(FunctionVar)
 _RETRY: Final = [rx.set_focus(PANEL), ConversationsState.read_again]
+_OTHER: Final = [rx.set_focus(PANEL), ConversationsState.open_other]
 
 
 def _entry(entry: rx.Var[Entry]) -> Any:
     shown = cast(Any, entry)
     time = rx.cond(shown.instant != "", time_display(shown.instant), shown.time)
+    other = button("Open the other part", size="sm", on_click=cast(Any, _OTHER))
+    detail = cast(Any, rx.cond(shown.link != "", other, shown.detail))
 
     def event(tone: EventTone) -> rx.Component:
-        return timeline_event(cast(Any, time), shown.title, shown.detail, tone=tone, relative=True)
+        return timeline_event(cast(Any, time), shown.title, detail, tone=tone, relative=True)
 
     return rx.match(
         shown.tone, ("warning", event("warn")), ("error", event("danger")), event("neutral")
@@ -54,6 +57,36 @@ def _times(conversation: Any) -> rx.Component:
             time_display(conversation.start),
             rx.cond(conversation.duration != "", rx.fragment(" · ", conversation.duration)),
         ),
+    )
+
+
+def _line(line: rx.Var[Line]) -> Any:
+    shown = cast(Any, line)
+    return rx.fragment(
+        rx.el.dt(shown.label, color=var("fg-subtle")), rx.el.dd(shown.value, margin="0")
+    )
+
+
+def _summary(conversation: Any) -> rx.Component:
+    lines = cast(Any, conversation["summary"])
+    muted = {"margin": "0", "color": var("fg-muted"), "font_size": var("fs-12")}
+    return card(
+        rx.cond(
+            lines.length() > 0,
+            rx.fragment(
+                rx.el.dl(
+                    rx.foreach(lines, _line),
+                    margin=f"0 0 {var('v-10')}",
+                    display="grid",
+                    grid_template_columns="96px minmax(0, 1fr)",
+                    gap=f"{var('v-8')} {var('sp-8')}",
+                    font_size=var("fs-12-5"),
+                ),
+                rx.el.p("Written by a model. It can be wrong.", **muted),
+            ),
+            rx.el.p("No summary", **muted),
+        ),
+        title="Summary",
     )
 
 
@@ -127,7 +160,9 @@ def conversation_panel(table: rx.Component, *, channel: Any) -> rx.Component:
     conversation = cast(rx.Var[Timeline], ConversationsState.timeline)
     state = ConversationsState.panel
     shown = cast(Any, state) == "shown"
+    summarized = cast(Any, conversation).summarized
     panel = rx.el.section(
+        rx.cond(summarized, _summary(conversation)),
         card(
             rx.match(
                 state,
@@ -162,7 +197,20 @@ def conversation_panel(table: rx.Component, *, channel: Any) -> rx.Component:
         aria_busy=cast(Any, state) == "loading",
         tab_index=-1,
         min_width="0",
-        style={_BESIDE: {"position": "sticky", "top": f"calc({var('top-h')} + {var('v-14')})"}},
+        display="grid",
+        grid_template_columns="minmax(0, 1fr)",
+        gap=var("v-14"),
+        style={
+            _BESIDE: {
+                "position": "sticky",
+                "top": f"calc({var('top-h')} + {var('v-14')})",
+                # With the summary, the panel can be higher than the window.
+                "max_height": rx.cond(
+                    summarized, f"calc(100vh - {var('top-h')} - 2 * {var('v-14')})", "none"
+                ),
+                "overflow_y": rx.cond(summarized, "auto", "visible"),
+            }
+        },
     )
     return cast(
         rx.Component,

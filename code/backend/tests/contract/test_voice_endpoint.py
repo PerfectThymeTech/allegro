@@ -6,6 +6,7 @@ model runner) against controlled doubles; nothing reaches a network or a cloud s
 
 import asyncio
 import base64
+import gc
 import json
 import struct
 import threading
@@ -20,10 +21,13 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from caller_runtime.adapters.foundry_judge import Tokens
 from caller_runtime.domain.configuration import ALREADY_SAID, PASSED_ON
+from caller_runtime.domain.shared_history import HistoryEntry
+from caller_runtime.services import conversation_summary
 from caller_runtime.services.speech_parts import ANSWER_NOTE
 from tests.contract.test_permit_vector import PERMITS
-from tests.contract.test_text_endpoint import INTRODUCTIONS, OWN_WORDS, own_words
+from tests.contract.test_text_endpoint import INTRODUCTIONS, OWN_WORDS, SUMMARY, own_words, recorded
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
@@ -94,11 +98,13 @@ def endpoint(
         **(
             reviewed_runtime_options
             | {"records_enabled": records is not None}
+            | {"summaries_enabled": getattr(records, "summaries", False)}
             | {"manager_issuer": assertion.issuer, "manager_audience": assertion.audience}
         )
     )
     recording = {}
     recorder = Mock()
+    scripts = SimpleNamespace()
     if isinstance(getattr(request, "param", None), tuple):
         from caller_runtime.services.recording import RecordingPolicy
 
@@ -121,6 +127,7 @@ def endpoint(
         configuration_transport=httpx.MockTransport(configuration),
         text_transport=adapter._transport,
         live_socket_factory=connect,
+        history_scripts=lambda: scripts,
         **recording,
     )
 
@@ -158,6 +165,7 @@ def endpoint(
             message=authenticate_message,
             provider_sockets=provider_sockets,
             records=records,
+            scripts=scripts,
             requests=requests,
             runtime=runtime,
             recorder=recorder,
@@ -620,7 +628,7 @@ def test_an_expiry_that_the_relay_of_sound_notices_first_closes_as_expired(endpo
     ("cause", "expected"),
     [
         ("lost_authority", (4403, ["session_terminal"])),
-        ("closed_voice_model", (4502, ["model_unavailable"])),
+        ("closed_voice_model", (1000, ["service_unavailable"])),
     ],
 )
 def test_the_first_cause_stays_when_the_session_expires_before_the_connection_closes(
@@ -655,9 +663,12 @@ def test_the_first_cause_stays_when_the_session_expires_before_the_connection_cl
                 "usage": {"seconds": 1},
             }
             provider_event(endpoint, closed)
+            ended = next_event(socket, "ended")
         errors, code = refusal(socket)
     assert endpoint.clock.seconds >= 121
-    assert (code, [error["reason"] for error in errors]) == expected
+    reasons = [error["reason"] for error in errors]
+    assert (code, reasons if cause == "lost_authority" else [ended["code"]]) == expected
+    assert cause == "lost_authority" or not errors
 
 
 def ask_for_work(endpoint, socket):
@@ -1120,11 +1131,17 @@ def wait_for(predicate, timeout=5.0):
         time.sleep(0.01)
 
 
-def test_ended_accepts_exactly_the_four_end_codes():
-    # Feature 008 (FR-030): the browser learns why the service ended the call.
+def test_ended_accepts_exactly_the_five_end_codes():
+    # Features 008 (FR-030) and 740: the browser learns why the service ended the call.
     from caller_runtime.api.voice import ENDED_CODES, server_control
 
-    assert ENDED_CODES == {"stopped", "inactivity", "time_limit", "ended_by_server"}
+    assert ENDED_CODES == {
+        "stopped",
+        "inactivity",
+        "time_limit",
+        "ended_by_server",
+        "service_unavailable",
+    }
     for code in sorted(ENDED_CODES):
         event = {"type": "ended", "code": code, "cleanupStatus": "complete"}
         assert server_control(event).items() >= event.items()
@@ -2195,3 +2212,121 @@ def test_the_first_answer_says_that_it_is_an_ai_unless_the_caller_heard_it(
         assert ("your digital assistant" in answers()[0]) is says_it
         assert (answer_request() in endpoint.requests[-1]["instructions"]) is says_it
         stop(socket, ready)
+
+
+SPOKEN = "Synthetic words about a doubled invoice"
+
+
+def summaries_of(endpoint, monkeypatch, failure=None):
+    """The documents that the model was asked about, and how to wait for every summary."""
+    monkeypatch.setattr(conversation_summary, "POLL_SECONDS", 0.01)
+    asked = []
+
+    async def answer(instructions, document, answer_format):
+        asked.append(document)
+        if failure:
+            raise RuntimeError(document)
+        return json.dumps(SUMMARY | {"next_step": None, "open_question": None}), Tokens(120, 30)
+
+    monkeypatch.setattr(endpoint.runtime._judges._summary_model, "counted_answer", answer)
+
+    def finished(identifier):
+        def ended():
+            record = endpoint.records._container.records.get(identifier, {})
+            return record.get("status") == "ended" and not endpoint.runtime.summaries._tasks
+
+        wait_for(ended)
+        return endpoint.records._container.records[identifier]
+
+    return asked, finished
+
+
+def call(endpoint, ending, clock, permit=None):
+    """One call in which the person speaks, unless only Allegro does; returns its id."""
+    from tests.integration.test_voice_records import advance_live_voice
+    from tests.integration.test_voice_session_end import GOODBYE, Browser, said, speak
+
+    if ending == "goodbye":
+        endpoint.controls["goodbye"] = GOODBYE
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1, permit=permit))
+        ready = next_event(socket, "ready")
+        wait_for(lambda: greeting_events(endpoint))
+        kind = "output" if ending == "greeting" else "input"
+        words = {"delta": SPOKEN, "start_ms": 0, "end_ms": 20, "event_id": "event_words"}
+        provider_event(endpoint, {"type": f"session.{kind}_transcript.delta"} | words)
+        next_event(socket, "transcript.delta")
+        if ending == "goodbye":
+            from caller_runtime.services.idle_question import QUESTION
+
+            provider = endpoint.provider_sockets[0]
+            listening = endpoint.runtime._sessions[ready["sessionId"]].listening
+            for line in (QUESTION, GOODBYE):
+                left = (listening.idle_deadline - clock.utc_now()).total_seconds() - 0.5
+                endpoint.client.portal.call(advance_live_voice, endpoint, clock, left)
+                wait_for(lambda line=line: said(provider, line))
+            speak(endpoint, GOODBYE)
+            assert Browser(socket, ready).until_ended()[-1]["code"] == "inactivity"
+        elif ending == "failure":
+            socket.send_json(
+                {"type": "unsupported", "sequence": 1, "sessionId": ready["sessionId"]}
+            )
+            refusal(socket)
+        elif ending != "lost":
+            stop(socket, ready)
+    return ready["sessionId"]
+
+
+def kept_words():
+    gc.collect()
+    return [e for e in gc.get_objects() if type(e) is HistoryEntry and SPOKEN in e.content]
+
+
+@pytest.mark.parametrize("endpoint", [recorded(True)], indirect=True)
+@pytest.mark.parametrize("fails", [False, True], ids=["stored", "failed"])
+@pytest.mark.parametrize("ending", ["goodbye", "hangs_up", "lost", "failure", "greeting"])
+def test_a_call_gets_a_summary_and_its_words_are_kept_nowhere(
+    endpoint, admission_case, monkeypatch, caplog, ending, fails
+):
+    asked, finished = summaries_of(endpoint, monkeypatch, fails)
+    record = finished(call(endpoint, ending, admission_case[3]))
+    spoke = ending != "greeting"
+    assert len(asked) == spoke and all(SPOKEN in document for document in asked)
+    assert record.get("summary") == (SUMMARY if spoke and not fails else None)
+    versions = endpoint.records._versions.values()
+    assert SPOKEN not in str([v.document for stored in versions for v in stored])
+    assert SPOKEN not in caplog.text + str(endpoint.client.app.state.telemetry.events)
+    wait_for(lambda: not kept_words())
+
+
+@pytest.mark.parametrize("endpoint", [recorded(True)], indirect=True)
+@pytest.mark.parametrize("ending", ["goodbye", "hangs_up", "lost"])
+def test_a_call_whose_record_is_lost_keeps_no_words(endpoint, admission_case, monkeypatch, ending):
+    """The session stays in memory until the next one starts; its words don't."""
+    from caller_runtime.services.record_writer import RecordWriter
+
+    enqueue = RecordWriter.enqueue
+
+    def lost(self, job):
+        if job.kind != "create":
+            raise RuntimeError("synthetic")
+        enqueue(self, job)
+
+    monkeypatch.setattr(RecordWriter, "enqueue", lost)
+    call(endpoint, ending, admission_case[3])
+    wait_for(lambda: not kept_words())
+
+
+@pytest.mark.parametrize("endpoint", [recorded(False)], indirect=True)
+def test_without_the_setting_no_words_of_a_call_are_handed_over(
+    endpoint, admission_case, monkeypatch
+):
+    from caller_runtime.services.conversation import ConversationExecutor
+
+    handed = Mock()
+    monkeypatch.setattr(ConversationExecutor, "spoken_words", handed)
+    identifier = call(endpoint, "hangs_up", admission_case[3])
+    records = endpoint.records._container.records
+    wait_for(lambda: records.get(identifier, {}).get("status") == "ended")
+    assert endpoint.runtime.summaries is None and not handed.called
+    assert "summary" not in records[identifier]

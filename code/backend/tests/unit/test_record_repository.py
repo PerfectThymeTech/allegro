@@ -14,6 +14,7 @@ from caller_runtime.adapters.record_repository import (
 )
 from caller_runtime.domain.latency import Latency
 from caller_runtime.domain.records import Record, Revision
+from caller_runtime.domain.summary import Summary
 from tests.record_doubles import RecordStore
 
 pytestmark = pytest.mark.anyio
@@ -61,6 +62,55 @@ async def test_goodbye_replay_is_idempotent_and_cannot_refresh_expiry(store):
         await repo.save(final, previous=committed, mutation_id=NEXT)
     assert len(store.attempts) == 1
     assert await repo.load(row.id) == committed
+
+
+@pytest.mark.parametrize("reason", ["goodbye", "stopped"])
+async def test_an_ended_record_accepts_a_new_summary_and_keeps_its_expiry(store, reason):
+    repo = repository(store)
+    row = initial(store)
+    ended = await repo.save(row.finish(row.started_at, reason, row.facts), mutation_id=FIRST)
+    store.clock.advance(5.5)
+    summary = Summary(reason="Late invoice", result="Sent again.", mood="good")
+    summed = ended.record.model_copy(update={"summary": summary})
+    stored = await repo.save(summed, previous=ended, mutation_id=NEXT)
+    assert await repo.load(row.id) == stored
+    assert stored.record.summary == summary and stored.expires_at == ended.expires_at
+    # Another writer still holds the version from before the summary.
+    with pytest.raises(RecordConflict):
+        await repo.save(summed, previous=ended, mutation_id=STALE)
+    assert await repo.load(row.id) == stored
+    store.clock.advance(24.5)
+    with pytest.raises(RecordExpired):
+        await repo.load(row.id)
+
+
+async def test_a_summary_after_the_waiting_time_keeps_the_expiry_until_the_last_second(store):
+    repo = repository(store)
+    row = initial(store)
+    waiting = await repo.save(row.wait(row.started_at, row.facts), mutation_id=FIRST)
+    store.clock.advance(29.9)
+    idle = waiting.record.effective(row.started_at + timedelta(days=1))
+    assert idle.end_reason == "idle"
+    summary = Summary(reason="Late invoice", result="Sent again.", mood="good")
+    stored = await repo.save(
+        idle.model_copy(update={"summary": summary}), previous=waiting, mutation_id=NEXT
+    )
+    assert stored.expires_at == waiting.expires_at
+
+
+async def test_a_goodbye_record_accepts_nothing_but_a_new_summary(store):
+    repo = repository(store)
+    row = initial(store)
+    ended = await repo.save(row.finish(row.started_at, "goodbye", row.facts), mutation_id=FIRST)
+    summary = Summary(reason="Late invoice", result="Sent again.", mood="good")
+    summed = ended.record.model_copy(update={"summary": summary})
+    with pytest.raises(RecordConflict):
+        await repo.save(summed.add_reopen(1), previous=ended, mutation_id=NEXT)
+    stored = await repo.save(summed, previous=ended, mutation_id=NEXT)
+    for changed in (summed, ended.record, summed.add_reopen(1)):
+        with pytest.raises(RecordConflict):
+            await repo.save(changed, previous=stored, mutation_id=STALE)
+    assert await repo.load(row.id) == stored
 
 
 @pytest.mark.parametrize(("origin", "ttl"), [("console_test", 30), ("production", 90)])

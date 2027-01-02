@@ -32,7 +32,7 @@ from caller_runtime.adapters.configuration_client import ConfigurationClient
 from caller_runtime.adapters.foundry_judge import FoundryJudge
 from caller_runtime.adapters.foundry_speech import FoundrySpeech
 from caller_runtime.adapters.foundry_text import FoundryTextAdapter
-from caller_runtime.adapters.gpt_live import GptLiveAdapter, LiveSocket, sdk_socket
+from caller_runtime.adapters.gpt_live import GptLiveAdapter, LiveSocket, LiveVoice, sdk_socket
 from caller_runtime.adapters.identity import JudgePermitVerifier, TestPermitVerifier
 from caller_runtime.adapters.record_repository import RecordRepository
 from caller_runtime.adapters.recording_store import RecordingStore
@@ -69,12 +69,15 @@ from caller_runtime.observability import Telemetry, slot_failure
 from caller_runtime.recovery import Released
 from caller_runtime.services import modality_defaults
 from caller_runtime.services.admission import AdmissionError, RecordSource, TestAdmissionService
+from caller_runtime.services.channel_switch import ChannelSwitch
 from caller_runtime.services.cleanup import CleanupObservations, ResourceCleanupVerifier
 from caller_runtime.services.conversation import ConversationExecutor
 from caller_runtime.services.conversation_policy import ConversationPolicy, SpeechSegments
+from caller_runtime.services.conversation_summary import ConversationSummaries
 from caller_runtime.services.delegation_update import static_delegation_block
 from caller_runtime.services.judging import JudgeService
 from caller_runtime.services.load import watch_load
+from caller_runtime.services.model_health import ModelHealth
 from caller_runtime.services.record_writer import RecordWriter
 from caller_runtime.services.recording import DISABLED, RecordingPolicy, RecordingPool
 from caller_runtime.services.speech import SpeechService
@@ -166,6 +169,10 @@ class RuntimeOptions(Metadata):
     live_endpoint: str
     live_deployment: str = Field(default=LIVE_MODEL, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
     live_model: LiveModel = LIVE_MODEL
+    live_other_deployment: str | None = Field(
+        default=None, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
+    )
+    live_other_model: LiveModel | None = None
     approved_hosts: frozenset[str]
     manager_issuer: str
     manager_audience: str
@@ -188,6 +195,7 @@ class RuntimeOptions(Metadata):
     )
     text_history_ttl_seconds: int = Field(default=2_592_000, ge=1, le=2_592_000)
     records_enabled: bool = False
+    summaries_enabled: bool = False
     record_production_ttl_seconds: int = Field(default=7_776_000, ge=1, le=7_776_000)
     record_test_ttl_seconds: int = Field(default=2_592_000, ge=1, le=2_592_000)
     speech_work_seconds: int = Field(
@@ -218,6 +226,17 @@ class RuntimeOptions(Metadata):
                         self.audio_deployment,
                         self.live_deployment,
                         LIVE_MODEL,
+                    }
+                )
+                or (self.live_other_deployment is None) is not (self.live_other_model is None)
+                or (
+                    self.live_other_deployment is not None
+                    and self.live_other_deployment
+                    in {
+                        self.text_deployment,
+                        self.text_fast_deployment,
+                        self.audio_deployment,
+                        self.live_deployment,
                     }
                 )
                 or (self.live_model == LIVE_MODEL) is (self.live_model_version is None)
@@ -296,6 +315,7 @@ class ConversationRuntime:
         self.recording = recording
         self._container_factory, self._credential_factory = container_factory, credential_factory
         self._telemetry: Telemetry | None = None
+        self._health: ModelHealth | None = None
         utc_now = SteadyClock(
             utc_now, monotonic, options.max_clock_skew_seconds, self._clock_refused
         )
@@ -342,6 +362,7 @@ class ConversationRuntime:
         self._sessions: dict[str, ConversationExecutor] = {}
         self.history: TextHistoryRepository | None = None
         self.records: RecordWriter | None = None
+        self.summaries: ConversationSummaries | None = None
         self._history_ok_at: float | None = None
         self._history_probe: asyncio.Task[None] | None = None
         self._release_sweep: asyncio.Task[None] | None = None
@@ -389,6 +410,7 @@ class ConversationRuntime:
             create_voice_router(
                 service=self,
                 recording=self.recording,
+                channel_switch=self._channel_switch(),
                 workload_identity=self._workload_identity,
                 permits=self._permits,
                 telemetry=telemetry,
@@ -430,6 +452,7 @@ class ConversationRuntime:
                 workload_identity=self._workload_identity,
                 repository=self._record_store if self.options.records_enabled else None,
                 utc_now=self._utc_now,
+                summaries=self.options.summaries_enabled,
             )
         )
         # Judges finished conversations and writes the words of simulated callers.
@@ -441,16 +464,26 @@ class ConversationRuntime:
             reasoning_effort=self.options.reasoning_effort,
             transport=self._text_transport,
         )
+        summary_model = FoundryJudge(
+            endpoint=self.options.text_endpoint,
+            deployment=self.options.text_fast_deployment or self.options.text_deployment,
+            credential=lambda: self._credential,
+            max_input_tokens=self.options.max_input_tokens,
+            reasoning_effort=self.options.reasoning_effort,
+            transport=self._text_transport,
+        )
+        self._judges = JudgeService(
+            history=lambda: self.history,
+            admission=lambda: self.admission,
+            model=self.caller_model,
+            summary_model=summary_model,
+        )
         router.include_router(
             create_judge_router(
                 workload_identity=self._workload_identity,
                 permits=self._judge_permits,
                 caller_permits=self._caller_permits,
-                service=JudgeService(
-                    history=lambda: self.history,
-                    admission=lambda: self.admission,
-                    model=self.caller_model,
-                ),
+                service=self._judges,
             )
         )
         if self.options.audio_deployment is not None:
@@ -487,15 +520,18 @@ class ConversationRuntime:
         )
         return router
 
-    def _text_service(self, telemetry: Callable[[], Telemetry]) -> TextConversationService:
-        def history() -> TextHistoryRepository:
-            if self.history is None:
-                raise AdmissionError("history_unavailable")
-            return self.history
+    def _stored_history(self) -> TextHistoryRepository:
+        if self.history is None:
+            raise AdmissionError("history_unavailable")
+        return self.history
 
+    def _channel_switch(self) -> ChannelSwitch:
+        return ChannelSwitch(history=self._stored_history, utc_now=self._utc_now)
+
+    def _text_service(self, telemetry: Callable[[], Telemetry]) -> TextConversationService:
         return TextConversationService(
             runtime=self,
-            history=history,
+            history=self._stored_history,
             history_scripts=self._history_scripts,
             telemetry=telemetry,
             utc_now=self._utc_now,
@@ -709,6 +745,7 @@ class ConversationRuntime:
         controller: ConversationExecutor | None = None
         slot: TestSlot | None = None
         text: FoundryTextAdapter | None = None
+        live: GptLiveAdapter | None = None
         try:
             async with asyncio.timeout(remaining):
                 if self._configuration is None or not await self._configuration.refresh(
@@ -748,6 +785,7 @@ class ConversationRuntime:
                     transport=self._text_transport,
                     settlement_observer=observations,
                     telemetry=telemetry,
+                    health=self._health,
                     call_observer=lambda ok: self.status.record_call("text", ok),
                     reasoning_effort=self.options.reasoning_effort,
                 )
@@ -809,20 +847,33 @@ class ConversationRuntime:
                         socket_factory=self._live_socket_factory,
                         settlement_observer=observations,
                         telemetry=telemetry,
+                        health=self._health,
                         call_observer=lambda ok: self.status.record_call("voice", ok),
                     )
                     controller.live_adapter = live
-                    segment = await live.start(
-                        slot,
-                        instructions=live_instructions(
+
+                    def words(model: LiveModel) -> str:
+                        if caller is not None:
+                            return voice_instructions(caller, model)
+                        return live_instructions(
                             snapshot,
                             delegation_updates=self.options.voice_delegation_updates,
-                            live_model=self.options.live_model,
+                            live_model=model,
                             language=language,
                         )
-                        if caller is None
-                        else voice_instructions(caller, self.options.live_model),
+
+                    deployment, model = (
+                        self.options.live_other_deployment,
+                        self.options.live_other_model,
                     )
+                    segment = await live.start(
+                        slot,
+                        instructions=words(self.options.live_model),
+                        other=LiveVoice(deployment, model, words(model))
+                        if deployment is not None and model is not None
+                        else None,
+                    )
+                    controller.live_model = segment.model
                     controller.speech_segments = SpeechSegments(current=segment)
                 policy.slot = await admission.mark_ready(slot.session_id, slot.owner_epoch)
                 if controller.speech_segments is not None and caller is None:
@@ -863,8 +914,15 @@ class ConversationRuntime:
                 self._schedule_unstarted(slot, text, failure=start_failure(error))
             if isinstance(error, asyncio.CancelledError):
                 raise
+            if isinstance(error, AdmissionError):
+                raise AdmissionError(error.code) from None
+            no_model = any(adapter is not None and adapter.no_answer for adapter in (text, live))
+            if no_model:
+                telemetry.event(
+                    "test.alert", "failure", mode=permit.mode, reason="service_unavailable"
+                )
             raise AdmissionError(
-                error.code if isinstance(error, AdmissionError) else "test_runtime_unavailable"
+                "service_unavailable" if no_model else "test_runtime_unavailable"
             ) from None
         finally:
             if current_task is not None:
@@ -921,6 +979,7 @@ class ConversationRuntime:
                     check_report=self._check_report,
                 )
                 self._telemetry = telemetry
+                self._health = ModelHealth(telemetry, self._monotonic)
                 for retained in initial_authority.authority.slots:
                     if retained.terminal_fence:
                         telemetry.event(
@@ -952,6 +1011,13 @@ class ConversationRuntime:
                     )
                     self.records.start()
                     self.status.writer = self.records
+                    if self.options.summaries_enabled:
+                        self.summaries = ConversationSummaries(
+                            self._judges,
+                            self._record_store,
+                            utc_now=self._utc_now,
+                            telemetry=telemetry,
+                        )
                 self._load = asyncio.create_task(watch_load(lambda: len(self._sessions), telemetry))
         except Exception:
             if self._credential is not None:
@@ -1007,6 +1073,8 @@ class ConversationRuntime:
                 if isinstance(recorder, RecordingPool):
                     with suppress(Exception):
                         await recorder.close()
+                if self.summaries is not None:
+                    await self.summaries.close()
                 if self.records is not None:
                     self.status.writer = None
                     await self.records.close()

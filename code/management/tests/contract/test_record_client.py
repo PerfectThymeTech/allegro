@@ -45,6 +45,7 @@ RECORD = {
     "endReason": "time_limit",
     "outcome": "unresolved",
 }
+ENDED = {"endedAt", "lengthSeconds", "endReason", "outcome"}
 PAGE = {"items": [RECORD], "continuationToken": None, "potentiallyIncomplete": True}
 LIVE = {
     "id": "c1",
@@ -118,7 +119,7 @@ def test_bearer_only_reads_match_published_schema():
         assert request.method == "GET" and not request.content
         assert request.headers["authorization"].split() == ["Bearer", "workload-token"]
         assert "cookie" not in request.headers and "x-test-permit" not in request.headers
-        assert request.headers["prefer"] == "turn-latency, call-voice"
+        assert request.headers["prefer"] == "turn-latency, call-voice, linked-record"
 
 
 # The records and totals above have no latency, as from a runtime before 1.1.0.
@@ -167,6 +168,8 @@ def test_the_voice_of_a_call_is_returned_and_checked():
         return asyncio.run(reader.detail("c1"))
 
     assert detail(voice="nuri") == RECORD | {"voice": "nuri"}
+    no_model = {"endReason": "service_unavailable"}
+    assert detail(**no_model) == RECORD | no_model
     text = {
         "channels": ["text"],
         "endReason": "idle",
@@ -177,9 +180,73 @@ def test_the_voice_of_a_call_is_returned_and_checked():
         "reopenCount": 0,
     }
     assert detail(**text) == RECORD | text
+    assert detail(**text | no_model) == RECORD | text | no_model
     for broken in ({"voice": None}, {"voice": "Nuri"}, text | {"voice": "nuri"}):
         with pytest.raises(ValueError, match=r"^invalid_record_response$"):
             detail(**broken)
+
+
+SUMMARY = {
+    "reason": "Invoice charged twice",
+    "result": "The second charge is refunded.",
+    "nextStep": "The refund arrives in … days.",
+    "openQuestion": "Why was it charged twice?",
+    "mood": "not_clear",
+}
+
+
+def test_summaries_are_requested_only_on_demand_and_checked():
+    asked = []
+
+    def reader(answer):
+        def respond(request):
+            asked.append(request.headers["prefer"])
+            return httpx.Response(200, json=answer)
+
+        return client(respond)
+
+    short = {key: SUMMARY[key] for key in ("reason", "result", "mood")}
+    for summary in (SUMMARY, short):
+        record = RECORD | {"summary": summary}
+        assert asyncio.run(reader(record).detail("c1", summaries=True)) == record
+        page = PAGE | {"items": [record]}
+        assert asyncio.run(reader(page).list_records(QUERY, summaries=True)) == page
+    assert set(asked) == {"turn-latency, call-voice, linked-record, conversation-summary"}
+    asked.clear()
+    asyncio.run(reader(RECORD).detail("c1"))
+    asyncio.run(reader(PAGE).list_records(QUERY))
+    asyncio.run(reader(AGGREGATES).aggregates(AGGREGATE_QUERY))
+    assert set(asked) == {"turn-latency, call-voice, linked-record"}
+
+    running = {key: RECORD[key] for key in RECORD if key not in ENDED} | {"status": "active"}
+    assert asyncio.run(reader(running).detail("c1")) == running
+    for broken in (
+        RECORD | {"summary": None},
+        running | {"summary": SUMMARY},
+        RECORD | {"summary": SUMMARY | {"reason": "More words than the five allowed"}},
+        RECORD | {"summary": SUMMARY | {"reason": "x" * 61}},
+        RECORD | {"summary": SUMMARY | {"result": "Order 7 is late."}},
+        RECORD | {"summary": SUMMARY | {"result": "x" * 161}},
+        RECORD | {"summary": SUMMARY | {"nextStep": None}},
+        RECORD | {"summary": SUMMARY | {"openQuestion": ""}},
+        RECORD | {"summary": SUMMARY | {"mood": "angry"}},
+        RECORD | {"summary": SUMMARY | {"transcript": "private"}},
+        RECORD | {"summary": {"reason": "Invoice charged twice"}},
+    ):
+        with pytest.raises(ValueError, match=r"^invalid_record_response$"):
+            asyncio.run(reader(broken).detail("c1", summaries=True))
+
+
+def test_the_other_entry_of_a_switch_is_returned_and_checked():
+    def detail(**changes):
+        reader = client(lambda _: httpx.Response(200, json=RECORD | changes))
+        return asyncio.run(reader.detail("c1"))
+
+    assert detail(linkedId="c2") == RECORD | {"linkedId": "c2"}
+    assert "linkedId" not in detail()
+    for broken in (None, "", "c/2", 2):
+        with pytest.raises(ValueError, match=r"^invalid_record_response$"):
+            detail(linkedId=broken)
 
 
 @pytest.mark.parametrize("count", [0, 105])

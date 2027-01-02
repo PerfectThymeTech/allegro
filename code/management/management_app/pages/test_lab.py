@@ -103,6 +103,12 @@ class LabAudio(LiveAudio):
         }
 
 
+SWITCH_NOTICE = (
+    "From the moment you choose Switch to text, the words of this call and the results of its "
+    "tools are kept, even if the call then ends. They are deleted automatically."
+)
+
+
 def _session_bar() -> rx.Component:
     return cast(
         rx.Component,
@@ -273,6 +279,18 @@ def _composer() -> rx.Component:
                     },
                 },
             ),
+            rx.el.button(
+                icon("i-chat", size=18),
+                rx.el.span("Switch to text", id="test-switch-label"),
+                id="test-switch-action",
+                type="button",
+                aria_describedby="test-switch-notice",
+                class_name="allegro-control allegro-button allegro-button-default",
+                hidden=True,
+                grid_area="switch",
+                min_height="42px",
+                style={"&&[hidden]": {"display": "none"}},
+            ),
             rx.el.div(_audio_devices(), grid_area="devices"),
             rx.el.span(
                 level_bars("test-voice-bars"),
@@ -345,7 +363,23 @@ def _composer() -> rx.Component:
             column_gap=var("sp-14"),
             row_gap=var("v-10"),
             margin_block=var("v-8"),
-            style={"& > :nth-child(n+3)": {"justify_self": "stretch"}},
+            style={
+                "& > :nth-child(n+4)": {"justify_self": "stretch"},
+                # The switch takes a place only while it is there.
+                "&:has(> #test-switch-action:not([hidden]))": {
+                    "grid_template_areas": (
+                        "'. capture capture capture' 'mic switch field send' "
+                        "'devices hints hints hints'"
+                    ),
+                    "grid_template_columns": "auto auto minmax(0, 1fr) auto",
+                    "@media (max-width: 640px)": {
+                        "grid_template_areas": (
+                            "'. capture capture capture' 'mic switch . .' "
+                            "'field field field send' 'devices hints hints hints'"
+                        ),
+                    },
+                },
+            },
         ),
     )
 
@@ -381,6 +415,14 @@ def _conversation() -> rx.Component:
         rx.el.div(_cue(), id="test-cue", hidden=True),
         turn_samples(),
         rx.foreach(Console.rule_notices, lambda notice: inline_notice("warning", notice)),
+        rx.el.p(
+            SWITCH_NOTICE,
+            id="test-switch-notice",
+            hidden=True,
+            color=var("fg-muted"),
+            font_size=var("fs-13"),
+            margin=f"{var('v-14')} 0 0",
+        ),
         rx.el.div(
             empty_state(
                 "i-chat", "No messages yet", "Type a message or press the mic to start a session."
