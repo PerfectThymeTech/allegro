@@ -235,9 +235,9 @@ def _lines(key: str, value: Any, names: Document) -> list[str]:
     elif value in ("Default", "None"):
         # Quotes tell this text apart from an unset or empty value.
         value = json.dumps(value)
-    # Text of a server.
-    text = shown(str(value)) if key in ("description", "reviewedCapabilityCatalog") else str(value)
-    return text.split("\n")
+    if key in ("description", "reviewedCapabilityCatalog"):
+        value = shown(str(value))
+    return str(value).split("\n")
 
 
 def _named(key: str, value: Any, names: Document) -> Any:

@@ -206,9 +206,8 @@ def _allowed_tools(version: object) -> Iterator[tuple[str, dict[str, Any]]]:
         for action in _items(connection, "reviewedCapabilityCatalog"):
             allowed = action.get("allowed") if isinstance(action, dict) else None
             if isinstance(allowed, dict):
-                shown = [allowed.get("description"), allowed.get("readOnly")]
-                facts = [connection.get("address"), action.get("actionName"), *shown]
-                yield json.dumps([*facts, action.get("inputSchema")], sort_keys=True), allowed
+                content = action | {"allowed": allowed | {"allowedBy": "", "allowedAt": ""}}
+                yield json.dumps([connection.get("address"), content], sort_keys=True), allowed
 
 
 def stamp_allowed(graph: object, earlier: Iterable[object], editor: str) -> None:
