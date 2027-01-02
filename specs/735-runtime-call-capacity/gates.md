@@ -4,8 +4,8 @@ issue: 735
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -50,3 +50,5 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q6 (FR-004, late sound): from the moment a piece is due until it arrives, for each direction — a piece that waits for permission to be sent is late for the listener too
 - 2027-01-02 — trial outside the repository: the real runtime as its own program held five calls with half a processor and 1 GB; it is feasible without a new dependency
 - 2027-01-02 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2027-01-02 — plan created or updated
+- 2027-01-02 — tasks created or updated
