@@ -38,6 +38,8 @@ REFUSED_ORIGINS = [
 # and the one of the caller's side also the hash of the exact description of the caller.
 ANSWERING_SIDE = {"mode": "speech", "origin": "simulated_caller"}
 CALLER_SIDE = ANSWERING_SIDE | {"callerSha256": "d" * 64}
+# The only technical identities that may open the caller's side, one for each call at the same time.
+CALLER_IDENTITIES = ("evaluation-voice-caller", "evaluation-voice-caller-2")
 REFUSED_CALLERS = [
     CALLER_SIDE | {"callerSha256": None},
     CALLER_SIDE | {"callerSha256": "D" * 64},

@@ -176,7 +176,8 @@ def test_the_result_names_the_calls_that_were_started_twice_on_both_pages(moment
         latest = await latest_of(calls.service, (await calls.store.run(1))[0], None)
         assert caller_runs._shown(latest)["beside"] == line
         shown = quality_page._numbers(overview(latest))
-        assert shown.get("beside") == (None if "cancelled" in line else line)
+        beside = " · ".join(text for text in ("1 call at a time", line) if text)
+        assert shown.get("beside") == (None if "cancelled" in line else beside)
         # A call with one start is stored as before, so an older run reads the same.
         marked = ["startedTwice" in item for item in calls.run()["items"]]
         assert sum(marked) == line.count("card") + ("cancelled" in line)
