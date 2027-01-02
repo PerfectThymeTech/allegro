@@ -14,7 +14,7 @@ identity. The identity script creates those directory-side objects.
 
 | Part | Where it lives | Built by |
 |------|----------------|----------|
-| State storage and saved plans | One storage account per environment, identity-only access | The one-time `state-create` run, then the `state` root |
+| State storage and saved plans | One storage account per environment, identity-only access. Test stages can [use that of `int`](stages.md) | The one-time `state-create` run, then the `state` root |
 | Network, route table, network security group, private DNS | `bootstrap` root | Protected GitHub workflow |
 | Runtime and management apps, data store, vault, signing key, monitoring | `app_environment` root | Protected GitHub workflow |
 | Sign-in registration, roles, runtime identity, tester role of the deployment identity | Directory and one resource group | The identity script, run by a directory administrator |
@@ -23,7 +23,8 @@ identity. The identity script creates those directory-side objects.
 ## Convention
 
 Each environment has its own folder under `code/infra/environments/`. The
-folder name is one of `int`, `dev`, `tst` or `prd`, and it holds exactly four files:
+folder name is one of `int`, `dev`, `tst` or `prd`, and it holds exactly four files. A test
+stage that shares the state account of `int` has no `state.azurerm.tfbackend.json`:
 
 | File | Content |
 |------|---------|
@@ -37,6 +38,8 @@ names that collide with another environment, and on a missing or unknown file. T
 root only the `environment` object and its own object, written to a temporary file outside the repository.
 A second environment is a copy of the folder with different names and a different subscription; no
 module, script or workflow changes.
+[Stages](stages.md) says what environments share, what each one costs and what fails together, and has the
+checklist to [create one](stages.md#create-a-stage).
 
 ## Deployments
 

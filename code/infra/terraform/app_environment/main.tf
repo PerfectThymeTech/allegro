@@ -37,7 +37,7 @@ data "terraform_remote_state" "bootstrap" {
   config = {
     resource_group_name  = var.state.resource_group_name
     storage_account_name = var.state.storage_account_name
-    container_name       = "tfstate"
+    container_name       = var.state.container_name
     key                  = "${var.environment.name}/bootstrap.tfstate"
     use_azuread_auth     = true
   }

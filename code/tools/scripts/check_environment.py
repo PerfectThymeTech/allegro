@@ -1432,15 +1432,18 @@ def functional_journey(context: Context) -> Check:
 
 def state_isolated(context: Context) -> Check:
     folder = ENVIRONMENTS / context.environment
+    state = context.files["state"]
+    shared = "shared_from" in state
     keys = []
-    for stack in ("state", "bootstrap", "app_environment"):
+    for stack in ("state", "bootstrap", "app_environment")[shared:]:
         try:
             keys.append(json.loads((folder / f"{stack}.azurerm.tfbackend.json").read_text())["key"])
         except OSError, ValueError, KeyError:
             return failed("state-isolated", "state", f"{stack}: backend file unreadable")
     if len(set(keys)) != len(keys):
         return failed("state-isolated", "state", "state keys are not distinct")
-    state = context.files["state"]
+    if shared:
+        return passed("state-isolated", "state", "distinct keys, int checks the shared account")
     account_id = (
         f"/subscriptions/{context.files['environment']['subscription_id']}"
         f"/resourceGroups/{state['resource_group_name']}/providers/Microsoft.Storage"

@@ -6,8 +6,7 @@ environment such as `int`) to another, and back. A person starts it. It uses the
 
 **Status:** no stage is switched on. Until an administrator does the [setup](#switch-a-stage-on),
 each run ends with "isn't set up for this workflow". What moves and what stays in each stage is
-described in `docs/stages.md`, which comes with
-[#765](https://github.com/PerfectThymeTech/allegro/pull/765).
+described in [Stages](../stages.md#moving-a-version-between-stages) ([#765](https://github.com/PerfectThymeTech/allegro/pull/765)).
 
 ## How it works
 
