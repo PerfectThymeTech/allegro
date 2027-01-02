@@ -12,7 +12,7 @@ ledger, not here. "Quick check" means
 
 **Independent test**: The regression of T001.
 
-- [ ] T001 [US1] Reproduce the gap in FR-005 of `specs/709-slow-state-read` (here FR-001) with `code/backend/tests/integration/test_slower_database.py::test_sound_never_waits_during_constant_writes`; expected failure: a piece of sound waits about 0.1 seconds for a read; fix task T002
+- [X] T001 [US1] Reproduce the gap in FR-005 of `specs/709-slow-state-read` (here FR-001) with `code/backend/tests/integration/test_slower_database.py::test_sound_never_waits_during_constant_writes`; expected failure: a piece of sound waits about 0.1 seconds for a read; fix task T002
   Use the real admission service and a store that answers reads and writes 0.1 seconds later. One call writes all the time, and 60 pieces of sound arrive for another one. Expect that no piece waits for a read, for `check_media` and for `check_output`.
   Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/integration/test_slower_database.py` fails for this reason only.
 - [ ] T002 [US1] Fix FR-005 of `specs/709-slow-state-read` (here FR-001 to FR-003 and FR-007 to FR-009) in `code/backend/src/caller_runtime/services/admission.py`; rerun `code/backend/tests/integration/test_slower_database.py::test_sound_never_waits_during_constant_writes`

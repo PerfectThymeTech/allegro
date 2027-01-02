@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -60,3 +60,5 @@ as a person's answer or approval.
 - 2027-01-02 — clarify rescan of the changed spec found no open question; the three changes are the words of the person
 - 2027-01-02 — analyze passed after 3 pass(es) with no finding at design revision 2c486586; Q4 and Q5 are in spec, plan and tasks
 - 2027-01-02 — approved for implementation by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/768#issuecomment-8309220651, with Q4 and Q5 in the same answer, for design revision 2c486586; nothing else above MEDIUM came up; the approval includes the design for the runtime and its security
+- 2027-01-02 — scope reassessed before T001: the issue, feature 709 and the approved design are unchanged, and the branch holds no code yet
+- 2027-01-02 — reproduction {"requirement":"specs/709-slow-state-read/spec.md#FR-005","test":"code/backend/tests/integration/test_slower_database.py::test_sound_never_waits_during_constant_writes","revision":"snapshot:e2f28e9acdab5505410e8f2a24f2dae98c2da5bdca2d8731bd856e8773c4ee19","expected":"With a slower database and a write always going on, no piece of sound waits for a read while a confirmed state younger than 5 seconds is known, and failed writes of the silence clock don't end a call whose caller speaks.","actual":"With a write always going on, 5 of 60 pieces of sound waited for a read of 0.1 seconds, although a younger confirmed state was known.","result":"fail"}
