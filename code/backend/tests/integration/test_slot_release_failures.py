@@ -219,7 +219,7 @@ def test_a_store_outage_ends_the_test_and_the_sweep_releases_its_slot_afterwards
         socket.send_json(endpoint.message(1, actor="manager-store"))
         ready = socket.receive_json()
         assert ready["type"] == "ready"
-        outage[0] = time.monotonic() + 4.0
+        outage[0] = time.monotonic() + 9.0
         monkeypatch.setattr(container, "read_item", unavailable)
         errors, _code = refusal(socket)
     assert errors[0]["code"] == "upstream_unavailable"
