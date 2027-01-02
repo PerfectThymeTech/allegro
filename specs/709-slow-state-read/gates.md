@@ -1,13 +1,13 @@
 ---
 feature: 709-slow-state-read
 issue: 709
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
-analyze_passes: 0
+plan: done
+tasks: done
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -48,3 +48,18 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q4: every failed read that was not slow counts as refused by the store, also a broken connection or an unreadable answer. The issue names only two causes of the store, and the scope stays the same
 - 2027-01-02 — scope comparison on resume: issue 709 is unchanged, the answers stay within it, and no code has changed. High-risk stays
 - 2027-01-02 — clarify passed: a fresh scan after round 1 left nothing to ask
+- 2027-01-02 — plan created after a trial in a scratch copy outside the repository, with no code in this branch
+- 2027-01-02 — tasks created, five tasks, the first one reproduces the failure
+- 2027-01-02 — analyze pass 1: nine findings from an independent check of the design and of the trial. F3 and F4 are HIGH and go to a person. F1, F2, F5, F6, F7, F8 and F9 are MEDIUM
+- 2027-01-02 — F1 and F2 were reported as HIGH. They are MEDIUM, because the plan already asked for the newest state and for an end at the first success. Only the trial broke this, and the plan left the detail open
+- 2027-01-02 — agent decision Q5 (F1, MEDIUM): overlapping reads are ordered by their start, and every check uses the newest confirmed state. Two states can have the same time stamp, so a refusal could be lost
+- 2027-01-02 — agent decision Q6 (F2, MEDIUM): a successful whole check of any part of the call ends the repeat. The requirement counts the time without any successful check
+- 2027-01-02 — agent decision Q7 (F5 and F6, MEDIUM): the line is written exactly once, also if the repeat is cancelled before it starts, and the ID of the call is read when the repeat begins. Otherwise a disturbance could leave no line or one without an ID
+- 2027-01-02 — agent decision Q8 (F7, MEDIUM): plan and contract say that the browser gets another existing reason when a voice call ends this way. The issue asks for this reason, and the documents denied the change
+- 2027-01-02 — agent decision Q9 (F8, MEDIUM): an interruption during a disturbance has the same effect as at any other time. The spec promised that sound already on its way is dropped, which does not happen today either
+- 2027-01-02 — agent decision Q10 (F9, MEDIUM): the test of the 5 seconds covers all three kinds of calls, and the log is checked for the refusals too. SC-004 asks for both
+- 2027-01-02 — design reset: the spec changed in one edge case and one impact fact, so clarify, plan, tasks and analyze were reopened
+- 2027-01-02 — scope comparison: the issue, the three answers and the impacts are unchanged, no code has changed, and high-risk stays
+- 2027-01-02 — clarify passed: a fresh scan of the changed spec left nothing to ask. Plan and tasks follow the change
+- 2027-01-02 — trial: the 42 trial tests pass with the corrected order of reads. In the longer run of existing tests a second test needs a change, because its store outage of 4 seconds no longer ends the call. Plan and T002 name it
+- 2027-01-02 — analyze round 1 published as S709B with Q11 (F3) and Q12 (F4). The decision script matched both open findings. Waiting for a person

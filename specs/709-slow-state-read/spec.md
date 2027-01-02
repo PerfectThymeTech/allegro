@@ -29,7 +29,7 @@ ends the whole call. A call of three minutes makes about 180 of these checks.
     "internalOnly": {"value": "no", "fact": "Calls that end with an error today go on, and operators see a new entry in the log."},
     "intentChanged": {"value": "yes", "fact": "Until now a check without an answer ended the call within about a second, and an existing test expects that."},
     "interaction": {"value": "no", "fact": "No page, text or control changes. A call that would have been cut off goes on."},
-    "interface": {"value": "yes", "fact": "The log gets a documented entry for a repeated check and names the cause when a call ends. Messages between browser, console and runtime stay."},
+    "interface": {"value": "yes", "fact": "The log gets a documented entry for a repeated check and names the cause when a call ends. Messages between browser, console and runtime keep their form and their codes. A call that ends this way now always gives the existing reason authority_unavailable, where a voice call could give another one."},
     "data": {"value": "no", "fact": "The stored state is only read. Its form and every write stay as they are."},
     "access": {"value": "no", "fact": "Sign-in, roles, permits and the number of slots are untouched."},
     "security": {"value": "yes", "fact": "While the store doesn't answer, a running call acts on the last confirmed state for up to 5 seconds instead of about one. A withdrawal stored elsewhere in this time is noticed later."},
@@ -67,6 +67,9 @@ All three answers: @marvinbuss in [this comment](https://github.com/PerfectThyme
 - Q: Which cause does the log name when the connection to the store breaks or its answer can't
   be read? → A: Refused by the store, because every failed read that wasn't slow counts as
   refused (agent decision Q4).
+- Q: What happens to an answer that the caller interrupts during a disturbance? → A: The same as
+  at any other time: the parts that weren't sent yet are dropped. Sound that was already on its
+  way is played today too (agent decision Q9).
 
 ## Words used here
 
@@ -160,8 +163,8 @@ read the log.
   ends the work as today, even if the 5 seconds aren't over yet.
 - The store answers again but the sign-in service doesn't, or the other way round: a check
   succeeds only if both parts do, so the 5 seconds go on.
-- The caller interrupts during a disturbance: sound of the interrupted answer is still
-  dropped, as today.
+- The caller interrupts during a disturbance: it has the same effect as at any other time. The
+  parts of the answer that weren't sent yet are dropped (agent decision Q9).
 
 ## Requirements
 

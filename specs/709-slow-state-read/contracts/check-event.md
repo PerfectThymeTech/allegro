@@ -1,7 +1,7 @@
 # Contract: log entry `test.check`
 
 The runtime writes this entry for operators, once for each disturbance of a running call, when the
-disturbance ends. It has the common fields of the
+disturbance ends, also if the call ends at the same moment. It has the common fields of the
 [monitoring runbook](../../../docs/runbooks/monitoring.md), including the correlation ID that the
 other entries of this call have.
 

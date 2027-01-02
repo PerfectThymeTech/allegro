@@ -13,7 +13,7 @@ begun (`ready_at` is set) until it ends.
 
 | Result of a check | Running call |
 | --- | --- |
-| Confirmed | goes on |
+| Confirmed by any part of the call, with the identity where it is checked | goes on, and a repeat ends |
 | No answer within the limit, any failed read, or no answer from the sign-in service | goes on with the last confirmed state; the check is repeated |
 | Slot released, fenced or with another owner; identity changed, wrong or expired | ends at once |
 | Stopped or time over, known to the runtime itself | ends at once, without the store |
@@ -27,4 +27,7 @@ begun (`ready_at` is set) until it ends.
 
 Before a call is running, a check that is slow or fails ends the start, as today.
 
-Compatibility: Error codes, close codes and messages to the browser and the console don't change. Calls that ended after one bad check now go on, and a call without any successful check ends after about 5 seconds instead of about one.
+The newest confirmed state counts. An answer doesn't replace the one of a read that began later or
+of an own write.
+
+Compatibility: Messages to the browser and the console keep their form, and no code or reason is new. A voice call that ends because no check succeeded now always gives `upstream_unavailable` with the reason `authority_unavailable`; until now it could also give `model_unavailable` or `internal_error`. Calls that ended after one bad check now go on, and a call without any successful check ends after about 5 seconds instead of about one.

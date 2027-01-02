@@ -39,7 +39,8 @@ The exact rule, with all limits, is in the [contract of the check](contracts/run
 one task, which all parts of this call share. It repeats the whole check, with a pause of 0.25
 seconds after each failure. It ends with the first of these:
 
-- a check succeeds, and the call goes on;
+- a whole check of any part of this call succeeds, also one that began before the repeat, and the
+  call goes on. Where the identity is checked, a successful read alone isn't enough;
 - a check reports a refusal, or the runtime itself knows that the call was stopped or its time is
   over, and the call ends for that reason;
 - 5 seconds have passed since the first bad check began, and the call ends as
@@ -48,12 +49,15 @@ seconds after each failure. It ends with the first of these:
 Before a call has begun, there is no repeat, and the limits of a start apply as today.
 
 **The last confirmed state.** The admission service keeps the newest state from its checks and
-its own writes. A read that overlaps an own write counts only if it is newer, so a call can't
-fall back to a state from before this write.
+its own writes. Reads are ordered by when they began, not by a time stamp: an answer counts only
+if no read that began later and no own write has answered before it. Every check then uses the
+newest confirmed state, never its own older answer, so a call can't fall back to an older state.
 
 **Sound and other output (FR-005).** They use a state that is at most half a second old, as
 today. If it is older, all calls share one new read and wait for it at most 0.1 seconds. Then
 they go on with the last confirmed state and the local limits. During a repeat they don't wait.
+A call that the runtime itself has stopped is refused before any read, so its end doesn't wait
+for a slow store, and the part that caused the end keeps its reason.
 
 **The work of an agent (FR-006).** Its own check joins the repeat and waits until the agent's
 time is over at the latest. The checks right before a tool and before a request to the model use
@@ -64,13 +68,16 @@ it. This costs one more read there if the state is fresh.
 the call at once.
 
 **The reason of the end (FR-002).** `gpt_live.py` passes `authority_unavailable` on. Today it
-turns this into `live_unavailable` or `live_context_unavailable`. The browser still gets the
-same code, `upstream_unavailable`.
+turns this into `live_unavailable` or `live_context_unavailable`. The browser then gets
+`upstream_unavailable` with the reason `authority_unavailable`. Today it gets the reason
+`model_unavailable`, or `internal_error` if the context couldn't be added. All of them exist, and
+no message changes its form.
 
 **The log (FR-007, FR-008, FR-009).** When the repeat ends, the admission service reports it to
 the composition, which writes [`test.check`](contracts/check-event.md). The composition looks up
 the correlation ID of the call when the repeat begins, because a call that ends during a
-disturbance may be gone when the line is written. If several calls share one failed read, each
+disturbance may be gone when the line is written. The line is written exactly once, also if the
+repeat is cancelled before its first step. If several calls share one failed read, each
 repeat starts in the trace of its own call.
 
 ## Risks
@@ -97,8 +104,14 @@ Otherwise extra reads only during a disturbance.
 
 New tests are in `tests/integration/test_slow_state_read.py`, with real endpoints and a store
 that disturbs only the reads of checks. The cases of the service itself are in
-`tests/unit/test_admission.py`. One existing test there expects the old end after about one second
-and changes: `test_authority_watcher_callback_cannot_block_rechecks_indefinitely`. The
+`tests/unit/test_admission.py`. Two existing tests expect an end after about one second and change:
+
+- `test_authority_watcher_callback_cannot_block_rechecks_indefinitely` there gets the new limit.
+- `test_a_store_outage_ends_the_test_and_the_sweep_releases_its_slot_afterwards` in
+  `tests/integration/test_slot_release_failures.py` has an outage of 4 seconds, which a call now
+  survives. The outage gets longer, and every assertion stays.
+
+The
 [research](research.md) has the trial and the rejected alternatives.
 
 ## Constitution Check

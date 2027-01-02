@@ -29,7 +29,18 @@ for the store, the voice service and the model. Nothing was measured in `int`.
 - **Counter-proof.** The 18 trial tests of the first four rows pass with the change and fail with
   today's code.
 - **Existing tests.** The tests of admission and the log passed (192) except one that expects the
-  old end after about a second. The plan names it.
+  old end after about a second. In a longer run, a second one failed: its outage of 4 seconds no
+  longer ends the call. With an outage of 9 seconds it passes unchanged. The plan names both.
+- **Found while analyzing the design.** Ten existing tests in
+  `tests/contract/test_voice_endpoint.py` failed with the first version: a stopped call waited for
+  a shared read, and the end got another reason. They pass since a stopped call is refused before
+  any read. Small trials also confirmed the order of overlapping reads, the end of a repeat by
+  another check and the line of a repeat that is cancelled at once.
+- **A silent model in a text conversation.** If the store fails while the model writes nothing, the
+  call stays open until the model answers or the agent's time is over: 20 seconds in the trial,
+  which kept the model silent for that long. If the work stops with the repeat, it ends after 5.0
+  seconds, or 0.26 seconds after the bad check if the call is stopped, and the browser gets the
+  reason.
 
 **Not covered**: the real store and sign-in service, two calls that share one failed read, a call
 that ends during a disturbance and the line it writes, and most of the backend tests. The
@@ -59,3 +70,7 @@ although the next one may succeed at once, and a failed read would still end the
 
 **D7: A given-up call stays given up.** Rejected: saving it if the store answers again before the
 end is stored. Its parts would then disagree about whether the call goes on.
+
+**D8: Overlapping reads are ordered by their start.** Rejected: by the time stamp in the state. Two
+states can have the same one, and a refusal in the newer state could then be lost until the next
+check.
