@@ -719,6 +719,40 @@ def test_2_6_0_is_written_only_with_a_voice_or_language_of_calls(
     asyncio.run(scenario())
 
 
+def test_going_back_brings_the_brand_settings_of_that_version(
+    repository, configuration_graph
+) -> None:
+    from management_app.adapters.configuration_repository import graph_document, verified_revision
+    from management_app.services.configuration_publication import runtime_projection
+
+    store, _container = repository
+    brand = {
+        "pronunciations": [
+            {"word": "Nuvia", "sayAs": "NOO-vee-ah", "language": "German"},
+            {"word": "Brisa", "sayAs": "BREE-zah"},
+        ],
+        "speakingStyle": "Warm and calm.",
+    }
+
+    async def scenario():
+        without, etag = await store.initialize(configuration_graph, actor_id="bootstrap")
+        graph = graph_document(without) | {"conversationSettings": brand}
+        first, etag = await store.publish(graph, if_match=etag, actor_id="manager")
+        # Back to the version without both settings, and back to the one with them.
+        for earlier, settings, written in (
+            (without, None, without["schemaVersion"]),
+            (first, brand, "2.8.0"),
+        ):
+            content = graph_document(verified_revision(earlier))
+            stored, etag = await store.publish(content, if_match=etag, actor_id="manager")
+            assert stored.get("conversationSettings") == settings
+            assert stored["schemaVersion"] == written
+            sent = runtime_projection(verified_revision(stored))["conversationSettings"]
+            assert {key: sent[key] for key in brand if key in sent} == (settings or {})
+
+    asyncio.run(scenario())
+
+
 def test_non_routable_community_round_trips(repository, configuration_graph) -> None:
     store, _container = repository
     graph = copy.deepcopy(configuration_graph)

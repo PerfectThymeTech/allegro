@@ -20,6 +20,13 @@ from management_app.models.capabilities import (
     ToolDefinition,
 )
 from management_app.services.ai_introduction import WORDS_LIMIT, valid_words
+from management_app.services.brand_voice import (
+    ENTRY_LIMIT,
+    LINE,
+    SAY_AS_LIMIT,
+    STYLE_LIMIT,
+    WORD_LIMIT,
+)
 
 # Unicode characters, on the release card and on the server.
 NOTE_LIMIT: Final = 1000
@@ -157,6 +164,12 @@ LanguageVoices = Annotated[
 ]
 
 
+class Pronunciation(ConfigurationModel):
+    word: str = Field(max_length=WORD_LIMIT, pattern=LINE)
+    say_as: str = Field(alias="sayAs", max_length=SAY_AS_LIMIT, pattern=LINE)
+    language: Language | None = Field(default=None, exclude_if=_absent)
+
+
 class ConversationSettings(ConfigurationModel):
     """Per-conversation values; an absent field means the runtime's environment default, or for
     the 2.2.0 text fields and `quietHandover` the shipped default."""
@@ -197,6 +210,17 @@ class ConversationSettings(ConfigurationModel):
     language_voices: LanguageVoices | None = Field(
         default=None, alias="languageVoices", exclude_if=_absent
     )
+    # Schema 2.8.0: how the brand speaks, and how names are said (feature 733).
+    speaking_style: str | None = Field(
+        default=None,
+        alias="speakingStyle",
+        max_length=STYLE_LIMIT,
+        pattern=LINE,
+        exclude_if=_absent,
+    )
+    pronunciations: list[Pronunciation] | None = Field(
+        default=None, min_length=1, max_length=ENTRY_LIMIT, exclude_if=_absent
+    )
 
 
 EMPTY_LAYOUT: Final[dict[str, Any]] = {"communities": [], "agentsByCommunity": {}}
@@ -208,6 +232,7 @@ MODEL_SCHEMA_VERSION: Final = "2.5.0"
 VOICE_SCHEMA_VERSION: Final = "2.6.0"
 # A server that an editor added in the console (feature 723) makes a revision 2.7.0.
 MCP_SCHEMA_VERSION: Final = "2.7.0"
+BRAND_SCHEMA_VERSION: Final = "2.8.0"
 # The 2.2.0 fields: their presence alone makes a published revision 2.2.0.
 MODALITY_SETTINGS: Final = (
     "voiceInstructions",
@@ -229,6 +254,8 @@ PROMPT_LIMIT: Final = 16 * 1024
 AGENT_MODEL_FIELDS: Final = ("model",)
 # The 2.6.0 fields (feature 606): editor-only, and their presence alone makes a revision 2.6.0.
 VOICE_SETTINGS: Final = ("expectedLanguage", "languageVoices")
+# The 2.8.0 fields (feature 733): editor-only, and their presence alone makes a revision 2.8.0.
+BRAND_SETTINGS: Final = ("speakingStyle", "pronunciations")
 
 
 def uses_modality_fields(graph: dict[str, Any]) -> bool:
@@ -262,9 +289,13 @@ def uses_console_servers(graph: dict[str, Any]) -> bool:
     return any("address" in connection for connection in graph.get("mcpConnections", []))
 
 
+def uses_brand_fields(graph: dict[str, Any]) -> bool:
+    return any(key in (graph.get("conversationSettings") or {}) for key in BRAND_SETTINGS)
+
+
 class ConfigurationGraph(ConfigurationModel):
     schema_version: Literal[
-        "2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0", "2.6.0", "2.7.0"
+        "2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0", "2.6.0", "2.7.0", "2.8.0"
     ] = Field(alias="schemaVersion")
     agents: list[Agent] = Field(max_length=200)
     communities: list[Community] = Field(max_length=50)

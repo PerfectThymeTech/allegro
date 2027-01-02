@@ -22,8 +22,10 @@ from management_app.components.service_health import service_health
 from management_app.components.states import inline_notice
 from management_app.components.voice_sample import voice_sample
 from management_app.pages.community_agent import NOTICE_SECONDS
+from management_app.services.brand_voice import STYLE_EXAMPLES, STYLE_LIMIT
 from management_app.services.default_prompts import TEXT_LIMITS
 from management_app.state.settings import (
+    ADD_WORD,
     ALL_LANGUAGES,
     IDLE_HELP,
     INTRODUCTION_DEFAULTS,
@@ -56,6 +58,17 @@ ROW = {
     "flex_wrap": "wrap",
     "align_items": "center",
     "gap": f"{var('v-8')} {var('sp-8')}",
+}
+# In a narrow card, the language and Remove stand below the two texts.
+WORD_ROW = {
+    "display": "grid",
+    "grid_template_columns": "minmax(0, 1fr) minmax(0, 1fr) minmax(0, 150px) 76px",
+    "align_items": "center",
+    "gap": f"{var('v-8')} {var('sp-8')}",
+    "@container words (max-width: 560px)": {
+        "grid_template_columns": "minmax(0, 1fr) minmax(0, 1fr)",
+        "& > span:nth-of-type(3)": {"display": "none"},
+    },
 }
 
 
@@ -348,6 +361,89 @@ def _language_voice(row: Any) -> rx.Component:
     )
 
 
+def _word(row: Any, index: Any) -> Any:
+    """One entry: two text fields, a language and Remove, each named after the word."""
+    key = row["key"].to(str)
+    name = rx.cond(row["word"] != "", row["word"], f"word {index + 1}").to(str)
+
+    def text(field: str, label: Any, **options: Any) -> Any:
+        return rx.el.input(
+            default_value=row[field],
+            data_server_text=row[field],
+            on_change=lambda value: STATE.set_word(key, field, value),
+            read_only=STATE.read_only,
+            auto_complete="off",
+            aria_label=label,
+            aria_describedby="channels-pronunciations-error",
+            class_name="allegro-control allegro-editor allegro-input",
+            **options,
+        )
+
+    return rx.el.li(
+        text("word", f"Word {index + 1}", auto_focus=key == STATE.focused_word),
+        text("sayAs", f"How to say {name}"),
+        _select(
+            f"Language for {name}",
+            row["language"].to(str),
+            lambda value: STATE.set_word(key, "language", value),
+            rx.el.option(ALL_LANGUAGES, value=""),
+            rx.foreach(
+                STATE.word_languages, lambda language: rx.el.option(language, value=language)
+            ),
+        ),
+        button(
+            "Remove",
+            variant="ghost",
+            size="sm",
+            on_click=STATE.remove_word(key),
+            disabled=STATE.read_only,
+            accessible_name=f"Remove {name}",
+        ),
+        key=key,
+        style=WORD_ROW,
+    )
+
+
+def _pronunciation() -> rx.Component:
+    words = STATE.pronunciations
+    return card(
+        _setting(
+            "pronunciations",
+            'How names are said, in simple letters: "Allegro" is "a-LEG-roh". The voice uses the '
+            "words for the language in which a call starts, and those for all languages. Agents "
+            "and text conversations don't change.",
+            rx.cond(
+                words.length() > 0,
+                rx.el.div(
+                    *(rx.el.span(title) for title in ("Word", "How to say it", "Language")),
+                    aria_hidden="true",
+                    style=MUTED | WORD_ROW,
+                ),
+            ),
+            rx.el.ul(
+                rx.foreach(words, _word),
+                style={"display": "grid", "gap": var("v-10"), "padding": "0", "list_style": "none"},
+            ),
+            rx.el.div(
+                button(
+                    "Add a word",
+                    icon="i-plus",
+                    size="sm",
+                    on_click=STATE.add_word,
+                    disabled=STATE.read_only | (words.length() >= STATE.word_limit),
+                    element_id=ADD_WORD,
+                ),
+                rx.el.span(
+                    f"{words.length()} of {STATE.word_limit} words", role="status", style=MUTED
+                ),
+                _marks("pronunciations"),
+                style=ROW,
+            ),
+        ),
+        title=SETTING_LABELS["pronunciations"],
+    )
+
+
 def _languages() -> rx.Component:
     return card(
         rx.el.div(
@@ -482,6 +578,48 @@ def _receiver(symbol: IconName, name: str, family: str, note: str, *layers: Any)
     )
 
 
+def _speaking_style() -> rx.Component:
+    return card(
+        rx.el.div(
+            text_field(
+                "channels-speakingStyle",
+                "How the brand speaks",
+                textarea(
+                    STATE.speaking_style,
+                    mode="prose",
+                    on_change=lambda value, _edit, _reset: STATE.set_speaking_style(value),
+                    reset_id=STATE.reset_id,
+                    read_only=STATE.read_only,
+                ),
+                chip=_marks("speakingStyle"),
+                hint="The tone of the voice in every call. It can't change the voice's rules.",
+                error=_error_text("speakingStyle"),
+            ),
+            rx.el.p(f"{STATE.style_length} of {STYLE_LIMIT} characters", style=MUTED),
+            rx.el.div(
+                *(
+                    button(
+                        text,
+                        size="sm",
+                        on_click=STATE.set_speaking_style(text, True),
+                        disabled=STATE.read_only,
+                    )
+                    for text in STYLE_EXAMPLES
+                ),
+                role="group",
+                aria_label="Examples",
+                style=ROW
+                | {
+                    "& button": {"height": "auto", "white_space": "normal", "line_height": "1.4"},
+                    "& button .allegro-label": {"flex": "0 1 auto", "padding_block": var("sp-4")},
+                },
+            ),
+            style={"display": "grid", "gap": var("v-10")},
+        ),
+        title=SETTING_LABELS["speakingStyle"],
+    )
+
+
 def _voice_explainer() -> rx.Component:
     return card(
         rx.el.div(
@@ -491,7 +629,8 @@ def _voice_explainer() -> rx.Component:
                 "voice",
                 "Listens, speaks and manages turn-taking. It never sees the agents' instructions.",
                 _layer("A", SETTING_LABELS["voiceInstructions"], "this page"),
-                _layer("B", "What each community handles", "Studio"),
+                _layer("B", "Speaking style and pronunciation", "this page"),
+                _layer("C", "What each community handles", "Studio"),
             ),
             rx.el.p(
                 icon("i-handover", size=14),
@@ -541,6 +680,8 @@ def _voice_section() -> rx.Component:
         rx.Component,
         rx.fragment(
             _voices(),
+            rx.el.div(_pronunciation(), container="words / inline-size", min_width="0"),
+            _speaking_style(),
             _languages(),
             _timing(),
             _text(

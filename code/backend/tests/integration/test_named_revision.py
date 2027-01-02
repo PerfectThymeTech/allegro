@@ -219,3 +219,28 @@ def test_a_missing_general_voice_stops_no_conversation(case, mode, settings, voi
         assert await controller.close()
 
     case.run(scenario)
+
+
+@pytest.mark.parametrize("kind", ["speech", "text"])
+def test_a_tested_version_uses_its_own_names_and_style(case, kind):
+    for document, style in ((case.live, "Live style."), (case.tested, "Tested style.")):
+        names = [{"word": "Nuvia", "sayAs": style[:4]}]
+        schema_two_one(document, speakingStyle=style, pronunciations=names)
+        document["schemaVersion"] = "2.8.0"
+        rehashed(document)
+
+    async def scenario():
+        permit = case.permit(1, actor="manager-1", mode=kind)
+        controllers = [
+            await case.runtime.start(permit, emit=case.emit),
+            await case.runtime.start(case.named(2, kind), emit=case.emit),
+        ]
+        starts = [socket.start["session"]["instructions"] for socket in case.sockets]
+        assert len(starts) == (2 if kind == "speech" else 0)
+        for start, own, other in zip(starts, ("Live", "Test"), ("Test", "Live"), strict=False):
+            assert f"Speak like this: {own}" in start and f'- "Nuvia": "{own}"' in start
+            assert other not in start.partition("# Style of the brand")[2].partition("\n\nDele")[0]
+        for controller in controllers:
+            assert await controller.close()
+
+    case.run(scenario)

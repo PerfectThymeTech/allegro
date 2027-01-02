@@ -27,6 +27,7 @@ from management_app.models.configuration import (
     AGENT_ADDITIONS,
     AGENT_HANDOVER_FIELDS,
     AGENT_MODEL_FIELDS,
+    BRAND_SETTINGS,
     HANDOVER_SETTINGS,
     INTRODUCTION_SETTINGS,
     MODALITY_SETTINGS,
@@ -172,7 +173,11 @@ def revision_response(
         settings = revision.get("conversationSettings")
         if isinstance(settings, dict):
             for key in (
-                MODALITY_SETTINGS + HANDOVER_SETTINGS + INTRODUCTION_SETTINGS + VOICE_SETTINGS
+                *MODALITY_SETTINGS,
+                *HANDOVER_SETTINGS,
+                *INTRODUCTION_SETTINGS,
+                *VOICE_SETTINGS,
+                *BRAND_SETTINGS,
             ):
                 settings.pop(key, None)
         for agent in revision.get("agents", []):

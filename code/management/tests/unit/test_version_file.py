@@ -67,7 +67,7 @@ def version(graph, *, note="First line.\nSecond line.", number=28):
 @pytest.fixture
 def full(capability_graph):
     """Every kind of item and every text, in another order than the file's."""
-    graph = capability_graph | {"schemaVersion": "2.6.0"}
+    graph = capability_graph | {"schemaVersion": "2.8.0"}
     graph["agents"].reverse()
     graph["agents"][0] |= {
         "prompt": "Grüße.\r\nStay calm.\n",
@@ -81,6 +81,11 @@ def full(capability_graph):
         "voiceInstructions": "One.\nTwo.\nThree.",
         "textGlobalPrompt": "",
         "languageVoices": {"German": "cedar", "English": "marin"},
+        "speakingStyle": "Warm and calm.",
+        "pronunciations": [
+            {"word": "Nuvia", "sayAs": "NOO-vee-ah", "language": "German"},
+            {"word": "Brisa", "sayAs": "BREE-zah"},
+        ],
     }
     return graph
 
@@ -97,7 +102,7 @@ def test_the_file_has_the_whole_version_in_a_fixed_form(full):
         "environmentValues",
         "checksum",
     ]
-    assert (file["formatVersion"], file["environment"], file["revisionNumber"]) == (1, "INT", 28)
+    assert (file["formatVersion"], file["environment"], file["revisionNumber"]) == (2, "INT", 28)
     assert file["releaseNote"] == ["First line.", "Second line."]
     content = file["configuration"]
     assert content.keys() == full.keys() - {"schemaVersion", "layout"}
@@ -265,6 +270,7 @@ def test_a_new_field_of_the_configuration_needs_a_new_format():
             "allowed",
         },
         "AllowedTool": {"description", "readOnly", "allowedBy", "allowedAt"},
+        "Pronunciation": {"word", "sayAs", "language"},
         "ConversationSettings": {
             "voice",
             "maxOutputTokens",
@@ -279,6 +285,8 @@ def test_a_new_field_of_the_configuration_needs_a_new_format():
             "aiIntroduction",
             "expectedLanguage",
             "languageVoices",
+            "pronunciations",
+            "speakingStyle",
         },
     }
 
@@ -347,6 +355,16 @@ def test_a_file_is_read_as_it_was_written(full):
         "Slowly.\nClearly.",
     )
     assert read(written(version(full, note=""), "INT"))[0]["releaseNote"] == ""
+    assert file["configuration"]["conversationSettings"] == full["conversationSettings"]
+
+
+def test_a_file_from_before_the_brand_settings_can_still_be_read(full):
+    for field in ("pronunciations", "speakingStyle"):
+        del full["conversationSettings"][field]
+    earlier = sealed(json.loads(written(version(full), "INT")) | {"formatVersion": 1})
+    file, unknown = read(earlier)
+    assert (file["changed"], unknown) == (False, set())
+    assert file["configuration"]["conversationSettings"] == full["conversationSettings"]
 
 
 def test_only_a_change_of_the_content_counts_as_changed_by_hand(full):
@@ -460,7 +478,7 @@ def test_bytes_that_are_no_whole_json_file_are_damaged(full):
 
 
 def test_a_newer_format_and_a_file_that_is_too_large_have_their_own_reason(full):
-    newer = json.loads(written(version(full), "INT")) | {"formatVersion": 2, "later": True}
+    newer = json.loads(written(version(full), "INT")) | {"formatVersion": 3, "later": True}
     assert refusal(json.dumps(newer).encode()) == "file_newer"
     data = written(version(full), "INT")
     assert read(data + b" " * (FILE_LIMIT - len(data)))[0]["changed"] is False

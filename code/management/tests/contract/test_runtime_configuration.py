@@ -106,6 +106,39 @@ def test_projection_carries_own_words_for_being_an_ai_as_2_4_0(
     assert versions[0][1] != versions[1][1]
 
 
+def test_projection_carries_the_brand_settings_as_2_8_0(
+    runtime_configuration_api, validator, configuration_graph
+):
+    from management_app.adapters.configuration_repository import publication
+
+    client, identity, repository, telemetry = runtime_configuration_api
+    graph = copy.deepcopy(configuration_graph)
+    found = []
+    style = {"speakingStyle": "Warm and calm."}
+    names = {
+        "pronunciations": [
+            {"word": "Allegro", "sayAs": "a-LEG-roh"},
+            {"word": "Nuvia", "sayAs": "NOO-fia", "language": "German"},
+        ]
+    }
+    for settings in ({}, style, names, {}):
+        graph["conversationSettings"] = {"textGlobalPrompt": "Synthetic global"} | settings
+        repository.snapshot = publication(
+            validator, graph, actor="manager-fixture", previous=None, authority=None
+        )[0]
+        projection = client.get(PATH, headers={"X-Fixture-Identity": "runtime"}).json()
+        sent = projection["conversationSettings"]
+        assert {key: sent[key] for key in settings} == settings
+        assert ("speakingStyle" in sent, "pronunciations" in sent) == (
+            "speakingStyle" in settings,
+            "pronunciations" in settings,
+        )
+        found.append((projection["schemaVersion"], projection["policyHash"]))
+    assert [version for version, _ in found] == ["2.2.0", "2.8.0", "2.8.0", "2.2.0"]
+    # A version without both keeps its number and its hash.
+    assert found[0] == found[3] and len(set(found)) == 3
+
+
 def test_projection_carries_the_model_of_an_agent_as_2_5_0(
     runtime_configuration_api, validator, configuration_graph
 ):

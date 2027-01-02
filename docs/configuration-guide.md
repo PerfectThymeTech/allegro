@@ -919,6 +919,8 @@ counter and **Restore default**; a text that is not stored shows the shipped def
 | `textGlobalPrompt` | Text | 0 to 8 KiB | Every working agent in text conversations |
 | `expectedLanguage` | Voice (list "Expected language") | a language of the voice catalog | The start of a voice conversation: its voice and, in shipped texts, the language of the greeting |
 | `languageVoices` | Voice ("Voices for single languages") | one voice per language | The start of a voice conversation in that language |
+| `pronunciations` | Voice (card "Pronunciation") | up to 50 words: 1 to 40 characters as written, 1 to 60 as spoken, a language or all | The speaking model (GPT-Live) only, with the words for the language in which the call starts |
+| `speakingStyle` | Voice (card "Speaking style") | one line of up to 300 characters | The speaking model (GPT-Live) only. It decides the tone, not the rules |
 | `quietHandover` | Voice (switch "Quiet update on delegation") | on or off | The quiet update the speaking model gets on each delegation |
 | Agent `voiceAddition`, `textAddition` | Agent settings panel | 0 to 4 KiB each | That agent, in that modality only |
 
@@ -1170,7 +1172,8 @@ then uses one of the two:
   in.
 - Every other value is refused, also `null`.
 - A revision is written as `2.5.0` only when an agent has the field, as `2.6.0` if it also has a
-  language or voice for calls, or as `2.7.0` if it also has an MCP server from the console. Users with only the tester role don't receive it. A changed choice
+  language or voice for calls, as `2.7.0` if it also has an MCP server from the console, or as
+  `2.8.0` if it also has a pronunciation list or a speaking style. Users with only the tester role don't receive it. A changed choice
   applies to conversations started after publication.
 - Before you go back to an earlier release, follow the
   [rollback order](runbooks/configuration.md#schema-250-rollback-order).

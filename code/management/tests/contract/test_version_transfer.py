@@ -365,7 +365,7 @@ def test_a_result_that_would_differ_now_is_a_conflict(draft_api, validator):
     [
         (lambda text: text[:-20], "file_damaged"),
         (lambda text: "", "file_damaged"),
-        (lambda text: text.replace('"formatVersion": 1', '"formatVersion": 2'), "file_newer"),
+        (lambda text: text.replace('"formatVersion": 2', '"formatVersion": 3'), "file_newer"),
         (lambda text: text + " " * (2 * 1024 * 1024), "configuration_too_large"),
         (
             lambda text: settings_of(text, voiceInstructions=["Private", "text"], other=1),

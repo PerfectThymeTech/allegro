@@ -981,3 +981,91 @@ def test_a_new_version_refuses_input_constraints_that_refer_to_another_document(
         "agents[3].capabilityAssignments[0]",
         "input_schema",
     )
+
+
+def words(count: int, **fields: str) -> list[dict]:
+    return [{"word": f"Word {number}", "sayAs": "wurd"} | fields for number in range(count)]
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {"speakingStyle": "s" * 300},
+        {"pronunciations": words(50)},
+        {"pronunciations": [{"word": "w" * 40, "sayAs": "s" * 60, "language": "German"}]},
+        # A language that left the catalog stays valid.
+        {"pronunciations": [{"word": "Nuvia", "sayAs": "NOO-via", "language": "Klingon"}]},
+        {
+            "pronunciations": [
+                {"word": "アレグロ", "sayAs": "ア・レ・グ・ロ", "language": "Japanese"},
+                {"word": "アレグロ", "sayAs": "a-LEG-roh"},
+            ]
+        },
+    ],
+)
+def test_the_brand_settings_are_kept_as_they_are(validator, configuration_graph, settings):
+    from management_app.models.configuration import ConfigurationGraph
+
+    configuration_graph["conversationSettings"] = settings
+    assert validator.validate(configuration_graph) == []
+    dumped = ConfigurationGraph.model_validate(configuration_graph).model_dump(
+        mode="json", by_alias=True
+    )
+    assert dumped["conversationSettings"] == settings
+
+
+@pytest.mark.parametrize(
+    ("settings", "path", "rule"),
+    [
+        ({"speakingStyle": "s" * 301}, "speakingStyle", "brand_style"),
+        ({"speakingStyle": ""}, "speakingStyle", "brand_style"),
+        ({"speakingStyle": "Warm\ncalm"}, "speakingStyle", "brand_style"),
+        ({"speakingStyle": "Warm\u2028calm"}, "speakingStyle", "brand_style"),
+        ({"speakingStyle": " Warm"}, "speakingStyle", "brand_style"),
+        ({"pronunciations": words(51)}, "pronunciations", "brand_count"),
+        ({"pronunciations": words(1, word="w" * 41)}, "pronunciations[0].word", "brand_entry"),
+        ({"pronunciations": words(1, word="")}, "pronunciations[0].word", "brand_entry"),
+        ({"pronunciations": words(1, word="A\tB")}, "pronunciations[0].word", "brand_entry"),
+        ({"pronunciations": words(1, sayAs="s" * 61)}, "pronunciations[0].sayAs", "brand_entry"),
+        ({"pronunciations": words(1, sayAs="a\n")}, "pronunciations[0].sayAs", "brand_entry"),
+        ({"pronunciations": [{"word": "A"}]}, "pronunciations[0].sayAs", "brand_entry"),
+        ({"pronunciations": words(1, language="german")}, "pronunciations[0].language", "schema"),
+        (
+            {"pronunciations": [*words(3), {"word": "WORD 1", "sayAs": "other"}]},
+            "pronunciations[3].word",
+            "brand_twice",
+        ),
+        (
+            {"pronunciations": words(50, sayAs="ア" * 60)},
+            "pronunciations",
+            "brand_room",
+        ),
+    ],
+)
+def test_brand_settings_outside_their_rules_name_the_place(
+    validator, configuration_graph, settings, path, rule
+):
+    configuration_graph["conversationSettings"] = settings
+    errors = validator.validate(configuration_graph)
+    assert_safe(errors)
+    assert {(error["path"], error["rule_id"]) for error in errors} == {
+        (f"conversationSettings.{path}", rule)
+    }
+
+
+def test_a_long_voice_text_makes_a_saved_list_or_style_too_long(validator, configuration_graph):
+    from management_app.services.brand_voice import ROOM
+
+    voice = {"voiceInstructions": "v" * 8_000}
+    settings = configuration_graph["conversationSettings"] = voice | {"pronunciations": words(19)}
+    assert validator.validate(configuration_graph) == []
+    settings["pronunciations"] = words(20)
+    assert rules(validator.validate(configuration_graph)) == {"brand_room"}
+    # Letters of three bytes reach the room below the limit of the text, also for a style alone.
+    settings = configuration_graph["conversationSettings"] = {
+        "voiceInstructions": "ア" * ((ROOM - 298) // 3)
+    }
+    assert validator.validate(configuration_graph) == []
+    settings["speakingStyle"] = "s" * 300
+    (error,) = validator.validate(configuration_graph)
+    assert (error["path"], error["rule_id"]) == ("conversationSettings.speakingStyle", "brand_room")

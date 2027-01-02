@@ -466,6 +466,12 @@ The model that speaks with the caller (GPT-Live) gets the **voice conversation i
 suffix and the fixed line about being an AI. It never receives an agent's prompt, platform rules, global prompt or addition; the
 working agents get those (see [configuration guide](configuration-guide.md#settings-page)).
 
+After the fixed line follow the style of the brand (`conversationSettings.speakingStyle`) and then the
+names (`conversationSettings.pronunciations`), each only if it is set. The style decides the tone and
+says that it changes no rule. Of the names, a call gets those for its language and those without a
+language; if a word has both, the one for the language counts. The language is the one the call starts
+with, also if the caller changes it later. Simulated callers and text conversations get neither.
+
 - **Greeting.** After `ready` the Welcome agent writes the greeting text (low reasoning effort,
   at most 256 output tokens, no tools). The runtime sends it as `session.commentary.append` with
   `delegation_id: null`, in parts of at most 500 bytes. Each part asks the voice to read the text
@@ -1431,6 +1437,12 @@ that session's life, so a later publication changes only new sessions. An absent
 environment default; `maxOutputTokens` is capped at `CALLER_MAX_OUTPUT_TOKENS`. A revision with
 a value outside the limits is refused when the runtime installs it, but one whose voice left the
 catalog still loads.
+
+Schema 2.8.0 adds two optional values for voice calls: `pronunciations`, 1 to 50 names and how they are
+said, each for one language or for all, and `speakingStyle`, up to 300 characters about how the brand
+speaks. A runtime that doesn't know 2.8.0 refuses such a revision. One with a language that the catalog
+doesn't have still loads. Its entry is used only in a call that starts in this language, which can
+happen if it is the expected language of the settings: only the voice falls back then.
 
 Schema 2.7.0 adds MCP servers from the console. The runtime gets their tools with the description that
 an editor allowed, but neither the address of a server nor who allowed a tool.

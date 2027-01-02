@@ -15,7 +15,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Final, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue, field_validator
 
@@ -186,6 +186,14 @@ class _Connection(_Strict):
 VoiceId = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,63}$")]
 # Schema 2.6.0 (feature 606): the name of a language in the voice catalog, such as "German".
 Language = Annotated[str, Field(pattern=r"^[A-Z][a-z]{1,31}$")]
+# Schema 2.8.0 (feature 733): one line of text that neither starts nor ends with a space.
+BRAND_LINE: Final = r"^[^\s\p{Cc}]([^\p{Cc}\u2028\u2029]*[^\s\p{Cc}])?$"
+
+
+class _Pronunciation(_Strict):
+    word: str = Field(max_length=40, pattern=BRAND_LINE)
+    sayAs: str = Field(max_length=60, pattern=BRAND_LINE)
+    language: Language | None = None
 
 
 class _ConversationSettings(_Strict):
@@ -206,12 +214,16 @@ class _ConversationSettings(_Strict):
     quietHandover: bool | None = None
     announceAgentChanges: bool | None = None
     aiIntroduction: Introduction | None = None
+    speakingStyle: str | None = Field(default=None, max_length=300, pattern=BRAND_LINE)
+    pronunciations: list[_Pronunciation] | None = Field(default=None, min_length=1, max_length=50)
 
 
 class _Revision(_Strict):
     id: Identifier
     organizationId: Literal["default"]
-    schemaVersion: Literal["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0", "2.6.0", "2.7.0"]
+    schemaVersion: Literal[
+        "2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0", "2.6.0", "2.7.0", "2.8.0"
+    ]
     revisionNumber: int = Field(ge=1)
     createdAt: datetime
     createdBy: Identifier

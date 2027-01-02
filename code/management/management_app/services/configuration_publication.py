@@ -15,6 +15,7 @@ from typing import Any
 from uuid import uuid4
 
 from management_app.models.configuration import (
+    BRAND_SCHEMA_VERSION,
     EMPTY_LAYOUT,
     HANDOVER_SCHEMA_VERSION,
     INTRODUCTION_SCHEMA_VERSION,
@@ -28,6 +29,7 @@ from management_app.models.configuration import (
     ConfigurationRevision,
     PublicationRecord,
     VersionOrigin,
+    uses_brand_fields,
     uses_console_servers,
     uses_handover_fields,
     uses_introduction,
@@ -151,7 +153,9 @@ def publication(
     # Positions live in the browser now; a revision keeps only the empty layout. Only a revision
     # that carries a field of a later version is written as this version, so earlier releases can
     # still read the rest.
-    if uses_console_servers(graph):
+    if uses_brand_fields(graph):
+        version = BRAND_SCHEMA_VERSION
+    elif uses_console_servers(graph):
         version = MCP_SCHEMA_VERSION
     elif uses_voice_fields(graph):
         version = VOICE_SCHEMA_VERSION

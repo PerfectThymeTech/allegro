@@ -5,6 +5,7 @@ import re
 import pytest
 from playwright.sync_api import Browser, Locator, Page, Route, expect
 
+from management_app.services.brand_voice import STYLE_EXAMPLES
 from management_app.services.configuration_validation import GRAPH_FIELDS as PUBLISHED_FIELDS
 from tests.browser.test_overview import HEALTHY, expect_states, health, refresh
 from tests.browser.test_releases import check_axe
@@ -14,7 +15,7 @@ from tests.conftest import EXPECT_TIMEOUT_MS
 
 pytestmark = pytest.mark.browser
 
-USERS = tuple(f"channels-{number}" for number in range(1, 28))
+USERS = tuple(f"channels-{number}" for number in range(1, 38))
 DISPLAY = {
     "code": "INT",
     "name": "Synthetic test",
@@ -324,7 +325,11 @@ def test_voice_and_text_explain_the_order_of_the_instruction_layers(channels: Pa
     explainer = page.get_by_role("heading", name="How a voice turn is built", exact=True)
     expect(explainer).to_be_visible()
     expect(page.locator("section[aria-label='Frontend model'] li")).to_contain_text(
-        ["Frontend model instructions", "What each community handles"]
+        [
+            "Frontend model instructions",
+            "Speaking style and pronunciation",
+            "What each community handles",
+        ]
     )
     expect(page.locator("section[aria-label='Backend agent'] li")).to_contain_text(
         ["Voice platform rules", "Voice global prompt", "Agent prompt", "Voice addition"]
@@ -930,7 +935,159 @@ def test_refusals_open_their_section_and_conflicts_keep_the_edits(channels: Page
     assert settings(service)["maxOutputTokens"] == 700
 
 
+def store(host: dict, **brand: object) -> None:
+    """Publish with these settings, as another editor would."""
+    with client(host, next(host["unused"])) as api:
+        current = api.get("/v2/configuration")
+        graph = {key: value for key, value in current.json().items() if key in PUBLISHED_FIELDS}
+        graph["conversationSettings"] = (graph.get("conversationSettings") or {}) | brand
+        headers = {
+            "If-Match": current.headers["ETag"],
+            "X-CSRF-Token": api.get("/auth/session").json()["csrf"],
+            "Origin": host["ui"],
+        }
+        api.put("/v2/configuration", json=graph, headers=headers).raise_for_status()
+
+
+def words(count: int) -> list[dict]:
+    return [{"word": f"Nuvia {n}", "sayAs": "NOO-vee-ah"} for n in range(1, count + 1)]
+
+
+def test_words_are_added_changed_and_removed_by_keyboard(channels: Page, service) -> None:
+    page = channels
+    card = group(page, "Pronunciation")
+    add = card.get_by_role("button", name="Add a word", exact=True)
+    expect(card.get_by_role("status")).to_have_text("0 of 50 words")
+    tab_to(page, add)
+    page.keyboard.press("Enter")
+    expect(card.get_by_role("textbox", name="Word 1", exact=True)).to_be_focused()
+    page.keyboard.type("Nuvia")
+    page.keyboard.press("Tab")
+    expect(card.get_by_role("textbox", name="How to say Nuvia", exact=True)).to_be_focused()
+    page.keyboard.type("NOO-vee-ah")
+    page.keyboard.press("Tab")
+    language = card.get_by_role("combobox", name="Language for Nuvia", exact=True)
+    expect(language).to_be_focused()
+    page.keyboard.type("German")
+    expect(language).to_have_value("German")
+    tab_to(page, add)
+    page.keyboard.press("Enter")
+    expect(card.get_by_role("textbox", name="Word 2", exact=True)).to_be_focused()
+    page.keyboard.type("Brisa")
+    expect(changes(card)).to_be_visible()
+
+    # Half an entry is refused with its number, and the page keeps everything.
+    publish(page)
+    expect(card).to_contain_text("ntry 2")
+    expect(card.get_by_role("textbox", name="How to say Nuvia")).to_have_value("NOO-vee-ah")
+    expect(card.get_by_role("textbox", name="Word 2", exact=True)).to_have_value("Brisa")
+    assert not settings(service).get("pronunciations")
+
+    remove = card.get_by_role("button", name="Remove Brisa", exact=True)
+    tab_to(page, remove)
+    page.keyboard.press("Enter")
+    expect(add).to_be_focused()
+    expect(card.get_by_role("status")).to_have_text("1 of 50 words")
+    # An empty row is no entry.
+    page.keyboard.press("Enter")
+    expect(card.get_by_role("textbox", name="Word 2", exact=True)).to_be_focused()
+    publish(page)
+    published(page)
+    expect(card.get_by_role("textbox", name=re.compile("^Word"))).to_have_count(1)
+    expect(changes(card)).to_have_count(0)
+    assert settings(service)["pronunciations"] == [
+        {"word": "Nuvia", "sayAs": "NOO-vee-ah", "language": "German"}
+    ]
+
+
+def test_an_example_of_the_style_is_chosen_changed_and_published(channels: Page, service) -> None:
+    page = channels
+    style = page.get_by_role("textbox", name="How the brand speaks", exact=True)
+    examples = page.get_by_role("group", name="Examples").get_by_role("button")
+    expect(examples).to_have_text(list(STYLE_EXAMPLES))
+    for number, text in enumerate(STYLE_EXAMPLES):
+        examples.nth(number).click()
+        expect(style).to_have_value(text)
+        expect(page.get_by_text(f"{len(text)} of 300 characters", exact=True)).to_be_visible()
+    tab_to(page, style, "Shift+Tab")
+    page.keyboard.press("ControlOrMeta+a")
+    page.keyboard.type("Warm and brief.")
+    expect(page.get_by_text("15 of 300 characters", exact=True)).to_be_visible()
+    check_axe(page)
+    publish(page)
+    published(page)
+    expect(style).to_have_value("Warm and brief.")
+    assert settings(service)["speakingStyle"] == "Warm and brief."
+
+
+@pytest.mark.parametrize("refused", ["x" * 301, " ".join(("Bearer", "a1B2c3D4" * 4))])
+def test_a_refused_style_has_one_sentence_under_the_field(
+    channels: Page, service, refused: str
+) -> None:
+    page = channels
+    before = settings(service).get("speakingStyle")
+    style = page.get_by_role("textbox", name="How the brand speaks", exact=True)
+    style.fill(refused)
+    expect(page.get_by_text(f"{len(refused)} of 300 characters", exact=True)).to_be_visible()
+    publish(page)
+    expect(style).to_have_attribute("aria-invalid", "true")
+    sentence = style.evaluate(
+        """node => node.getAttribute("aria-describedby").split(" ")
+            .map(id => document.getElementById(id)).filter(node => node?.matches(".allegro-error"))
+            .map(node => node.textContent).join("|")"""
+    )
+    assert sentence.count(".") >= 1 and "|" not in sentence and refused not in sentence
+    expect(style).to_have_value(refused)
+    assert settings(service).get("speakingStyle") == before
+
+
+def test_a_full_list_takes_no_more_words_until_one_is_removed(browser: Browser, service) -> None:
+    store(service, pronunciations=words(50))
+    context, page = open_page(browser, service, next(service["unused"]), "/channels")
+    try:
+        card = group(page, "Pronunciation")
+        add = card.get_by_role("button", name="Add a word", exact=True)
+        expect(card.get_by_role("status")).to_have_text("50 of 50 words")
+        expect(add).to_be_disabled()
+        card.get_by_role("button", name="Remove Nuvia 50", exact=True).focus()
+        page.keyboard.press("Enter")
+        expect(card.get_by_role("status")).to_have_text("49 of 50 words")
+        expect(add).to_be_focused()
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("theme", ["dark", "light"])
+def test_the_words_are_readable_and_fit_in_both_themes(
+    browser: Browser, service, theme: str
+) -> None:
+    store(service, pronunciations=words(2))
+    context, page = open_page(browser, service, next(service["unused"]), "/channels")
+    try:
+        use_theme(page, theme)
+        card = group(page, "Pronunciation")
+        expect(card.get_by_role("status")).to_have_text("2 of 50 words")
+        check_axe(page)
+        for width in (1280, 320):
+            page.set_viewport_size({"width": width, "height": 900})
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+            edge = card.bounding_box()
+            for control in card.locator("input, select, button").all():
+                box = control.bounding_box()
+                assert box["width"] >= 24 and box["x"] >= edge["x"], (width, box)
+                assert box["x"] + box["width"] <= edge["x"] + edge["width"] + 1, (width, box)
+            # An example wraps in its button. Otherwise it is cut off and repeated below.
+            examples = page.get_by_role("group", name="Examples")
+            expect(examples).to_have_text("".join(STYLE_EXAMPLES))
+            for example in examples.get_by_role("button").all():
+                assert example.evaluate("node => node.scrollWidth <= node.clientWidth"), width
+                assert example.evaluate("node => node.scrollHeight <= node.clientHeight"), width
+    finally:
+        context.close()
+
+
 def test_unreachable_service_makes_every_section_read_only(browser: Browser, service) -> None:
+    store(service, pronunciations=words(1), speakingStyle=STYLE_EXAMPLES[0])
     status(service, "down")
     context, page = open_page(browser, service, next(service["unused"]), "/channels")
     try:
@@ -940,6 +1097,15 @@ def test_unreachable_service_makes_every_section_read_only(browser: Browser, ser
         expect(page.get_by_role("switch", name="Quiet update on delegation")).to_be_disabled()
         rules = group(page, "Voice platform rules").get_by_role("textbox")
         expect(rules).not_to_be_editable()
+        card = group(page, "Pronunciation")
+        expect(card.get_by_role("textbox", name="How to say Nuvia 1")).not_to_be_editable()
+        for control in card.locator("select, button").all():
+            expect(control).to_be_disabled()
+        style = page.get_by_role("textbox", name="How the brand speaks", exact=True)
+        expect(style).to_have_value(STYLE_EXAMPLES[0])
+        expect(style).not_to_be_editable()
+        for control in page.get_by_role("group", name="Examples").get_by_role("button").all():
+            expect(control).to_be_disabled()
         section(page, "Text").click()
         limit = page.get_by_label("Reply length limit (tokens)", exact=True)
         expect(limit).not_to_be_editable()

@@ -22,9 +22,14 @@ from management_app.models.capabilities import (
     ConfigurationModel,
     console_server_issue,
 )
-from management_app.models.configuration import DESCRIPTION_LIMIT, ConfigurationGraph
+from management_app.models.configuration import (
+    DESCRIPTION_LIMIT,
+    ConfigurationGraph,
+    uses_brand_fields,
+)
 from management_app.services import default_prompts
 from management_app.services.ai_introduction import says_ai
+from management_app.services.brand_voice import repeated, room_left
 from management_app.services.secret_detection import Issue, SecretDetector, field_path
 
 SNAPSHOT_LIMIT = 512 * 1024
@@ -52,6 +57,10 @@ SETTING_RULES = {
     "conversationSettings.voice": "conversation_voice",
     "conversationSettings.maxOutputTokens": "conversation_limit",
     "conversationSettings.idleTimeoutSeconds": "conversation_limit",
+    "conversationSettings.speakingStyle": "brand_style",
+    "conversationSettings.pronunciations": "brand_count",
+    "conversationSettings.pronunciations[].word": "brand_entry",
+    "conversationSettings.pronunciations[].sayAs": "brand_entry",
 }
 # Feature 008 (FR-012): saving and publishing need a description for every community.
 DESCRIPTION_REQUIRED = "community_description_required"
@@ -265,7 +274,7 @@ class ConfigurationValidator:
                 path = ""
                 for component in error["loc"]:
                     path = field_path(path, component)
-                reject(path, rule=SETTING_RULES.get(path, "schema"))
+                reject(path, rule=SETTING_RULES.get(re.sub(r"\[\d+\]", "[]", path), "schema"))
             return errors
 
         settings = graph.conversation_settings
@@ -321,6 +330,14 @@ class ConfigurationValidator:
         # Schema 2.2.0 texts: each field within its limit, and every composed agent instruction
         # within 36 KiB in both modes (FR-033). The path names the field or the agent.
         stored_settings = settings.model_dump(by_alias=True) if settings is not None else {}
+        words = stored_settings.get("pronunciations", [])
+        for index in repeated(words):
+            reject(f"conversationSettings.pronunciations[{index}].word", rule="brand_twice")
+        if uses_brand_fields({"conversationSettings": stored_settings}) and (
+            room_left(stored_settings) < 0
+        ):
+            key = "pronunciations" if words else "speakingStyle"
+            reject(f"conversationSettings.{key}", "configuration_text_too_large", "brand_room")
         for key, (low, high) in default_prompts.TEXT_LIMITS.items():
             value = stored_settings.get(key)
             if value is None:

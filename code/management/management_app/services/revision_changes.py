@@ -37,6 +37,7 @@ LABELS: Final = {
     "languageVoices": "Voices for single languages",
     "maxOutputTokens": "Reply length limit",
     "mcpConnectionId": "Connection",
+    "pronunciations": "Pronunciation",
     "reviewedCapabilityCatalog": "Allowed tools",
     "aiIntroduction": "Introduction as an AI",
 }
@@ -233,6 +234,13 @@ def _lines(key: str, value: Any, names: Document) -> list[str]:
         return ["Yes" if value else "No"]
     if key == "languageVoices":
         return [f"{language}: {voice}" for language, voice in sorted(value.items())]
+    if key == "pronunciations":
+        # Quotes show where a text ends, so a bracket in it never looks like the language.
+        return [
+            ": ".join(json.dumps(item[part], ensure_ascii=False) for part in ("word", "sayAs"))
+            + (f" ({item['language']})" if item.get("language") else "")
+            for item in value
+        ]
     value = _named(key, value, names)
     if isinstance(value, dict | list):
         value = json.dumps(value, ensure_ascii=False, indent=2)
