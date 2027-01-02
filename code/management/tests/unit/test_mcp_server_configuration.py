@@ -82,6 +82,9 @@ BROKEN = {
     "the same tool twice": lambda g: _connection(g)["reviewedCapabilityCatalog"].append(
         copy.deepcopy(_action(g))
     ),
+    "a name that nobody can see": lambda g: _action(g)["inputSchema"].update(
+        properties={"que\u200bry": {"type": "string"}}
+    ),
     "no tool": lambda g: (
         _connection(g).update(reviewedCapabilityCatalog=[]),
         g.update(tools=[]),
