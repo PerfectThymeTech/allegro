@@ -1,7 +1,7 @@
 ---
 feature: 733-pronunciation-style
 issue: 733
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -57,3 +57,5 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q7 (F4, LOW): the plan and T001 describe the line in the visibility module and the length of the style correctly. The plan changed only in wording, so the tasks stay
 - 2027-01-02 — analyze pass 1: 4 findings, all settled as agent decisions Q4 to Q7
 - 2027-01-02 — analyze passed after 2 passes on the design at 71eeece9; waiting for approval as Q8. Pull request 725 must be in main before the first task
+- 2027-01-02 — approved by the maintainer marvinbuss in a comment on pull request 750: https://github.com/PerfectThymeTech/allegro/pull/750#issuecomment-8311180262, with a limit of 430 new lines of product code
+- 2027-01-02 — merged main with pull request 725; scope compared: the issue, the approved design and the fields of a version are as the plan expects, 2.7.0 belongs to 723 and 2.8.0 is free, so the plan stays. The export of 720 is in main, so T006 tests it
