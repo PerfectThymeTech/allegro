@@ -1,13 +1,13 @@
 ---
 feature: 740-model-failure-fallback
 issue: 740
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
-analyze_passes: 1
+plan: done
+tasks: done
+analyze: in-progress
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -60,3 +60,7 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q22 (F3, LOW): task T004 also runs the existing tests of refused starts — their expected end changes there
 - 2027-01-02 — agent decision Q23 (F4, LOW): the button of the notice leads to the card Service health on Overview — the page that the trial used does not exist, and everyone who sees the notice can open the card
 - 2027-01-02 — the spec changed by decision Q21, so clarify and all later gates are open again
+- 2027-01-02 — clarify passed after 1 round(s); fresh scan of the changed spec found no remaining questions
+- 2027-01-02 — plan checked against the changed spec; only the target of the notice changed
+- 2027-01-02 — tasks checked against the changed spec; T004 and T007 are more exact
+- 2027-01-02 — analyze pass 2: 1 finding(s) posted as questions
