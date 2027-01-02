@@ -117,7 +117,7 @@ class TestSessionClient:
             raise ValueError("invalid_test_relay_binding") from None
         self._origin = parts.netloc
         # What a voice test asks for. A text test asks only for the timing (`TextRelay`).
-        self._settings = {"turnTiming": True, "requestStatus": True} if v2 else None
+        self._v2, self._settings = v2, {"turnTiming": True, "requestStatus": True} if v2 else None
         # Told who started which test, for what a person may do only with their own.
         self._note = note
         self._text = (
@@ -380,9 +380,9 @@ class TestSessionClient:
                 frames.from_browser(raw)
                 if kind != "stop":
                     current()
-                if kind == "switch" and browser.headers.getlist("authorization"):
-                    # Only a person may switch. The ping keeps the order of both directions, and
-                    # its answer becomes the refusal.
+                if kind == "switch" and (not self._v2 or browser.headers.getlist("authorization")):
+                    # Only a person in Console v2 may switch. The ping keeps the order of both
+                    # directions, and its answer becomes the refusal.
                     raw = json.dumps(value | {"type": "ping", "nonce": refusal})
                 async with asyncio.timeout(1):
                     await runtime.send(raw)

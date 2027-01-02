@@ -636,9 +636,10 @@ class VoiceWire:
                 if self.session is None:
                     raise PermissionError("conversation_not_ready")
                 kind = json.loads(raw)["type"] if isinstance(raw, str) else None
-                # The timing of the last turn goes out between the fence of a stop and `ended`.
+                # The timing of the last turn goes out between the fence of a stop and `ended`, and
+                # so does the agent that a switch goes on with.
                 terminal = kind in {"error", "ended"} or (
-                    kind == "turn.timing" and self.session.ended
+                    kind in {"turn.timing", "agent.changed"} and self.session.ended
                 )
                 if self.session.ended and not terminal:
                     continue
@@ -1381,6 +1382,15 @@ def create_router(
                     if ends():
                         identifier = None
                     if identifier:
+                        # A handover can be stored before its own notice has gone out.
+                        await wire.emit(
+                            {
+                                "type": "agent.changed",
+                                "agentId": session.policy.active_agent_id,
+                                "communityId": session.policy.active_community_id,
+                                "generation": wire.audio.generation,
+                            }
+                        )
                         await end_call()
                         switched.set_result(identifier)
                         done = True

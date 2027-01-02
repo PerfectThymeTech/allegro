@@ -562,7 +562,8 @@ def test_a_switch_ends_the_call_and_the_person_goes_on_by_text(both):
         busy = both.post(2, None)
         assert busy.status_code == 503 and "manager_busy" in busy.text
         browser.command({"type": "switch"})
-        ended = browser.until_ended()[-1]
+        events = browser.until_ended()
+        ended = events[-1]
         assert (ended["type"], ended["code"], ended["cleanupStatus"]) == (
             "ended",
             "stopped",
@@ -572,6 +573,13 @@ def test_a_switch_ends_the_call_and_the_person_goes_on_by_text(both):
         assert (closed.code, closed.reason) == (1000, "stopped")
     identifier = ended["conversationId"]
     assert list(both.store.records) == [identifier]
+    # The page learns which agent goes on, also if a handover has just been stored.
+    kept = both.store.records[identifier]
+    (named,) = [event for event in events if event["type"] == "agent.changed"]
+    assert (named["agentId"], named["communityId"]) == (
+        kept["activeAgentId"],
+        kept["activeCommunityId"],
+    )
     assert not authority_slots(both)
     assert both.post(3, identifier).status_code == 200
     assert SPOKEN in json.dumps(both.requests[-1]["input"])

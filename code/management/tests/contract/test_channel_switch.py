@@ -22,10 +22,10 @@ __all__ = ["browser_identity", "earlier", "security", "signing_key", "ticket_api
 STORED = "conversation-from-the-call"
 
 
-def call(answers, *, authorization=None, then=(), case=None):
+def call(answers, *, authorization=None, then=(), case=None, v2=True):
     """Run one call in which the page sends `switch` and the runtime gives these answers."""
     client, browser, runtime, permit, _, sent, shown, *_, envelope = (
-        case or build_active_relay_case()
+        case or build_active_relay_case(v2=v2)
     )
     browser.headers = Headers({"authorization": authorization} if authorization else {})
     pages = [{"type": "switch"}, *then]
@@ -122,11 +122,12 @@ def test_an_answer_outside_the_contract_never_reaches_the_page(answer):
     assert closed["code"] != 1000
 
 
-def test_an_application_is_refused_and_its_call_goes_on():
-    """The runtime can't tell an application from a person, and never sees its switch."""
-    sent, shown, closed = call(
-        [{"type": "pong"}, ended()], authorization="******", then=[{"type": "stop"}]
-    )
+@pytest.mark.parametrize(
+    "asked", [{"authorization": "******"}, {"v2": False}], ids=["application", "no console v2"]
+)
+def test_who_may_not_switch_is_refused_and_the_call_goes_on(asked):
+    """The runtime can't tell an application or the former console apart, and never sees this."""
+    sent, shown, closed = call([{"type": "pong"}, ended()], then=[{"type": "stop"}], **asked)
     assert [(value["type"], value["sequence"]) for value in sent] == [("ping", 1), ("stop", 2)]
     failed = next(value for value in shown if value["type"] == "switch.failed")
     assert failed["mayBeKept"] is False and "nonce" not in failed

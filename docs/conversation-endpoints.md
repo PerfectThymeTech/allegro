@@ -436,7 +436,8 @@ the end is `stopped`, as after `stop`, and `ended` then also carries `conversati
 on with it at the text endpoint, with the same revision. If that fails, `switch.failed` says with
 `mayBeKept` whether the words may be stored, and the call goes on. Another `switch` is then possible.
 Only one runs at a time. An end that comes first, such as `stop`, a lost connection or the idle limit, wins: the
-call ends without `conversationId`. A simulated caller can't switch. See
+call ends without `conversationId`. Directly before `ended`, `agent.changed` names the agent that goes on. A
+simulated caller can't switch, and the console passes a switch on only with Console v2. See
 [From a call to text](architecture.md#from-a-call-to-text).
 
 A call has one GPT-Live session from `ready` to `ended`. An agent change keeps it and its
