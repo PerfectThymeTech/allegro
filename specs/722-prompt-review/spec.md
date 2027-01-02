@@ -194,7 +194,8 @@ An editor checks a prompt that already works well and doesn't want to read inven
 **What the editor gets**
 
 - **FR-010**: A review MUST have one sentence about the whole and at most eight suggestions, the most
-  important first. For a good prompt it MUST say so and have no important suggestion.
+  important first. For a good prompt it MUST say so
+  and not invent suggestions; SC-002 measures this.
 - **FR-011**: Each suggestion MUST have a short title, a reason that says what could go wrong in a call,
   the exact passage and the new text. It MUST be about the prompt or the description of this agent.
 - **FR-012**: The server MUST check every suggestion like text that a person types: the limits of the
