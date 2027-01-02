@@ -289,6 +289,15 @@ real test.
   | Both `image.tag` | The tags that `int` uses now, from `int.tfvars.json` |
   | `management_app_client_id`, `runtime_app_client_id`, `reviewed_fingerprint` | **Leave them.** They follow in step 8 |
 
+- [ ] **Add nothing that only `int` may use.** The example leaves it out, and Terraform refuses it in every other stage:
+
+  | Stays off | Settings in `app_environment` |
+  | --- | --- |
+  | Console v2, and with it the page *Releases* | `application.management_shell` with `v2` |
+  | Quality checks, also those with made-up calls | `evaluation`, `synthetic_evaluation` and `application.quality_gate_required` |
+  | Recordings of test calls | `recordings.enabled` |
+
+  To open one of them, its open reviews must be done first, and then a feature of its own must change the rule.
 - [ ] Check the three names. They are free if the first command prints `false`, the second one `"nameAvailable": true`,
   and the third one finds no address:
 
@@ -373,7 +382,7 @@ step 5 is merged, and a checkout of `main` with its files.
     --scope /subscriptions/<subscription ID of the stage>
   ```
 
-- [ ] Create the account with [`state-create`](runbooks/environment-bring-up.md#3-state) and `--environment prd`: first
+- [ ] Create the account with [`state-create`](runbooks/environment-bring-up.md#3-state) and `--environment <stage>`: first
   without `--confirm-apply`, then with it.
 - [ ] Take the right away again: the same command with `delete` instead of `create`.
 
@@ -502,8 +511,11 @@ only for some addresses, `functional-journey` stays red (step 1).
 ## Take a stage down
 
 **Who:** engineer and reviewer, and the owner of `int` if the stage shares. **Time:** about 2 hours, estimate. Nobody has
-done this yet, not even for `int`: the steps and the expected plan follow from the code. **All data of the stage is lost.** `int` can't be taken down while a stage shares
-with it.
+done this yet, not even for `int`: the steps and the expected plan follow from the code. **All data of the stage is
+lost.**
+
+**Before `int` itself is taken down**, take down every stage that shares with it. Without the zones of `int`, such a
+stage loses its database, vault and models, and without the state account it can't be deployed or removed any more.
 
 1. Run **Terraform App Environment** with `destroy` and `apply_changes`, then **Terraform Bootstrap** the same way.
    *Worked when* both are green and the resource groups for apps and network are gone. The links to the zones of `int`
