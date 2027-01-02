@@ -246,7 +246,7 @@ services, `az role assignment list --assignee <object ID> --all --output table` 
 
 ### 3. Group of users
 
-**Who:** directory administrator.
+**Who:** directory administrator. **Needs:** nothing from the steps before.
 
 - [ ] Create a group in Entra ID, add the people who edit and test on this stage, and note its object ID. **Don't
   take the group of `int`**, unless the same people should get in. No check compares the groups.
@@ -361,7 +361,8 @@ change the names of `int`:
 az role assignment list --assignee <object ID> --scope "<zones>" --include-inherited --include-groups --output table
 ```
 
-**If the stage has its own account. Who:** engineer, signed in with *Owner* on the subscription of the stage.
+**If the stage has its own account. Who:** engineer, signed in with *Owner* on the subscription of the stage. **Needs:**
+step 5 is merged, and a checkout of `main` with its files.
 
 - [ ] Give yourself *Storage Blob Data Contributor* on the subscription and wait about 5 minutes. *Owner* alone can't write
   into the storage, and the command moves the first state there:
@@ -487,7 +488,7 @@ only for some addresses, `functional-journey` stays red (step 1).
 
 ### 11. Repeat and hand over
 
-**Who:** engineer.
+**Who:** engineer. **Needs:** step 10.
 
 - [ ] Run **Terraform Bootstrap** and **Terraform App Environment** for the stage with `expect_no_changes` and without
   `apply_changes`.

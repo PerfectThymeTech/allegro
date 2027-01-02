@@ -11,7 +11,7 @@ analyze_passes: 5
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 1
 converge_gap_passes: 1
@@ -90,3 +90,4 @@ as a person's answer or approval.
 - 2027-01-02 — scope compared after T006 with issue 747, the answers, the approved design and the full diff: unchanged
 - 2027-01-02 — implementation complete
 - 2027-01-02 — converge pass 1 compared code commit dae6513e with the issue, the approved design and the full diff with main: one gap of severity LOW in US3/AC1, in scope and matched to T006. Steps 3 and 11 of the checklist and the own-account half of step 6 do not say what they need from earlier steps. No gap in the Terraform code, the checks or the example. All local checks passed on that commit: repository check with 1770 tests, documentation check, Terraform check with 266 native tests, 923 targeted tests, the environment files, and the plan of int, which is the same before and after in all three roots with a simulated Azure. Next: repair, T006 reopened
+- 2027-01-02 — T006 repaired: every step of the checklist now says what it needs from earlier steps. Implementation complete again
