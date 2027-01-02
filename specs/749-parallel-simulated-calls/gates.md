@@ -1,13 +1,13 @@
 ---
 feature: 749-parallel-simulated-calls
 issue: 749
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -58,3 +58,5 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q10 (F6, LOW): the plan says that int has no capacity target and that SC-001 is the measure — principle VI asks for it
 - 2027-01-02 — plan created or updated
 - 2027-01-02 — tasks created or updated, with the fixes of analyze pass 1
+- 2027-01-02 — analyze passed after 2 pass(es); waiting for approval
+- 2027-01-02 — approval and design review requested for the design at 1e74c076
