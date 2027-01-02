@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -49,3 +49,4 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q4 (FR-004): only failed calls count towards the limit of two equal calls in one answer — the issue limits how often a failure is repeated, and a call that worked already has its result
 - 2027-01-02 — clarify passed after 1 round; fresh scan found no remaining questions
 - 2027-01-02 — plan done: every failed call is told to the agent, failed reads are closed beside the answer, 133 of 250 product lines counted in a trial outside the repository, and a three-way merge with pull request 757 has no conflict
+- 2027-01-02 — tasks done: a regression with the real client, the fix with its tests, and the documents
