@@ -1,7 +1,7 @@
 ---
 feature: 121-voice-text-switch
 issue: 121
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 4
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 7
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -97,3 +97,6 @@ as a person's answer or approval.
 - 2027-01-02 — tasks checked against the changed plan: nothing to change, because no product code, test or line count is affected
 - 2027-01-02 — analyze passed after 7 pass(es); waiting for approval
 - 2027-01-02 — approval question Q30 posted for the design at cb441ee7
+- 2027-01-02 — approved for implementation by @marvinbuss: answer A to Q30 in https://github.com/PerfectThymeTech/allegro/pull/729#issuecomment-8306614377 for the design at cb441ee7, confirming Q20 to Q29 and Q6
+- 2027-01-02 — limit raised by the same comment: 560 new lines of product code instead of the 500 in the plan and the tasks, above that the work stops and the maintainer is asked. The approved text stays as it is, because changing it would reopen the approval
+- 2027-01-02 — scope compared before implementation: the issue, the approved design and the branch are unchanged, and no product code exists yet

@@ -2,7 +2,7 @@
 feature: 121-voice-text-switch
 gate: analyze
 round: 7
-status: open
+status: answered
 ---
 
 # Implementation approval
