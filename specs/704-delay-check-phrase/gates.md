@@ -2,10 +2,10 @@
 feature: 704-delay-check-phrase
 issue: 704
 awaiting: agent
-clarify: pending
+clarify: passed
 clarify_rounds: 2
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 2
 accepted_risks: 0
@@ -81,3 +81,5 @@ as a person's answer or approval.
 - 2027-01-02 — scope changed by marvinbuss on 2 January in https://github.com/PerfectThymeTech/allegro/pull/706#issuecomment-8295504882: a stricter voice text replaces the setting, and issue 704 is rewritten. The earlier approval no longer fits, so clarify and every later gate are open again
 - 2027-01-02 — main is merged without conflicts, and the setting is removed: code, telemetry, tests and documents equal main again. T001 to T004 and the answers to Q1 to Q7 are superseded
 - 2027-01-02 — scope comparison: compared issue 704 as rewritten, the comment of 2 January, the approved first design and the full diff. Nothing of the first design stays except the limit of a third from issue 674. New are the stricter wording, the fixed limit of 2,400 bytes and the replaced text as a fixture
+- 2027-01-02 — clarify passed after 2 round(s); fresh scan found no remaining questions. The scope and the exact text are decided in the comment of 2 January
+- 2027-01-02 — agent decision (visual): no mockup and no diagram. No page or control changes
