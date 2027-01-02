@@ -12,9 +12,9 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: in-progress
-converge: pending
-converge_passes: 0
-converge_gap_passes: 0
+converge: in-progress
+converge_passes: 1
+converge_gap_passes: 1
 updated: 2027-01-02
 ---
 
@@ -87,3 +87,6 @@ as a person's answer or approval.
 - 2027-01-02 — T006 done: the checklist is in docs/stages.md. An agent without a part in the work went through it for tst and prd and had 13 findings, among them a third check that fails on the first run, a missing right for a stage with its own account and commands that did not fit the shell. All were fixed. Its second pass closed all 13 and had two small questions, which are fixed too. The fixes of those two were not read by it again
 - 2027-01-02 — T006 tried on a computer: copies of the example as tst with the entry of int, and as prd with its own account, pass the checks together. The settings file for the fingerprint works exactly as printed. The search for leftovers finds the 11 made-up values. Not tried in Azure: the role for the zones, the right for the state account and taking a stage down. The document says that only the steps of int are proven
 - 2027-01-02 — checks for T006: the full docs check passed on the final text with 1789 documents and 179 diagrams, and the quick check with 1770 tests. The picture in the stages document now says tag instead of digest, as in the files. The bring-up runbook named only one of the checks that fail on the first run and is corrected
+- 2027-01-02 — scope compared after T006 with issue 747, the answers, the approved design and the full diff: unchanged
+- 2027-01-02 — implementation complete
+- 2027-01-02 — converge pass 1 compared code commit dae6513e with the issue, the approved design and the full diff with main: one gap of severity LOW in US3/AC1, in scope and matched to T006. Steps 3 and 11 of the checklist and the own-account half of step 6 do not say what they need from earlier steps. No gap in the Terraform code, the checks or the example. All local checks passed on that commit: repository check with 1770 tests, documentation check, Terraform check with 266 native tests, 923 targeted tests, the environment files, and the plan of int, which is the same before and after in all three roots with a simulated Azure. Next: repair, T006 reopened
