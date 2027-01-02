@@ -11,6 +11,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from caller_runtime.adapters import foundry_text
 from caller_runtime.services.admission import AdmissionError
+from caller_runtime.services.model_health import ModelHealth
 from tests.contract.test_text_endpoint import endpoint as text_endpoint  # noqa: F401
 from tests.contract.test_voice_endpoint import (
     authority_slots,
@@ -67,6 +68,10 @@ def other():
     from caller_runtime.adapters.gpt_live import LiveVoice
 
     return LiveVoice(OTHER, "gpt-live-1.2", "Synthetic other instructions")
+
+
+def alerts(endpoint):
+    return [entry["reason_code"] for entry in log_entries(endpoint, "test.alert")]
 
 
 def voices(sockets):
@@ -243,6 +248,7 @@ def anyio_backend():
 def faults(talk, monkeypatch):
     """What each text model does wrong, and which models were asked, in order."""
     monkeypatch.setattr(foundry_text, "FIRST_WORDS_SECONDS", 0.2)
+    talk.adapter._health = ModelHealth(talk.controls["telemetry"])
     healthy, wrong, asked = talk.adapter._transport, {}, []
 
     async def dispatch(request):
@@ -364,9 +370,13 @@ async def test_the_whole_time_counts_if_less_is_left_than_for_the_first_words(
     faults[STRONG] = "slow"
     work = talk.work()
     talk.clock.advance(14.8)
+    health = talk.adapter._health
+    fail(health, 2, "strong")
     with pytest.raises(PermissionError, match="work_deadline_exceeded"):
         await talk.adapter.ready(talk.controller.policy.slot, work, instructions="Synthetic")
     assert faults["asked"] == [STRONG] and not replaced(talk)
+    # There was no answer, so it counts as a failure of the model.
+    assert health.avoided("strong", "fast") == "strong"
     await talk.end()
 
 
@@ -448,6 +458,7 @@ def test_a_start_without_a_working_voice_ends_with_service_unavailable(
         socket.send_json(endpoint.message(1, actor="manager-none"))
         assert ended_at_the_start(socket) == NO_MODEL_AT_THE_START
     assert len(endpoint.provider_sockets) == 3
+    assert alerts(endpoint) == ["service_unavailable"]
     released(endpoint, failure="live_start", unconfirmed=True)
     starts_again(endpoint, 2, "manager-none")
 
@@ -461,6 +472,7 @@ def test_a_start_without_a_working_text_model_ends_with_service_unavailable(
         socket.send_json(endpoint.message(1, actor="manager-none"))
         assert ended_at_the_start(socket) == NO_MODEL_AT_THE_START
     assert asked and not endpoint.provider_sockets
+    assert alerts(endpoint) == ["service_unavailable"]
     wait_for(lambda: not authority_slots(endpoint), timeout=10)
 
 
@@ -492,6 +504,7 @@ def test_a_start_that_fails_for_another_reason_keeps_its_code(endpoint, refuse, 
         socket.send_json(endpoint.message(1))
         errors, _code = refusal(socket)
     assert [error["code"] for error in errors] == ["upstream_unavailable"]
+    assert not alerts(endpoint)
 
 
 def delegate_words(endpoint, browser, number, text):
@@ -542,6 +555,8 @@ def test_two_requests_without_an_answer_end_the_call_with_the_fixed_sentence(
     [end] = end_events(endpoint)
     heard = ("success", "other", "fallback") if spoken else ("failure", "other", "not_delivered")
     assert outcome(end) == (*heard, "false")
+    assert alerts(endpoint)[-1] == "service_unavailable"
+    assert alerts(endpoint).count("service_unavailable") == 1
     wait_for(lambda: not authority_slots(endpoint), timeout=10)
 
 
@@ -568,6 +583,7 @@ def test_a_broken_voice_ends_the_call_and_the_next_one_finds_a_free_place(endpoi
     assert [entry["error_code"] for entry in log_entries(endpoint, "test.session.failure")] == [
         "live_unavailable"
     ]
+    assert alerts(endpoint) == ["service_unavailable"]
     released(endpoint, failure="live_connection")
     starts_again(endpoint, 2, "manager-broken")
 
@@ -636,11 +652,16 @@ def text_chat(text_endpoint, monkeypatch):  # noqa: F811
 
 
 @pytest.mark.parametrize("text_endpoint", [RecordStore()], indirect=True)
-def test_a_text_conversation_ends_after_two_messages_without_an_answer(text_chat):
+def test_a_text_conversation_ends_after_two_messages_without_an_answer(
+    text_chat,
+    text_endpoint,  # noqa: F811
+):
     ask = text_chat()
     assert ask(False) == NO_ANSWER
     assert ask.record()["status"] == "active"
+    assert alerts(text_endpoint) == []
     assert ask(False) == NO_MODEL
+    assert alerts(text_endpoint) == ["service_unavailable"]
     ended = ask.record()
     assert (ended["status"], ended["endReason"]) == ("ended", "service_unavailable")
     # Who writes again anyway gets an answer, or today's error first.
@@ -688,3 +709,162 @@ def test_a_fault_of_the_store_doesnt_count_as_a_missing_answer(
                 "error",
                 {"code": "upstream_unavailable", "reason": "history_unavailable"},
             )
+
+
+def fail(health, times, *models):
+    for model in models:
+        for _ in range(times):
+            health.count(model, False, "text")
+
+
+def test_new_calls_begin_with_the_other_voice_after_three_failures(
+    endpoint, refuse, short_pause, monkeypatch
+):
+    def call(number):
+        before = len(endpoint.provider_sockets)
+        starts_again(endpoint, number, f"manager-{number}")
+        sockets = endpoint.provider_sockets[before:]
+        return [provider.sent[0]["session"]["model"] for provider in sockets]
+
+    refuse([refusal_event()] * 2)
+    assert call(1) == ["gpt-live-1", "gpt-live-1", OTHER]
+    refuse([refusal_event()] * 2)
+    assert call(2) == ["gpt-live-1", "gpt-live-1", OTHER]
+    assert not log_entries(endpoint, "test.model.broken")
+    refuse([refusal_event()] * 2)
+    assert call(3) == ["gpt-live-1", "gpt-live-1", OTHER]
+    assert call(4) == [OTHER]
+    # Broken means last, not never.
+    refuse([refusal_event()] * 2)
+    assert call(5) == [OTHER, OTHER, "gpt-live-1"]
+    # That start worked, so the voice of the environment is no longer broken.
+    assert call(6) == ["gpt-live-1"]
+
+    (broken,) = log_entries(endpoint, "test.model.broken")
+    assert (broken["error_code"], broken["kind"]) == ("voice", "voice")
+    assert alerts(endpoint) == ["model_broken"]
+    assert [entry["error_code"] for entry in log_entries(endpoint, "test.model.replaced")] == [
+        *["voice_failed"] * 3,
+        *["voice_avoided"] * 2,
+        "other_voice_failed",
+    ]
+
+
+def test_one_call_tries_the_broken_voice_again_after_a_minute(endpoint, refuse, short_pause):
+    health, now = endpoint.runtime._health, [0.0]
+    health._clock = lambda: now[0]
+    fail(health, 3, "voice")
+    starts_again(endpoint, 1, "manager-1")
+    now[0] = 60
+    refuse([refusal_event()] * 2)
+    starts_again(endpoint, 2, "manager-2")
+    # It failed again, so the next minute begins, without a new alarm.
+    now[0] = 119
+    starts_again(endpoint, 3, "manager-3")
+    now[0] = 120
+    starts_again(endpoint, 4, "manager-4")
+    assert [provider.sent[0]["session"]["model"] for provider in endpoint.provider_sockets] == [
+        *[OTHER, "gpt-live-1", "gpt-live-1", OTHER, OTHER, "gpt-live-1"]
+    ]
+    assert alerts(endpoint) == ["model_broken"]
+
+
+@pytest.mark.parametrize(
+    "scripts, broken",
+    [
+        ([{"recv": never}], "voice"),
+        ([REFUSED, REFUSED], "voice"),
+        ([INVALID], "voice"),
+        ([SIGN_IN], None),
+        ([REFUSED], None),
+    ],
+    ids=["no-answer", "refused-twice", "invalid", "sign-in", "second-works"],
+)
+def test_a_voice_start_counts_once_if_the_model_did_not_work(voice_start, other, scripts, broken):
+    voice_start.scripts.extend(scripts)
+    health = voice_start.adapter._health
+    fail(health, 2, "voice")
+
+    async def scenario():
+        with contextlib.suppress(PermissionError):
+            await voice_start.start(other=other)
+
+    asyncio.run(scenario(), loop_factory=JumpingClock().loop)
+    assert health.avoided("voice", "other_voice") == broken
+
+
+@pytest.mark.parametrize(
+    "voice_broken, first", [(["voice"], OTHER), (["voice", "other_voice"], "")]
+)
+def test_two_broken_voices_keep_their_order(endpoint, voice_broken, first):
+    fail(endpoint.runtime._health, 3, *voice_broken)
+    starts_again(endpoint, 1, "manager-1")
+    (provider,) = endpoint.provider_sockets
+    assert provider.sent[0]["session"]["model"] == (first or "gpt-live-1")
+
+
+@pytest.mark.parametrize("fast_broken", [False, True])
+def test_the_next_message_asks_the_other_text_model_after_three_failures(
+    text_endpoint,  # noqa: F811
+    monkeypatch,
+    fast_broken,
+):
+    transport, asked = text_endpoint.runtime._text_transport, []
+    works, strong = transport.handler, text_endpoint.runtime.options.text_deployment
+
+    async def strong_fails(request):
+        model = json.loads(request.content)["model"]
+        asked.append("strong" if model == strong else "fast")
+        if model == strong:
+            return httpx2.Response(503, json={"error": {"message": PRIVATE}})
+        return await httpx2.MockTransport(works).handle_async_request(request)
+
+    opened = text_endpoint.post(1, actor="manager-1")
+    identifier = parse_sse(opened.text)[0][1]["conversationId"]
+    monkeypatch.setattr(transport, "handler", strong_fails)
+    options = text_endpoint.runtime.options.model_copy(update={"text_fast_deployment": "fast"})
+    monkeypatch.setattr(text_endpoint.runtime, "options", options)
+
+    def ask(number):
+        asked.clear()
+        response = text_endpoint.post(number, actor="manager-1", conversationId=identifier)
+        assert parse_sse(response.text)[-1][0] == "text.completed"
+        return asked[:2]
+
+    for number in (2, 3, 4):
+        assert ask(number) == ["strong", "fast"]
+    if fast_broken:
+        fail(text_endpoint.runtime._health, 3, "fast")
+        assert ask(5) == ["strong", "fast"]
+    else:
+        assert ask(5)[0] == "fast" and "strong" not in asked
+        assert log_entries(text_endpoint, "test.model.replaced")[-1]["error_code"] == (
+            "strong_avoided"
+        )
+    assert alerts(text_endpoint)[0] == "model_broken"
+
+
+@pytest.mark.anyio
+async def test_an_interrupted_request_is_no_failure_of_the_model(talk, faults):
+    await talk.start("text")
+    talk.controls["prepare"], health = True, talk.adapter._health
+    fail(health, 2, "strong")
+    faults[STRONG] = "slow"
+    slot = talk.controller.policy.slot
+    with pytest.raises(TimeoutError):
+        async with asyncio.timeout(0.05):
+            await talk.adapter.ready(slot, talk.work(), instructions="Synthetic")
+    assert faults["asked"] == [STRONG]
+    assert health.avoided("strong", "fast") is None
+    fail(health, 1, "strong")
+    assert health.avoided("strong", "fast") == "strong"
+    await talk.end()
+
+
+@pytest.mark.anyio
+async def test_a_conversation_keeps_the_order_that_it_began_with(talk, faults):
+    await talk.start("text")
+    fail(talk.adapter._health, 3, "strong")
+    await talk.ask("Synthetic beta request")
+    assert set(faults["asked"]) == {STRONG} and not replaced(talk)
+    await talk.end()

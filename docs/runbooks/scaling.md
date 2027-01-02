@@ -75,7 +75,8 @@ session begins, the runtime closes that connection, settles the attempt as uncon
 more, within the same 10 s (`test.live.second_attempt`, see
 [diagnostic events](monitoring.md#diagnostic-events)). If that fails in the same way and the
 environment has another voice model, that model gets one attempt, still within the 10 s
-(`test.model.replaced`). So a voice start makes at most three attempts, and only one is open at a
+(`test.model.replaced`). While the first voice model counts as broken, the order is reversed: the
+other model gets the two attempts and the broken one the last. So a voice start makes at most three attempts, and only one is open at a
 time. Since feature 007 an agent change keeps the Live
 session and its generation, so the slot holds one Live closure to settle at the end, whatever the
 number of handovers. The Test page's "Mute input" and "Mute output" switches act only in the

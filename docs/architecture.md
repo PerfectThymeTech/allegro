@@ -828,6 +828,12 @@ directions, for the agents, the greeting, the goodbye and the check before a cal
 - A refused sign-in, a fault of the store and an environment with one text model lead to no second request.
 - Shortening the history uses only the strong model.
 
+A model that fails three times in a row within 60 seconds counts as broken. For the next 60 seconds, a
+new call and the next message of a text conversation ask the other model of its kind first and the
+broken one last. Then one conversation tries it again, and a success ends this state. If both are
+broken, the usual order applies. A running call keeps its order. Each replica counts for itself and
+forgets the counts when it restarts ([log entries and alarm](runbooks/monitoring.md#diagnostic-events)).
+
 ```mermaid
 flowchart TD
     S[Call starts] --> V1[Voice model]

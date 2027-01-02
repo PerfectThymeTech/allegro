@@ -55,6 +55,7 @@ from caller_runtime.services.admission import (
     SettlementObserver,
     TestAdmissionService,
 )
+from caller_runtime.services.model_health import ModelHealth, ModelName
 from caller_runtime.settings import REASONING_EFFORT, REASONING_EFFORTS, ReasoningEffort
 
 Reply = TypeVar("Reply")
@@ -381,6 +382,7 @@ class FoundryTextAdapter:
         transport: httpx2.AsyncBaseTransport | None = None,
         settlement_observer: SettlementObserver | None = None,
         telemetry: Telemetry | None = None,
+        health: ModelHealth | None = None,
         call_observer: Callable[[bool], None] | None = None,
         request_cap_seconds: float = MODEL_REQUEST_CAP_SECONDS,
         reasoning_effort: ReasoningEffort = REASONING_EFFORT,
@@ -432,7 +434,9 @@ class FoundryTextAdapter:
         self._clients: set[AsyncOpenAI] = set()
         self._settlement_observer = settlement_observer
         self._call_observer = call_observer
-        self._telemetry = telemetry
+        self._telemetry, self._health = telemetry, health or ModelHealth(telemetry)
+        # The model that this conversation tries last.
+        self._avoided = self._health.avoided("strong", "fast")
         self._active_operations = 0
         self._disposal_unknown = False
         self._request_cap = float(request_cap_seconds)
@@ -465,19 +469,20 @@ class FoundryTextAdapter:
         """The deployment of one request; without a second model, "Fast" uses the strong one."""
         return self.fast_deployment if fast and self.fast_deployment else self.deployment
 
-    def _order(self, deployment: str) -> list[str]:
-        """The models for one request: the one of the agent, then the other one if there is one."""
+    def _name(self, deployment: str) -> ModelName:
+        return "strong" if deployment == self.deployment else "fast"
+
+    def _order(self, slot: TestSlot, deployment: str) -> list[str]:
+        """The models for one request: the one of the agent first, unless it counts as broken."""
         other = self.fast_deployment if deployment == self.deployment else self.deployment
+        if other and self._avoided == self._name(deployment):
+            self._health.replaced(slot.mode, f"{self._avoided}_avoided")
+            return [other, deployment]
         return [deployment, other] if other else [deployment]
 
-    def _replaced(self, slot: TestSlot, failed: str, error: _ModelFailed) -> None:
-        if self._telemetry is not None:
-            self._telemetry.diagnostic(
-                "test.model.replaced",
-                mode=slot.mode,
-                error=type(error.__cause__).__name__,
-                code="strong_failed" if failed == self.deployment else "fast_failed",
-            )
+    def _count(self, slot: TestSlot, deployment: str, answered: bool) -> None:
+        self.no_answer = not answered
+        self._health.count(self._name(deployment), answered, slot.mode)
 
     def model_for(
         self,
@@ -931,21 +936,22 @@ class FoundryTextAdapter:
         observer: RequestObserver | None = None,
     ) -> Reply:
         """Ask the agent's model, and once the other one if it fails or takes too long."""
-        order, settled = self._order(deployment or self.deployment), settled or asyncio.Event()
+        own, settled = deployment or self.deployment, settled or asyncio.Event()
+        order = self._order(slot, own)
         for model in order[:-1]:
             settled.clear()
             try:
                 return await self._attempt_once(
-                    slot, work, call, model, observer, settled, follows=True
+                    slot, work, call, model, observer, settled, follows=True, replaced=model != own
                 )
             except _ModelFailed as error:
                 # Only one request may be open, so one that could not be closed has no successor.
                 if not settled.is_set():
                     raise
-                self._replaced(slot, model, error)
+                self._health.replaced(slot.mode, f"{self._name(model)}_failed", error.__cause__)
         settled.clear()
         return await self._attempt_once(
-            slot, work, call, order[-1], observer, settled, replaced=len(order) > 1
+            slot, work, call, order[-1], observer, settled, replaced=order[-1] != own
         )
 
     async def _attempt_once(
@@ -1035,7 +1041,7 @@ class FoundryTextAdapter:
                 stage = "request"
                 limited = follows and self._limit_first_words(limit)
                 reply = await asyncio.shield(pending)
-                self.no_answer = False
+                self._count(slot, deployment, True)
                 return reply
         except AdmissionError as error:
             self.no_answer = False
@@ -1044,6 +1050,8 @@ class FoundryTextAdapter:
             self.no_answer = False
             raise
         except TimeoutError as error:
+            if stage == "request" and self.no_answer:
+                self._count(slot, deployment, False)
             if limited:
                 self.no_answer = failed = True
                 raise _ModelFailed("model_unavailable") from error
@@ -1054,6 +1062,7 @@ class FoundryTextAdapter:
             failed = stage == "request"
             self.no_answer = failed and not _sign_in_refused(error)
             if self.no_answer:
+                self._count(slot, deployment, False)
                 raise _ModelFailed("model_unavailable") from error
             raise PermissionError("model_unavailable") from None
         finally:
@@ -1204,7 +1213,7 @@ class FoundryTextAdapter:
         observer: RequestObserver | None,
     ) -> AsyncIterator[TResponseStreamEvent]:
         """Stream from the agent's model; the other one takes over only before the first words."""
-        order = self._order(deployment)
+        order = self._order(slot, deployment)
         for model in order:
             settled, follows = asyncio.Event(), model != order[-1]
             answer = self._stream_once(
@@ -1225,7 +1234,7 @@ class FoundryTextAdapter:
             except _ModelFailed as error:
                 if not follows or not settled.is_set():
                     raise
-                self._replaced(slot, model, error)
+                self._health.replaced(slot.mode, f"{self._name(model)}_failed", error.__cause__)
 
     async def _stream_once(
         self,
@@ -1381,7 +1390,7 @@ class FoundryTextAdapter:
                         if limited:
                             limited = False
                             limit.reschedule(whole)
-                        self.no_answer = False
+                        self._count(slot, deployment, True)
                         for earlier in held:
                             yield earlier
                     if event.type == "response.output_text.delta":
@@ -1411,6 +1420,8 @@ class FoundryTextAdapter:
             self.no_answer = False
             raise
         except TimeoutError as error:
+            if stage == "request" and self.no_answer:
+                self._count(slot, deployment, False)
             if limited:
                 self.no_answer = failed = True
                 raise _ModelFailed("model_unavailable") from error
@@ -1420,6 +1431,7 @@ class FoundryTextAdapter:
             failed = stage == "request"
             self.no_answer = failed and not begun and not _sign_in_refused(error)
             if self.no_answer:
+                self._count(slot, deployment, False)
                 raise _ModelFailed("model_unavailable") from error
             raise PermissionError("model_unavailable") from None
         finally:

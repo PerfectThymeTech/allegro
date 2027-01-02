@@ -1533,11 +1533,11 @@ def test_foundry_text_does_not_retry_or_follow_redirect_after_recorded_attempt(a
 
 
 @pytest.mark.parametrize(
-    ("status", "settled"), [(400, True), (429, True), (500, False), (504, False)]
+    ("status", "refused"), [(400, True), (429, True), (500, False), (504, False)]
 )
 @pytest.mark.parametrize("stream", [False, True])
-def test_foundry_text_settles_only_a_definite_provider_refusal(
-    admission_case, status, settled, stream
+def test_foundry_text_settles_a_refusal_and_abandons_any_other_failure(
+    admission_case, status, refused, stream
 ):
     from types import SimpleNamespace
 
@@ -1609,8 +1609,9 @@ def test_foundry_text_settles_only_a_definite_provider_refusal(
             observed = (
                 await repository.read(deadline=asyncio.get_running_loop().time() + 1)
             ).authority.slots[0]
-            assert observed.attempted_through == 1
-            assert observed.settled_through == (1 if settled else 0)
+            assert observed.attempted_through == observed.settled_through == 1
+            reference = observed.resources["model"].settlement_ref
+            assert reference.startswith("model-abandoned-") is not refused
         finally:
             await adapter.close()
 
@@ -1821,9 +1822,7 @@ def test_foundry_text_slow_request_finishes_in_background_and_settles_once(
 
 @pytest.mark.parametrize("failure", ["connect", "http_503"])
 @pytest.mark.parametrize("stream", [False, True])
-def test_foundry_text_failed_request_counts_until_the_cap_then_settles(
-    admission_case, stream, failure
-):
+def test_foundry_text_closes_a_failed_request_at_once(admission_case, stream, failure):
     from types import SimpleNamespace
 
     import httpx2
@@ -1858,7 +1857,6 @@ def test_foundry_text_failed_request_counts_until_the_cap_then_settles(
         transport=httpx2.MockTransport(failing),
         max_input_tokens=16384,
         max_output_tokens=512,
-        request_cap_seconds=1.0,
         telemetry=telemetry,
     )
 
@@ -1886,13 +1884,8 @@ def test_foundry_text_failed_request_counts_until_the_cap_then_settles(
                         pass
                 else:
                     await model.get_response(**arguments)
-            # The provider may still be working on it, so the attempt counts until the cap.
-            assert adapter.draining
-            pending = (
-                await repository.read(deadline=asyncio.get_running_loop().time() + 1)
-            ).authority.slots[0]
-            assert pending.attempted_through == 1 and pending.settled_through == 0
-            await asyncio.wait_for(adapter.drained(), 5)
+            # Only one request may be open, so it does not count until the cap (feature 740).
+            assert not adapter.draining
             observed = (
                 await repository.read(deadline=asyncio.get_running_loop().time() + 1)
             ).authority.slots[0]
@@ -2061,7 +2054,8 @@ def test_foundry_text_caps_transport_body_before_sdk_json_parse(admission_case):
             observed = (
                 await repository.read(deadline=asyncio.get_running_loop().time() + 1)
             ).authority.slots[0]
-            assert observed.attempted_through == 1 and observed.settled_through == 0
+            assert observed.attempted_through == observed.settled_through == 1
+            assert observed.resources["model"].settlement_ref.startswith("model-abandoned-")
         finally:
             await adapter.close()
 

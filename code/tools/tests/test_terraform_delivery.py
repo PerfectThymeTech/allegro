@@ -552,6 +552,7 @@ def test_the_latency_alert_and_the_budget_may_be_deleted(delivery_case):
         ],
         *deletions(
             f'{QUERY_ALERTS}["dependency-failures"]',
+            f'{QUERY_ALERTS}["model-failures"]',
             QUERY_ALERTS,
             "module.monitoring.azurerm_consumption_budget_resource_group.models",
             'module.monitoring.azurerm_monitor_metric_alert.this["runtime-5xx"]',

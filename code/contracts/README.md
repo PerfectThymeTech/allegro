@@ -232,5 +232,5 @@ Load [alert_query.py](alert_query.py) with `runpy.run_path` in tests only.
 [monitoring module](../infra/terraform/modules/monitoring/main.tf), and `count(query, lines)`
 applies it to log lines. The tests of both applications use it with lines they really logged,
 so that an alarm can't search for text that neither writes. It knows only the steps of the
-`dependency-failures` query and raises an error for anything else. Add a step here when that
-query needs one.
+`dependency-failures` and `model-failures` queries and raises an error for anything else. Add
+a step here when one of them needs it.

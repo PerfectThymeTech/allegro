@@ -1469,6 +1469,8 @@ def create_router(
                 # The recording is complete, however the connection closes.
                 with suppress(Exception):
                     decision.reservation.release(recording_failure)
+            if ended_code == "service_unavailable":
+                activity.event("test.alert", "failure", mode="speech", reason=ended_code)
             end_record(cast(EndReason, ended_code))
             stopped.set()
             background = (tasks | greeters) - {writer, reader}

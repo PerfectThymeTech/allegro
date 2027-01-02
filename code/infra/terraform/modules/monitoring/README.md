@@ -7,8 +7,8 @@ the alerts for the container apps and an optional budget for the models.
 
 Container logs and metrics go to the workspace. Alerts cover platform signals (5xx requests, restarts,
 replicas below one, CPU, memory) and log-query alerts over the applications' structured events for
-dependency failures, handovers and slot releases (Constitution Principle VII). The query for dependency failures is
-applied to real log lines of both applications in their tests
+dependency failures, model failures, handovers and slot releases (Constitution Principle VII). Tests apply the query
+for dependency failures to real log lines of both applications, and the one for model failures to those of the runtime
 ([alert_query.py](../../../../contracts/alert_query.py)).
 
 ## Inputs
@@ -21,7 +21,7 @@ nothing and counts no other cost. See
 [Cost warning for the models](../../../../../docs/runbooks/monitoring.md#cost-warning-for-the-models).
 `records_enabled` defaults to false and controls only the optional conversation metadata
 drop alert, which exists together with the storage, also while the runtime doesn't record. The
-three other log alerts are independent. An existing drop alert moves to a protected instance, and a
+four other log alerts are independent. An existing drop alert moves to a protected instance, and a
 plan that would delete it fails. See [roll back or restore](../../../../../docs/runbooks/conversation-records.md#roll-back-or-restore).
 
 ## Outputs

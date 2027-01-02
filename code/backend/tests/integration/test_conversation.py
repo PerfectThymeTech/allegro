@@ -944,8 +944,8 @@ def test_composed_runtime_prepares_same_pinned_backend_and_resource_aware_cleanu
                 assert len(requests) == (0 if outcome in {"stale", "construction"} else 1)
                 assert not sockets and not any(message["type"] == "ready" for message in messages)
                 if outcome == "unknown":
-                    # A request without a definite outcome is cancelled at the close deadline
-                    # and released as unconfirmed, so the slot is free again (FR-016).
+                    # A failed request is closed at once (feature 740), so nothing of it is
+                    # left for the cleanup, and the slot is free again (FR-016).
                     assert not slots
                     cleanup = [
                         event
@@ -953,7 +953,7 @@ def test_composed_runtime_prepares_same_pinned_backend_and_resource_aware_cleanu
                         if event["event"] == "test.cleanup"
                         and event.get("reason_code") == "unconfirmed"
                     ]
-                    assert [event["unconfirmed"] for event in cleanup] == ["model"]
+                    assert not cleanup
                 elif outcome == "unsupported_deployment":
                     # A 4xx answer proves the provider finished the request, so cleanup can release.
                     assert controls["prepare_statuses"] == [404]

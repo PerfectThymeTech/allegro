@@ -160,6 +160,8 @@ class TextConversationService:
         """Count a message that no model answered; the second in a row ends the conversation."""
         if identifier in self._unanswered:
             del self._unanswered[identifier]
+            telemetry = self._telemetry() if callable(self._telemetry) else self._telemetry
+            telemetry.event("test.alert", "failure", mode="text", reason="service_unavailable")
             return True
         self._unanswered[identifier] = None
         if len(self._unanswered) > MAX_UNANSWERED:

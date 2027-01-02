@@ -11,8 +11,8 @@ analyze_passes: 5
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2027-01-02
@@ -105,3 +105,10 @@ as a person's answer or approval.
 - 2027-01-02 — resumed: T005
 - 2027-01-02 — scope on resume and before T005: unchanged. The issue, the newest comment, the approved documents and the full diff were compared; T005 adds only the end of a text conversation, its relay, tests and the event in the docs
 - 2027-01-02 — T005 done: a text conversation ends with service unavailable after two messages in a row that no model answered. 452 backend tests and 95 management tests of the changed files, the quick check and the docs check pass. 561 of 660 new lines are used.
+- 2027-01-02 — scope compared before T006: issue 740, the approved design and the diff including the open work are unchanged in scope. T006 covers the avoidance of a broken model, the log entries and the alarm. Impacts and required evidence stay the same.
+- 2027-01-02 — correction to T003: ten more test cases outside its named files still expected that a failed text request stays open until the cap, nine in test_admission and one in test_conversation. They failed since T003. The approved spec, plan and research close such a request at once, so the tests were corrected and the product code was not changed for this
+- 2027-01-02 — T006 done: a model that fails three times in a row within a minute is asked last for a minute, with a log entry and an alarm. 289 tests of its own files and of admission pass, and the wider tests that touch model failures pass after the correction above. The 13 cases that depend on time passed ten times. The quick check and the docs check pass. 659 of 660 new product lines are used. Not run: the terraform tests, because Terraform is not installed here, and the full suite, which CI runs
+- 2027-01-02 — scope against the final diff: unchanged. Issue 740, the answers, the approved documents and the full diff including the open work were compared. The diff covers the six approved tasks; the notice on Overview and the pretended failures stay in issue 763 and the new start of a broken voice in issue 758. Impacts and required evidence stay the same
+- 2027-01-02 — implementation complete
+- 2027-01-02 — converge pass 1 was begun and not finished, so it counts as no pass. The product diff of backend, management and infrastructure was read against the requirements without a finding so far; the comparison of every requirement with its tests is still open. 183 management tests that use the changed voice double pass. Of 522 voice endpoint tests, 223 ran and passed before my time limit stopped them; the full suite in CI covers the rest
+- 2027-01-02 — paused in converge after pass 0: session time budget

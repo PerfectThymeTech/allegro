@@ -74,6 +74,7 @@ from caller_runtime.services.conversation import ConversationExecutor
 from caller_runtime.services.conversation_policy import ConversationPolicy, SpeechSegments
 from caller_runtime.services.delegation_update import static_delegation_block
 from caller_runtime.services.judging import JudgeService
+from caller_runtime.services.model_health import ModelHealth
 from caller_runtime.services.record_writer import RecordWriter
 from caller_runtime.services.recording import DISABLED, RecordingPolicy, RecordingPool
 from caller_runtime.services.speech import SpeechService
@@ -310,6 +311,7 @@ class ConversationRuntime:
         self.recording = recording
         self._container_factory, self._credential_factory = container_factory, credential_factory
         self._telemetry: Telemetry | None = None
+        self._health: ModelHealth | None = None
         utc_now = SteadyClock(
             utc_now, monotonic, options.max_clock_skew_seconds, self._clock_refused
         )
@@ -762,6 +764,7 @@ class ConversationRuntime:
                     transport=self._text_transport,
                     settlement_observer=observations,
                     telemetry=telemetry,
+                    health=self._health,
                     call_observer=lambda ok: self.status.record_call("text", ok),
                     reasoning_effort=self.options.reasoning_effort,
                 )
@@ -823,6 +826,7 @@ class ConversationRuntime:
                         socket_factory=self._live_socket_factory,
                         settlement_observer=observations,
                         telemetry=telemetry,
+                        health=self._health,
                         call_observer=lambda ok: self.status.record_call("voice", ok),
                     )
                     controller.live_adapter = live
@@ -892,6 +896,10 @@ class ConversationRuntime:
             if isinstance(error, AdmissionError):
                 raise AdmissionError(error.code) from None
             no_model = any(adapter is not None and adapter.no_answer for adapter in (text, live))
+            if no_model:
+                telemetry.event(
+                    "test.alert", "failure", mode=permit.mode, reason="service_unavailable"
+                )
             raise AdmissionError(
                 "service_unavailable" if no_model else "test_runtime_unavailable"
             ) from None
@@ -950,6 +958,7 @@ class ConversationRuntime:
                     check_report=self._check_report,
                 )
                 self._telemetry = telemetry
+                self._health = ModelHealth(telemetry, self._monotonic)
                 for retained in initial_authority.authority.slots:
                     if retained.terminal_fence:
                         telemetry.event(
