@@ -15,10 +15,12 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from jsonschema import Draft202012Validator
+from referencing.exceptions import Unresolvable
 
 from management_app.models.capabilities import (
     RESULT_FIELDS,
     ApprovedCapabilities,
+    allowed_offer,
     public_destination,
     server_identifier,
 )
@@ -68,6 +70,8 @@ class AuthorizedCapability:
     credential_ref: str | None = field(repr=False)
     output_allowlist: tuple[str, ...]
     _inputs: bytes = field(repr=False)
+    # Only for a server from the console: what it must still offer.
+    allowed: dict[str, Any] | None = field(default=None, repr=False)
 
     @property
     def inputs(self) -> dict[str, Any]:
@@ -89,8 +93,9 @@ class CapabilityPolicy:
         reviewed: ApprovedCapabilities,
         destinations: Mapping[str, str],
         detector: SecretDetector | None = None,
+        console_servers: bool = False,
     ) -> None:
-        self._reviewed = reviewed
+        self._reviewed, self._console_servers = reviewed, console_servers
         self._destinations = {key: public_destination(value) for key, value in destinations.items()}
         self._detector = detector
 
@@ -121,6 +126,9 @@ class CapabilityPolicy:
                 graph = ConfigurationGraph.model_validate(
                     {key: value for key, value in snapshot.items() if key in GRAPH_FIELDS}
                 )
+                reviewed = self._reviewed
+                if self._console_servers:
+                    reviewed = reviewed.including(snapshot)
                 agent = next(agent for agent in graph.agents if agent.agent_id == request.agent_id)
                 if (
                     agent.role != "ordinary"
@@ -141,14 +149,15 @@ class CapabilityPolicy:
                 tool = next(tool for tool in graph.tools if tool.tool_id == request.tool_id)
                 if (
                     not tool.enabled
-                    or not self._reviewed.permits_tool(tool)
-                    or request.action_id not in self._reviewed.actions(tool.tool_id)
+                    or not reviewed.permits_tool(tool)
+                    or request.action_id not in reviewed.actions(tool.tool_id)
                 ):
                     raise ValueError("denied")
                 schemas.extend((tool.input_schema, grant.allowed_input_constraints))
                 connection = None
                 output = set(tool.output_allowlist)
                 destination_ref = tool.approved_destination_ref
+                address, allowed = None, None
                 if tool.mcp_connection_id is not None:
                     connection = next(
                         item
@@ -158,7 +167,7 @@ class CapabilityPolicy:
                     if (
                         not connection.enabled
                         or connection.connection_id in authority.disabled_connection_ids
-                        or not self._reviewed.permits_connection(connection)
+                        or not reviewed.permits_connection(connection)
                     ):
                         raise ValueError("denied")
                     action = next(
@@ -169,18 +178,23 @@ class CapabilityPolicy:
                     schemas.append(action.input_schema)
                     output &= set(action.output_allowlist)
                     destination_ref = connection.approved_endpoint_ref
+                    address = connection.address
+                    if address is not None:
+                        allowed = allowed_offer(action.model_dump(mode="json", by_alias=True))
                 candidate = AuthorizedCapability(
                     tool.tool_id,
                     request.action_id,
-                    self._destinations[destination_ref],
+                    address or self._destinations[destination_ref],
                     connection.connection_id if connection else None,
                     connection.credential_ref if connection else None,
                     tuple(sorted(output)),
                     encoded(request.inputs),
+                    allowed,
                 )
                 if selected is not None and (
                     selected.destination != candidate.destination
                     or selected.connection_id != candidate.connection_id
+                    or selected.allowed != candidate.allowed
                 ):
                     raise ValueError("denied")
                 selected = (
@@ -194,6 +208,7 @@ class CapabilityPolicy:
                         candidate.credential_ref,
                         tuple(sorted(set(selected.output_allowlist) & output)),
                         candidate._inputs,
+                        candidate.allowed,
                     )
                 )
             if (
@@ -210,7 +225,7 @@ class CapabilityPolicy:
             return selected
         except CapabilityInputRejected:
             raise
-        except ValueError, KeyError, TypeError, StopIteration, RecursionError:
+        except ValueError, KeyError, TypeError, StopIteration, RecursionError, Unresolvable:
             raise PermissionError("capability_not_allowed") from None
 
     def filter_result(

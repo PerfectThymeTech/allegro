@@ -3,10 +3,11 @@
 The tool list is paged (at most 4 pages of 256) and the reviewed action must match exactly one
 advertised tool; an unlisted, duplicated or paginated-away action fails with
 `reviewed_mcp_action_unavailable`. What a server advertises never grants authority: the call runs
-only after the capability policy authorized it. Server log output is discarded and results are
-decoded under the same size and shape limits as plain public reads. A refused request, also one in
-the background, fails the call when the client closes. An editor's list and try open the connection
-in the same way; the server's own instructions are never read.
+only after the capability policy authorized it. A tool of a server from the console must also be the
+same as the allowed one, or the call is refused before it reaches the tool. Server log output is
+discarded and results are decoded under the same size and shape limits as plain public reads. A
+refused request, also one in the background, fails the call when the client closes. An editor's list
+and try open the connection in the same way; the server's own instructions are never read.
 """
 
 import asyncio
@@ -209,18 +210,24 @@ class McpTransport(PublicReadTransport):
     ) -> dict[str, Any]:
         if selected.connection_id is None:
             raise RuntimeError("reviewed_mcp_connection_required")
+        changed = False
         try:
             async with asyncio.timeout_at(deadline):
                 async with self._session(selected, deadline, []) as session:
                     tools = await self._catalog(session)
                     if tools is None:
                         raise ValueError("oversized_mcp_catalog")
-                    if sum(tool.name == selected.action_id for tool in tools) != 1:
+                    found = [tool for tool in tools if tool.name == selected.action_id]
+                    if selected.allowed is not None:
+                        changed = [offered(tool) for tool in found] != [selected.allowed]
+                    if changed or len(found) != 1:
                         raise ValueError("reviewed_mcp_action_unavailable")
                     meta = cast(RequestParamsMeta, {"requestId": request_id})
                     result = await session.call_tool(
                         selected.action_id, arguments=selected.inputs, meta=meta
                     )
+                    if selected.allowed is not None:
+                        return one_text(result)
                     if result.is_error:
                         raise ValueError("mcp_action_failed")
                     if result.structured_content is not None:
@@ -231,6 +238,9 @@ class McpTransport(PublicReadTransport):
         except TimeoutError:
             raise
         except Exception:
+            # Decided here, because the session wraps an error that is raised inside it.
+            if changed:
+                raise PermissionError("capability_not_allowed") from None
             # The library can report our deadline as an error of its own.
             if asyncio.get_running_loop().time() >= deadline:
                 raise TimeoutError("capability_deadline_exceeded") from None

@@ -929,6 +929,7 @@ flowchart LR
     Live --> Registry
     Registry --> Capabilities[Authenticated management capability gateway]
     Capabilities --> Policy[Current reviewed public read-only policy]
+    Policy -- "same tool as the editor allowed" --> Servers[Public MCP servers from the console]
 ```
 
 Text and speech share the configured Welcome, Routing, ordinary and Goodbye definitions,

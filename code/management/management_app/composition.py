@@ -785,6 +785,7 @@ async def compose_management(
                     reviewed=resolved.reviewed,
                     destinations=resolved.destinations,
                     detector=validator.detector,
+                    console_servers=request.mcp_servers_enabled,
                 ),
                 transport=transport,
                 telemetry=telemetry,

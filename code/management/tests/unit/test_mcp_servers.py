@@ -1,8 +1,10 @@
 """Public MCP servers that an editor adds: which addresses are used and what ends a call."""
 
 import asyncio
+import copy
 import json
 import time
+from datetime import UTC, datetime, timedelta
 
 import httpx2 as httpx
 import pytest
@@ -709,3 +711,217 @@ def test_a_try_that_takes_too_long_ends_with_its_own_code():
         assert server.seen[-1] != "initialize"
 
     asyncio.run(run())
+
+
+def says(name="search", **fields):
+    """A tool as the server offered it when `with_console_server` allowed it."""
+    inputs = {"type": "object", "properties": {"query": {"type": "string"}}}
+    allowed = {
+        "description": "Search the docs",
+        "inputSchema": inputs,
+        "annotations": {"readOnlyHint": True},
+    }
+    return {"name": name} | allowed | fields
+
+
+@pytest.fixture
+def agent_call(validator, configuration_graph):
+    """Call a tool of a published server as an agent; a refusal is returned as its status."""
+    from management_app.adapters.configuration_repository import LocalConfigurationRepository
+    from management_app.adapters.mcp import McpTransport
+    from management_app.models.capabilities import ApprovedCapabilities, tool_identifier
+    from management_app.observability import Telemetry
+    from management_app.services.capability_gateway import CapabilityGateway, GatewayError
+    from management_app.services.capability_policy import CapabilityPolicy
+    from tests.conftest import with_console_server
+    from tests.unit.test_permission_ordering import attempt as requested
+
+    telemetry = Telemetry("management", "local")
+
+    def start(
+        server,
+        name="search",
+        *,
+        on=True,
+        blocks=None,
+        versions=(),
+        started=-1,
+        inputs=None,
+        seconds=5,
+        **allowed,
+    ):
+        """Publish `versions` one after another; the conversation began on number `started`."""
+        first = with_console_server(configuration_graph, ADDRESS, **allowed)
+
+        async def run():
+            repository = LocalConfigurationRepository(validator=validator)
+            published = [(await repository.initialize(first, actor_id="editor"))[0]]
+            if blocks:
+                authority = await repository.read_authority()
+                empty = {"disabledToolIds": [], "disabledConnectionIds": []}
+                await repository.revoke_capabilities(
+                    empty | {"revokedAssignments": []} | blocks,
+                    if_match=authority["_etag"],
+                    actor_id="manager",
+                )
+            for change in versions:
+                _, etag = await repository.read_active()
+                graph = change(first)
+                published.append(
+                    (await repository.publish(graph, if_match=etag, actor_id="editor"))[0]
+                )
+            gateway = CapabilityGateway(
+                repository=repository,
+                policy=CapabilityPolicy(
+                    reviewed=ApprovedCapabilities(),
+                    destinations={},
+                    detector=validator.detector,
+                    console_servers=on,
+                ),
+                transport=McpTransport(resolver=resolver(), network=httpx.MockTransport(server)),
+                telemetry=telemetry,
+            )
+            request = requested(
+                pinnedRevisionId=published[started]["id"],
+                toolId=tool_identifier(ADDRESS, name),
+                actionId=name,
+                inputs={"query": "MARKED-INPUT"} if inputs is None else inputs,
+                deadlineAt=datetime.now(UTC) + timedelta(seconds=seconds),
+            )
+            return (await gateway.execute(request, actor_id="runtime"))["result"]
+
+        try:
+            return asyncio.run(run())
+        except GatewayError as refusal:
+            return refusal.status
+
+    yield start
+    assert not any("MARKED" in span.to_json() for span in telemetry.spans)
+    telemetry.close()
+
+
+def test_an_agent_gets_the_result_of_an_allowed_tool(agent_call):
+    server = FakeServer(tools=[says()], result=texts("one", "two"))
+    assert agent_call(server) == {"result": "one\ntwo"}
+    call = json.loads(server.requests[server.seen.index("tools/call")].content)["params"]
+    assert call["name"] == "search" and call["arguments"] == {"query": "MARKED-INPUT"}
+    long = FakeServer(tools=[says()], result={**texts("x" * 16_001), "isError": True})
+    assert agent_call(long) == {"result": "x" * 16_000, "note": f"{FAILED} {CUT}"}
+
+
+def test_a_tool_that_did_not_say_that_it_reads_can_be_called(agent_call):
+    def unmarked(graph):
+        graph = copy.deepcopy(graph)
+        del graph["mcpConnections"][0]["reviewedCapabilityCatalog"][0]["allowed"]["readOnly"]
+        return graph
+
+    answer = agent_call(FakeServer(tools=[says(annotations=None)]), versions=[unmarked])
+    assert answer == {"result": '{"name": "Found"}'}
+    assert agent_call(FakeServer(tools=[says()]), versions=[unmarked]) == 403
+
+
+@pytest.mark.parametrize(
+    "offer",
+    [
+        [says(description="Search everything")],
+        [says(inputSchema={"type": "object", "properties": {"query": {"type": "number"}}})],
+        [says(annotations={"readOnlyHint": False})],
+        [says(annotations={"readOnlyHint": True, "destructiveHint": True})],
+        [says(annotations=None)],
+        [says(name="another")],
+        [says(), says()],
+    ],
+    ids=["description", "inputs", "changes", "deletes", "no mark", "gone", "twice"],
+)
+def test_a_changed_tool_is_refused_and_another_one_still_works(agent_call, offer):
+    two = {"search": "Search the docs", "fetch": "Read a page"}
+    server = FakeServer(tools=[*offer, says("fetch", description="Read a page")])
+    assert agent_call(server, **two) == 403
+    assert "tools/call" not in server.seen
+    assert agent_call(server, "fetch", **two) == {"result": '{"name": "Found"}'}
+
+
+def without_server(graph):
+    graph = copy.deepcopy(graph)
+    graph["agents"][3]["capabilityAssignments"] = []
+    return graph | {"tools": [], "mcpConnections": []}
+
+
+def turned_off(graph):
+    graph = copy.deepcopy(graph)
+    graph["mcpConnections"][0]["enabled"] = False
+    return graph
+
+
+def server_block(address):
+    from management_app.models.capabilities import server_identifier
+
+    return {"disabledConnectionIds": [server_identifier(address)]}
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        {"on": False},
+        {"blocks": server_block(ADDRESS)},
+        {"blocks": server_block(ADDRESS), "versions": [without_server, lambda graph: graph]},
+        {"versions": [without_server], "started": 0},
+        {"versions": [turned_off]},
+    ],
+    ids=["setting off", "blocked", "blocked, removed and added again", "not published", "off"],
+)
+def test_a_refused_call_never_contacts_the_server(agent_call, case):
+    server = FakeServer(tools=[says()])
+    assert agent_call(server, **case) == 403
+    assert server.seen == []
+
+
+def test_a_block_covers_one_address_only(agent_call):
+    server = FakeServer(tools=[says()])
+    assert agent_call(server, blocks=server_block(ADDRESS + "/other")) == {
+        "result": '{"name": "Found"}'
+    }
+
+
+def test_a_conversation_from_before_allow_again_is_refused_until_it_ends(agent_call):
+    def again(graph):
+        graph = copy.deepcopy(graph)
+        allowed = graph["mcpConnections"][0]["reviewedCapabilityCatalog"][0]["allowed"]
+        allowed["description"] = "Search everything"
+        return graph
+
+    for text in ("Search the docs", "Search everything"):
+        server = FakeServer(tools=[says(description=text)])
+        assert agent_call(server, versions=[again], started=0) == 403
+        assert server.seen == []
+    assert agent_call(server, versions=[again]) == {"result": '{"name": "Found"}'}
+
+
+def test_inputs_that_do_not_fit_and_a_slow_server_keep_their_own_status(agent_call):
+    server = FakeServer(tools=[says()])
+    assert agent_call(server, inputs={"query": 3}) == 422 and server.seen == []
+    nowhere = says(inputSchema={"$ref": "#/$defs/missing"})
+    assert agent_call(server, versions=[lambda graph: inputs_of(graph, nowhere)]) == 403
+
+    async def silent(_request):
+        await asyncio.sleep(30)
+
+    assert agent_call(silent, seconds=0.3) == 504
+    assert agent_call(FakeServer(initialize=httpx.Response(500))) == 503
+
+
+def inputs_of(graph, offer):
+    graph = copy.deepcopy(graph)
+    graph["mcpConnections"][0]["reviewedCapabilityCatalog"][0]["inputSchema"] = offer["inputSchema"]
+    return graph
+
+
+def test_an_address_with_a_key_is_refused_for_each_call(configuration_graph):
+    """Validation never lets this through, so the decision about a call is checked alone."""
+    from management_app.models.capabilities import ApprovedCapabilities
+    from tests.conftest import with_console_server
+
+    graph = with_console_server(configuration_graph, ADDRESS)
+    assert ApprovedCapabilities().including(graph).connections
+    graph["mcpConnections"][0]["credentialRef"] = "secret://fixture-connection"
+    assert ApprovedCapabilities().including(graph).connections == []

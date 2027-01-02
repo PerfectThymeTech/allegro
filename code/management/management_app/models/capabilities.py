@@ -132,6 +132,17 @@ def allowed_action(
     }
 
 
+def allowed_offer(action: Mapping[str, Any]) -> dict[str, Any]:
+    """An allowed tool in the form in which a server offers one, so that both can be compared."""
+    allowed = action["allowed"]
+    return {
+        "name": action["actionName"],
+        "description": allowed["description"],
+        "inputSchema": action["inputSchema"],
+        "mark": "reads" if allowed.get("readOnly") else "unknown",
+    }
+
+
 def console_tool(connection: Mapping[str, Any], action: Mapping[str, Any]) -> dict[str, Any]:
     """The tool for one allowed action; its inputs are checked against those of the action."""
     name = action["actionName"]
