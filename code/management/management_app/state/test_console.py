@@ -35,7 +35,14 @@ class ConsoleControl:
     snapshot: ConsoleSnapshot = field(default_factory=ConsoleSnapshot)
 
     def start(self, mode: Mode) -> None:
-        if (
+        # Text that goes on after a call may ask again before the cleanup is confirmed. The runtime
+        # still lets only one channel in.
+        again = (
+            mode == "text"
+            and self.snapshot.status == "cleanup_pending"
+            and (self.snapshot.mode == "speech" or self.snapshot.session_id is None)
+        )
+        if not again and (
             mode not in {"text", "speech"}
             or self.snapshot.status not in {"idle", "ended", "unavailable", "busy"}
             or (self.snapshot.session_id is not None and self.snapshot.cleanup_status != "complete")

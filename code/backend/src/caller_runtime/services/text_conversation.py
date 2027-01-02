@@ -214,6 +214,10 @@ class TextConversationService:
         failure: str | None = None
         try:
             policy = controller.policy
+            pinned = stored.conversation.policy_hash if stored else None
+            if pinned and pinned != policy.slot.policy_hash:
+                # A call goes on by text only with the version that it was held with.
+                raise PermissionError("conversation_not_found")
             observer = policy.observe(
                 getattr(self._runtime, "records", None), identifier, new=stored is None
             )
@@ -229,7 +233,11 @@ class TextConversationService:
                     await self._resume(controller, stored.conversation)
             finally:
                 if stored is not None and observer:
-                    observer.restored(policy.active_agent_id, policy.active_community_id)
+                    observer.restored(
+                        policy.active_agent_id,
+                        policy.active_community_id,
+                        linked=stored.conversation.continued_from,
+                    )
                 recording.attach(observer)
             if closed:
                 await emit({"type": "conversation", "conversationId": identifier})
@@ -420,6 +428,8 @@ class TextConversationService:
                 pendingDestination=policy.pending_destination,
                 createdAt=stored.conversation.created_at if stored is not None else now,
                 updatedAt=now,
+                continuedFrom=stored.conversation.continued_from if stored else None,
+                policyHash=stored.conversation.policy_hash if stored else None,
             )
         except ValidationError:
             # The model bounds the context, so overflow surfaces here, never as silent trimming.

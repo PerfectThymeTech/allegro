@@ -234,7 +234,9 @@ keeps the plain-text row.
 
 The backend stores each text conversation under the manager's owner key (see
 [text history](runbooks/text-history.md)). Without `conversationId` a new conversation starts and
-its id is the first event; with it the turn continues from the stored conversation.
+its id is the first event; with it the turn continues from the stored conversation. This can also be
+a call that went on by text (`switch` at the [voice endpoint](#voice-endpoint)): no greeting follows, and a
+revision or draft that isn't the one of the call fails like an unknown id.
 
 - An unknown, expired or another manager's `conversationId` fails identically with
   `invalid_request` and reason `conversation_not_found`.
@@ -439,10 +441,19 @@ bounds and the audio format `pcm16le`, 24 kHz, mono) and starts sending `audio.c
 
 | Direction | Messages |
 |-----------|----------|
-| Client to server (text frames, each with `sequence` and `sessionId`) | `audio.played`, `ping`, `pong`, `stop` |
+| Client to server (text frames, each with `sequence` and `sessionId`) | `audio.played`, `ping`, `pong`, `stop`, `switch` |
 | Client to server (binary frames) | 9-byte header (version, generation, sequence) plus up to 1,920 bytes of PCM |
-| Server to client (text frames) | `ready`, `audio.credit`, `transcript.delta`, `agent.changed`, `history.condensed`, `progress`, `command.ack`, `ping`, `pong`, `error`, `ended`, and only when asked `turn.timing` and `request.status` |
+| Server to client (text frames) | `ready`, `audio.credit`, `transcript.delta`, `agent.changed`, `history.condensed`, `progress`, `command.ack`, `ping`, `pong`, `error`, `ended`, `switch.failed`, and only when asked `turn.timing` and `request.status` |
 | Server to client (binary frames) | the same 9-byte header plus up to 960 bytes of PCM |
+
+`switch` asks the runtime to store the call as a text conversation and then to end it. The reason of
+the end is `stopped`, as after `stop`, and `ended` then also carries `conversationId`. The same person goes
+on with it at the text endpoint, with the same revision. If that fails, `switch.failed` says with
+`mayBeKept` whether the words may be stored, and the call goes on. Another `switch` is then possible.
+Only one runs at a time. An end that comes first, such as `stop`, a lost connection or the idle limit, wins: the
+call ends without `conversationId`. Directly before `ended`, `agent.changed` names the agent that goes on. A
+simulated caller can't switch, and the console passes a switch on only with Console v2. See
+[From a call to text](architecture.md#from-a-call-to-text).
 
 A call has one GPT-Live session from `ready` to `ended`. An agent change keeps it and its
 generation: the runtime sends `agent.changed` with the current generation, and nothing on the
@@ -1108,7 +1119,7 @@ status, so update the console before the runtime gets the setting.
 
 ## Conversation record reads
 
-The [OpenAPI 1.2.0 contract](../code/contracts/conversation-records.openapi.json) is for
+The [OpenAPI 1.5.0 contract](../code/contracts/conversation-records.openapi.json) is for
 the management **server**, using HTTPS and the same workload identity and role as
 `GET /v1/status`. A browser cookie or conversation permit is not sufficient. Responses use
 `Cache-Control: no-store`. The management client rejects redirects and invalid response shapes.
@@ -1257,6 +1268,12 @@ because older clients refuse unknown fields. `Prefer: turn-latency, call-voice` 
 conversations, records from before 1.3.0, `live` and the totals have no `voice`. A runtime from
 before 1.3.0 can't read a record with a voice; follow the
 [rollback steps](runbooks/conversation-records.md#roll-back-or-restore).
+
+When a call in Test Lab goes on by text, there are two records, one for each channel, and each stores
+the id of the other as `linkedId`. The record of the text starts with the first message, not at the
+switch, so the id can lead to a record that doesn't exist (yet) or has expired. The runtime sends
+`linkedId` only in the detail and only with `Prefer: linked-record` (since 1.4.0). A runtime from
+before 1.4.0 can't read a record with a `linkedId`; the same rollback steps apply.
 
 `handovers` give agent ids, community, path (`peer`, `direct`, `routing`, `lifecycle`),
 result (`applied` or refusal code) and offset. `toolCalls` give tool id, action name, start

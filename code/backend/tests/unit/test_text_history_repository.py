@@ -1,6 +1,7 @@
 """Contracts of the owner-keyed Cosmos store for text conversation history."""
 
 import asyncio
+import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -254,3 +255,13 @@ async def test_invalid_deadline_or_missing_store_is_rejected():
     )
     with pytest.raises(PermissionError, match="history_unavailable"):
         await repository.load(OWNER, new_conversation_id(), deadline=float("inf"))
+
+
+def test_only_a_conversation_that_began_as_a_call_has_the_fields_of_a_switch():
+    # Feature 121: a typed conversation is written byte for byte as before.
+    typed = conversation(identifier="typed")
+    plain = typed.model_dump(mode="json", by_alias=True)
+    assert not {"continuedFrom", "policyHash"} & plain.keys()
+    switched = plain | {"continuedFrom": "voice-session", "policyHash": "c" * 64}
+    spoken = TextConversation.model_validate_json(json.dumps(switched))
+    assert spoken.model_dump(mode="json", by_alias=True) == switched

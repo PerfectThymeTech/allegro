@@ -1206,3 +1206,40 @@ run "the_release_gate_needs_the_v2_console" {
   }
   expect_failures = [var.app_environment]
 }
+
+run "the_bootstrap_state_is_read_from_tfstate_by_default" {
+  command = plan
+
+  assert {
+    condition     = data.terraform_remote_state.bootstrap.config.container_name == "tfstate"
+    error_message = "A stage with its own account reads the container tfstate."
+  }
+}
+
+run "a_sharing_stage_reads_the_bootstrap_state_from_its_own_container" {
+  command = plan
+
+  variables {
+    state = merge(var.state, { container_name = "tfstate-tst" })
+  }
+
+  assert {
+    condition     = data.terraform_remote_state.bootstrap.config.container_name == "tfstate-tst"
+    error_message = "A sharing stage reads only its own container."
+  }
+}
+
+run "the_example_stage_plans_with_its_own_container" {
+  command = plan
+
+  variables {
+    environment     = jsondecode(file("../../examples/tst/tst.tfvars.json")).environment
+    state           = merge(jsondecode(file("../../examples/tst/tst.tfvars.json")).state, { container_name = "tfstate-tst" })
+    app_environment = jsondecode(file("../../examples/tst/tst.tfvars.json")).app_environment
+  }
+
+  assert {
+    condition     = data.terraform_remote_state.bootstrap.config.container_name == "tfstate-tst" && azurerm_resource_group.apps.name == "rg-caller-tst-apps"
+    error_message = "The example stage must read its own state and create its own resources."
+  }
+}

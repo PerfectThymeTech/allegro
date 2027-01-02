@@ -277,6 +277,19 @@ ContainerAppConsoleLogs_CL
 A run can hold two calls at the same time, so entries of both can have the same second. Don't tell the
 calls apart by their time. `runtime.load` counts all conversations of the runtime, not those of one run.
 
+### Missing log lines
+
+The runtime writes its log in a thread, so a blocked output of the container never holds up a
+conversation. Up to 4,096 lines wait in their order. If more come, the new ones are dropped, and one
+line says how many are missing:
+
+```json
+{"event": "log.dropped", "severity": "WARNING", "outcome": "failure", "count": "12"}
+```
+
+It stands where the lines are missing. At a normal end, the runtime writes the waiting lines for at
+most two seconds. Alarms that read the log can miss what was dropped.
+
 ## Frontend and Status Events
 
 The management frontend and the status checks add these events (feature 005). Apart from the numbers in
@@ -371,6 +384,7 @@ are closed sets.
 | `test.latency` | success | `ready` | `path`; measurement `handover_seconds` | From the handoff to the destination's first output |
 | `test.latency` | success | `ready` | measurement `transcription_wait_seconds` | The transcription wait of a voice delegation |
 | `test.routing.offer` | success | `limited` | measurement `agents_left_out` (`0` to `200`) | Routing got a model request without this many of the agents it may hand over to, or an ordinary agent without the way back to the entry agent of its community (`1`), because the request would have become too large. `0`: an ordinary agent kept all its handovers, but not the text about what other communities do and the choice "not sure", which are left out first. Emitted again only when the number changes for the same agent. The event names no agent. If it comes often for Routing, link the entry agent to the agents of its community: an agent that is left out is then reached through the entry agent. That doesn't bring back a way back that is left out. There, shorten the prompts and descriptions of the agents, so that the request gets smaller |
+| `test.switch` | success / failure | `ready` / `unavailable` | measurement `switch_seconds` | A person chose **Switch to text** in a call: whether the words were stored and the call ended, and how long it took. After a failure the call went on, or it ended during the switch, for example because the person chose **End** |
 | `test.model.request` | success / failure | `ready`, `interrupted` / `unavailable`, `deadline` | `role`, `model` (`strong`, `fast`, `strong_for_fast`), `first` (`true`/`false`), `connection_reused` (`true`/`false`), `request_seconds`, `input_tokens`, `cached_tokens` | Each request of an agent to its text model ended, also for the greeting and the goodbye. `strong_for_fast`: the agent is set to "Fast", but the environment has no second model. `first`: the first request of this agent in the conversation. `interrupted`: the caller went on or the conversation ended. The two token fields are missing without an answer. A request that was never sent has no entry. The entry triggers no alert |
 
 Roles are `welcome`, `routing`, `goodbye` and `ordinary`; `path` is `peer` (within a community),

@@ -1268,6 +1268,33 @@ def test_the_offer_of_routing_holds_only_the_number_of_agents_left_out():
         telemetry.close()
 
 
+def test_a_switch_to_text_logs_only_its_result_and_its_time():
+    """`test.switch` (feature 121, SC-005): no words and no id."""
+    telemetry = Telemetry("caller-runtime", "local")
+
+    def switch(value=0.4, measurement="switch_seconds", fields=None):
+        telemetry.event(
+            "test.switch",
+            "success",
+            reason="ready",
+            mode="text",
+            measurement=measurement,
+            value=value,
+            fields=fields,
+        )
+
+    try:
+        switch()
+        assert (telemetry.events[0]["kind"], telemetry.events[0]["value"]) == ("text", "0.4")
+        with pytest.raises(ValueError, match="unsafe_test_measurement"):
+            switch(measurement="turn_seconds")
+        with pytest.raises(ValueError, match="unsafe_test_field"):
+            switch(fields={"conversation": "c-1"})
+        assert len(telemetry.events) == 1
+    finally:
+        telemetry.close()
+
+
 def test_the_load_of_the_runtime_has_closed_fields_without_content(caplog):
     line = {
         "conversations": 5,

@@ -63,6 +63,8 @@ class Entry:
     tone: Tone = "normal"
     # Instead of `time`: a moment that the browser shows in the chosen zone.
     instant: str = ""
+    # The id of the conversation that this entry leads to.
+    link: str = field(default="", repr=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,6 +170,11 @@ def timeline(
         )
         outcome = OUTCOMES.get(record["outcome"], "Other")
         entries.append(Entry(_since(offset), "Ended", outcome))
+    if other := record.get("linkedId"):
+        if "voice" in record["channels"]:
+            entries.append(Entry("", "Went on by text", link=other))
+        else:
+            entries.insert(0, Entry("", "Began as a call", link=other))
     calls = [row for kind, row in rows if kind == "toolCalls"]
     audible = (record.get("latency") or {}).get("audible")
     return Timeline(

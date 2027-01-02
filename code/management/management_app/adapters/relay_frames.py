@@ -112,6 +112,7 @@ class RelayFrames:
         # Mute input and Mute output act only in the browser and send nothing (feature 007).
         fields = {
             "stop": set(),
+            "switch": set(),
             "ping": {"nonce"},
             "pong": {"nonce"},
             "audio.played": {"generation", "audioSequence"},

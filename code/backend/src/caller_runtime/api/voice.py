@@ -48,6 +48,7 @@ from caller_runtime.domain.records import EndReason
 from caller_runtime.domain.shared_history import HISTORY_LIMIT
 from caller_runtime.observability import Telemetry, sanitize_correlation_id, slot_failure
 from caller_runtime.services.admission import AdmissionError
+from caller_runtime.services.channel_switch import ChannelSwitch, SwitchFailed
 from caller_runtime.services.conversation import PROGRESS_STATES, ConversationExecutor
 from caller_runtime.services.greeting import VOICE_GREETING_SECONDS, GreetingState
 from caller_runtime.services.listening import ListeningState
@@ -247,7 +248,8 @@ def server_control(event: dict[str, Any]) -> dict[str, Any]:
         "pong": ({"nonce"}, set()),
         "ping": ({"nonce"}, set()),
         "error": ({"code"}, {"reason", "cleanupStatus", "correlationId", "messageId"}),
-        "ended": ({"code", "cleanupStatus"}, {"correlationId"}),
+        "ended": ({"code", "cleanupStatus"}, {"correlationId", "conversationId"}),
+        "switch.failed": ({"mayBeKept"}, set()),
     }
     kind = event.get("type")
     if not isinstance(kind, str) or kind not in shapes:
@@ -260,6 +262,8 @@ def server_control(event: dict[str, Any]) -> dict[str, Any]:
         raise PermissionError("invalid_server_control")
     checked = dict(event)
     if kind == "request.status" and checked["state"] not in ("started", "ended"):
+        raise PermissionError("invalid_server_control")
+    if kind == "switch.failed" and type(checked["mayBeKept"]) is not bool:
         raise PermissionError("invalid_server_control")
     if kind == "error":
         public = public_error(str(checked["code"]))
@@ -279,7 +283,7 @@ def server_control(event: dict[str, Any]) -> dict[str, Any]:
         or not 1 <= len(checked["text"]) <= 200
     ):
         raise PermissionError("invalid_server_control")
-    for field in ("messageId", "agentId", "revisionId", "communityId"):
+    for field in ("messageId", "agentId", "revisionId", "communityId", "conversationId"):
         value = checked.get(field)
         if field in checked and not (field == "communityId" and value is None):
             if (
@@ -487,6 +491,7 @@ class VoiceWire:
     # The fields of each client message besides `type`, `sequence` and `sessionId`.
     COMMANDS: ClassVar[dict[str, frozenset[str]]] = {
         "stop": frozenset(),
+        "switch": frozenset(),
         "ping": frozenset({"nonce"}),
         "pong": frozenset({"nonce"}),
         "audio.played": frozenset({"audioSequence", "generation"}),
@@ -636,9 +641,10 @@ class VoiceWire:
                 if self.session is None:
                     raise PermissionError("conversation_not_ready")
                 kind = json.loads(raw)["type"] if isinstance(raw, str) else None
-                # The timing of the last turn goes out between the fence of a stop and `ended`.
+                # The timing of the last turn goes out between the fence of a stop and `ended`, and
+                # so does the agent that a switch goes on with.
                 terminal = kind in {"error", "ended"} or (
-                    kind == "turn.timing" and self.session.ended
+                    kind in {"turn.timing", "agent.changed"} and self.session.ended
                 )
                 if self.session.ended and not terminal:
                     continue
@@ -752,6 +758,7 @@ def create_router(
     permits: PermitVerifier,
     telemetry: Telemetry | Callable[[], Telemetry],
     recording: RecordingPolicy = DISABLED,
+    channel_switch: ChannelSwitch | None = None,
     utc_now: Callable[[], datetime] = lambda: datetime.now(UTC),
     max_clock_skew_seconds: float = 1,
 ) -> APIRouter:
@@ -772,7 +779,7 @@ def create_router(
         observer: Observer | None = None
         decision: Decision | None = None
         wire = VoiceWire(socket)
-        tasks: set[asyncio.Task[Any]] = set()
+        tasks: set[asyncio.Future[Any]] = set()
         cancelled: set[asyncio.Task[Any]] = set()
         # The greeting request ends on its own, so it is kept out of the tasks the handler awaits.
         greeters: set[asyncio.Task[None]] = set()
@@ -1010,6 +1017,8 @@ def create_router(
                         if step != "goodbye":
                             continue
                         reason = "inactivity"
+                    # From here on, this end wins over a switch to text.
+                    end_requested[:] = [reason]
                     return await end_session(
                         session=session,
                         segment=segments.current,
@@ -1088,7 +1097,7 @@ def create_router(
 
             def skip_greeting() -> None:
                 if greeting.user_input(asyncio.get_running_loop().time()):
-                    for task in greeters:
+                    for task in greeters - {switching}:
                         task.cancel()
                     greeting_event("success", "skipped")
 
@@ -1343,7 +1352,77 @@ def create_router(
             # After ready, outside the admission budget; later segments never greet.
             greeters.add(asyncio.create_task(greet()))
 
+            # The id of the stored conversation, once the call goes on by text (feature 121).
+            switched: asyncio.Future[str] = asyncio.get_running_loop().create_future()
+            tasks.add(switched)
+            switching: asyncio.Task[None] | None = None
+
+            async def end_call() -> None:
+                """Only queues messages, so nothing new can arrive in between."""
+                if observer:
+                    observer.facts(working=session.working)
+                session.timing.finish()
+                await session.send_timing(wire.emit)
+                # Before the fence, or running work would report the stop as its failure.
+                worker.cancel()
+                cancelled.add(worker)
+                terminate_local()
+
+            async def switch_to_text() -> None:
+                """Store the call for text and end it. After a failure it goes on."""
+
+                def ends() -> bool:
+                    return bool(closing or end_requested or session.context_limit or session.ended)
+
+                clock = asyncio.get_running_loop().time
+                began, identifier, kept, done = clock(), None, False, False
+                try:
+                    # Only a person in Test Lab can go on by text, and never while the call ends.
+                    if channel_switch is not None and permit.origin is None and not ends():
+                        try:
+                            identifier, kept = await channel_switch.save(session), True
+                        except SwitchFailed as error:
+                            kept = error.may_be_kept
+                    if ends():
+                        identifier = None
+                    if identifier:
+                        # A handover can be stored before its own notice has gone out.
+                        await wire.emit(
+                            {
+                                "type": "agent.changed",
+                                "agentId": session.policy.active_agent_id,
+                                "communityId": session.policy.active_community_id,
+                                "generation": wire.audio.generation,
+                            }
+                        )
+                        await end_call()
+                        switched.set_result(identifier)
+                        done = True
+                    else:
+                        await wire.emit(
+                            {
+                                "type": "switch.failed",
+                                "mayBeKept": kept,
+                                "generation": wire.audio.generation,
+                            }
+                        )
+                except Exception as error:
+                    if not switched.done():
+                        switched.set_exception(error)
+                finally:
+                    # Also if the call ended during the save: the words may be stored by then.
+                    activity.event(
+                        "test.switch",
+                        "success" if done else "failure",
+                        reason="ready" if done else "unavailable",
+                        mode="text",
+                        measurement="switch_seconds",
+                        value=clock() - began,
+                    )
+
             async def read() -> None:
+                nonlocal switching
+
                 async def reply(event: dict[str, Any]) -> None:
                     await wire.emit(event | {"generation": wire.audio.generation})
 
@@ -1391,15 +1470,14 @@ def create_router(
                         )
                         continue
                     if message["type"] == "stop":
-                        if observer:
-                            observer.facts(working=session.working)
-                        session.timing.finish()
-                        await session.send_timing(wire.emit)
-                        # Before the fence, or running work would report the stop as its failure.
-                        worker.cancel()
-                        cancelled.add(worker)
-                        terminate_local()
+                        await end_call()
                         return
+                    if message["type"] == "switch":
+                        # Saving is a task of its own, so that `stop` and playback work meanwhile.
+                        if switching is None or switching.done():
+                            switching = asyncio.create_task(switch_to_text())
+                            greeters.add(switching)
+                        continue
                     if message["type"] == "ping":
                         await reply({"type": "pong", "nonce": message["nonce"]})
                     elif message["type"] == "audio.played":
@@ -1423,7 +1501,12 @@ def create_router(
             tasks.add(asyncio.create_task(browser_alive()))
             completed, _pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             ended_code = "stopped"
-            if reader in completed and not reader.cancelled() and reader.exception() is None:
+            ended: dict[str, str] = {}
+            if switched in completed and switched.exception() is None:
+                ended = {"conversationId": switched.result()}
+                if observer:
+                    observer.link(ended["conversationId"])
+            elif reader in completed and not reader.cancelled() and reader.exception() is None:
                 # The reader returns only after a handled stop. The stop fences the call, so
                 # another task may fail or finish with it: that is an effect, not the result.
                 pass
@@ -1485,6 +1568,7 @@ def create_router(
                             "code": ended_code,
                             "cleanupStatus": "complete" if released else "pending",
                         }
+                        | ended
                     )
                     async with asyncio.timeout(1):
                         await wire._outbound.join()

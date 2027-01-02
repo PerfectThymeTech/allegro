@@ -61,6 +61,7 @@ class IssuedTicket:
     response: TicketResponse | None = field(repr=False)
     started_tick: float
     revision: RevisionChoice | None = None
+    conversation_id: str | None = None
     consumed: bool = False
 
 
@@ -73,6 +74,7 @@ class RelayPort(Protocol):
         signed_permit: str,
         validate_current: Callable[[], ServerSession],
         deadline: float,
+        conversation_id: str | None = None,
     ) -> None: ...
 
 
@@ -274,6 +276,7 @@ def create_router(
                         or previous.claims.voice != control.voice
                         or previous.claims.language != control.language
                         or previous.revision != control.revision
+                        or previous.conversation_id != control.conversation_id
                         or previous.consumed
                     ):
                         if control.revision is not None and choices is not None:
@@ -346,7 +349,9 @@ def create_router(
                     expiresAt=datetime.fromtimestamp(claims.expires_epoch, UTC),
                     admissionDeadlineUtc=claims.admission_deadline_utc,
                 )
-                issued[key] = IssuedTicket(claims, response, started_tick, control.revision)
+                issued[key] = IssuedTicket(
+                    claims, response, started_tick, control.revision, control.conversation_id
+                )
                 return JSONResponse(
                     response.model_dump(mode="json", by_alias=True),
                     headers={"Cache-Control": "no-store", "X-Correlation-ID": correlation},
@@ -491,6 +496,7 @@ def create_router(
                 signed_permit=auth.permit,
                 validate_current=validate_current,
                 deadline=asyncio.get_running_loop().time() + budget,
+                **({"conversation_id": record.conversation_id} if record.conversation_id else {}),
             )
             message.clear()
             raw = ""

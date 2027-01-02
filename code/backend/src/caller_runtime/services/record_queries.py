@@ -193,10 +193,14 @@ class Query:
         )
 
 
-def public_record(record: Record, *, latency: bool = False, voice: bool = False) -> dict[str, Any]:
+def public_record(
+    record: Record, *, latency: bool = False, voice: bool = False, linked: bool = False
+) -> dict[str, Any]:
     fields = PUBLIC | TEXT if record.channels == ("text",) else PUBLIC
     if voice:
         fields = fields | {"voice"}
+    if linked:
+        fields = fields | {"linked_id"}
     data = record.model_dump(mode="json", by_alias=True, include=fields)
     if latency:
         data["latency"] = {
@@ -244,6 +248,7 @@ async def detail(
     *,
     latency: bool = False,
     voice: bool = False,
+    linked: bool = False,
 ) -> ReadResult | None:
     at = utc_now()
     try:
@@ -253,7 +258,8 @@ async def detail(
     if stored is None or utc_now() >= stored.expires_at:
         return None
     return ReadResult(
-        public_record(stored.record.effective(at), latency=latency, voice=voice), stored.expires_at
+        public_record(stored.record.effective(at), latency=latency, voice=voice, linked=linked),
+        stored.expires_at,
     )
 
 

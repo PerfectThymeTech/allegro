@@ -9,6 +9,7 @@ Browser sign-in is not driven here; the tester application path stands in for th
 
 import asyncio
 import base64
+import copy
 import importlib.util
 import json
 import struct
@@ -40,6 +41,7 @@ from management_app.adapters.configuration_repository import graph_document
 from management_app.api.configuration import unique_object
 from management_app.live import build_live_management, reviewed_fingerprint
 from management_app.models.capabilities import ApprovedCapabilities
+from management_app.security import Principal
 from management_app.services.configuration_publication import ConfigurationRejected
 from management_app.settings import Settings as ManagementSettings
 from starlette.websockets import WebSocketDisconnect
@@ -981,6 +983,8 @@ class Live:
 class Delegating(Live):
     """A Live peer that hands over one request when it hears the caller, and says the answer."""
 
+    answer = MODEL_REPLY
+
     async def send(self, raw):
         match json.loads(raw)["type"]:
             case "session.input_audio.append":
@@ -989,7 +993,7 @@ class Delegating(Live):
                 event = {"type": "session.delegation.created", "delegation": request}
                 await self.events.put(json.dumps({**event, "offset_ms": 20}))
             case "session.commentary.append":
-                await self.words("output", MODEL_REPLY)
+                await self.words("output", self.answer)
             case _:
                 await super().send(raw)
 
@@ -1735,6 +1739,84 @@ def test_the_console_asks_the_runtime_when_a_voice_request_starts_and_ends(monke
     for message in states:
         assert message.keys() == {"type", "sessionId", "sequence", "generation", "state"}
         assert message["sessionId"] == ready["sessionId"]
+
+
+def test_a_person_goes_on_by_text_where_the_call_ended(monkeypatch):
+    """The switch from voice to text, through both real applications (feature 121, US1)."""
+    world = Journey(monkeypatch, v2=True)
+    monkeypatch.setattr(Delegating, "answer", GREETING)
+    world.live.side_effect = lambda *a, **kw: Delegating()
+    world.publish(PUBLISHED_PROMPT)
+    api = world.management.api
+    api.state.ready = True
+    identity = api.state.management_identity
+    roles = ("Caller.Editor", "Caller.Tester")
+    person = identity.sessions.issue(
+        Principal(TESTER_PRINCIPAL, TENANT, int(time.time()) + 3600, roles)
+    )
+    # Only a person can switch, so this test has a browser session, not an application's token.
+    headers = {
+        "Origin": MANAGEMENT_ORIGIN,
+        "Cookie": f"{identity.cookie_name}={person.cookie}",
+        "X-CSRF-Token": person.csrf,
+    }
+    stored = world.runtime_stores["text-conversations"].records
+    with TestClient(Hosts(world.runtime, api), base_url=MANAGEMENT_ORIGIN) as client:
+        with voice_test(client, api, headers) as (socket, call, _ticket):
+            receive_until(socket, "audio.credit")
+            socket.send_bytes(struct.pack(">BII", 1, call["generation"], 1) + CALLER)
+            while (message := json.loads(socket.receive_text())).get("state") != "ended":
+                assert message["type"] not in {"error", "ended"}, message
+            assert stored == {}
+            socket.send_json({"type": "switch", "sequence": 1, "sessionId": call["sessionId"]})
+            ended = receive_until(socket, "ended")[-1]
+        assert (ended["code"], ended["cleanupStatus"]) == ("stopped", "complete")
+        ((identifier, document),) = copy.deepcopy(stored).items()
+        assert (identifier, document["continuedFrom"]) == (
+            ended["conversationId"],
+            call["sessionId"],
+        )
+        world.model_requests.clear()
+        ticket = client.post(
+            "/v1/console/tickets",
+            json={
+                "mode": "text",
+                "requestId": "text-after-call",
+                "conversationId": identifier,
+                "revision": {"kind": "published", "revisionId": call["revisionId"]},
+            },
+            headers=headers,
+        )
+        assert ticket.status_code == 200, ticket.text
+        with connected(
+            client,
+            f"wss://{MANAGEMENT_HOST}" + ticket.json()["socketPath"],
+            subprotocols=["caller.console.v1"],
+            headers=headers,
+        ) as socket:
+            permit = ticket.json()["permit"]
+            socket.send_json(
+                {"type": "authenticate", "permit": permit, "requestId": "text-after-call"}
+            )
+            text = receive_until(socket, "ready")[-1]
+            submit = {"type": "text.submit", "sessionId": text["sessionId"], "sequence": 1}
+            socket.send_json({**submit, "text": "And when does it arrive?"})
+            turn = receive_until(socket, "text.completed")
+            socket.send_json({"type": "stop", "sessionId": text["sessionId"], "sequence": 2})
+            receive_until(socket, "ended")
+
+    assert text["revisionId"] == call["revisionId"]
+    # One answer from a model that knows what was said in the call. It doesn't greet, and it
+    # doesn't say again that it is an AI.
+    assert [m["type"] for m in turn].count("text.completed") == 1
+    assert "".join(m["text"] for m in turn if m["type"] == "text.delta") == MODEL_REPLY
+    (request,) = world.model_requests
+    asked = json.dumps(request)
+    assert asked.index("Where is my order?") < asked.index("And when does it arrive?")
+    # The same agent goes on in the same conversation.
+    (after,) = stored.values()
+    assert after["activeAgentId"] == document["activeAgentId"]
+    assert after["entries"][: len(document["entries"])] == document["entries"]
 
 
 def test_the_console_hears_when_a_tool_of_a_text_test_starts_and_ends(monkeypatch):

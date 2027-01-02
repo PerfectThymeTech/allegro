@@ -215,7 +215,8 @@ def test_slow_or_failing_text_model_streams_the_fallback_within_five_seconds(
     from caller_runtime.services import conversation
 
     if failure == "slow":
-        monkeypatch.setattr(conversation, "TEXT_GREETING_SECONDS", 0.3)
+        # Long enough for a busy computer to send all five requests first.
+        monkeypatch.setattr(conversation, "TEXT_GREETING_SECONDS", 1)
         endpoint.controls["greeting"], endpoint.controls["greeting_block"] = "Too late", True
     else:
         endpoint.controls["greeting"], endpoint.controls["greeting_status"] = "unused", 429

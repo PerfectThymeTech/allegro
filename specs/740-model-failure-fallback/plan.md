@@ -71,7 +71,7 @@ goodbye and its time limits, but doesn't ask a model for the words: GPT-Live get
 say in the language of the call. It takes the place of "I could not finish that" for this request. A
 text conversation ends after the second message in a row without an answer. Faults of the store, the sign-in or the configuration keep their own codes.
 The [contract](contracts/model-failure.md) has the messages, and the
-[records contract](contracts/conversation-records.openapi.json) gets the reason as version 1.4.0.
+[records contract](contracts/conversation-records.openapi.json) gets the reason as version 1.5.0.
 
 **Log and alarm (FR-013, FR-014).** `test.model.replaced` and `test.model.broken` are new
 entries with fixed codes. A new alarm matches a broken model and an end without a model.

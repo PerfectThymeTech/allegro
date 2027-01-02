@@ -209,6 +209,7 @@ class _Record(_Position):
     voice: Annotated[
         str | None, Field(pattern=r"^[a-z][a-z0-9_-]{0,63}$"), AfterValidator(_not_null)
     ] = None
+    linked_id: Annotated[Identifier | None, AfterValidator(_not_null)] = None
 
     @model_validator(mode="after")
     def conditional_fields(self) -> Self:
@@ -380,7 +381,7 @@ class RecordClient:
                             "Authorization": "Bearer " + token.token,
                             "Accept": "application/json",
                             "Accept-Encoding": "identity",
-                            "Prefer": "turn-latency, call-voice",
+                            "Prefer": "turn-latency, call-voice, linked-record",
                         },
                     ) as response:
                         if (

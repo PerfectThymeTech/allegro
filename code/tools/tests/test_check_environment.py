@@ -2042,6 +2042,30 @@ def test_state_isolation_needs_distinct_keys_and_disabled_shared_keys(case):
     assert module.state_isolated(build()).status == "fail"
 
 
+def test_a_sharing_stage_needs_two_distinct_keys_and_asks_azure_nothing(
+    case, monkeypatch, tmp_path
+):
+    module, _world, _graph, build = case
+    monkeypatch.setattr(module, "ENVIRONMENTS", tmp_path)
+    (tmp_path / "tst").mkdir()
+
+    def write_keys(**keys):
+        for stack, key in keys.items():
+            path = tmp_path / "tst" / f"{stack}.azurerm.tfbackend.json"
+            path.write_text(json.dumps({"key": key}))
+
+    context = build()
+    context.environment = "tst"
+    context.files["state"]["shared_from"] = "int"
+    monkeypatch.setattr(module, "fetch", lambda *_: pytest.fail("a question to Azure"))
+    assert module.state_isolated(context).status == "fail"
+    write_keys(bootstrap="tst/bootstrap.tfstate", app_environment="tst/app_environment.tfstate")
+    result = module.state_isolated(context)
+    assert result.status == "pass" and "shared keys" not in result.detail
+    write_keys(app_environment="tst/bootstrap.tfstate")
+    assert module.state_isolated(context).status == "fail"
+
+
 def test_alert_test_runs_only_when_requested(case):
     module, _world, _graph, build = case
     context = build()
