@@ -25,7 +25,7 @@ supports the three claims `sub`, `repository_id` and `job_workflow_ref` for GitH
 identities, and requires `repository_id` or the ID of the owner.
 **Limits**: The feature is a preview. Azure CLI can't read such a rule, only `az rest` can.
 GitHub [documents](https://docs.github.com/en/actions/reference/security/oidc)
-`job_workflow_ref` for reusable workflows; that it is also set here isn't confirmed. Without it
+`job_workflow_ref` for reusable workflows; that it is also set here isn't confirmed. PyPI compares this claim for [ordinary workflows](https://github.com/pypi/warehouse/blob/36d7542be4634182528540f3a78e77d9c6124b78/warehouse/oidc/models/github.py), which speaks for it. Without it
 the sign-in fails and nothing is published. The runbook checks it before a stage is switched on.
 **Alternatives**: Change the subject of all tokens of the repository: this would break the
 trust of the deployments. Check the claims in our server: it only sees Entra's token.

@@ -27,8 +27,10 @@ and claims['job_workflow_ref'] eq '<repository>/.github/workflows/move-version.y
 
 ## Routes
 
-`POST /v1/move/export`, `/v1/move/check` and `/v1/move/publish`, each with a JSON body, no
-unknown field, and the size limit of an import. Answers are never cached.
+`POST /v1/move/export`, `/v1/move/check` and `/v1/move/publish`, each with a JSON body and the
+size limit of an import. The three share one body: an unknown field is refused, and a known
+field that a route doesn't use is ignored. Without `file` a request gets 422, and a publish
+without `result` or `liveEtag` gets 409. Answers are never cached.
 
 | Route | Request | Answer |
 | --- | --- | --- |
@@ -55,7 +57,8 @@ run from it and the repository in its own settings.
 | 401, 403 | No accepted sign-in, or not this role. Recorded as a refusal without content |
 | 403 | The stage isn't switched on: the console doesn't let the path in, as today |
 | 409 | Live, the version or the result of the check changed |
-| 422 | Unknown version, damaged, newer or refused file, with plain sentences |
+| 413 | The body is larger than an import may be |
+| 422 | Unknown version, or a damaged, newer or refused file. A refused file comes with plain sentences; for the others the client says what to do, for a newer file to move the images first |
 | 503 | Something the stage needs can't be reached, also the audit log |
 
 ## Workflow
@@ -87,7 +90,9 @@ never an output, an artifact or a line of the log.
 
 | End of the run | Result |
 | --- | --- |
-| **Check only** without `stops`, or nothing would change | Success |
-| `stops`, or `needs` when a publish is wanted | Failure, before anybody is asked for an approval |
+| `stops`, always | Failure, before anybody is asked for an approval |
+| No `stops`, and nothing would change, also with `needs` | Success without a publish |
+| No `stops`, with **check only**, also with `needs` | Success |
+| `needs`, and a publish of a change is wanted | Failure, before anybody is asked for an approval |
 | Published, and the next check finds no change | Success |
 | Anything else | Failure with one sentence that also says whether the version is live |

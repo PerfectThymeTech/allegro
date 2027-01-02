@@ -8,7 +8,7 @@ A workflow that only a person starts exports a version from one console, lets an
 console check it, waits for the approval in GitHub and lets that console publish it. The
 console gets three routes for this, which run its existing export, import check and publish
 with the sign-in of the workflow in place of a session. Two managed identities without any
-Azure role are set up as the only way in. About 498 new lines of product code, see
+Azure role are set up as the only way in. About 499 new lines of product code, see
 [New lines](#new-lines). See [decisions and review](research.md), [data](data-model.md) and
 the [contract](contracts/move-version.md). [#765](https://github.com/PerfectThymeTech/allegro/pull/765)
 brings `docs/stages.md`, which says what moves and what stays.
@@ -65,7 +65,7 @@ Diagram index: `docs/runbooks/move-version.md`, in the section *How it works*. `
 
 The maintainer chose option A for Q2 (a passed check of the same content counts) as long as
 the feature stays within 500 lines. A working sketch with A had 526 lines; the same sketch
-without it, after more savings, has 498. About 15 lines for A don't fit. So **option B** applies,
+without it, after more savings, has 499. About 15 lines for A don't fit. So **option B** applies,
 as the answer says: if a stage requires a quality check, the workflow never publishes
 there, and an editor does it in the console.
 
@@ -101,8 +101,8 @@ Its Terraform, PowerShell and workflow file haven't run anywhere yet.
 | `code/management/management_app/services/version_file.py` | 2 |
 | `code/management/management_app/services/version_move.py` (new) | 100 |
 | `code/management/management_app/settings.py` | 4 |
-| `code/tools/scripts/move_version.py` (new) | 120 |
-| **Total** | **498** |
+| `code/tools/scripts/move_version.py` (new) | 121 |
+| **Total** | **499** |
 
 The generated `code/contracts/configuration.schema.json` gets about 14 lines and isn't
 counted, because nobody writes them.
@@ -133,11 +133,13 @@ Before and after design, no exception is needed:
 - **Security (II, VII)**: no stored key, two accesses with one role each, checked by the
   server at each call; off by default; logs, summaries and audit hold no content.
 - **Test first (IX)** and **documents with the code (III)**: each task starts with its tests
-  and brings its guides and the diagram.
+  and brings its guides. The runbook with the diagram is the last task, because it describes
+  the workflow and the setup together; until then no stage can be switched on.
 - **Enhanced track (X)**: an independent agent reviewed the two accesses before the approval
   is asked, as the maintainer wants. Reviews by another person stay due before other people
   or stages (#297).
 - **Humans decide (XI)**: no product code before the approval, and nothing starts by itself.
-- **Scope (XIII, XVI)**: the new workflow is what this feature is about. No other shared asset
-  and no other feature is changed.
+- **Scope (XIII, XVI)**: XIII wants changes of `.github/` in their own pull request.
+  [The process](../../docs/process.md) lets a feature that is about such a file bring it, and
+  this issue asks for the workflow. No other shared asset and no other feature is changed.
 - **Accessible (XVII)**: WCAG 2.2 AA for the link in **Releases**, tested in both themes.

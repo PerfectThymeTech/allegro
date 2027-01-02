@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -52,3 +52,7 @@ as a person's answer or approval.
 - 2027-01-02 — clarify scan 2: no open question; the whole spec was read again against the issue and the answers
 - 2027-01-02 — plan: the sketch has 498 new lines with option B for the quality check. With option A it had 526, so the second part of the answer to Q2 applies, and FR-009 with its scenario, assumption and clarification says so. The maintainer decided this in advance in https://github.com/PerfectThymeTech/allegro/pull/773#issuecomment-8311412561, so no question is open again
 - 2027-01-02 — design review of the two accesses by a separate agent: two HIGH, four MEDIUM and three LOW findings, none CRITICAL. Both HIGH ones and one MEDIUM one are corrected in the design, the others are steps in the runbook or named openly. The reviewer confirmed the corrections. All of it is in research.md
+- 2027-01-02 — analyze pass 1 on 71650891, by me and a separate agent: two CRITICAL (an invalid setting has no stated outcome; the review that the owner owes under Principle X isn't named), nine HIGH and six MEDIUM findings. The separate agent also rated the workflow file in this pull request as CRITICAL under Principle XIII; I don't count it, because docs/process.md allows it for a feature about such a file and the issue asks for it. The CRITICAL and HIGH ones go to the maintainer
+- 2027-01-02 — agent decision Q8 (M1, MEDIUM): a run without any change ends successfully without a publish, also if a publish would need something — there is nothing left to publish
+- 2027-01-02 — agent decision Q9 (M2 to M4, MEDIUM): the contract names the shared request body, the answer for a too large file and the sentence for a newer file, and the tests cover the highest version number — the sketch grew by one line to 499
+- 2027-01-02 — agent decision Q10 (M5 and M6, MEDIUM): T006 names its folders, and the plan says why the runbook comes last — the order of the tasks stays
