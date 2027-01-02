@@ -1260,9 +1260,10 @@ class MadeUpQuality(MadeUpRuns):
     async def recordable(self, _actor):
         return True
 
-    async def start(self, actor, target, total, *, record=False):
+    async def start(self, actor, target, total, *, record=False, at_once=1):
         if target.kind == "draft":
             self.begin(actor, 3, total)
+            self.runs[-1] = self.runs[-1].changed(purpose="quality", calls_at_once=at_once)
             if record:
                 self.record()
             return

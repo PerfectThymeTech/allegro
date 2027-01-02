@@ -1,7 +1,8 @@
 """The file of a published version, as docs/version-file.md describes it.
 
 It has the complete content without what belongs to one environment: of addresses and sign-ins
-only fingerprints. The same version always gives the same bytes.
+only fingerprints. The public address of a server from the console is content, but not who allowed
+its tools. The same version always gives the same bytes.
 """
 
 from __future__ import annotations
@@ -19,6 +20,8 @@ from management_app.models.capabilities import (
     Identifier,
     MCPConnection,
     ToolDefinition,
+    console_servers,
+    stamp_allowed,
 )
 from management_app.models.configuration import (
     EMPTY_LAYOUT,
@@ -62,6 +65,10 @@ VALUES: Final = {
     "mcpConnections": {"address": "approvedEndpointRef", "signIn": "credentialRef"},
 }
 WORDS: Final = {"address": "address", "signIn": "sign-in"}
+# The field that names the server of an item.
+SERVER: Final = {"tools": "mcpConnectionId", "mcpConnections": "connectionId"}
+# Who allowed a tool, until an import becomes a draft. The file doesn't have it.
+NOBODY: Final = {"allowedBy": "import", "allowedAt": "2000-01-01T00:00:00Z"}
 # What a file leaves out of the graph.
 REST: Final = {"schemaVersion": "2.6.0", "layout": EMPTY_LAYOUT}
 
@@ -144,6 +151,11 @@ def split(text: str) -> list[str]:
     return text.split("\n")
 
 
+def from_console(content: Document) -> set[str]:
+    """The servers from the console. Their items have no value that belongs to one environment."""
+    return {server["connectionId"] for server in console_servers(content)}
+
+
 def portable(graph: Document) -> Document:
     """The content that is the same in every environment, with whole texts."""
     content = ConfigurationGraph.model_validate(graph).model_dump(mode="json", by_alias=True)
@@ -154,6 +166,10 @@ def portable(graph: Document) -> Document:
             {key: value for key, value in row.items() if key not in foreign}
             for row in sorted(content[collection], key=lambda row: row[field])
         ]
+    for server in console_servers(content):
+        for action in server["reviewedCapabilityCatalog"]:
+            allowed = action["allowed"]
+            action["allowed"] = {key: allowed[key] for key in allowed if key not in NOBODY}
     return content
 
 
@@ -163,6 +179,7 @@ def portable_digest(content: Document) -> str:
 
 def written(revision: Document, environment: str) -> bytes:
     graph = {key: revision[key] for key in revision.keys() & GRAPH_FIELDS}
+    console = from_console(graph)
     note = (revision.get("publication") or {}).get("releaseNote")
     file = {
         "formatVersion": FORMAT,
@@ -178,6 +195,7 @@ def written(revision: Document, environment: str) -> bytes:
                 for row in sorted(
                     graph[collection], key=lambda row: row[COLLECTIONS[collection][1]]
                 )
+                if row[SERVER[collection]] not in console
             }
             for collection, fields in VALUES.items()
         },
@@ -221,13 +239,23 @@ def read(data: bytes) -> tuple[Document, set[str]]:
         content["mcpConnections"] = [
             {key: row[key] for key in row.keys() & known} for row in content["mcpConnections"]
         ]
+        # The model needs these values. One that the file has already is a duplicate.
+        console = from_console(content)
+        for server in console_servers(content):
+            if server["address"] is None:
+                raise ValueError("invalid_address")
+            for action in server["reviewedCapabilityCatalog"]:
+                action["allowed"] = unique([*action["allowed"].items(), *NOBODY.items()])
         for collection, fields in VALUES.items():
             rows, identifier = content[collection], COLLECTIONS[collection][1]
-            if {row[identifier] for row in rows} != file["environmentValues"][collection].keys():
+            valued = {row[identifier] for row in rows if row[SERVER[collection]] not in console}
+            if valued != file["environmentValues"][collection].keys():
                 raise ValueError("invalid_values")
-            # The model needs a value. One that the file has already is a duplicate.
-            unset = [(field, "unset") for field in fields.values()]
-            content[collection] = [unique([*row.items(), *unset]) for row in rows]
+            unset = dict.fromkeys(fields.values(), "unset")
+            for position, row in enumerate(rows):
+                own = dict.fromkeys(unset) | {fields["address"]: row[SERVER[collection]]}
+                values = unset if row[identifier] in valued else own
+                rows[position] = unique([*row.items(), *values.items()])
         if len(encoded(content)) > SNAPSHOT_LIMIT:
             raise FileRefused("configuration_too_large")
         content = portable(unique([*content.items(), *REST.items()]))
@@ -276,7 +304,8 @@ def fitted(
 ) -> tuple[Document, list[str], list[str]]:
     """The graph for this environment, what is missing here, and which values differ.
 
-    Addresses and sign-ins come from live or else from the approved entry, never from the file.
+    Addresses and sign-ins come from live or else from the approved entry, never from the file. A
+    server from the console comes from the file, if such servers are allowed here.
     """
     content, reviewed = copy.deepcopy(file["configuration"]), validator.reviewed
     approved = {"tools": reviewed.tools, "mcpConnections": reviewed.connections}
@@ -301,7 +330,7 @@ def fitted(
         own = known[collection].get(identifier)
         if own is None:
             return False
-        row |= {field: own[field] for field in VALUES[collection].values()}
+        row |= {field: own.get(field) for field in VALUES[collection].values()}
         if collection == "tools":
             permitted = reviewed.permits_tool(ToolDefinition.model_validate(row))
         else:
@@ -316,9 +345,14 @@ def fitted(
         )
         return True
 
+    console = from_console(content) - later if validator.console_servers else set()
     for row in list(content["mcpConnections"]):
         identifier, what = row["connectionId"], f'MCP server "{row["name"]}"'
         catalog, offered = row["reviewedCapabilityCatalog"], catalogs.get(identifier, [])
+        if identifier in console:
+            row["approvedEndpointRef"] = identifier
+            servers[identifier] = row["name"], [item["actionName"] for item in catalog]
+            continue
         row["reviewedCapabilityCatalog"] = [item for item in catalog if item in offered]
         if identifier in later or not fits("mcpConnections", row, what):
             missing[what], absent[identifier] = [], what
@@ -331,7 +365,10 @@ def fitted(
                 missing[f'action "{item["actionName"]}" of "{row["name"]}"'] = []
     for row in list(content["tools"]):
         identifier, what, server = row["toolId"], f'tool "{row["name"]}"', row["mcpConnectionId"]
-        if (server is None or server in servers) and fits("tools", row, what):
+        if server in console:
+            row["approvedDestinationRef"] = server
+            tools[identifier] = servers[server]
+        elif (server is None or server in servers) and fits("tools", row, what):
             tools[identifier] = servers.get(server) or (row["name"], reviewed.actions(identifier))
         else:
             missing[what], gone[identifier] = [], [what, *filter(None, [absent.get(server)])]
@@ -354,5 +391,17 @@ def fitted(
         for what, agents in missing.items()
     ]
     sentences += fit_voices(content, live, validator)
+    stamp_allowed(content, [live], *NOBODY.values())
+    for connection in console_servers(content):
+        unstated = [
+            action["actionName"]
+            for action in connection["reviewedCapabilityCatalog"]
+            if NOBODY.items() <= action["allowed"].items() and "readOnly" not in action["allowed"]
+        ]
+        if unstated:
+            sentences.append(
+                f'The MCP server "{connection["name"]}" doesn\'t say whether these tools '
+                f"only read: {', '.join(unstated)}. Check that before you use this version."
+            )
     graph = content | REST | {"schemaVersion": live["schemaVersion"]}
     return reconcile(live, graph, live)[0], sentences, differs

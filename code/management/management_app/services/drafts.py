@@ -194,7 +194,9 @@ class DraftService:
         name = f"allegro-{self.environment}-r{revision['revisionNumber']}.json".lower()
         return {"name": name, "file": file.decode()}
 
-    def _imported(self, text: str, live: Document) -> tuple[Document, Document, DraftOrigin]:
+    def _imported(
+        self, text: str, live: Document, editor: str
+    ) -> tuple[Document, Document, DraftOrigin]:
         """A file's graph for this environment, what the page shows of the check, and its origin."""
         validator = self.repository.writer.validator
         try:
@@ -221,7 +223,10 @@ class DraftService:
             note=file["releaseNote"] or None,
             run=self.run,
         )
-        return graph, shown | {"result": digest([graph, shown])}, origin
+        shown |= {"result": digest([graph, shown])}
+        # After the digest, because the time differs at the next check.
+        stamp_allowed(graph, [live], editor)
+        return graph, shown, origin
 
     async def import_file(self, scope: DraftScope, command: Document) -> tuple[Document, bool]:
         """Check a file, which stores nothing, or make the checked file the user's draft."""
@@ -232,7 +237,9 @@ class DraftService:
             return await self.execute(scope, command | {"action": "import"}, imported=True)
         view = await self.repository.load(scope)
         live, etag = view.live
-        graph, shown, _ = await asyncio.to_thread(self._imported, command["file"], live)
+        graph, shown, _ = await asyncio.to_thread(
+            self._imported, command["file"], live, scope.actor_id
+        )
         body = self.response(replace(view, base=live, base_etag=etag, graph=graph, stamps={}))
         shown |= {key: body[key] for key in ("version", "operation", "liveEtag")}
         changes = await asyncio.to_thread(lambda: [_join(*c) for c in compare_items(live, graph)])
@@ -559,7 +566,9 @@ class DraftService:
                 )
             elif imported and isinstance(command["replace"], bool):
                 action, text, live = "draft.import", command["file"], view.live[0]
-                graph, shown, origin = await asyncio.to_thread(self._imported, text, live)
+                graph, shown, origin = await asyncio.to_thread(
+                    self._imported, text, live, scope.actor_id
+                )
                 agreed = (shown["result"], view.created is not None)
                 if (command["result"], command["replace"]) != agreed:
                     raise DraftConflict

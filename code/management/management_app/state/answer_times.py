@@ -37,33 +37,54 @@ def group_of(answers: RunAnswers, listed: str) -> AnswerGroup:
     return answers.direct if GROUPS[listed][0] == "direct" else answers.handover
 
 
-def _change(own: int | None, other: int | None) -> str:
-    """Compare what the page shows, so that two equal values never differ."""
+def calls_at_once(number: int) -> str:
+    return "1 call at a time" if number == 1 else f"{number} calls at the same time"
+
+
+def _change(own: int | None, other: int | None, apart: str) -> str:
+    """Compare what the page shows, so that two equal values never differ.
+
+    `apart` names the calls at the same time of the other run if this one held another number.
+    """
     if own is None:
         return ""
     if other is None:
         return "No value to compare"
+    if apart:
+        return f"{seconds(other)} with {apart}"
     longer = tenths(own) - tenths(other)
     if not longer:
         return "No change"
     return f"{abs(longer) / 10:.1f} s {'slower' if longer > 0 else 'faster'}"
 
 
-def compared_with(earlier: EarlierTimes | None, version: str, *, draft: bool) -> str:
+def compared_with(
+    earlier: EarlierTimes | None, version: str, *, draft: bool, at_once: int = 1
+) -> str:
     """Which run the times are compared with, or why there is none."""
     if earlier is None:
         run = "finished run" if draft else "earlier finished run"
         return f"Not compared: no {run} on {version} can be shown."
     if earlier.answers is None:
         return f"Not compared: run {earlier.run} on {version} has no times to the answer."
+    if earlier.at_once != at_once:
+        return (
+            f"Run {earlier.run} on {version} held {calls_at_once(earlier.at_once)} and this run "
+            f"{calls_at_once(at_once)}. That alone can change the times, so the page doesn't "
+            "compare them."
+        )
     return f"Compared with run {earlier.run} on {version}."
 
 
 def answer_rows(
-    answers: RunAnswers, names: Sequence[str], earlier: EarlierTimes | None = None
+    answers: RunAnswers,
+    names: Sequence[str],
+    earlier: EarlierTimes | None = None,
+    at_once: int = 1,
 ) -> list[dict[str, str]]:
     """One row for each group. `names` has the caller of each conversation, by its position."""
     rows = []
+    apart = calls_at_once(earlier.at_once) if earlier and earlier.at_once != at_once else ""
     for listed, (_, name) in GROUPS.items():
         group = group_of(answers, listed)
         half, most = (
@@ -71,8 +92,8 @@ def answer_rows(
         )
         row = {"listed": listed, "name": name, "half": half, "most": most}
         there = group_of(earlier.answers, listed) if earlier and earlier.answers else None
-        row["half_change"] = _change(group.half_ms, there.half_ms) if there else ""
-        row["most_change"] = _change(group.most_ms, there.most_ms) if there else ""
+        row["half_change"] = _change(group.half_ms, there.half_ms, apart) if there else ""
+        row["most_change"] = _change(group.most_ms, there.most_ms, apart) if there else ""
         row |= {"count": str(group.count), "group": name.lower(), "slowest": ""}
         if group.slowest is not None and group.slowest_ms is not None:
             known = group.slowest < len(names)
