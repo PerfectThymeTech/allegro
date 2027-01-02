@@ -9,7 +9,7 @@ checks refuse them for production and compare them with the file of `int`. One d
 each resource whether it is shared and ends with the checklist for a new stage. An example for `tst`
 is checked on every pull request and can't be deployed.
 
-The design was built completely in a copy outside the repository. It needs **80 new lines** of
+The design was built completely in a copy outside the repository. It needs **85 new lines** of
 Terraform without tests, of the 200 allowed, so nothing has to be left out. The plan of `int` is the
 same before and after.
 
@@ -34,21 +34,21 @@ Counted in the trial with `git diff --numstat`, below `code/infra/terraform/`:
 | --- | --- | --- |
 | `modules/state-backend/main.tf` | 26 | 0 |
 | `modules/state-backend/variables.tf` | 6 | 0 |
-| `state/variables.tf` | 8 | 0 |
+| `state/variables.tf` | 13 | 0 |
 | `state/state_backend.tf` | 1 | 0 |
 | `app_environment/main.tf` | 1 | 1 |
 | `app_environment/variables.tf` | 1 | 0 |
-| **Shared state account** | **43** | **1** |
+| **Shared state account** | **48** | **1** |
 | `modules/private-dns/main.tf` | 10 | 3 |
 | `modules/private-dns/variables.tf` | 12 | 0 |
 | `modules/private-dns/outputs.tf` | 1 | 1 |
 | `bootstrap/variables.tf` | 11 | 0 |
 | `bootstrap/private_dns.tf` | 3 | 0 |
 | **Shared zones** | **37** | **4** |
-| **Together** | **80** | **5** |
+| **Together** | **85** | **5** |
 
-Not Terraform: 77 new lines in `validate_environment.py`, 5 in `check_environment.py`, 1 in
-`terraform_delivery.py`, and about 180 in the three JSON files of the example. Tests and documents
+Not Terraform: 79 new lines in `validate_environment.py`, 5 in `check_environment.py`, 1 to 3 in
+`terraform_delivery.py` depending on Q6, and about 180 in the three JSON files of the example. Tests and documents
 aren't written yet.
 
 ## Design
@@ -56,22 +56,28 @@ aren't written yet.
 **1. Shared state account (FR-002, FR-004, FR-007).** The file of `int` may name test stages in
 `state.shared_with`, each with the object IDs of its deployment identities. The `state` root then
 creates the containers `tfstate-<stage>` and `tfplans-<stage>` and gives these identities *Storage
-Blob Data Contributor* on those two only. The default is empty. A test stage writes
+Blob Data Contributor* on those two only. An identity may occur only once, also among the writers of
+`int`, because it would otherwise reach the state of two stages. The default is empty. A test stage writes
 `state.shared_from: "int"` with the group and account of `int`. It has no `state` root and no
 `state.azurerm.tfbackend.json`, and its other two roots use `tfstate-<stage>`. `app_environment`
 reads the outputs of `bootstrap` from a container that is fixed to `tfstate` today; that becomes
 `state.container_name` with the same default.
 
+Before every plan, `terraform_delivery.py` reads the settings of the account, such as whether keys are
+off. The identity of a sharing stage has no right for that. What happens instead is open (Q6).
+
 **2. Shared zones (FR-003, FR-004, FR-008).** A test stage names the resource group with the zones of
 `int` in `bootstrap.shared_private_dns_resource_group_id`. The module then creates no zone, derives
 the ten IDs from the group, and links the stage's own network to each. Link names get the stage as an
 ending, because a name is unique within a zone; `int` keeps its names. The output has the same shape,
-so `app_environment` doesn't notice.
+so `app_environment` doesn't notice. The document names an own role for the deployment of `tst` that can
+use the zones and manage links, but can't change records (Q8).
 
 **3. Checks (FR-006 to FR-008).** `validate_environment.py` allows sharing only for `dev` and `tst`
 and only with `int`, compares the shared group, account and zones with the file of `int`, and expects
-`tfstate-<stage>` and no state file of a sharing stage. Every other rule about names that only one
-stage may use stays. Terraform repeats the rule about the allowed stages. `terraform_delivery.py`
+`tfstate-<stage>` and no state file of a sharing stage. It refuses an identity that occurs twice, and
+reports a `state` that is no object as today, without a crash. Every other rule about names that only one
+stage may use stays. Terraform repeats the rules about the allowed stages and the identities. `terraform_delivery.py`
 passes the container on. `check_environment.py` leaves the check of the account to `int`, because a
 sharing stage may not read its settings.
 
@@ -84,7 +90,8 @@ recordings are off, and there is no public access.
 **5. Document (FR-001, FR-009, FR-010, FR-012).** `docs/stages.md` has the picture, the table of
 resources, the two prices that decide what is worth sharing, moving a version, and the checklist.
 `docs/environments.md`, the runbooks and `docs/repository-layout.md` get only the changed facts and a
-link to it.
+link to it. `docs/runbooks/environment-bring-up.md` already has the commands for a stage with its own
+account, so the checklist links to its steps and doesn't repeat them.
 
 Diagram: One Mermaid picture in docs/stages.md shows int, tst and production from left to right, and which of them use the state account and the zones of int.
 
@@ -96,8 +103,8 @@ Rejected alternatives and sources are in the [research](research.md).
 
 | Risk | What limits it | What remains |
 | --- | --- | --- |
-| The deployment of `tst` can change or delete names of `int` in the zones | Only test stages share, `int` has made-up data, and a person grants the right when the stage is created | *Private DNS Zone Contributor* allows it. `int` could lose the way to its database, vault and models until its roots are applied again |
-| The deployment of `tst` reads the state of `int`, which can hold two secrets | It gets rights on two containers of its own, never on the account | None known |
+| The deployment of `tst` can disturb the names of `int` in the zones | Only test stages share, `int` has made-up data, and a person grants an own role that can't change records | The role can remove the link of `int`. `int` then loses the way to its database, vault and models until `bootstrap` is applied again. Whether the role is enough is proven only when `tst` is created |
+| The deployment of `tst` reads the state of `int`, which can hold two secrets | Its rights on data are only on two containers of its own, and no identity may belong to two stages | Whoever manages the account of `int` can reach all of them |
 | The account or the zones of `int` are gone | A delete lock on the account. A zone can't be deleted while a network is linked | Without the account, no sharing stage can be deployed. Running stages go on |
 | A stage gets a private connection for logs | The document says that it needs its own zones first | These names are the same in every stage, so the last one would redirect the logs of the others |
 | Somebody lets production share | Terraform and the validator both refuse it | None known |
@@ -106,7 +113,7 @@ Rejected alternatives and sources are in the [research](research.md).
 
 Impact: Maintainers can describe a test stage that shares. Nothing in Azure changes, no right is granted, and no file of a real stage uses the new values.
 
-Rollout: The merge deploys nothing. Afterwards a maintainer can plan the roots of int from main with expect_no_changes. Creating tst is a later decision with its own issue.
+Rollout: The merge deploys nothing. Afterwards a maintainer can plan the three roots of int from main with expect_no_changes. Creating tst is a later decision with its own issue.
 
 Success and failure checks: Before the merge, the plans of int with mocked providers are identical before and after. After it, the plan of a maintainer shows nothing to add, change or destroy. Anything else is a failure, and nothing is applied.
 
@@ -137,7 +144,7 @@ Checked before and after the design; no violations. Principle X needs a decision
   - **Due before approval**: the review of the design for security, access and cost by its owner, or
     its explicit deferral by a person. For a deferral the ledger records the reason, the proof below,
     the deferred reviews, the owner @marvinbuss and the linked activation issue. That issue doesn't
-    exist yet, so the approval question asks for it.
+    exist yet (Q7).
   - **Due before the merge**: proof that `int` is unchanged, that no file of a real stage shares, and
     that missing values keep today's behavior (T001, T002, T003). The ledger gets the results.
   - **Due before the first stage shares**: the deferred reviews, on the built code.
