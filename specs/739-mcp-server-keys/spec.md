@@ -88,6 +88,8 @@ The answers Q1 to Q7 and the instructions are from
   refused anyway (FR-017) (agent decision Q14).
 - Q: What if somebody else's draft uses a key from "Keys without a server"? → A: The list says that this can be the case
   (FR-005) (agent decision Q15).
+- Q: Does Cancel also delete a key that the editor's draft or the live version already uses? → A: No, it stays. Otherwise
+  cancelling could stop live calls (FR-005) (agent decision Q17).
 
 ## User Scenarios & Testing
 
@@ -136,7 +138,8 @@ after each step.
    who did it, when and for which server, without the key.
 6. **Given** a key that agents of the live version use, **When** I choose **Delete key**, **Then** the page names these
    agents and asks before it deletes the key.
-7. **Given** I cancel while adding a server, **When** I had already entered its key, **Then** the key is deleted.
+7. **Given** I cancel while adding a server, **When** I had already entered its key, **Then** the key is deleted,
+   unless my draft or the live version uses it.
 8. **Given** a key whose server is neither in the draft nor in the live version, **When** I open the list of servers,
    **Then** "Keys without a server" shows the name of the server, who entered the key and when, and **Delete**.
 
@@ -258,7 +261,7 @@ As an editor, I add a server that wants OAuth with client credentials.
   call on, without a new version, and the page MUST say so before the editor confirms. Before it deletes a key, the
   page MUST name the agents of the live version that use it. After that, every call that needs it MUST be refused at once.
 - **FR-005 Unused keys**: No key MUST stay without an editor being able to find and delete it. If an editor cancels
-  while adding a server, a key entered in these steps MUST be deleted. Every other key whose server is neither in the editor's
+  while adding a server, a key entered in these steps MUST be deleted, unless the editor's draft or the live version uses it. Every other key whose server is neither in the editor's
   draft nor in the live version MUST be in the list "Keys without a server", with only the name of the server, who entered
   it and when, and **Delete**. One sentence above the list MUST say that a draft of somebody else may need a key. No such key is deleted by itself.
 - **FR-006 Roles**: Only editors MUST be able to enter, replace or delete a key. The server MUST check the role for

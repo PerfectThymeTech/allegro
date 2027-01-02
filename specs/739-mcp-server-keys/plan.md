@@ -111,7 +111,8 @@ accepted, with at most 8,192 visible ASCII characters without blanks, and a whol
 its end, which counts for at most one hour. The access stays in memory, belongs to one version of the secret, and is renewed 60 seconds
 before it ends. Without a stated end it is used for one call only. If the server refuses an access, it is thrown away.
 
-**Time.** Reading the key, signing in and the call share the 10 seconds of a call.
+**Time.** Reading the key, signing in and the call share the 10 seconds of a call. Reading gets at most two of them and no
+second try. A change by an editor may take up to 30 seconds, because Key Vault needs time to recover a deleted name.
 
 **Audit.** A first record says who starts to enter, replace or delete the key of which server, and which details change,
 such as `token_address`, never their values. If it can't be written, nothing changes. A second record has the result. If

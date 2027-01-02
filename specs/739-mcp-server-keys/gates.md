@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: pending
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -64,3 +64,9 @@ as a person's answer or approval.
 - 2027-01-02 — clarify passed again after the fixes of analyze pass 1: fresh scan found no new question
 - 2027-01-02 — plan updated after analyze pass 1; 658 new lines of product code estimated, limit 650
 - 2027-01-02 — tasks updated after analyze pass 1, still 14
+- 2027-01-02 — analyze pass 2 on commit d83fb260: 4 findings; A1 and A2 stay with the maintainer; B1 and B2 are fixed as agent decisions
+- 2027-01-02 — agent decision Q16 (B1, MEDIUM): only reading for a call is limited to two seconds, a change by an editor may take 30 seconds — recovering a deleted name takes longer
+- 2027-01-02 — agent decision Q17 (B2, LOW): Cancel keeps a key that the own draft or the live version uses — otherwise cancelling could stop live calls
+- 2027-01-02 — clarify passed again after the fixes of analyze pass 2: fresh scan found no new question
+- 2027-01-02 — plan updated after analyze pass 2, size unchanged at 658
+- 2027-01-02 — tasks updated after analyze pass 2, still 14
