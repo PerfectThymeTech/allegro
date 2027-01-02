@@ -162,6 +162,19 @@ Where drafts are on and approval is required, only an approved draft can be publ
 Only the first configuration of a new environment needs no approval. The
 [diagram](#personal-drafts-in-the-disposable-host) shows request, approval and publish.
 
+## MCP Servers from the Console
+
+An environment can let editors add public MCP servers without a sign-in, whose tools only read. It
+is off by default, and no environment selects it yet.
+
+| Setting | Value |
+| --- | --- |
+| `CALLER_MCP_SERVERS` | Absent, or `enabled`. Terraform sets it when `app_environment.application.mcp_servers_enabled` is `true`. |
+
+The start is refused with `settings_invalid` for any other value. In the older console it changes
+nothing. The setting is part of the reviewed fingerprint, so switching it on or off needs a new
+review.
+
 ## Quality Result before Publishing
 
 An environment can require that a draft passed its run on the **Quality** page before it goes

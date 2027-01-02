@@ -384,6 +384,7 @@ class ManagementRequest(BaseModel):
     approval_required: bool = False
     quality_required: bool = False
     drafts_enabled: bool = False
+    mcp_servers_enabled: bool = False
     approver_role: str | None = None
 
     @model_validator(mode="after")

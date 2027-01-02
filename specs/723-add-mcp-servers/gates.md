@@ -66,3 +66,6 @@ as a person's answer or approval.
 - 2027-01-02 — T001 done: 72 of 98 new tests and the new Terraform case failed before the change for the named reason; now 194 console tests, 248 Terraform tests and the quick check pass, and the new tests passed 10 times in a row; 58 new lines more than removed
 - 2027-01-02 — T002 scope check: same issue, approved design and impacts; nothing new found
 - 2027-01-02 — T002 evidence: the new tests failed first because the functions were missing and version 2.7.0 was refused; now 117 backend and 818 management tests of the affected files pass. The code keeps the existing names of the connection list and its catalog where the contract writes other names, and the check of the address spelling lives in the models; behavior as approved
+- 2027-01-02 — T003 scope check: same issue, approved design and impacts; nothing new found
+- 2027-01-02 — T003 evidence: the new cases failed first because the setting was unknown; now they pass. One named test, that local mode keeps the existing shell, needs a prepared frontend and fails here in the same way without the change; it is left to CI. The fingerprint without the setting is unchanged. No file of an environment was changed
+- 2027-01-02 — T003 quick check passed on the finished code; the docs check for the new guide section is still open
