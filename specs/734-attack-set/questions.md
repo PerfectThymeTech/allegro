@@ -2,7 +2,7 @@
 feature: 734-attack-set
 gate: analyze
 round: 2
-status: open
+status: answered
 presentation_id: A734B
 ---
 
@@ -26,6 +26,10 @@ Approval doesn't authorize a merge.
 | --- | --- |
 | A | Approve: comment `@copilot A734B Q7: A` on the pull request. |
 | B | Request changes: comment `@copilot A734B Q7: B` and describe them, or name an agent decision to overturn. |
+
+**Answer:** A, approved by marvinbuss in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/752#issuecomment-8306002882).
+The agent stops and asks only if the product code passes 280 new lines.
 
 ## Earlier round
 

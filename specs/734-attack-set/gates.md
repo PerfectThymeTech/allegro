@@ -1,7 +1,7 @@
 ---
 feature: 734-attack-set
 issue: 734
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -55,3 +55,7 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q6 (F3 MEDIUM, F5 LOW): T002 and T003 also run the other browser tests that open these pages, and the tasks name the preparation, because a changed header can break them
 - 2027-01-02 — tasks rechecked after the plan changed: order and scope of the 5 tasks stay
 - 2027-01-02 — analyze passed after 2 pass(es); waiting for approval of the design at 53c80d70 as presentation A734B
+- 2027-01-02 — approved for implementation by @marvinbuss
+- 2027-01-02 — approval source: https://github.com/PerfectThymeTech/allegro/pull/752#issuecomment-8306002882, answer A to presentation A734B for the design at 53c80d70; all agent decisions confirmed
+- 2027-01-02 — maintainer direction with the approval: stop and ask only above 280 new lines of product code; this replaces the limit of 250 in the plan and the tasks, which stay as approved
+- 2027-01-02 — scope before implementation: issue, approved design and the diff compared, only feature documents changed, scope unchanged
