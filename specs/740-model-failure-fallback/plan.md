@@ -9,7 +9,7 @@ refused starts, and the other text model for a request that fails or has no firs
 seconds. The runtime counts failures and tries a broken model last for a minute. If nothing works,
 the conversation ends with the reason `service_unavailable`.
 
-The limit is **600 new lines** of product code, and about 525 are expected. [Size](#size) names them
+The limit is **600 new lines** of product code, and about 540 are expected. [Size](#size) names them
 for each file. The notice on **Overview** and the pretended failures are PerfectThymeTech/allegro#763.
 
 Rationale: The takeover belongs in the two adapters that talk to the models, because only they know whether the person already received a word and whether an attempt is still open. One small class counts the failures for both, so that the order of the models and the alarm follow the same rule.
@@ -63,7 +63,9 @@ within a minute, new conversations try it last for a minute. Then one conversati
 again. A call decides this at its start; each text message decides anew.
 
 **Orderly end (FR-010, FR-011).** A call sends `ended` with the code `service_unavailable` and
-closes normally, also before it is ready. A text conversation does so after the second message in a
+closes normally, also before it is ready. The management accepts only `ready` as the first message
+today, so its relay and its simulated calls learn this end: Test Lab shows the sentence, and a
+simulated call that finds no model at its start waits and tries again, as it does today. A text conversation does so after the second message in a
 row without an answer. Faults of the store, the sign-in or the configuration keep their own codes.
 The [contract](contracts/model-failure.md) has the messages, and the
 [records contract](contracts/conversation-records.openapi.json) gets the reason as version 1.4.0.
@@ -108,18 +110,23 @@ from a trial of the whole feature, which had 843. Lines that only moved to the r
 | `code/infra/terraform/modules/model-access/main.tf` | 4 | which voice model is the other one |
 | `code/infra/terraform/modules/model-access/outputs.tf` | 10 | its name and model |
 | `code/infra/terraform/modules/monitoring/main.tf` | 5 | the alarm |
+| `code/management/management_app/adapters/caller_voice_client.py` | 3 † | a simulated call waits if no model works at its start |
 | `code/management/management_app/adapters/record_client.py` | 1 | accepts the reason |
 | `code/management/management_app/adapters/relay_frames.py` | 3 | accepts the reason |
+| `code/management/management_app/adapters/test_session_client.py` | 10 † | passes on an end before `ready` |
 | `code/management/management_app/adapters/text_relay.py` | 6 | the end of a text conversation |
-| `code/management/management_app/components/live_audio_js.py` | 8 * | accepts the reason |
+| `code/management/management_app/components/live_audio_js.py` | 12 * † | accepts the reason, also before `ready` |
 | `code/management/management_app/models/test_session.py` | 18 * | the reason |
 | `code/management/management_app/state/test_console.py` | 2 | the sentence for the end |
 | `code/tools/scripts/check_environment.py` | 12 | checks the two settings |
-| **Total** | **650** | |
+| **Total** | **667** | |
 
 \* In the trial, these files also held code of the two parts that moved to PerfectThymeTech/allegro#763.
-Sorted by hand, that is about 90 lines in all of them together, so **about 560** remain. The shared
-function for the greeting and the goodbye saves an estimated 35 more, which leads to **about 525**.
+Sorted by hand, that is about 90 lines in all of them together, so **about 575** remain. The shared
+function for the greeting and the goodbye saves an estimated 35 more, which leads to **about 540**.
+
+† 17 lines in these three files are an estimate for the end of a call before `ready`, which the last
+check of the documents added. The trial didn't count them.
 
 The total is counted after each task and logged in the ledger:
 

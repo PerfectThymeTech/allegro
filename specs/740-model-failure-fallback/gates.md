@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 2
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -72,3 +72,7 @@ as a person's answer or approval.
 - 2027-01-02 — clarify scan of the smaller scope: nothing left to ask; two statements corrected from the code, the cleanup status in the contract and what a screen reader hears at the end of a test, and a browser test added to T004
 - 2027-01-02 — plan created or updated
 - 2027-01-02 — tasks updated: T001 to T006 stay, T007 and T008 moved to issue 763
+- 2027-01-02 — analyze pass 3: 1 finding, F5 MEDIUM; the management accepts only ready as the first message, so Test Lab would not show the sentence for a call that never began, and a simulated call would fail instead of waiting
+- 2027-01-02 — agent decision Q24 (F5, MEDIUM): T004 also teaches the relay and the simulated calls this end — FR-010 asks for the sentence, and simulated calls keep their behavior; 17 more lines, an estimate
+- 2027-01-02 — plan created or updated
+- 2027-01-02 — tasks updated: T004 covers an end before ready
