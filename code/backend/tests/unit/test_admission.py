@@ -321,6 +321,12 @@ def admission_case(authority_store, conversation_clock, runtime_revision_v2):
     return service, repository, container, conversation_clock, permit, cache
 
 
+async def background(*besides):
+    """Let the reads that run next to the sound finish."""
+    if others := asyncio.all_tasks() - {asyncio.current_task(), *besides}:
+        await asyncio.wait(others)
+
+
 def test_frame_rate_media_checks_share_one_authority_read_for_at_most_half_a_second(
     admission_case,
 ):
@@ -343,10 +349,12 @@ def test_frame_rate_media_checks_share_one_authority_read_for_at_most_half_a_sec
         # About 70 checks per second hit the 20-ms store on int; one read must serve them.
         for _ in range(25):
             await service.check_media(slot.session_id, slot.owner_epoch, generation=1)
+            await background()
             clock.advance(0.015625)
         assert reads() == before + 1
         clock.advance(0.25)
         await service.check_output(slot.session_id, slot.owner_epoch, generation=1)
+        await background()
         assert reads() == before + 2
         # A write by this service is seen by the next media check without waiting.
         await service.mark_terminal(slot.session_id, slot.owner_epoch)
@@ -370,6 +378,9 @@ def test_media_checks_see_an_outside_authority_change_within_half_a_second(admis
         await service.check_media(slot.session_id, slot.owner_epoch, generation=1)
         container.records["browser-test-authority-v1"]["slots"] = []
         clock.advance(0.5)
+        # This sound starts the read and doesn't wait for it.
+        await service.check_media(slot.session_id, slot.owner_epoch, generation=1)
+        await background()
         with pytest.raises(AdmissionError, match="^stale_owner$"):
             await service.check_media(slot.session_id, slot.owner_epoch, generation=1)
 
@@ -473,9 +484,22 @@ def test_admission_conflicts_are_ten_attempts_without_replacing_session(admissio
 
 def test_five_calls_in_step_each_settle_and_release(admission_case, monkeypatch):
     from caller_runtime.domain.conversation import cleanup_kind
+    from caller_runtime.services.admission import TestAdmissionService
 
-    service, repository, container, clock, permit, cache = admission_case
-    service._cleanup_verifier = Mock(verify=AsyncMock(return_value="verified"))
+    _service, repository, container, clock, permit, cache = admission_case
+    # The changes of one copy go one after the other, so each call runs in its own copy.
+    copies = [
+        TestAdmissionService(
+            repository=repository,
+            configuration=cache,
+            owner_id=f"owner-fixture-{number}",
+            utc_now=clock.utc_now,
+            monotonic=clock.monotonic,
+            max_clock_skew_seconds=0,
+            cleanup_verifier=Mock(verify=AsyncMock(return_value="verified")),
+        )
+        for number in range(1, 6)
+    ]
     write = container.replace_item
 
     async def in_step(calls):
@@ -503,7 +527,7 @@ def test_five_calls_in_step_each_settle_and_release(admission_case, monkeypatch)
             now=clock.utc_now(), deadline=asyncio.get_running_loop().time() + 1
         )
         intents = []
-        for number in range(1, 6):
+        for number, service in enumerate(copies, 1):
             slot = await service.reserve(permit(number, actor=f"manager-{number}"))
             intents.append(
                 await service.begin_attempt(
@@ -515,10 +539,16 @@ def test_five_calls_in_step_each_settle_and_release(admission_case, monkeypatch)
                 )
             )
         settled = await in_step(
-            [service.settle_attempt(intent, settlement_ref="settled-fixture") for intent in intents]
+            [
+                service.settle_attempt(intent, settlement_ref="settled-fixture")
+                for service, intent in zip(copies, intents, strict=True)
+            ]
         )
         assert [error for error in settled if isinstance(error, Exception)] == []
-        ended = [await service.mark_terminal(slot.session_id, slot.owner_epoch) for slot in settled]
+        ended = [
+            await service.mark_terminal(slot.session_id, slot.owner_epoch)
+            for service, slot in zip(copies, settled, strict=True)
+        ]
         released = await in_step(
             [
                 service.release(
@@ -526,7 +556,7 @@ def test_five_calls_in_step_each_settle_and_release(admission_case, monkeypatch)
                     slot.owner_epoch,
                     cleanup_for(slot, clock.utc_now(), cleanup_kind(slot)),
                 )
-                for slot in ended
+                for service, slot in zip(copies, ended, strict=True)
             ]
         )
         assert released == [True] * 5
@@ -581,14 +611,14 @@ def test_an_attempt_cancelled_while_it_is_recorded_is_settled(admission_case, mo
             now=clock.utc_now(), deadline=asyncio.get_running_loop().time() + 1
         )
         slot = await service.reserve(permit(1))
-        read, written, confirm = repository.read, asyncio.Event(), asyncio.Event()
+        write, written, confirm = repository.replace, asyncio.Event(), asyncio.Event()
         observer = Mock()
 
-        async def held_read(**kwargs):
-            if container.calls[-1][0] == "replace":
-                written.set()
-                await confirm.wait()
-            return await read(**kwargs)
+        async def held_write(*arguments, **kwargs):
+            observed = await write(*arguments, **kwargs)
+            written.set()
+            await confirm.wait()
+            return observed
 
         def begin():
             return asyncio.create_task(
@@ -601,7 +631,7 @@ def test_an_attempt_cancelled_while_it_is_recorded_is_settled(admission_case, mo
                 )
             )
 
-        monkeypatch.setattr(repository, "read", held_read)
+        monkeypatch.setattr(repository, "replace", held_write)
         monkeypatch.setattr(service, "_settlement_observer", observer, raising=False)
         cancelled = begin()
         await written.wait()
@@ -615,7 +645,7 @@ def test_an_attempt_cancelled_while_it_is_recorded_is_settled(admission_case, mo
             await cancelled
         intent = await following
         progress = (
-            (await read(deadline=asyncio.get_running_loop().time() + 1))
+            (await repository.read(deadline=asyncio.get_running_loop().time() + 1))
             .authority.slots[0]
             .resources["model"]
         )
@@ -644,11 +674,20 @@ def test_an_attempt_whose_own_time_ends_while_it_is_recorded_is_settled(
         await repository.initialize(now=clock.utc_now(), deadline=loop.time() + 1)
         slot = await service.reserve(permit(1))
         slot = await service.mark_ready(slot.session_id, slot.owner_epoch)
-        read, reachable, held, waited = repository.read, asyncio.Event(), [], []
+        read, write = repository.read, repository.replace
+        reachable, held, waited = asyncio.Event(), [], []
         observer = Mock()
 
+        async def slow_write(*arguments, deadline, **options):
+            observed = await write(*arguments, deadline=deadline, **options)
+            if not held:
+                held.append(deadline)
+                await asyncio.sleep(deadline - loop.time() + 0.01)
+                raise AuthorityUnavailable()
+            return observed
+
         async def slow_read(*, deadline):
-            if held:
+            if held and loop.time() < deadline:
                 # A cancel that waits for this read goes on only after a second.
                 try:
                     await asyncio.wait_for(reachable.wait(), 1)
@@ -657,12 +696,10 @@ def test_an_attempt_whose_own_time_ends_while_it_is_recorded_is_settled(
                 # One failure before the attempt is found again, one while it is settled.
                 if failures and failures.pop(0):
                     raise AuthorityUnavailable()
-            elif container.calls[-1][0] == "replace":
-                held.append(deadline)
-                await asyncio.sleep(deadline - loop.time() + 0.01)
             return await read(deadline=deadline)
 
         monkeypatch.setattr(repository, "read", slow_read)
+        monkeypatch.setattr(repository, "replace", slow_write)
         monkeypatch.setattr(service, "_settlement_observer", observer)
         now = clock.utc_now()
         with pytest.raises(TimeoutError):
@@ -771,13 +808,13 @@ def test_stop_during_intent_confirmation_prevents_dispatch_without_clearing_slot
             now=clock.utc_now(), deadline=asyncio.get_running_loop().time() + 1
         )
         slot = await service.reserve(permit(1))
-        original = container.read_item
+        original = container.replace_item
         confirming, release = asyncio.Event(), asyncio.Event()
         blocked = [False]
         dispatched = []
 
-        async def pause_confirmation(**keywords):
-            observed = await original(**keywords)
+        async def pause_confirmation(*arguments, **keywords):
+            observed = await original(*arguments, **keywords)
             if observed["slots"][0]["attemptedThrough"] == 1 and not blocked[0]:
                 blocked[0] = True
                 confirming.set()
@@ -790,7 +827,7 @@ def test_stop_during_intent_confirmation_prevents_dispatch_without_clearing_slot
             )
             dispatched.append(True)
 
-        monkeypatch.setattr(container, "read_item", pause_confirmation)
+        monkeypatch.setattr(container, "replace_item", pause_confirmation)
         attempt = asyncio.create_task(dispatch())
         await confirming.wait()
         terminal = asyncio.create_task(service.mark_terminal(slot.session_id, slot.owner_epoch))
@@ -827,22 +864,22 @@ def test_caller_activity_written_during_intent_confirmation_keeps_the_attempt(
             auth_expires_at=slot.auth_expires_at,
         )
         limits.mark_ready(clock.utc_now())
-        original = container.read_item
-        raced = [False]
+        original = container.replace_item
+        raced = []
 
-        async def speak_before_confirmation(**keywords):
-            observed = await original(**keywords)
-            if observed["slots"][0]["attemptedThrough"] == 1 and not raced[0]:
+        async def speak_before_confirmation(*arguments, **keywords):
+            observed = await original(*arguments, **keywords)
+            if observed["slots"][0]["attemptedThrough"] == 1 and not raced:
                 # Caller transcript activity is written without the session lock (int, 17:18 UTC).
-                raced[0] = True
-                clock.advance(1)
-                await service.user_activity(
+                clock.advance(2)
+                activity = service.user_activity(
                     slot.session_id, slot.owner_epoch, generation=ready.generation, mode="speech"
                 )
-                return await original(**keywords)
+                raced.append(asyncio.create_task(activity))
+                await asyncio.sleep(0)
             return observed
 
-        monkeypatch.setattr(container, "read_item", speak_before_confirmation)
+        monkeypatch.setattr(container, "replace_item", speak_before_confirmation)
         intent = await service.begin_attempt(
             slot.session_id,
             slot.owner_epoch,
@@ -851,10 +888,11 @@ def test_caller_activity_written_during_intent_confirmation_keeps_the_attempt(
             generation=ready.generation,
             work=WorkBudget.accept(limits, clock.utc_now()),
         )
+        await background()
         observed = (
             await repository.read(deadline=asyncio.get_running_loop().time() + 1)
         ).authority.slots[0]
-        assert raced == [True]
+        assert len(raced) == 1 and raced[0].result().last_user_at == clock.utc_now()
         assert observed.resources["model"].attempt == intent
         assert observed.last_user_at == clock.utc_now()
 
@@ -990,6 +1028,7 @@ def test_output_authority_check_is_bounded_and_terminal_generation_is_denied(
         monkeypatch.setattr(repository, "read", measured)
         clock.advance(0.5)
         await service.check_output(slot.session_id, slot.owner_epoch, generation=slot.generation)
+        await background()
         assert deadlines and max(deadlines) <= 1
         await service.mark_terminal(slot.session_id, slot.owner_epoch)
         with pytest.raises(AdmissionError):
@@ -4489,18 +4528,20 @@ def test_the_last_confirmed_state_counts_for_less_than_five_seconds(running):
     from caller_runtime.services.admission import AdmissionError
 
     async def scenario():
-        slot, loop = await running.begin(), asyncio.get_running_loop()
+        slot = await running.begin()
         running.clock.advance(0.5)
-        running.always, reads, started = silent, running.reads, loop.time()
-        assert await running.media(slot) == slot
-        assert 0.25 <= loop.time() - started < 0.8
-        # For half a second, the next pieces of sound don't wait for the store.
-        running.clock.advance(0.25)
-        assert await running.media(slot) == slot
-        assert running.reads == reads + 1
+        running.always, reads = silent, running.reads
+        # The sound goes on while its read has no answer, and no second read starts meanwhile.
+        for seconds in (0, 0.25, 0.25):
+            running.clock.advance(seconds)
+            assert await running.media(slot) == slot
+            await asyncio.sleep(0)
+            assert len(asyncio.all_tasks()) == 2 and running.reads == reads + 1
+        await background()
         running.always = failed
-        running.clock.advance(4.125)
+        running.clock.advance(3.875)
         assert await running.media(slot) == slot
+        await background()
         # Using the state doesn't make it newer.
         running.clock.advance(0.125)
         with pytest.raises(AdmissionError, match="^authority_unavailable$"):
@@ -4608,39 +4649,30 @@ def test_a_failed_read_at_the_start_of_a_call_is_not_repeated(running):
     asyncio.run(scenario())
 
 
-def test_a_late_answer_of_an_older_own_write_does_not_replace_a_newer_state(running):
+def test_a_late_answer_of_an_older_read_does_not_replace_a_newer_own_write(running):
     async def scenario():
-        first, second = await running.begin(1), await running.begin(2)
-        write, written, answer = running.container.replace_item, asyncio.Event(), asyncio.Event()
-        confirmed = asyncio.Event()
+        slot = await running.begin()
+        read, taken, answer = running.container.read_item, asyncio.Event(), asyncio.Event()
 
-        async def late_answer(*arguments, **options):
-            document = await write(*arguments, **options)
-            if not written.is_set():
-                written.set()
-                await answer.wait()
-                # The read that confirms this write also comes late.
-                running.next, running.always = [confirmed.wait], failed
+        async def late_answer(**options):
+            running.container.read_item = read
+            document = await read(**options)
+            taken.set()
+            await answer.wait()
             return document
 
-        def interrupt(slot):
-            return running.service.retire_generation(
-                slot.session_id, slot.owner_epoch, generation=1, work=running.budget()
-            )
-
-        running.container.replace_item = late_answer
-        interruption = asyncio.create_task(interrupt(first))
-        await written.wait()
-        await interrupt(second)
+        running.clock.advance(0.5)
+        running.container.read_item = late_answer
+        assert await running.media(slot) == slot
+        await taken.wait()
+        running.clock.advance(0.25)
+        await running.service.retire_generation(
+            slot.session_id, slot.owner_epoch, generation=1, work=running.budget()
+        )
         answer.set()
-        async with asyncio.timeout(3):
-            while running.always is None or running.next:  # noqa: ASYNC110 - state of the service
-                await asyncio.sleep(0.01)
-        for slot in (first, second):
-            assert (await running.media(slot, generation=2)).generation == 2
-        running.always = None
-        confirmed.set()
-        assert (await interruption).generation == 2
+        await background()
+        running.always = failed
+        assert (await running.media(slot, generation=2)).generation == 2
 
     asyncio.run(scenario())
 
@@ -4672,6 +4704,9 @@ def test_a_late_answer_of_an_older_read_does_not_bring_back_a_released_slot(runn
         await taken.wait()
         running.container.records["browser-test-authority-v1"]["slots"] = []
         running.clock.advance(0.25)
+        # This sound starts the newer read and doesn't wait for it.
+        assert await running.media(slot) == slot
+        await background(older)
         with pytest.raises(AdmissionError, match="^stale_owner$"):
             await running.media(slot)
         answer.set()

@@ -12,8 +12,8 @@ owner's heartbeat is 20 s old. Every write by an owner that holds a slot refresh
 import asyncio
 import math
 import time
-from collections.abc import Awaitable, Callable, Coroutine
-from contextlib import suppress
+from collections.abc import AsyncGenerator, Awaitable, Callable, Coroutine
+from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final, Literal, Protocol, Self, TypeVar
 from uuid import uuid4
@@ -55,7 +55,7 @@ from caller_runtime.recovery import Released, candidates, release
 from caller_runtime.services.cleanup import CleanupReceiptVerifier
 
 OperationResult = TypeVar("OperationResult")
-# The contract allows media rechecks at most every second; frames arrive every 20 ms.
+# A state older than this is read again next to the sound, whose frames arrive every 20 ms.
 MEDIA_RECHECK_SECONDS = 0.5
 # The watcher rechecks once per second; one check (read plus workload identity) shares this.
 WATCH_CHECK_SECONDS = 0.9
@@ -66,7 +66,6 @@ AUTHORITY_ATTEMPTS = 10
 # A running call goes on with the last confirmed state for this long (issue 709).
 CONFIRMED_SECONDS = 5.0
 CHECK_RETRY_SECONDS = 0.25
-MEDIA_CHECK_SECONDS = 0.3
 # How a disturbance of the check once per second ended, with its cause and its length.
 CheckReport = Callable[[str, Literal["recovered", "ended"], CheckCause, float], None]
 
@@ -146,37 +145,57 @@ class TestAdmissionService:
         self._dispatched: dict[tuple[str, ResourceKind], str] = {}
         # Settlements of attempts that were never sent; a cancel of their caller spares them.
         self._unsent: set[asyncio.Task[None]] = set()
-        self._writes = 0
-        # The newest state that the store confirmed, when, and after how many own writes.
-        self._confirmed: tuple[AuthoritySnapshot, float, int] | None = None
-        self._media_failed = -math.inf
-        self._media_lock = asyncio.Lock()
+        # The newest state that the store confirmed, when it was asked, and since when it counts
+        # against another one of the same time: the start of a read or the end of a write.
+        self._confirmed: tuple[AuthoritySnapshot, float, float] | None = None
+        # The running or last read next to the sound, and when it began.
+        self._recheck: tuple[asyncio.Task[AuthoritySnapshot], float] | None = None
+        # The changes of this copy take turns, so they never conflict with each other.
+        self._changes = asyncio.Lock()
 
     async def _replace(
         self, current: AuthoritySnapshot, candidate: TestAuthority, *, deadline: float
     ) -> AuthoritySnapshot:
-        self._writes += 1
-        writes, tick = self._writes, self._monotonic()
-        try:
-            written = await self.repository.replace(
-                current,
-                self._heartbeat(current, candidate),
-                deadline=deadline,
-                writer=self.owner_id,
-            )
-        finally:
-            self._writes += 1
-        if self._writes == writes + 1:
-            self._confirmed = (written, tick, self._writes)
+        tick = self._monotonic()
+        written = await self.repository.replace(
+            current, self._heartbeat(current, candidate), deadline=deadline, writer=self.owner_id
+        )
+        known = self._confirmed and self._confirmed[0]
+        # With an equal time, any state but the one it started from is a later one of another copy.
+        if not known or known.etag == current.etag or known.high_water < written.high_water:
+            self._confirm(written, tick, self._monotonic())
         return written
 
     async def _read(self, *, deadline: float) -> AuthoritySnapshot:
-        writes, tick = self._writes, self._monotonic()
+        tick = self._monotonic()
         current = await self.repository.read(deadline=deadline)
-        # A late answer never replaces what a newer read has confirmed.
-        if writes == self._writes and (self._confirmed is None or self._confirmed[1] <= tick):
-            self._confirmed = (current, tick, writes)
+        self._confirm(current, tick, tick)
         return current
+
+    def _confirm(self, state: AuthoritySnapshot, tick: float, since: float) -> None:
+        """A late answer never replaces a newer state."""
+        known = self._confirmed
+        if known is None or (known[0].high_water, known[2]) <= (state.high_water, since):
+            self._confirmed = (state, tick, since)
+
+    @asynccontextmanager
+    async def _turn(self, deadline: float) -> AsyncGenerator[None]:
+        """One change of this copy at a time; waiting counts toward the limit of the change."""
+        try:
+            async with asyncio.timeout_at(deadline):
+                await self._changes.acquire()
+            try:
+                yield
+            finally:
+                self._changes.release()
+        except AuthorityConflict:
+            raise AdmissionError("authority_conflict") from None
+        except AuthorityUnavailable, TimeoutError:
+            raise AdmissionError("authority_unavailable") from None
+
+    async def _start(self, attempt: int, deadline: float) -> AuthoritySnapshot:
+        """A change starts from the known state, and after a conflict from a new one."""
+        return (not attempt and self._last_confirmed()) or await self._read(deadline=deadline)
 
     async def _read_for_work(self, *, deadline: float) -> AuthoritySnapshot:
         """Repeat a failed read while the work has time, for a few seconds at most."""
@@ -218,28 +237,19 @@ class TestAdmissionService:
         return candidate.model_copy(update={"owners": owners})
 
     async def _media_snapshot(self) -> AuthoritySnapshot:
-        async with self._media_lock:
-            cached, tick = self._confirmed, self._monotonic()
-            if (
-                cached is not None
-                and cached[2] == self._writes
-                and 0 <= tick - cached[1] < MEDIA_RECHECK_SECONDS
-            ):
-                return cached[0]
-            known = self._last_confirmed()
-            # Each piece of sound asks here: without this pause, each would wait for a read.
-            if known is not None and tick - self._media_failed < MEDIA_RECHECK_SECONDS:
-                return known
-            limit = 1 if known is None else MEDIA_CHECK_SECONDS
-            try:
-                return await self._read(
-                    deadline=min(self._deadline(), asyncio.get_running_loop().time() + limit)
-                )
-            except AuthorityUnavailable:
-                self._media_failed = self._monotonic()
-                if (known := self._last_confirmed()) is None:
-                    raise
-                return known
+        known, tick = self._last_confirmed(), self._monotonic()
+        if known and self._confirmed and tick - self._confirmed[1] < MEDIA_RECHECK_SECONDS:
+            return known
+        read, began = self._recheck or (None, -math.inf)
+        if read is None or (read.done() and (not known or tick - began >= MEDIA_RECHECK_SECONDS)):
+            limit = min(self._deadline(), asyncio.get_running_loop().time() + 1)
+            read = asyncio.create_task(self._read(deadline=limit))
+            # Often nobody waits for it, and its failure is no news then.
+            read.add_done_callback(lambda task: task.cancelled() or task.exception())
+            self._recheck = (read, tick)
+        if not known:
+            await asyncio.wait([read])
+        return known or self._last_confirmed() or read.result()
 
     def _now(self) -> datetime:
         try:
@@ -382,8 +392,9 @@ class TestAdmissionService:
         )
         deadline = self._deadline(boundary)
         desired_id = "test-" + uuid4().hex
-        try:
+        async with self._turn(deadline):
             for _attempt in range(AUTHORITY_ATTEMPTS):
+                # A known state may still hold a slot that another copy has just freed.
                 current = await self._read(deadline=deadline)
                 authority, now = self._candidate(current)
                 self._permit_current(permit, now)
@@ -441,27 +452,19 @@ class TestAdmissionService:
                     )
                     candidate.slots.append(slot)
                 try:
-                    await self._replace(current, candidate, deadline=deadline)
+                    observed = await self._replace(current, candidate, deadline=deadline)
                 except AuthorityConflict:
                     continue
                 except AuthorityUnavailable:
                     observed = await self._read(deadline=deadline)
                     if permit.nonce_digest not in observed.authority.consumed_nonces:
                         raise
-                    if denial is not None:
-                        raise AdmissionError(denial) from None
-                    confirmed = self._owned(observed, desired_id, self.owner_id, 1)
-                    self._permit_current(permit, self._now())
-                    return self._track(confirmed, revision)
                 if denial is not None:
                     raise AdmissionError(denial)
-                observed = await self._read(deadline=deadline)
                 confirmed = self._owned(observed, desired_id, self.owner_id, 1)
                 self._permit_current(permit, self._now())
                 return self._track(confirmed, revision)
             raise AdmissionError("authority_conflict")
-        except AuthorityUnavailable:
-            raise AdmissionError("authority_unavailable") from None
 
     def _stopped_here(self, session_id: str) -> bool:
         terminal = self._terminal.get(session_id)
@@ -517,9 +520,9 @@ class TestAdmissionService:
         deadline: float,
         transform: Callable[[TestSlot, datetime], TestSlot],
     ) -> TestSlot:
-        try:
-            for _attempt in range(AUTHORITY_ATTEMPTS):
-                current = await self._read(deadline=deadline)
+        async with self._turn(deadline):
+            for attempt in range(AUTHORITY_ATTEMPTS):
+                current = await self._start(attempt, deadline)
                 authority = current.authority
                 slot = self._owned_authority(authority, session_id, self.owner_id, epoch)
                 candidate, now = self._candidate(current, authority)
@@ -528,24 +531,16 @@ class TestAdmissionService:
                     return slot
                 candidate.slots[candidate.slots.index(slot)] = candidate_slot
                 try:
-                    written = await self._replace(current, candidate, deadline=deadline)
+                    observed = await self._replace(current, candidate, deadline=deadline)
                 except AuthorityConflict:
                     continue
                 except AuthorityUnavailable:
                     observed = await self._read(deadline=deadline)
-                    confirmed = self._owned(observed, session_id, self.owner_id, epoch)
-                    if confirmed == candidate_slot:
-                        return confirmed
-                    raise
-                observed = await self._read(deadline=deadline)
                 confirmed = self._owned(observed, session_id, self.owner_id, epoch)
-                # A newer ETag means a later write (unlocked caller activity) built on this one.
-                if confirmed != candidate_slot and observed.etag == written.etag:
+                if confirmed != candidate_slot:
                     raise AdmissionError("authority_unavailable")
                 return confirmed
             raise AdmissionError("authority_conflict")
-        except AuthorityUnavailable:
-            raise AdmissionError("authority_unavailable") from None
 
     async def begin_attempt(
         self,
@@ -1100,9 +1095,9 @@ class TestAdmissionService:
         if local_fence is not None:
             local_fence.set()
             self._ended_now(session_id)
-        try:
-            for _attempt in range(AUTHORITY_ATTEMPTS):
-                current = await self._read(deadline=deadline)
+        async with self._turn(deadline):
+            for attempt in range(AUTHORITY_ATTEMPTS):
+                current = await self._start(attempt, deadline)
                 slot = current.slot(session_id)
                 if slot is None or slot.owner_epoch != owner_epoch:
                     raise AdmissionError("stale_owner")
@@ -1111,27 +1106,16 @@ class TestAdmissionService:
                 candidate, now = self._candidate(current)
                 candidate.slots[candidate.slots.index(slot)] = self._fenced(slot, now)
                 try:
-                    await self._replace(current, candidate, deadline=deadline)
+                    observed = await self._replace(current, candidate, deadline=deadline)
                 except AuthorityConflict:
                     continue
                 except AuthorityUnavailable:
                     observed = await self._read(deadline=deadline)
-                    fenced = observed.slot(session_id)
-                    if (
-                        fenced is None
-                        or fenced.owner_epoch != owner_epoch
-                        or not fenced.terminal_fence
-                    ):
-                        raise
-                    return fenced
-                observed = await self._read(deadline=deadline)
                 fenced = observed.slot(session_id)
                 if fenced is None or fenced.owner_epoch != owner_epoch or not fenced.terminal_fence:
                     raise AdmissionError("authority_unavailable")
                 return fenced
             raise AdmissionError("authority_conflict")
-        except AuthorityUnavailable:
-            raise AdmissionError("authority_unavailable") from None
 
     async def release(self, session_id: str, owner_epoch: int, evidence: CleanupEvidence) -> bool:
         deadline = self._deadline()
@@ -1149,9 +1133,9 @@ class TestAdmissionService:
             self._locks.pop(session_id, None)
             raise AdmissionError("capacity_unavailable")
         try:
-            async with lock:
-                for _attempt in range(AUTHORITY_ATTEMPTS):
-                    current = await self._read(deadline=deadline)
+            async with lock, self._turn(deadline):
+                for attempt in range(AUTHORITY_ATTEMPTS):
+                    current = await self._start(attempt, deadline)
                     candidate, now = self._candidate(current)
                     slot = next(
                         (entry for entry in candidate.slots if entry.session_id == session_id),
@@ -1173,18 +1157,11 @@ class TestAdmissionService:
                             }
                         )
                         try:
-                            await self._replace(current, candidate, deadline=deadline)
+                            current = await self._replace(current, candidate, deadline=deadline)
                         except AuthorityConflict:
                             continue
                         except AuthorityUnavailable:
-                            observed = await self._read(deadline=deadline)
-                            persisted = observed.slot(session_id)
-                            if persisted is None:
-                                self._forget(session_id)
-                                return True
-                            if persisted.cleanup_evidence != evidence:
-                                return False
-                        current = await self._read(deadline=deadline)
+                            current = await self._read(deadline=deadline)
                         candidate, now = self._candidate(current)
                         slot = next(
                             (entry for entry in candidate.slots if entry.session_id == session_id),
@@ -1206,15 +1183,12 @@ class TestAdmissionService:
                         observed = await self._read(deadline=deadline)
                         if observed.slot(session_id) is not None:
                             return False
-                        self._forget(session_id)
-                        return True
-                    observed = await self._read(deadline=deadline)
-                    if observed.slot(session_id) is not None:
-                        return False
                     self._forget(session_id)
                     return True
                 return False
-        except AuthorityUnavailable:
+        except AdmissionError as error:
+            if error.code != "authority_unavailable":
+                raise
             return False
         finally:
             if session_id not in self._startup:
@@ -1336,9 +1310,9 @@ class TestAdmissionService:
     async def heartbeat(self) -> bool:
         """Write this owner's heartbeat; False when it holds no slot and has no entry to clear."""
         deadline = self._deadline()
-        try:
-            for _attempt in range(AUTHORITY_ATTEMPTS):
-                current = await self._read(deadline=deadline)
+        async with self._turn(deadline):
+            for attempt in range(AUTHORITY_ATTEMPTS):
+                current = await self._start(attempt, deadline)
                 if self.owner_id not in current.known_owner_ids:
                     return False
                 candidate, _now = self._candidate(current)
@@ -1348,13 +1322,11 @@ class TestAdmissionService:
                     continue
                 return True
             raise AdmissionError("authority_conflict")
-        except AuthorityUnavailable:
-            raise AdmissionError("authority_unavailable") from None
 
     async def sweep(self) -> list[Released]:
         """Release slots fenced 20 s ago and slots of owners not seen for 20 s (any replica)."""
         deadline = self._deadline()
-        try:
+        async with self._turn(deadline), asyncio.timeout_at(deadline):
             current = await self._read(deadline=deadline)
             now = self._checked_now(current)
             chosen = candidates(current.authority, now, alive=self.owner_id, ended=self._ended)
@@ -1364,10 +1336,6 @@ class TestAdmissionService:
                 # A swept session of this owner must stop at once; its close finds it released.
                 self.fence_local(session_id)
             return await release(self.repository, self._replace, now=now, chosen=chosen)
-        except AuthorityConflict:
-            raise AdmissionError("authority_conflict") from None
-        except AuthorityUnavailable:
-            raise AdmissionError("authority_unavailable") from None
 
     async def mark_terminal(self, session_id: str, owner_epoch: int) -> TestSlot:
         if session_id not in self._locks:

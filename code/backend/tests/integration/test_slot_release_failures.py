@@ -206,7 +206,7 @@ def test_a_store_outage_ends_the_test_and_the_sweep_releases_its_slot_afterwards
     # The authority watcher reads once a second; the browser stays present meanwhile.
     monkeypatch.setattr(voice, "CLIENT_SILENCE_SECONDS", 10.0)
     container = endpoint.repository._container
-    read = container.read_item
+    read, write = container.read_item, container.replace_item
     # Longer than the close's budget, so the close cannot fence or release the slot.
     outage = [0.0]
 
@@ -215,12 +215,18 @@ def test_a_store_outage_ends_the_test_and_the_sweep_releases_its_slot_afterwards
             raise RuntimeError("synthetic store outage")
         return await read(**options)
 
+    async def unwritable(*arguments, **options):
+        if time.monotonic() < outage[0]:
+            raise RuntimeError("synthetic store outage")
+        return await write(*arguments, **options)
+
     with endpoint.connect() as socket:
         socket.send_json(endpoint.message(1, actor="manager-store"))
         ready = socket.receive_json()
         assert ready["type"] == "ready"
         outage[0] = time.monotonic() + 9.0
         monkeypatch.setattr(container, "read_item", unavailable)
+        monkeypatch.setattr(container, "replace_item", unwritable)
         errors, _code = refusal(socket)
     assert errors[0]["code"] == "upstream_unavailable"
     wait_for(lambda: time.monotonic() >= outage[0], timeout=10)
