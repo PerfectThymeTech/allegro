@@ -1,7 +1,7 @@
 ---
 feature: 764-tool-failure-goes-on
 issue: 764
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -56,3 +56,6 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q7 (F3, LOW): a call of a tool that the agent was not offered still ends the turn, as documented today, and the plan says so — no tool runs there, and features 582 and 660 set that rule
 - 2027-01-02 — analyze pass 2 on commit 77ec6af4: no findings. Every requirement has a task and a check, 3 tasks, no size limit exceeded, 136 of 250 product lines in the trial
 - 2027-01-02 — analyze passed after 2 passes; waiting for approval
+- 2027-01-02 — approved for implementation by @marvinbuss
+- 2027-01-02 — approval source: https://github.com/PerfectThymeTech/allegro/pull/776#issuecomment-8312800940, answer A to Q8 for the design at 77ec6af4; agent decisions Q4 to Q7 confirmed, the limit stays at 250 new lines, and one push for each group of tasks
+- 2027-01-02 — scope compared before the implementation: issue 764 is unchanged, spec, plan and tasks are as approved, the branch holds only this feature directory. Same impacts, standard track
