@@ -221,6 +221,7 @@ TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool] | type[float] | typ
         "handled_role": ROLES,
         "handed_on": bool,
         "untranscribed": bool,
+        "transcript_gap_seconds": float,
     },
     "evaluation.judge": {"judge": frozenset({"model", "correct_handover", "tool_use", "unknown"})},
     "evaluation.speech": {"difference": frozenset(get_args(Difference))},

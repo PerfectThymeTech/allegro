@@ -304,7 +304,7 @@ are closed sets.
 |-------|---------|---------------|--------|--------------|
 | `test.handover` | success | `applied` | `source_role`, `destination_role`, `path` | A handover was applied, the Welcome → Routing move (`path` = `lifecycle`) included |
 | `test.handover` | failure | `refused_graph`, `refused_stale`, `refused_budget`, `refused_step_limit` | `source_role`, `destination_role`, `path` | A handover was refused when it was applied; the active agent stayed |
-| `test.delegation` | success / failure | `ready` / `invalid_input` | `first_role`, `handled_role`, `handed_on` (`true`/`false`), `untranscribed` (`true`/`false`) | A voice delegation's work item ended: `ready` when the request had words and was passed on to the active agent, also when that agent asked back or the work failed after that. `invalid_input` when there were no words after the transcription wait and the voice assistant was told to ask the caller to repeat the request, or when the request failed before that. `first_role` handled it first, `handled_role` last; `untranscribed` means the caller's speech was still not transcribed when the transcription wait ended |
+| `test.delegation` | success / failure | `ready` / `invalid_input` | `first_role`, `handled_role`, `handed_on` (`true`/`false`), `untranscribed` (`true`/`false`), `transcript_gap_seconds` (0 to 600, optional) | A voice delegation's work item ended: `ready` when the request had words and was passed on to the active agent, also when that agent asked back or the work failed after that. `invalid_input` when there were no words after the transcription wait and the voice assistant was told to ask the caller to repeat the request, or when the request failed before that. `first_role` handled it first, `handled_role` last; `untranscribed` means that words of the caller were still missing when the transcription wait ended: the last transcribed word ends more than 1.5 seconds before the handover, or the request has no transcribed word. `transcript_gap_seconds` is the time from the end of that word to the handover, 0 if the word ends later; it is left out if the request has no transcribed word |
 | `test.history` | success | `ready` | `history_kib` | At every applied handover: the size of the history the destination continues with |
 | `test.history` | success / failure | `condensed` / `limit` | `history_kib` | Condensing ran / the conversation ended at the limit |
 | `test.latency` | success | `ready` | `path`; measurement `handover_seconds` | From the handoff to the destination's first output |
@@ -373,15 +373,19 @@ ContainerAppConsoleLogs_CL
 | where Log_s has "test.delegation" or Log_s has "transcription_wait_seconds"
 | extend entry = parse_json(Log_s)
 | extend wait = iff(tostring(entry["measurement"]) == "transcription_wait_seconds",
-    todouble(entry["value"]), real(null))
+    todouble(entry["value"]), real(null)),
+    gap = todouble(entry["transcript_gap_seconds"])
 | summarize delegations = countif(tostring(entry["event"]) == "test.delegation"),
     untranscribed = countif(tostring(entry["event"]) == "test.delegation"
         and tostring(entry["untranscribed"]) == "true"),
-    wait_p50 = percentile(wait, 50), wait_p90 = percentile(wait, 90)
+    wait_p50 = percentile(wait, 50), wait_p90 = percentile(wait, 90),
+    gap_p50 = percentile(gap, 50), gap_p90 = percentile(gap, 90)
 | extend untranscribed_share = todouble(untranscribed) / delegations
 ```
 
 If `untranscribed_share` is above 0.1, raise `CALLER_TRANSCRIPTION_WAIT_SECONDS` within 0–2 s, but only if some waits end between 0 and the configured value (the transcript caught up while waiting). On int none did, so a longer wait only delayed the work and int uses 0 s ([R15](../../specs/007-shared-conversation-history/research.md#p4-results-int-t086)).
+
+Since feature 715 a request counts as untranscribed only if the gap is above 1.5 seconds. Before, any gap counted, also the short silence before every handover, so don't compare shares from before and after that change. To check the limit, compare `gap_p90` with 1.5: complete requests should stay clearly below it. If agents still ask for the rest of complete requests, or miss that a caller was cut off, look at `transcript_gap_seconds` of those calls and change `TRANSCRIPT_GAP_SECONDS` in `services/conversation.py`.
 
 **The two text models (feature 605).** Which model answered, how long it took and how much of the
 instructions it reused:

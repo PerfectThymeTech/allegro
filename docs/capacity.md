@@ -37,7 +37,8 @@ one of a community, then perhaps a colleague), inside the existing
 work budget (20 s text, 30 s speech) and step limit (8). Each step's input is the shared history,
 so the input size per turn grows with the conversation until condensing (above 192 KiB, one
 extra bounded call of at most 2,048 output tokens) brings it below 128 KiB. A voice delegation
-may wait up to `CALLER_TRANSCRIPTION_WAIT_SECONDS` (0.5 s by default) for its transcript.
+whose transcript misses words may wait up to `CALLER_TRANSCRIPTION_WAIT_SECONDS` (0.5 s by
+default) for them; a complete one doesn't wait.
 
 | Measurement | Declared | Local load test | int measurement |
 |-------------|----------|-----------------|-----------------|

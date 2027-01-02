@@ -156,6 +156,9 @@ REMARK_HOLD_SECONDS = 8.0
 # An answer without a word of GPT-Live in this time was not spoken (feature 542). Longer than for a
 # remark: on int, first words of an answer came up to 2.35 s after it.
 ANSWER_START_SECONDS = 4.0
+# GPT-Live hands a request over after a short silence. Only if the caller's last transcribed word
+# ends longer than this before the handover are words missing (feature 715).
+TRANSCRIPT_GAP_SECONDS = 1.5
 # One work item failing within its own budget; the session and its slot stay usable.
 # Failures bounded to one work item: the session continues and the item's entries are kept. The
 # step limit is one of them, so a refused handover at the limit stays recorded (feature 007).
@@ -1145,16 +1148,33 @@ class ConversationExecutor:
             observer=self._model_request(goodbye, limit),
         )
 
+    def _transcript_gap(self, offset_ms: float) -> float | None:
+        """Seconds from the caller's last transcribed word to the handover, or None if the request
+        has no word yet."""
+        open_speech = self._open_speech
+        if not (
+            open_speech is not None and open_speech[0] == "caller" and open_speech[1] <= offset_ms
+        ) and not any((e.at_ms or 0.0) <= offset_ms for e in self._request_speech):
+            return None
+        return max(0.0, (offset_ms - self._caller_end_ms) / 1000)
+
+    def _words_missing(self, offset_ms: float) -> bool:
+        """Whether the caller said more before the handover than the transcript has so far."""
+        gap = self._transcript_gap(offset_ms)
+        if gap is None:
+            return self._caller_end_ms < offset_ms
+        return gap > TRANSCRIPT_GAP_SECONDS
+
     async def _await_transcript(self, item: WorkItem) -> None:
-        """Wait up to the transcription wait for the caller's transcript to reach the delegation
-        (FR-024), then record the speech up to it. If the transcript did not catch up, the
-        caller's last entry up to it is `partial`, also if a speaker change recorded it before."""
+        """Wait up to the transcription wait while words of the caller are missing (FR-024), then
+        record the speech up to the delegation. If they are still missing, the caller's last entry
+        up to it is `partial`, also if a speaker change recorded it before."""
         if item.offset_ms is None:
             return
         loop = asyncio.get_running_loop()
         started = loop.time()
         deadline = started + self.transcription_wait_seconds
-        while self._caller_end_ms < item.offset_ms:
+        while self._words_missing(item.offset_ms):
             remaining = min(deadline - loop.time(), item.receipt.work.remaining(self.utc_now()))
             if remaining <= 0:
                 item.untranscribed = True
@@ -1164,8 +1184,9 @@ class ConversationExecutor:
                 async with asyncio.timeout(remaining):
                     await self._caller_heard.wait()
             except TimeoutError:
-                item.untranscribed = self._caller_end_ms < item.offset_ms
+                item.untranscribed = self._words_missing(item.offset_ms)
                 break
+        item.transcript_gap_seconds = self._transcript_gap(item.offset_ms)
         if self._telemetry is not None:
             self._telemetry.event(
                 "test.latency",
@@ -2455,16 +2476,20 @@ class ConversationExecutor:
         """`test.delegation` when a voice delegation's work item ends (FR-019, R9)."""
         ready = self._delegation_ready.pop(item.receipt.task_id, False)
         handled = self._role(self.policy.active_agent_id)
+        fields: dict[str, str | bool | float] = {
+            "first_role": self._first_role or handled,
+            "handled_role": handled,
+            "handed_on": self._handed_on,
+            "untranscribed": item.untranscribed,
+        }
+        if item.transcript_gap_seconds is not None:
+            # The log refuses more than 600 seconds.
+            fields["transcript_gap_seconds"] = min(item.transcript_gap_seconds, 600.0)
         self._event(
             "test.delegation",
             "success" if ready else "failure",
             reason="ready" if ready else "invalid_input",
-            fields={
-                "first_role": self._first_role or handled,
-                "handled_role": handled,
-                "handed_on": self._handed_on,
-                "untranscribed": item.untranscribed,
-            },
+            fields=fields,
         )
 
     async def condense(
