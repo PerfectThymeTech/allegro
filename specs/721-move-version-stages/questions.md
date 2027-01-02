@@ -2,7 +2,7 @@
 feature: 721-move-version-stages
 gate: analyze
 round: 3
-status: open
+status: answered
 presentation_id: A721-2
 ---
 
@@ -99,3 +99,8 @@ None.
 
 None from this check. Q1 to Q5 are answered in [this comment](https://github.com/PerfectThymeTech/allegro/pull/773#issuecomment-8311412561), Q11 to Q15
 in [this one](https://github.com/PerfectThymeTech/allegro/pull/773#issuecomment-8312221750). Q6 to Q10 and Q19 are agent decisions in the [ledger](gates.md#history).
+
+## Answers
+
+Q16 to Q18: A, by @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/773#issuecomment-8312513669), which also approves the design
+with these corrections.

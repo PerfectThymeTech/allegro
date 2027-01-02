@@ -1,12 +1,12 @@
 ---
 feature: 721-move-version-stages
 issue: 721
-awaiting: human
-clarify: passed
+awaiting: agent
+clarify: pending
 clarify_rounds: 1
-plan: done
-tasks: done
-analyze: in-progress
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 3
 accepted_risks: 0
 approval: pending
@@ -65,3 +65,5 @@ as a person's answer or approval.
 - 2027-01-02 — analyze pass 3 on d818c45c, by two separate agents and me: nothing CRITICAL, four HIGH findings. Spec and plan disagree about two runs for one target (K1), a stage without stored drafts has no stated outcome (K2), switching on misses the reviewed fingerprint (K3), and the contract wants a file also for the export (K4). One MEDIUM finding is fixed as Q19
 - 2027-01-02 — approval not recorded: marvinbuss approved in https://github.com/PerfectThymeTech/allegro/pull/773#issuecomment-8312221750 on the condition that the fresh check finds nothing above MEDIUM, and it found four HIGH ones
 - 2027-01-02 — analyze pass 3: 4 finding(s) posted as questions, grouped into Q16 to Q18
+- 2027-01-02 — analyze round 3: Q16 to Q18 answered with the recommended option A by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/773#issuecomment-8312513669. The comment also approves the spec, the plan and the tasks with these corrections, and decides in advance that HIGH points which only correct a gap or a contradiction between the documents take the recommended option. I ask again only if a point changes the scope, who may do what, which data is stored or shown, or the limit of lines
+- 2027-01-02 — scope comparison: issue, main and rules are unchanged, and the answers add no new impact. Q17 restricts where the access can be switched on. The spec changed, so the design gates were opened again

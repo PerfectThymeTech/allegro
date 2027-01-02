@@ -118,7 +118,9 @@ the console and the conversation service.
 ### Edge Cases
 
 - The version doesn't exist in the source: the run fails and says so.
-- Two runs for the same target: they run one after the other, never at once.
+- Two runs for the same target: checks may run at the same time. Publishes run one after
+  the other, in the order they came, and none is dropped (Q16). If live changed in the
+  meantime, the later one publishes nothing.
 - An editor has a draft in the target: it stays as it is.
 - The source or the target can't be reached, or answers too late: the run fails
   with a sentence that names the stage.
@@ -173,6 +175,13 @@ The answers Q11 to Q15 and the approval are in [this comment](https://github.com
 - Q: How many new lines may the product code have? → A: 580 instead of 500, as room for the
   findings of the reviews, not for the other option of Q2 (SC-007).
 
+The answers Q16 to Q18 and the approval are in [this comment](https://github.com/PerfectThymeTech/allegro/pull/773#issuecomment-8312513669).
+
+- Q: May checks for the same target run at the same time? → A: Yes, only the publishes wait for
+  each other (Q16).
+- Q: What if the access is on, but Console v2 or its stored drafts are off? → A: The console
+  doesn't start, and Terraform refuses it before that (Q17, FR-013).
+
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
@@ -221,7 +230,8 @@ The answers Q11 to Q15 and the approval are in [this comment](https://github.com
   branch of this repository, and the second one only in the GitHub environment of its
   stage. The server checks the access for each call (Q4).
 - **FR-013 Off by default**: A stage accepts the workflow only after it is switched on
-  there. A wrong value of the setting stops the start of the console (Q11). An independent agent reviews the design of the accesses before the
+  there. A wrong value of the setting stops the start of the console (Q11), and so does the
+  access without Console v2 or its stored drafts (Q17). An independent agent reviews the design of the accesses before the
   implementation is approved and the built code before a stage is switched on in `int`
   (Q12). This feature switches nothing on.
 - **FR-014 Setup**: The identity script and Terraform set up the access. Running them

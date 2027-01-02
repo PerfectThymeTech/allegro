@@ -48,6 +48,8 @@ Diagram index: `docs/runbooks/move-version.md`, in the section *How it works*. `
    at most 30 minutes old. `MoveAccess` takes the place of a session for one request.
    A wrong value stops the start of the console, as with its other switches. Terraform refuses
    it before that, and a revision that doesn't start gets no calls, so the running one stays.
+   The same holds if the setting is there without Console v2 or its stored drafts, because the
+   publish needs them (Q17). The setting is part of the reviewed fingerprint.
 3. **The service** (`services/version_move.py`). It calls `DraftService` with this access and
    the address of the run. `check` stores only its audit record. `publish` checks again, refuses
    another result or live version, imports into the draft of the publish access and publishes
@@ -56,8 +58,8 @@ Diagram index: `docs/runbooks/move-version.md`, in the section *How it works*. `
    before the approval, and the sentence says that an editor publishes in the console.
 5. **The workflow and its client** (`move-version.yml`, `move_version.py`). The job *check* has
    no environment, so that the summary can be read before the approval. Only version, result
-   digest and live version go to the job *publish*. Runs for one target wait for each other at
-   the publish. The addresses of
+   digest and live version go to the job *publish*. Only the publishes for one target wait for
+   each other, in their order, and none is dropped (Q16). The addresses of
    the stages stand in the workflow file, so that a change needs a review. The client follows
    no redirect and prints only names, as text.
 6. **The origin** (`models/configuration.py`, `pages/releases.py`). The origin of #720 gets the
@@ -110,8 +112,8 @@ The generated `code/contracts/configuration.schema.json` gets about 14 lines and
 counted, because nobody writes them.
 
 #720 grew from 611 planned to 954 real lines. So each task
-counts again. The maintainer raised the limit to 580, as room for the findings of the reviews. If
-the code would pass 580, work stops and the maintainer decides. What could
+counts again. The maintainer raised the limit to 580, as room for the findings of the reviews. The corrections of Q17
+add about 15, so about 515 are expected. If the code would pass 580, work stops and the maintainer decides. What could
 be left out then, each with a change of the spec:
 
 1. The link to the run on **Releases** (about 7 lines; the audit still has it).
@@ -121,11 +123,11 @@ be left out then, each with a change of the spec:
 
 Impact: For the first time a sign-in from outside can change what callers hear. It can publish only content that passes the checks of an editor's publish, and every publish is a new version that can be undone with the same workflow. Names of agents, tools and voices, and the kind of each change, become public with each run (answer Q1). Conversations, recordings, rights, drafts of people, Azure resources and the conversation service are out of reach. What each access can do, and what the review found, is in [research](research.md#independent-review-of-the-two-accesses).
 
-Rollout: The merge switches nothing on, in `int` or elsewhere. `int.tfvars.json` stays as it is, so there are no identities, roles or routes, and the workflow answers that the stage isn't set up. Later an administrator follows the runbook once for each stage: set `version_move` in a pull request and apply it, run the identity script, protect the GitHub environment, add the addresses of the stage to the workflow in a reviewed pull request, then run **check only**. CI moves a version between two local consoles before the merge.
+Rollout: The merge switches nothing on, in `int` or elsewhere. `int.tfvars.json` stays as it is, so there are no identities, roles or routes, and the workflow answers that the stage isn't set up. Later an administrator follows the runbook once for each stage: set `version_move` and the new reviewed fingerprint in one pull request and apply it, run the identity script, protect the GitHub environment, add the addresses of the stage to the workflow in a reviewed pull request, then run **check only**. CI moves a version between two local consoles before the merge.
 
 Success and failure checks: The quickstart lists them by user story. Above all: without the publish access nothing is published; a changed live version, file or result publishes nothing; each access is refused on all other routes; no output has a text of the version; without the setting the console, the Terraform plan and the reviewed fingerprint are the same as before.
 
-Recovery: To undo a move, start the workflow with the same stage as source and target and the earlier version. To stop new runs, disable the workflow in GitHub. To close the routes, remove `version_move` and apply, which starts a new revision of the console; this also refuses tokens that are already out. Removing only the role assignments leaves such a token valid for up to 30 minutes. An older console can't read a version with the field `run`. Before going back to older images, an editor publishes live once more in the console without an import (tested in T003), as for [release notes](../../docs/runbooks/configuration-updates.md). If a run ends without an answer, its last check says whether the version is live, and starting it again publishes nothing twice.
+Recovery: To undo a move, start the workflow with the same stage as source and target and the earlier version. To stop new runs, disable the workflow in GitHub. To close the routes, remove `version_move`, restore the earlier reviewed fingerprint in the same pull request and apply, which starts a new revision of the console; this also refuses tokens that are already out. Removing only the role assignments leaves such a token valid for up to 30 minutes. An older console can't read a version with the field `run`. Going back to the older console also needs `version_move` removed. Before going back to older images, an editor publishes live once more in the console without an import (tested in T003), as for [release notes](../../docs/runbooks/configuration-updates.md). If a run ends without an answer, its last check says whether the version is live, and starting it again publishes nothing twice.
 
 Checks: pytest unit, contract and integration tests for access, routes, service, client and origin; one integration test that runs the client between two local consoles; a test of the workflow file; `terraform test` and Pester for the setup; Ruff, mypy and the other checks of `ci.py check`; `verify_docs.py`; CI. See [quickstart](quickstart.md).
 

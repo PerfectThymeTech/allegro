@@ -1,6 +1,6 @@
 # Contract: the three routes and the workflow — #721
 
-Compatibility: additive. The routes are new and exist only in a stage where `version_move` is set. The file of #720 keeps its format. The published version has one new optional field, `origin.run`, which is left out when nobody moved it with the workflow. A console from before this feature can't read a version that has this field (see *Recovery* in the [plan](../plan.md#impact-rollout-and-recovery)).
+Compatibility: additive. The routes are new and exist only in a stage where `version_move` is set. That needs Console v2 and its stored drafts: without them Terraform refuses the setting, and the console doesn't start with it. The file of #720 keeps its format. The published version has one new optional field, `origin.run`, which is left out when nobody moved it with the workflow. A console from before this feature can't read a version that has this field (see *Recovery* in the [plan](../plan.md#impact-rollout-and-recovery)).
 
 ## Access
 
@@ -29,7 +29,7 @@ and claims['job_workflow_ref'] eq '<repository>/.github/workflows/move-version.y
 
 `POST /v1/move/export`, `/v1/move/check` and `/v1/move/publish`, each with a JSON body and the
 size limit of an import. The three share one body: an unknown field is refused, and a known
-field that a route doesn't use is ignored. Without `file` a request gets 422, and a publish
+field that a route doesn't use is ignored. A check or publish without `file` gets 422, and a publish
 without `result` or `liveEtag` gets 409. Answers are never cached.
 
 | Route | Request | Answer |

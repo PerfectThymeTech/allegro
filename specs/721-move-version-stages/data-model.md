@@ -36,5 +36,5 @@ the publish has the run in the origin of its version. No record has content, nam
 | Setting | Meaning |
 | --- | --- |
 | Terraform `app_environment.version_move` (optional) | `repository` and `subject` (the subject with the IDs of owner and repository, as in [platform security](../../docs/runbooks/platform-security.md)). Left out means off |
-| `CALLER_VERSION_MOVE` of the console | The repository. Left out means off, and the reviewed fingerprint stays the same |
+| `CALLER_VERSION_MOVE` of the console | The repository. Left out means off, and the reviewed fingerprint stays the same. Setting or removing it needs a new one. Needs Console v2 and its stored drafts |
 | `MOVE_STAGES` in the workflow file | See the [contract](contracts/move-version.md#workflow) |
