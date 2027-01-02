@@ -633,7 +633,8 @@ const createLabEngine = (events, authorized = null) =>
         // The same version goes on, whatever is chosen on the page by now.
         if (switched)
             this.continues = {id: conversationId, revision: this.revision === ":draft" ?
-                this.revision : this.snapshot.revisionId};
+                this.revision : this.snapshot.revisionId, at: {conversationId,
+                agentId: this.snapshot.agentId, communityId: this.snapshot.communityId}};
         else if (this.snapshot.sessionId) this.continues = null;
         // A stop acknowledgment after device loss or expiry confirms cleanup,
         // not success. Keep the initiating failure visible.

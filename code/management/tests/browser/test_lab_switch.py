@@ -20,6 +20,7 @@ COPY = "text-copy-of-the-call"
 LINE = "Switched to text, same conversation"
 FAILED = "The switch to text failed, and the call goes on."
 AGAIN = "Text didn't start. Choose Switch to text to try again."
+NAMES = {"agent-routing": "Switchboard", "agent-alpha": "Parcels"}
 # A microphone without a device, and the tickets that the page asks for.
 PAGE = """() => {
     window.tickets = [];
@@ -163,8 +164,11 @@ class Lab:
 
 @pytest.fixture(scope="module")
 def switch_host(editor_host_factory):
+    graph = configuration_graph_document()
+    for agent in graph["agents"]:
+        agent["name"] = NAMES.get(agent["agentId"], agent["name"])
     with editor_host_factory(
-        graph=configuration_graph_document(),
+        graph=graph,
         identities=("lab-switch",),
         mode="local",
         shell_v2=DISPLAY,
@@ -346,6 +350,43 @@ def test_the_button_tries_again_with_the_same_conversation(open_lab, reason):
     tickets = lab.tickets(3 if reason == "busy" else 2)
     assert {ticket["conversationId"] for ticket in tickets[1:]} == {COPY}
     expect(lab.hint).to_have_text("")
+    lab.goes_on()
+
+
+def test_the_agent_of_the_call_answers_under_its_own_name(open_lab):
+    """The start of text names the first agent, and the runtime doesn't name the one that stays."""
+    lab = open_lab()
+    call = lab.call()
+    label = lab.page.locator("#test-agent-label")
+    expect(label).to_have_text("Switchboard")
+    call.send("agent.changed", agentId="agent-alpha", communityId="community-alpha")
+    expect(label).to_have_text("Parcels")
+    lab.press().end(conversationId=COPY)
+    lab.goes_on()
+    expect(label).to_have_text("Parcels")
+    answer = lab.thread.locator("article[data-turn=assistant]").last
+    expect(answer).to_contain_text("Tomorrow.")
+    expect(answer.locator("header")).to_contain_text("Parcels")
+
+
+def test_a_call_that_is_not_closed_yet_says_so_and_the_next_message_goes_through(open_lab):
+    lab = open_lab()
+    lab.call()
+    lab.press().end(conversationId=COPY)
+    expect(lab.text).to_be_editable()
+    lab.text.fill("Hello?")
+    lab.text.press("Enter")
+    expect(lab.thread).to_contain_text("Hello?")
+    lab.runtimes[-1].send(
+        "error",
+        code="capacity_unavailable",
+        reason="manager_busy",
+        cleanupStatus="active",
+        correlationId="one",
+    )
+    expect(lab.error).to_have_text(
+        "The call isn't closed yet. Send your message again in a moment."
+    )
     lab.goes_on()
 
 

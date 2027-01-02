@@ -230,10 +230,12 @@ CONTROL_CODE = r"""
             // the id with its first turn.
             if (this.events.voice && this.mode === "speech")
                 this.snapshot.conversationId = value.sessionId;
-            else if (this.continues) this.snapshot.conversationId = this.continues.id;
+            // The agent of the call goes on, and the runtime names it only when it changes.
+            else if (this.continues) Object.assign(this.snapshot, this.continues.at);
             this.budget.reset(value.generation); this.report("ready", null, "active");
             this.write("revision", "R" + value.revisionNumber + " / " + value.revisionId);
-            this.write("agent", value.agentId); this.write("community", "Global");
+            this.write("agent", this.snapshot.agentId);
+            this.write("community", this.snapshot.communityId || "Global");
             if (this.node) {
                 this.clearWorklet();
                 this.grant(); this.write("capture", "Active");
@@ -314,7 +316,8 @@ CONTROL_CODE = r"""
                 this.pending.delete(this.pending.keys().next().value);
                 this.write("error", this.continues && value.reason === "conversation_not_found" ?
                     "Text can't go on: the draft has changed, or the conversation was deleted." :
-                    value.reason === "manager_busy" ?
+                    value.reason === "manager_busy" ? this.continues ?
+                    "The call isn't closed yet. Send your message again in a moment." :
                     "Another test is active or an earlier test is still being cleaned up" :
                     value.code === "capacity_unavailable" ? "Work busy" : "Work unavailable");
                 return;
