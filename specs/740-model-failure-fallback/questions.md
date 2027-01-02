@@ -2,7 +2,7 @@
 feature: 740-model-failure-fallback
 gate: analyze
 round: 2
-status: open
+status: answered
 presentation_id: P757A1
 ---
 
@@ -30,6 +30,11 @@ the [spec](spec.md#clarifications). Presentation:
 ```json
 {"revision": "commit:f0e9107a20d0679c47875efb1b71a431d60a9fc9", "pass": 2, "finding_ids": ["F1"]}
 ```
+
+## Answer
+
+[@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8307558161): Q20: A. Both parts move to PerfectThymeTech/allegro#763. The limit is now 600 new
+lines of product code.
 
 ## Ready
 

@@ -1,7 +1,7 @@
 ---
 feature: 740-model-failure-fallback
 issue: 740
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -64,3 +64,11 @@ as a person's answer or approval.
 - 2027-01-02 — plan checked against the changed spec; only the target of the notice changed
 - 2027-01-02 — tasks checked against the changed spec; T004 and T007 are more exact
 - 2027-01-02 — analyze pass 2: 1 finding(s) posted as questions
+- 2027-01-02 — scope compared on resume: the answer to Q20 moves the notice on Overview and the pretended failures to issue 763, and the limit is 600 new lines; the evidence track stays standard
+- 2027-01-02 — Q20 answered by marvinbuss with A, for presentation P757A1: https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8307558161
+- 2027-01-02 — agent decisions Q15, Q21, Q22 and Q23 confirmed by marvinbuss in the same comment; Q23 now belongs to issue 763
+- 2027-01-02 — agent decision (visual): Test Lab shows the new sentence where it already says why a test ended — no new element is needed; this replaces the earlier visual decision, whose notice and list moved to issue 763
+- 2027-01-02 — the spec changed by the answer to Q20, so clarify and all later gates are open again
+- 2027-01-02 — clarify scan of the smaller scope: nothing left to ask; two statements corrected from the code, the cleanup status in the contract and what a screen reader hears at the end of a test, and a browser test added to T004
+- 2027-01-02 — plan created or updated
+- 2027-01-02 — tasks updated: T001 to T006 stay, T007 and T008 moved to issue 763

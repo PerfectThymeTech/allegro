@@ -27,14 +27,6 @@ Integrity: One write settles the failed attempt as unconfirmed and records the n
 
 Transition: No migration. The new version reads every stored call and record. The version before reads a call with three attempts, but not a record with the new reason: its list of conversations then shows an error until the record expires. So a rollback keeps the one new value in `records.py`, in the records contract and in the management's `record_client.py`.
 
-## Signed permit of a test
-
-### StartPermit (`code/backend/src/caller_runtime/domain/conversation.py`)
-
-| Field | Rule |
-| --- | --- |
-| `StartPermit.pretend` | optional, never null. One of `voice_refused`, `text_fails`, `text_slow`, `models_broken`, `nothing_works`. Not allowed with `origin`, which marks a call from outside. `voice_refused` isn't allowed for a text conversation |
-
 ## In memory
 
 ### ModelHealth (`code/backend/src/caller_runtime/services/model_health.py`)
@@ -48,8 +40,7 @@ One count for each of the four models: main text, fast text, voice, other voice.
 | The 60 seconds are over | The next conversation tries the model first; the others avoid it for another 60 seconds or until it works |
 | Failure of a broken model | The 60 seconds start again, without a new alarm |
 
-The notice needs the time of the first and the last failure. It ends one hour after the last one. A
-restart forgets everything.
+A restart forgets everything.
 
 ### Requests without an answer
 

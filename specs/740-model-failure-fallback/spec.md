@@ -13,15 +13,15 @@ an orderly way with a reason of its own, "service not available".
 ```sdd-scope
 {
   "repair": false,
-  "expected": "When a voice or text model fails, the conversation goes on with the other model. If nothing works, it ends in an orderly way with the reason that the service is not available. Operators see it in the log, an alarm and on Overview, and testers can pretend each failure.",
+  "expected": "When a voice or text model fails, the conversation goes on with the other model. If nothing works, it ends in an orderly way with the reason that the service is not available. New conversations avoid a broken model. Operators see it in the log and get an alarm.",
   "source": null,
   "impact": {
-    "internalOnly": {"value": "no", "fact": "Callers get an answer or an orderly end instead of an error, testers get a new choice in Test Lab, and operators get a notice and an alarm."},
+    "internalOnly": {"value": "no", "fact": "Callers get an answer or an orderly end instead of an error, and operators get an alarm."},
     "intentChanged": {"value": "yes", "fact": "Feature 696 rules out another voice model, and feature 605 rules out a second text model after a failure. This feature changes these rules."},
-    "interaction": {"value": "yes", "fact": "Test Lab gets a choice for a pretended failure, and Overview gets a notice."},
-    "interface": {"value": "yes", "fact": "The end of a call gets a new reason, the start of a test can name a pretended failure, and the service status and the log say which model is replaced."},
+    "interaction": {"value": "yes", "fact": "Test Lab shows a new sentence when a conversation ended because no model was available."},
+    "interface": {"value": "yes", "fact": "The end of a conversation gets a new reason, and the log says which model is replaced."},
     "data": {"value": "yes", "fact": "The stored state of a running call can hold a third voice start, and the stored end of a conversation can have the new reason."},
-    "access": {"value": "no", "fact": "Sign-in and roles stay. Only people who may start a test today can pretend a failure."},
+    "access": {"value": "no", "fact": "Sign-in and roles stay."},
     "security": {"value": "no", "fact": "The other models are in the same account and are reached with the same identity and the same checks."},
     "privacy": {"value": "no", "fact": "What was said goes again only to models of the same environment that already process it. The log gets fixed codes and no words of the call."},
     "breaking": {"value": "no", "fact": "Existing messages and records keep their form. An environment with one model of a kind keeps working."},
@@ -31,7 +31,7 @@ an orderly way with a reason of its own, "service not available".
 }
 ```
 
-Acceptance scenarios: User Story 1 covers the voice model, User Story 2 the text model, User Story 3 the orderly end, and User Story 4 the switch to the other model after many failures, the notices and Test Lab.
+Acceptance scenarios: User Story 1 covers the voice model, User Story 2 the text model, User Story 3 the orderly end, and User Story 4 the switch to the other model after many failures, the log and the alarm.
 
 **Feature Branch**: `copilot/feature-conversation-falls-back-to-other-models` | **Created**: 2027-01-02 | **Status**: Clarified
 
@@ -58,6 +58,9 @@ Acceptance scenarios: User Story 1 covers the voice model, User Story 2 the text
 - The recorded sentence is left out **on purpose**. allegro becomes a part of a contact center that
   exists already (PerfectThymeTech/allegro#730). Its platform gets the call back with the reason and
   speaks to the caller itself.
+- The notice on **Overview** and the pretended failures in Test Lab are PerfectThymeTech/allegro#763, so
+  that this change stays small. Their design is in
+  [the documents before the split](https://github.com/PerfectThymeTech/allegro/tree/05f82ee5cecb3b18e6c7e169328571feec864924/specs/740-model-failure-fallback).
 
 ## Clarifications
 
@@ -75,14 +78,15 @@ Acceptance scenarios: User Story 1 covers the voice model, User Story 2 the text
 - Q: Should a conversation only end if both text models fail for two requests in a row? → A: Yes. If they already fail when a call starts, it ends at once (Q10, [answer](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8306667040))
 - Q: When does a model count as broken? → A: After three failures in a row within one minute; a success starts the count again (Q11, [answer](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8306667040))
 - Q: In which languages should the last sentence be recorded? → A: No recording. The platform of the contact center speaks to the caller, and in Test Lab one sentence on the page is enough (Q12, [answer](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8306667040))
-- Q: Should a pretended failure only affect the test that it was chosen for? → A: Yes. It is marked in the log, doesn't count and raises no alarm (Q13, [answer](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8306667040))
-- Q: When do the alarm and the notice come? → A: When a model counts as broken or a conversation ended for this reason. The notice stays until one hour after the last such event and is for everyone who can open Overview (Q14, [answer](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8306667040))
-- Q: What happens to a call whose voice connection breaks, until #758? → A: It ends in the same orderly way with the reason "service not available", because no voice is left and the platform can then act (agent decision Q15)
+- Q: Should a pretended failure only affect the test that it was chosen for? → A: Yes. It is marked in the log, doesn't count and raises no alarm. Now for #763 (Q13, [answer](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8306667040))
+- Q: When do the alarm and the notice come? → A: When a model counts as broken or a conversation ended for this reason. The notice stays until one hour after the last such event and is for everyone who can open Overview; it is #763 now (Q14, [answer](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8306667040))
+- Q: What happens to a call whose voice connection breaks, until #758? → A: It ends in the same orderly way with the reason "service not available", because no voice is left and the platform can then act (agent decision Q15, [confirmed](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8307558161))
 - Q: What counts as one failure of a model? → A: One start of a call that the voice model didn't manage, or one request that a text model didn't answer or not within its limit. A break during a call, a caller who interrupts and a fault of the store don't count (agent decision Q16)
 - Q: Is a broken model left out completely? → A: No, it only loses the first place. It is still tried last, so a conversation never ends while one model might work (agent decision Q17)
 - Q: Does a running conversation change its first text model? → A: A call keeps the one it started with, and its start already picks the one that passed the check. In a text conversation each message picks anew, because each is a start of its own (agent decision Q18)
 - Q: Does a call that ends because of the text models get a spoken goodbye? → A: No. Nothing could write it, and the platform speaks to the caller (agent decision Q19)
-- Q: Which existing tests may change? → A: Also those that expect an error at an end without a model, or a failed request that stays open. Both rules follow from FR-007, FR-010 and FR-011 and are now listed under *Earlier rules that this feature changes* (agent decision Q21)
+- Q: Which existing tests may change? → A: Also those that expect an error at an end without a model, or a failed request that stays open. Both rules follow from FR-007, FR-010 and FR-011 and are now listed under *Earlier rules that this feature changes* (agent decision Q21, [confirmed](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8307558161))
+- Q: The whole feature needs 843 new lines instead of about 500. Should the notice and the pretended failures move to an issue of their own? → A: Yes, both move to #763, with everything that only they need. The limit for the rest is 600 new lines of product code (Q20, [answer](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8307558161))
 
 ## User Scenarios & Testing
 
@@ -154,15 +158,14 @@ reason, so that my platform speaks to the caller and sends the call elsewhere.
 6. **Given** such an end, **When** the next call starts, **Then** nothing of the ended one
    occupies a place.
 
-### User Story 4 - Operators see it, and testers can try it (Priority: P2)
+### User Story 4 - New calls avoid a broken model (Priority: P2)
 
-As an operator, I want new calls to avoid a broken model and to be told about it. As a tester, I
-want to cause every failure on purpose.
+As an operator, I want new calls to avoid a broken model and to be told about it, so that callers
+don't wait for it and I can act.
 
 **Why this priority**: Calls already go on without it, but slower and unnoticed.
 
-**Independent Test**: Choose each pretended failure in Test Lab and start a test. Let a model fail
-often, and look at the next call, the log, the alarm and Overview.
+**Independent Test**: Let a model fail three times, and look at the next call, the log and the alarm.
 
 **Acceptance Scenarios**:
 
@@ -173,10 +176,7 @@ often, and look at the next call, the log, the alarm and Overview.
 3. **Given** a conversation that went on with another model, or ended because none worked, **When**
    an operator reads the log, **Then** it says what failed and what replaced it.
 4. **Given** a broken model or a conversation that ended for this reason, **When** this happens,
-   **Then** an alarm is raised, and Overview shows a notice until one hour after the last event. It
-   says since when, and whether the model works again.
-5. **Given** Test Lab, **When** a tester chooses a pretended failure and starts a test, **Then**
-   this test behaves as if the failure were real, and no other conversation does.
+   **Then** an alarm is raised.
 
 ### Edge Cases
 
@@ -192,7 +192,7 @@ often, and look at the next call, the log, the alarm and Overview.
 - The shortening of a long conversation fails: it stays as today, because it needs the main model.
 - A tool or the store of the conversations fails, not a model: nothing in this feature applies.
 - The environment is restarted: the knowledge about broken models is lost, and the first calls
-  find out again. The notice disappears.
+  find out again.
 
 ## Requirements
 
@@ -232,24 +232,20 @@ often, and look at the next call, the log, the alarm and Overview.
   the other model first. After one minute, one conversation MUST try the first model again. Each
   model MUST be counted on its own, and a success MUST start its count again.
 
-**Operators and testers**
+**Operators**
 
 - **FR-013**: The log MUST have an entry for every change of a model, every model
   that counts as broken and every end for this reason, with fixed codes and without words of the call or text of the
   service. The runbook MUST explain them.
-- **FR-014**: An alarm MUST be raised and Overview MUST show a notice when a model counts as broken or
-  a conversation ends for this reason. The notice MUST stay until one hour after the last such event,
-  say since when and whether the model works again, and be visible to everyone who can open Overview.
-- **FR-015**: Test Lab MUST offer a pretended failure for each case: the voice model refuses the
-  start, the main text model fails, the main text model is too slow, the main models count as
-  broken, and nothing works. It MUST only affect this test, be recognizable in the log, not count as a
-  failure and raise no alarm. It MUST NOT be possible outside a test.
+- **FR-014**: An alarm MUST be raised when a model counts as broken or a conversation ends for this
+  reason. The notice on **Overview** moved to PerfectThymeTech/allegro#763.
+- **FR-015**: moved to PerfectThymeTech/allegro#763.
 - **FR-016**: The other voice model of an environment MUST be named in its configuration. An
   environment without one MUST keep working as today, apart from the reason of its end.
 
 ### Visual and reading order
 
-Visual decision: Overview shows the notice as the first entry of the existing card for things that need attention, with the model, what replaces it and since when. Test Lab shows one list "Pretend a failure" with the other choices before the start, set to "None", and a line in the running test names the chosen failure. Reading order: the choice of the version, the voice, then the pretended failure, then Start.
+Visual decision: Test Lab shows the sentence "The conversation ended because no model was available." as a row of the conversation, where it already says why a test ended. There is no other new element, and the reading order stays.
 
 Diagram decision: required
 
@@ -258,7 +254,6 @@ Diagram decision: required
 - **Other model**: the second voice or text model of the same environment.
 - **Broken model**: a model that new calls avoid for a minute after many failures.
 - **Service not available**: the reason of an end because no model worked.
-- **Pretended failure**: a choice for one test that makes a model look broken for this test only.
 
 ## Success Criteria
 
@@ -273,7 +268,7 @@ Diagram decision: required
   "service not available", and no other one has it.
 - **SC-004**: In automated tests, a new call tries the other model first until the minute of the
   broken one is over.
-- **SC-005**: A tester can cause every case of FR-015 in `int` without changing the environment.
+- **SC-005**: moved to PerfectThymeTech/allegro#763.
 - **SC-006**: Every existing test of starts, answers and ends passes unchanged, except those that
   state a rule named under *Earlier rules that this feature changes*.
 
@@ -290,6 +285,7 @@ Diagram decision: required
   (PerfectThymeTech/allegro#758).
 - A recorded or spoken last sentence, on purpose: the platform of the contact center speaks to the
   caller (PerfectThymeTech/allegro#730).
+- The notice on **Overview** and the pretended failures in Test Lab (PerfectThymeTech/allegro#763).
 - A second region (PerfectThymeTech/allegro#732) and a failing database.
 - A connector that sends the call elsewhere.
 - A third model of a kind.

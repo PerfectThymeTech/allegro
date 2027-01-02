@@ -3,7 +3,8 @@
 ## The trial
 
 The whole feature was written once outside the branch, to count its lines and to find what the design
-misses. Nothing of it is in the branch.
+misses. It included the two parts that are PerfectThymeTech/allegro#763 now. Its code wasn't kept:
+only the counts and results are in these documents.
 
 - **Lines**: 843 new ones, 921 as GitHub counts them, with the new version of the records contract,
   which the trial had missed. The [plan](plan.md#size) has each file.
@@ -12,8 +13,6 @@ misses. Nothing of it is in the branch.
   of a call after two requests.
 - **Backend unit tests**: 1,914 of 1,915 pass. The other one expects that a failed request stays
   open, which this feature changes.
-- **A mistake in the trial**: the button of the notice led to a page that doesn't exist. The plan now names
-  the card "Service health" on Overview.
 - **Not shown**: the integration, contract and management tests didn't run to their end. There are
   failures among them, and not all are examined. Terraform wasn't formatted or validated, no browser
   test ran, and nothing was tried in `int`.
@@ -61,12 +60,13 @@ refused without asking the model, because the failed request still counts as ope
   in which things already fail.
 - **Alternatives considered**: The store; the metrics of Azure, which arrive minutes later.
 
-### How a failure is pretended
+### One function for the greeting and the goodbye
 
-- **Decision**: A field of the signed permit, and the adapters fail before they send anything.
-- **Rationale**: It can't reach another conversation, and a platform can't set it.
-- **Alternatives considered**: A setting of the environment: it would hit everyone. A broken deployment
-  in `int`: it needs a change of the environment for each test.
+- **Decision**: Both use one shared function that sends the request, counts its use and checks the text.
+- **Rationale**: Their code differs only in the input and the effort. Without it, the takeover would be
+  written twice.
+- **Alternatives considered**: Also the shortening of a long conversation: it keeps the main model and
+  has no limit for its text, so the function would need two exceptions.
 
 ### Stack
 
