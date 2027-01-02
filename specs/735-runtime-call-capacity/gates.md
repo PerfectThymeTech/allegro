@@ -1,9 +1,9 @@
 ---
 feature: 735-runtime-call-capacity
 issue: 735
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,5 @@ as a person's answer or approval.
 
 - 2027-01-02 — agent decision (visual): one table with a row for each number of calls and one sentence below it; no diagram, because the result is only numbers
 - 2027-01-02 — clarify round 1: 4 question(s) posted
+- 2027-01-02 — scope recheck on resume: issue 735 is unchanged, the branch holds only the feature artifacts, and the answers keep the recorded impacts; nothing was approved before
+- 2027-01-02 — clarify round 1: 4 answered, 0 deferred

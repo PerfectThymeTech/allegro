@@ -2,7 +2,7 @@
 feature: 735-runtime-call-capacity
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P735C1
 ---
 
@@ -101,3 +101,12 @@ Depends on: none. Covers: FR-009 in the [spec](spec.md).
 ```json
 {"gate": "clarify", "revision": "commit:bb07aea23d98d8203150a3fd3e390edd3726a897", "presentation_id": "P735C1", "ready_ids": ["Q1", "Q2", "Q3", "Q4"], "prior_ids": []}
 ```
+
+## Settled
+
+@marvinbuss [answered](https://github.com/PerfectThymeTech/allegro/pull/753#issuecomment-8305674657) all four on 2027-01-02, for this presentation:
+
+- Q1: read 20, write 30 ms, with the spread of `int` (140 ms for one write in a hundred). Covers: FR-006.
+- Q2: A. Covers: FR-007.
+- Q3: A. Covers: FR-008.
+- Q4: A. Covers: FR-009.

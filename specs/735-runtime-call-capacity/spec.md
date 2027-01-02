@@ -41,6 +41,28 @@ Visual decision: One table with a row for each number of calls. It reads from le
 
 Diagram decision: not required
 
+## Clarifications
+
+### Session 2027-01-02
+
+@marvinbuss gave these [answers](https://github.com/PerfectThymeTech/allegro/pull/753#issuecomment-8305674657) to round 1 (`P735C1`):
+
+- Q1: How fast should the stand-in for the database answer? → A: 20 ms for a read and 30 ms for a write, with the spread of `int`: about 140 ms for one write in a hundred. The times of the writes are measured, the time of the read is only a note. (FR-006)
+- Q2: Should the runtime get only half a processor and 1 GB during the measurement? → A: Yes. Where a computer can't limit them, the command says so and measures without the limits. (FR-007)
+- Q3: Which limits must a step keep to count as carried? → A: No call is refused or ends too early, 99 % of the pieces of sound are at most 0.1 seconds late, and the runtime adds at most 0.5 seconds to 90 % of the answers. (FR-008)
+- Q4: Should the command itself compare a run with an earlier one? → A: Yes. It saves each result in a file, shows the old value next to the new one and warns when the computers differ. It never fails because of a difference. (FR-009)
+
+The same comment confirms the assumptions below. It also limits the size: about 30 new lines of product code, and about 600 lines for the command, or a list of what could be left out (SC-006).
+
+Measured in `int` from 30 December to 2 January, from the same comment:
+
+| What | Half | 90 % | 99 % | Number |
+| --- | --- | --- | --- | --- |
+| Text history (`history.store`) | 27 ms | 36 ms | 137 ms | 243 |
+| Conversation record (`conversation_record.write`) | 51 ms | 61 ms | 143 ms | 3,170 |
+
+The second line fits the answer: changing a record is one read and one write, so 20 and 30 ms.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See how many calls one copy carries (Priority: P1)
@@ -56,7 +78,9 @@ A maintainer runs one command on a computer without access to Azure. After about
 1. **Given** a prepared computer without Azure credentials, **When** a maintainer runs the command, **Then** it starts the real runtime with stand-ins for the voice model, the text model and the database, and holds 5, 20, 50 and 100 voice calls for two minutes each.
 2. **Given** a step, **When** it runs, **Then** every call has sound in both directions, sends one request to the agents every ten seconds and has one handover.
 3. **Given** a step has ended, **When** the maintainer reads its row, **Then** it shows every value of FR-004.
-4. **Given** some calls are refused or end too early, **When** the step ends, **Then** the row counts them by reason, and the next step still runs.
+4. **Given** the run has ended, **When** the maintainer reads the last sentence, **Then** it says how many calls one copy carries by the limits of FR-008, and what broke first.
+5. **Given** a computer that can't limit processor and memory, **When** the command runs, **Then** the result says that it was measured without the limits.
+6. **Given** some calls are refused or end too early, **When** the step ends, **Then** the row counts them by reason, and the next step still runs.
 
 ### User Story 2 - Notice that it got worse (Priority: P2)
 
@@ -68,8 +92,8 @@ A maintainer changes the runtime, runs the command again on the same computer an
 
 **Acceptance Scenarios**:
 
-1. **Given** the result of an earlier run, **When** the maintainer runs the command after a change, **Then** both results can be compared value by value.
-2. **Given** results from two different computers, **When** someone compares them, **Then** each result names its computer, so that the difference isn't mistaken for a change of the runtime.
+1. **Given** the result of an earlier run, **When** the maintainer runs the command after a change, **Then** the command shows each old value next to the new one, and doesn't fail because of a difference.
+2. **Given** results from two different computers, **When** the command compares them, **Then** it warns that the computers differ.
 
 ### User Story 3 - Keep the measurement working (Priority: P3)
 
@@ -105,10 +129,10 @@ CI runs a short version with five calls, so that a change can't break the comman
   - reads and writes of the database, and writes that had to be repeated;
   - calls that were refused or ended too early, by reason.
 - **FR-005**: The command MUST be able to raise the limit of five for its own runtime only. In every environment it stays at five, and no setting of an environment can change it.
-- **FR-006**: The stand-ins for the models MUST answer as slowly as the real services did in `int`. The stand-in for the database MUST answer with [NEEDS CLARIFICATION: times for the database, which were never measured in `int`].
-- **FR-007**: The runtime MUST get [NEEDS CLARIFICATION: half a processor and 1 GB as in Azure, or the whole computer].
-- **FR-008**: The result MUST say how many calls one copy can carry. A step counts as carried when [NEEDS CLARIFICATION: limits for the delays and for lost calls].
-- **FR-009**: A maintainer MUST be able to compare a run with an earlier one.
+- **FR-006**: The stand-ins for the models MUST answer as slowly as the real services did in `int`. The stand-in for the database MUST take 20 ms for a read, and for a write 30 ms or, once in a hundred, 140 ms. The result marks the time of the read as a note, not as a measurement.
+- **FR-007**: The runtime MUST get half a processor and 1 GB, as in Azure; the stand-ins and the simulated callers don't count. Where a computer can't limit them, the command MUST say so in the result and measure without the limits.
+- **FR-008**: The result MUST say how many calls one copy can carry. A step counts as carried when no call is refused or ends too early, 99 % of the pieces of sound are at most 0.1 seconds late, and the runtime adds at most 0.5 seconds to 90 % of the answers. The result MUST say for each step that isn't carried which of these limits it broke.
+- **FR-009**: The command MUST save each result in a file. Given an earlier file, it MUST show the old value next to the new one and warn when the computers differ. It MUST NOT fail because of a difference.
 - **FR-010**: The result MUST name the computer, the limits of processor and memory, the version of the code and the times of the stand-ins.
 - **FR-011**: `docs/capacity.md` MUST have a table with the first results, the computer they come from, one sentence on what breaks first, and a short list of what to change first. It MUST also say how to run the command.
 - **FR-012**: CI MUST run only a short version with five calls. It MUST take less than a minute and fail when a call is refused or ends too early.
@@ -128,7 +152,7 @@ CI runs a short version with five calls, so that a change can't break the comman
 - **SC-003**: When a stand-in is made slower on purpose, the time that the runtime itself adds to an answer doesn't grow by that amount.
 - **SC-004**: The short version takes less than a minute in CI.
 - **SC-005**: Starting a sixth call in a runtime with the settings of an environment is still refused.
-- **SC-006**: At most about 30 lines of product code change, and no dependency is added.
+- **SC-006**: At most about 30 new lines of product code, and no new dependency. The command has at most about 600 lines. If it needs more, the plan says what could be left out.
 
 ## Assumptions
 
