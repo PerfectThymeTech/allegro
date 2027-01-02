@@ -1,4 +1,4 @@
-"""Conversations at `/conversations` in Console v2: running and past ones, without content."""
+"""Conversations at `/conversations` in Console v2: no content but a short summary, for editors."""
 
 from collections.abc import Callable
 from typing import Any, cast

@@ -98,7 +98,7 @@ once. After each task, count the new lines of product code as in the plan, *Size
 
 ## Phase 6: Finish
 
-- [ ] T012 Check the whole feature against its limits and hand over the second privacy review (FR-014) in `docs/` and `code/contracts/README.md`
+- [X] T012 Check the whole feature against its limits and hand over the second privacy review (FR-014) in `docs/` and `code/contracts/README.md`
   Search the documents and the texts of the console for sentences that still say that records never hold content or that only the owner sees a text test, and correct them. Count the new lines of product code for each file as in the plan, *Size*, and log both numbers with `gates.py log`. Above 700, stop and ask before converge. In the pull request, hand the second privacy review over to #297 with its points from the plan, *Rollout* and *Privacy review*: the code, backups, log retention and access in `int`, and the count of summaries with a name among about 20 made-up conversations, which decides what has to be better before real callers. Name the abuse monitoring as a point of #297 that is due before real callers. Add screenshots of the list and the details with made-up data to the pull request.
   Check: `<docs>` passes, the search finds no such sentence, and the pull request names each point of the second review.
 

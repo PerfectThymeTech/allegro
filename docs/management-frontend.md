@@ -1068,7 +1068,7 @@ of an unreachable conversation service. Editors find these details in the Servic
 
 Editors and testers look back at running and past conversations, newest first, 50 rows at a time
 up to 1,000. The page shows events, timings and outcomes, and to editors a short
-[summary](#conversation-summary). It never shows the words of a conversation, tool arguments or
+summary. It never shows the words of a conversation, tool arguments or
 results, or who called. Times are in the
 [chosen zone](#header-sidebar-and-account-menu), which the heading of the first column names.
 
@@ -1097,8 +1097,8 @@ results, or who called. Times are in the
   denied tool call say so in words. It doesn't update by itself; select the row again to read it
   again. A selection survives new rows while its conversation is still listed.
 - **Reason** says in at most five words why the person got in touch. Only editors have this column. It
-  says "No summary" for a conversation without a [summary](#conversation-summary).
-- <a id="conversation-summary"></a>**Summary**: a card above the timeline says in up to five lines why the
+  says "No summary" for a conversation without a summary.
+- **Summary**: a card above the timeline says in up to five lines why the
   person got in touch, the result, the next step, a question that stayed open and the mood at the end.
   A line without a value is missing. A model writes the summary, so it can be wrong, and the card says
   so. "No summary" means that there is none: the conversation is running, had no content or is older than
@@ -1166,7 +1166,7 @@ matches the filters, not only the rows shown, as one JSON Lines file:
 - The first line holds the export time, the environment, the filters, the count and whether
   conversations may be missing. Each further line is one conversation as the runtime returns it, with
   the names of its agents and communities. It never holds the words of a conversation, tool arguments
-  or results, or who called. If a conversation has a [summary](#conversation-summary), the line holds
+  or results, or who called. If a conversation has a [summary](#conversations), the line holds
   it too, and a name can be in it.
 - It also holds what the page doesn't show: the origin, the end reason, the codes of failed turns, the
   action names of tools, and the ids of agents, communities, tools and revisions. The id of a text
