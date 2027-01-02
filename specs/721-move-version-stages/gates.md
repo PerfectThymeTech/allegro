@@ -11,7 +11,7 @@ analyze_passes: 4
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -73,3 +73,4 @@ as a person's answer or approval.
 - 2027-01-02 — decided in advance by marvinbuss in the same comment, Q21 (C1, HIGH): T003 names both fields for the run with their files, and an import by an editor leaves them out. The design stays the same
 - 2027-01-02 — analyze passed after 4 pass(es): the separate agent confirmed on b44a79bb that both corrections hold and that nothing above MEDIUM is left
 - 2027-01-02 — approval by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/773#issuecomment-8312513669 for the spec, the plan and the tasks at b44a79bb, the commit with the corrections of Q16 to Q18 and the two gaps that the comment lets me close. It includes the two accesses as the independent review describes them with finding F5, option B for the quality check, at most 580 lines, and the reviews of the owner for security and privacy deferred to 297 with marvinbuss as owner of both. Agent decisions in it: Q6 to Q10 and Q19
+- 2027-01-02 — T001 done: 41 tests of the access and the existing sign-in, settings and fingerprint tests pass. Two tests that need the built frontend could not run in the checkout and are left to CI

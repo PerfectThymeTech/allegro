@@ -90,6 +90,7 @@ from management_app.observability import Telemetry
 from management_app.page_registry import RELEASE, Registry
 from management_app.reflex_security import DraftEventGuard, LiveDraftGuard, ReflexEventGuard
 from management_app.security import (
+    MOVE_PATHS,
     DraftAccess,
     EntraPolicy,
     IdentityService,
@@ -400,6 +401,7 @@ class ManagementRequest(BaseModel):
     drafts_enabled: bool = False
     mcp_servers_enabled: bool = False
     approver_role: str | None = None
+    version_move: str | None = None
 
     @model_validator(mode="after")
     def distinct_boundaries(self) -> ManagementRequest:
@@ -1184,6 +1186,7 @@ async def compose_management(
                     }
                 )
                 | (frozenset({"/v1/console/tickets"}) if request.tests is not None else frozenset())
+                | (MOVE_PATHS if request.version_move is not None else frozenset())
                 | (
                     frozenset({"/v1/recordings"})
                     if resolved.recordings is not None and request.tests is not None

@@ -32,6 +32,8 @@ DRAFT_APPROVAL = "CALLER_DRAFT_APPROVAL"
 # Off in every environment until the reviews in #273. Terraform sets it only behind its switch.
 QUALITY_GATE = "CALLER_QUALITY_GATE"
 MCP_SERVERS = "CALLER_MCP_SERVERS"
+# Terraform doesn't set it yet.
+VERSION_MOVE = "CALLER_VERSION_MOVE"
 # Terraform sets it only for an environment that names a speech model.
 AUDIO_DEPLOYMENT = "CALLER_AUDIO_DEPLOYMENT"
 # Terraform sets it only for an environment that names a second, faster text model.
@@ -180,7 +182,7 @@ def test_management_names_match_in_the_contract_terraform_and_application() -> N
     optional |= {QUALITY_GATE, MCP_SERVERS}
     assert terraform_names("management_app") == expected | optional
     management = application_names(ROOT / "code/management/management_app/settings.py")
-    assert management == expected | optional | {DRAFT_APPROVAL}
+    assert management == expected | optional | {DRAFT_APPROVAL, VERSION_MOVE}
     runtime_only = {RECORDING_FLAG, AUDIO_DEPLOYMENT, TEXT_FAST_DEPLOYMENT} | VOICE_MODEL
     assert not runtime_only & management
 

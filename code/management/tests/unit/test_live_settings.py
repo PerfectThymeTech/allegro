@@ -25,6 +25,7 @@ APPROVER = {"CALLER_APPROVER_ROLE": "Configuration.Approver"}
 REQUIRED = {"CALLER_DRAFT_APPROVAL": "required"}
 GATE = {"CALLER_QUALITY_GATE": "required"}
 MCP_SERVERS = {"CALLER_MCP_SERVERS": "enabled"}
+VERSION_MOVE = {"CALLER_VERSION_MOVE": "PerfectThymeTech/allegro"}
 INT_SHELL = DISPLAY | {"CALLER_ENVIRONMENT_CODE": "INT", "CALLER_MANAGEMENT_SHELL": "v2"}
 
 
@@ -59,7 +60,7 @@ def complete() -> dict[str, str]:
 
 def load(monkeypatch: pytest.MonkeyPatch, values: dict[str, str]) -> Settings:
     optional = INT_SHELL | EVALUATION | NOTIFICATIONS | DRAFTS | APPROVER | REQUIRED | GATE
-    for name in complete() | optional | MCP_SERVERS:
+    for name in complete() | optional | MCP_SERVERS | VERSION_MOVE:
         monkeypatch.delenv(name, raising=False)
     for name, value in values.items():
         monkeypatch.setenv(name, value)
@@ -397,6 +398,7 @@ def test_the_reason_codes_are_the_fixed_contract_set() -> None:
         "approval_needs_drafts",
         "quality_gate_needs_evaluation",
         "quality_gate_needs_drafts",
+        "version_move_needs_drafts",
     }
 
 
