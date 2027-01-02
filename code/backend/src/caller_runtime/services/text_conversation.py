@@ -218,7 +218,11 @@ class TextConversationService:
                     await self._resume(controller, stored.conversation)
             finally:
                 if stored is not None and observer:
-                    observer.restored(policy.active_agent_id, policy.active_community_id)
+                    observer.restored(
+                        policy.active_agent_id,
+                        policy.active_community_id,
+                        linked=stored.conversation.continued_from,
+                    )
                 recording.attach(observer)
             if closed:
                 await emit({"type": "conversation", "conversationId": identifier})

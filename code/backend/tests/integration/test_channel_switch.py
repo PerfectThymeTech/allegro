@@ -5,6 +5,7 @@ import base64
 import json
 import struct
 import threading
+from datetime import datetime
 from functools import partial
 from types import SimpleNamespace
 
@@ -39,6 +40,7 @@ from tests.integration.test_voice_session_end import (
     speak,
     start,
 )
+from tests.record_doubles import RecordStore
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
 from tests.unit.test_admission import live_case as live_case
@@ -857,3 +859,106 @@ def test_the_messages_of_a_switch_have_a_closed_form(event):
 
     with pytest.raises(PermissionError):
         server_control(event)
+
+
+@pytest.fixture
+def recorded(both):
+    """Both channels with their entries, as Conversations reads them."""
+
+    async def order(sproc, *, partition_key, parameters, enable_script_logging):
+        key, etag = parameters
+        document = both.store.records[key]
+        return {
+            "current": document["_etag"] == etag,
+            "saved": document.get("savedOrder"),
+            "goodbye": document.get("goodbyeOrder"),
+        }
+
+    both.scripts.execute_stored_procedure = order
+
+    def entry(identifier):
+        both.client.portal.call(both.runtime.records.flush)
+        return both.records._container.records.get(identifier)
+
+    def go_on():
+        """Hold a call and switch to text. Return the ids of the call and of the text."""
+        with both.connect() as socket:
+            browser, _provider = spoke(both, socket)
+            browser.command({"type": "switch"})
+            ended = browser.until_ended()[-1]
+            browser.closed()
+        return browser.ready["sessionId"], ended["conversationId"]
+
+    both.entry, both.go_on = entry, go_on
+    return both
+
+
+@pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
+def test_both_entries_name_each_other_and_the_text_starts_with_its_first_message(recorded):
+    call, text = recorded.go_on()
+    spoken = recorded.entry(call)
+    assert (spoken["linkedId"], spoken["endReason"], spoken["channels"]) == (
+        text,
+        "stopped",
+        ["voice"],
+    )
+    # Nobody has written yet, so only the call has an entry.
+    assert recorded.entry(text) is None
+    recorded.clock.advance(5)
+    first = recorded.clock.utc_now()
+    assert recorded.post(3, text).status_code == 200
+    written = recorded.entry(text)
+    assert (written["linkedId"], written["channels"]) == (call, ["text"])
+    assert datetime.fromisoformat(written["startedAt"]) == first
+    # It starts with the agent of the call, and neither entry has two channels.
+    assert written["entryAgentId"] == spoken["currentAgentId"]
+    assert spoken["switchCount"] == written["switchCount"] == 0
+    recorded.clock.advance(5)
+    assert recorded.post(4, text).status_code == 200
+    again = recorded.entry(text)
+    assert (again["startedAt"], again["linkedId"]) == (written["startedAt"], call)
+    assert again["lastReplyAt"] > written["lastReplyAt"]
+
+
+@pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
+def test_a_first_message_that_fails_and_is_sent_again_is_one_entry(recorded):
+    call, text = recorded.go_on()
+    # The model asks for a tool that the agent doesn't have.
+    recorded.controls["wire_actions"] = [("unknown_tool", {})]
+    first = recorded.clock.utc_now()
+    recorded.post(3, text)
+    failed = recorded.entry(text)
+    assert (failed["failedTurnCount"], failed["linkedId"]) == (1, call)
+    recorded.clock.advance(5)
+    assert recorded.post(4, text).status_code == 200
+    entry = recorded.entry(text)
+    assert datetime.fromisoformat(entry["startedAt"]) == first
+    assert (entry["failedTurnCount"], entry["linkedId"]) == (1, call)
+    assert len(entry["recent"]) == 2
+
+
+@pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
+def test_a_conversation_whose_typed_words_were_condensed_continues_its_entry(recorded):
+    call, text = recorded.go_on()
+    assert recorded.post(3, text).status_code == 200
+    started = recorded.entry(text)["startedAt"]
+    # A summary replaced everything that was said and typed.
+    recorded.store.records[text]["entries"] = [
+        {"kind": "condensed", "content": "Ada has an order."}
+    ]
+    recorded.clock.advance(5)
+    assert recorded.post(4, text).status_code == 200
+    entry = recorded.entry(text)
+    assert (entry["startedAt"], entry["linkedId"], len(entry["recent"])) == (started, call, 2)
+
+
+@pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
+def test_a_call_and_a_typed_conversation_without_a_switch_name_no_other_entry(recorded):
+    with recorded.connect() as socket:
+        browser, _provider = spoke(recorded, socket)
+        browser.command({"type": "stop"})
+        browser.until_ended()
+        browser.closed()
+    assert "linkedId" not in recorded.entry(browser.ready["sessionId"])
+    events = parse_sse(recorded.post(3, None).text)
+    assert "linkedId" not in recorded.entry(events[0][1]["conversationId"])

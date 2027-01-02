@@ -1487,6 +1487,8 @@ def create_router(
             ended: dict[str, str] = {}
             if switched in completed and switched.exception() is None:
                 ended = {"conversationId": switched.result()}
+                if observer:
+                    observer.link(ended["conversationId"])
             elif reader in completed and not reader.cancelled() and reader.exception() is None:
                 # The reader returns only after a handled stop. The stop fences the call, so
                 # another task may fail or finish with it: that is an effect, not the result.

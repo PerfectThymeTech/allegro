@@ -1207,6 +1207,12 @@ conversations, records from before 1.3.0, `live` and the totals have no `voice`.
 before 1.3.0 can't read a record with a voice; follow the
 [rollback steps](runbooks/conversation-records.md#roll-back-or-restore).
 
+When a call in Test Lab goes on by text, there are two records, one for each channel, and each stores
+the id of the other as `linkedId`. The record of the text starts with the first message, not at the
+switch, so the id can lead to a record that doesn't exist (yet) or has expired. The runtime sends
+`linkedId` only in the detail and only with `Prefer: linked-record` (since 1.4.0). A runtime from
+before 1.4.0 can't read a record with a `linkedId`; the same rollback steps apply.
+
 `handovers` give agent ids, community, path (`peer`, `direct`, `routing`, `lifecycle`),
 result (`applied` or refusal code) and offset. `toolCalls` give tool id, action name, start
 offset, duration in milliseconds and outcome (`ok`, `error`, `timeout`, `denied`), not payloads.
