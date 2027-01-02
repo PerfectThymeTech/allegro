@@ -18,6 +18,7 @@ from annotated_types import MaxLen
 from azure.cosmos.aio import CosmosClient
 from fastapi import HTTPException
 
+from caller_runtime.adapters import foundry_text
 from caller_runtime.adapters.azure_clients import AzureClients
 from caller_runtime.adapters.gpt_live import LiveSocket, sdk_socket
 from caller_runtime.composition import RuntimeOptions
@@ -85,6 +86,8 @@ def build(*, peers: int, calls: int, key: str) -> LiveConversationRuntime:
         connection.pop("ssl", None)
         return await sdk_socket(f"http://{HOST}:{peers}", token=token, **connection)
 
+    # As in an environment: each call opens connections of its own and closes them at its end.
+    foundry_text.connection_pool = lambda: ToLocal(peers)
     clients = AzureClients(
         SimpleNamespace(  # type: ignore[arg-type]
             azure_client_id="capacity",
@@ -108,7 +111,6 @@ def build(*, peers: int, calls: int, key: str) -> LiveConversationRuntime:
         utc_now=lambda: datetime.now(UTC),
         monotonic=time.monotonic,
         configuration_transport=httpx.MockTransport(published),
-        text_transport=ToLocal(peers),
         live_socket_factory=voice,
         max_calls=calls,
     )

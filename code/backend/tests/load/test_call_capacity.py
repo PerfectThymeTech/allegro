@@ -22,8 +22,10 @@ from azure.cosmos.exceptions import CosmosHttpResponseError
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
+from caller_runtime.adapters import foundry_text
 from tests.load.capacity import __main__ as capacity
 from tests.load.capacity import peers, report, runtime
+from tests.model_server import ToLocal
 
 BACKEND = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -135,6 +137,15 @@ def test_only_the_process_of_the_command_accepts_more_calls():
     from caller_runtime.domain.conversation import TestAuthority
 
     assert TestAuthority.model_fields["slots"].metadata[0].max_length == 5
+
+
+def test_each_call_has_its_own_connections_to_the_models(monkeypatch):
+    """With shared ones, the first call that ends would end the requests of all others."""
+    monkeypatch.setattr(foundry_text, "connection_pool", foundry_text.connection_pool)
+    built = runtime.build(peers=1, calls=5, key=public_key())
+    assert built._text_transport is None
+    first, second = foundry_text.connection_pool(), foundry_text.connection_pool()
+    assert isinstance(first, ToLocal) and first.pool is not second.pool
 
 
 def test_the_runtime_starts_against_the_stand_ins():
