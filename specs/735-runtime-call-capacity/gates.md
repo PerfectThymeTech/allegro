@@ -71,3 +71,4 @@ as a person's answer or approval.
 - 2027-01-02 — size of the command: @marvinbuss allows about 650 lines instead of 600 in the approval comment
 - 2027-01-02 — scope recheck before T001: issue 735, the approved design and the diff agree; only the limit becomes an argument and no setting reaches it
 - 2027-01-02 — T001: 14 new lines of product code; the 175 tests of test_admission and all 522 tests of the voice endpoint pass, and the quick check passes
+- 2027-01-02 — scope recheck before T002: unchanged. T002: 26 tests of the figures and the table pass. The steps also hold the number of handovers, so that a run without them is noticed; the data model names it

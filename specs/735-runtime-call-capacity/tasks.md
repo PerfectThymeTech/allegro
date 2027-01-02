@@ -22,7 +22,7 @@ more, leave out the parts that the plan names, in its order, and say so in the p
 
 **Independent test**: Run the command without Azure credentials and read the table.
 
-- [ ] T002 [US1] Write the figures, the verdict and the table (FR-004, FR-008, FR-010, SC-003) in `code/backend/tests/load/capacity/report.py`, with tests in `code/backend/tests/unit/test_capacity_report.py`
+- [X] T002 [US1] Write the figures, the verdict and the table (FR-004, FR-008, FR-010, SC-003) in `code/backend/tests/load/capacity/report.py`, with tests in `code/backend/tests/unit/test_capacity_report.py`
   Write `Result.format`, `Result.time`, `Result.commit`, `Result.computer`, `Result.limits`, `Result.stand_ins`, `Result.seconds` and `Result.steps` as data-model.md defines them.
   Write `Step.calls`, `Step.held`, `Step.processors`, `Step.memory_mb`, `Step.sound_in_ms`, `Step.sound_out_ms`, `Step.added_ms`, `Step.answers`, `Step.unanswered`, `Step.reads`, `Step.writes`, `Step.repeated_writes`, `Step.lost`, `Step.reliable` and `Step.broken` as data-model.md defines them.
   Tests: percentiles, also without a value; added time with overlapping model times, and unchanged when only the model gets slower; each limit at its value and just above it; a step without any answer, or with more than one unanswered request in ten, breaks the limit of the added time; sound that still waits at the end counts as late; a step with lost calls is marked; a lost call; a step that isn't reliable; the highest step counts only if all smaller ones are carried; the closing sentence names what broke first; the time of a read is marked as a note.
