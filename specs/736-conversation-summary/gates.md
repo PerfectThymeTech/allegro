@@ -79,3 +79,5 @@ as a person's answer or approval.
 - 2027-01-02 — plan, quickstart and tasks follow the change; the estimate stays at 603, now of 700 new lines of product code
 - 2027-01-02 — analyze passed after 3 pass(es) at b04a2b95: no finding, 12 tasks in 4 stories, no limit of the review size exceeded; the approval was given with exactly this change, so it is not asked again
 - 2027-01-02 — approved for implementation by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/751 (comment 8306652378): the design at 39f3181a with the change to Q14 and the limit of 700 lines, as applied in b04a2b95. The approval also confirms the agent decisions Q7, Q9, Q10, Q11, Q13, Q15 and the visual one, and the disabled increment exception
+- 2027-01-02 — scope before T001: compared the issue, the approved design and the whole diff; unchanged, only the change approved in the reply to Q14 and the limit of 700 lines are new
+- 2027-01-02 — T001: the tests failed first because the module did not exist, then all passed; 195 new lines of product code. The quick check reports the new module as unreachable until T002 imports it, so it runs with T002 and both are pushed together

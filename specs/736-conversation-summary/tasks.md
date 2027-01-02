@@ -16,7 +16,7 @@ once. After each task, count the new lines of product code as in the plan, *Size
 
 **Goal**: A summary can be checked, stored and read, and has a place under the limits. Nothing asks for one yet.
 
-- [ ] T001 Describe and check a summary (FR-002, FR-004, FR-005, FR-013) in the new `code/backend/src/caller_runtime/domain/summary.py`
+- [X] T001 Describe and check a summary (FR-002, FR-004, FR-005, FR-013) in the new `code/backend/src/caller_runtime/domain/summary.py`
   Fields: data-model.md `Summary.reason`, `Summary.result`, `Summary.nextStep`, `Summary.openQuestion` and `Summary.mood`. The file has the instructions, the strict answer format, the input made from the conversation and the check in the order of the plan, *Runtime* 6.
   First write `code/backend/tests/unit/test_summary.py` as tables: every kind of secret of FR-005, e-mail address, link and domain drop everything; digits with and without separators, in other scripts and in "12b"; only digits; five and six words; both lengths and one character more; two lines; a wrong mood and a wrong form; a control character and an invisible one, also inside an e-mail address, which drop everything; markup that stays as text. An error has no cause, and neither an error nor the printed form of a summary has the text. The input has only what the person and Allegro said, the beginning and the end of a long conversation, a part of a single message that is too long, and is missing without a word of the person. Expected failure: the module doesn't exist.
   Check: `<backend> tests/unit/test_summary.py` passes.
