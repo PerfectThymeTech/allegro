@@ -1,13 +1,13 @@
 ---
 feature: 736-conversation-summary
 issue: 736
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -58,3 +58,4 @@ as a person's answer or approval.
 - 2027-01-02 — plan corrected: the environment check needs the new setting, and version 1.4.0 of the record contract is part of the design, because a contract test compares the published copy with it
 - 2027-01-02 — tasks created or updated
 - 2027-01-02 — independent privacy review of the design at 8aa8eccc by a separate review agent: OK after changes, four MEDIUM and two LOW findings P1 to P6, none critical or high; not applied yet, the follow-up is offered to the maintainer
+- 2027-01-02 — analyze pass 1 at db587832: 8 findings posted as one question (round 1, P736A1), which replaces the answered clarify round 1 kept at 25cd9c1b

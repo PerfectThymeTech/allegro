@@ -1,143 +1,65 @@
 ---
 feature: 736-conversation-summary
-gate: clarify
+gate: analyze
 round: 1
-status: answered
-presentation_id: P736C1
+status: open
+presentation_id: P736A1
 ---
 
-# Open questions: clarify round 1
+# Open questions: analyze round 1
 
-The [spec](spec.md) is written, and a person has made these six decisions. Nothing is built yet.
-Presentation ID: **P736C1**
+An independent review agent read the design at `8aa8eccc`: **OK after changes**, four MEDIUM and two LOW
+findings, none critical or high. My own check of the design added E1 and C1. Nothing of this is changed
+yet, and no code is written. Presentation ID: **P736A1**
 
-- **On the pull request**, add one comment. To accept every recommendation:
-  `@copilot P736C1 Q1: A, Q2: A, Q3: A, Q4: A, Q5: A, Q6: A`
+- **On the pull request**, add one comment, for example `@copilot P736A1 Q12: A`.
 - **In a live agent session**, answer in chat when the agent asks.
 
-You can answer some or all questions in one reply; the others stay open. `Q2: recommended` accepts that
-recommendation. A short answer of your own may have up to five words. Write `defer Qn: <reason>` to
-defer a low-impact question.
+A short answer of your own may have up to ten words, for example `Q12: A without P6`. Approval is a
+separate question, after the changes and a new check.
 
-**Answered** by @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/751#issuecomment-8305593810): Q1: A, Q2: A but replace digits, Q3: A, Q4: B, Q5: A, Q6: A. The [spec](spec.md#clarifications) has each answer.
+### Analysis scan
+
+```json
+{"revision": "commit:db5878329f06ae6da5b5e728bbad01075bc665aa", "pass": 1, "finding_ids": ["P1", "P2", "P3", "P4", "P5", "P6", "E1", "C1"]}
+```
+
+```json
+{"gate": "analyze", "revision": "commit:db5878329f06ae6da5b5e728bbad01075bc665aa", "presentation_id": "P736A1", "ready_ids": ["Q12"], "prior_ids": ["P736C1"]}
+```
 
 ## Ready
 
-## Q1: Who sees summaries
+## Q12: Findings of the privacy review
 
-**Question:** Who sees the summaries: only editors, or also testers, who can open Conversations today? (FR-007)
+**Question:** How should I follow up on the independent privacy review and the two small gaps that I found? (P1 to P4 MEDIUM; P5, P6, E1 and C1 LOW)
 
-Why it matters: a summary tells what a person said, and today testers see only times, agents and outcomes.
+Why it matters: you asked for this review before you approve, and P1 means that switching off wouldn't hide a summary that should never have been stored.
 
-**Recommended:** Option A: the issue speaks only of editors, and fewer people see content. Testers keep the page as it is today, and the server never sends them a summary.
-
-| Option | Description |
-| --- | --- |
-| A | Only editors |
-| B | Editors and testers |
-| Short | Provide a different short answer (up to five words) |
-
-Depends on: none. Covers: [FR-007](spec.md#functional-requirements).
-Scope, premises and consequences: The export is for editors only already, so it stays as it is.
-
-## Q2: Check before storage
-
-**Question:** What must the check before storage find in a summary? (FR-005)
-
-Why it matters: the issue refers to an existing check for secrets and personal data, but I found only one for secrets (keys, passwords and access tokens), in the console. Nothing in the code looks for personal data.
-
-**Recommended:** Option A: it is strict, small and needs no second service. It can't recognize a name or an address without digits: only the instructions to the model prevent those, and the privacy review must accept that.
+**Recommended:** Option A: all changes are small, and they make the design safer or more honest. I estimate 10 to 15 more lines of product code, on top of the 608 counted.
 
 | Option | Description |
 | --- | --- |
-| A | The known secrets, every digit, e-mail addresses and web links |
-| B | The known secrets, e-mail addresses, web links and long numbers such as phone, card and account numbers; short numbers such as "2 invoices" are allowed |
-| C | Like A, and also a separate service that recognizes names and addresses; that means a second request, new costs and more than the planned size |
-| Short | Provide a different short answer (up to five words) |
+| A | Fix all issues: small changes to the spec, plan and tasks for all eight, as listed below |
+| B | Fix highest severity issues: only P1 to P4. The four LOW ones stay open until you accept each with a reason or ask for its fix |
+| C | Commit a summary of findings: only write them into SECURITY-REVIEW.md. All stay open, so the design can't be approved yet |
+| Short | Your own resolution (10 words or fewer) |
 
-Depends on: none. Covers: [FR-005](spec.md#functional-requirements).
-Scope, premises and consequences: In every option, one hit drops the whole summary, and the page says "No summary". With A, a summary that mentions a date or an amount in digits is lost, so the instructions ask for words without numbers.
+| Finding | What is wrong | Change with A |
+| --- | --- | --- |
+| [P1](plan.md#impact-and-recovery) (MEDIUM) | Switching off stops new summaries, but stored ones stay readable and exportable for up to 90 days. The plan also says wrongly that nobody can delete one: the runbook has an exceptional deletion. | While the setting is off, the runtime also sends no stored summary, with a test. The plan links the exceptional deletion and says that backups keep a summary until they end. |
+| [P2](spec.md#user-story-3---nothing-personal-is-kept-priority-p1) (MEDIUM) | The spec promises that nothing personal is kept, but a name can pass the check, and so can a spelled-out e-mail address or a sensitive reason such as an illness or a debt. | The spec says what is removed for certain and what is only asked of the model, and names these gaps. The second review counts how many test summaries have a name. |
+| [P3](plan.md#who-can-see-what-and-for-how-long) (MEDIUM) | The model service may keep flagged text for its abuse monitoring, although the request asks it to store nothing. Live agents and judges have this today. | The plan says so, and the status of the account is checked before the switch. |
+| [P4](plan.md#who-can-see-what-and-for-how-long) (MEDIUM) | The text of a conversation expires after 1 day, but its summary stays 30 or 90 days for every editor. The plan doesn't say so. | The plan and the security page say it. |
+| [P5](data-model.md#log-entry) (LOW) | Who has access is described inexactly, and the log entry would carry the usual correlation and trace ids, which can link it to other entries of the conversation. | The plan names the runtime, the console and open pages. The log entry gets an id of its own and no link to the conversation. |
+| [P6](plan.md#impact-and-recovery) (LOW) | Nothing tells an editor that a model wrote the summary, and that it can be wrong or steered by the caller. | One short note on the card, and a row in the table of threats. |
+| [E1](plan.md#constitution-check) (LOW) | The Constitution Check doesn't have the result of the privacy review yet. | The plan names the result and the follow-up. |
+| [C1](tasks.md#phase-6-finish) (LOW) | No task names FR-014, the second privacy review before the switch. | The last task hands the second review over to #297. |
 
-## Q3: No free capacity
-
-**Question:** What happens if the limits of the judges leave no free place when a conversation ends? (FR-009)
-
-Why it matters: judges and simulated callers share two places, and none of them starts while five conversations are open. In busy minutes, this decides how many conversations stay without a summary.
-
-**Recommended:** Option A: it uses the 30 seconds that the issue allows and needs no stored waiting list. The words of a call stay in memory only for that time.
-
-| Option | Description |
-| --- | --- |
-| A | Try again until the 30 seconds are over, then "No summary" |
-| B | Try once, then "No summary" |
-| C | Write it later, when there is room; this keeps the words of a voice call longer |
-| Short | Provide a different short answer (up to five words) |
-
-Depends on: none. Covers: [FR-009](spec.md#functional-requirements).
-Scope, premises and consequences: An unusable answer is never asked again, in any option. Conversations always go first.
-
-## Q4: Which conversations
-
-**Question:** Do conversations of simulated callers and quality runs get a summary too? (FR-001)
-
-Why it matters: a run can start many conversations at once, and their summaries would compete with its own judges for the same two places.
-
-**Recommended:** Option A: a run already keeps the words and verdicts of its conversations, so a summary adds little. Real conversations and those from Test Lab get one.
-
-| Option | Description |
-| --- | --- |
-| A | No, only real conversations and those from Test Lab |
-| B | Yes, all conversations |
-| Short | Provide a different short answer (up to five words) |
-
-Depends on: none. Covers: [FR-001](spec.md#functional-requirements).
-Scope, premises and consequences: With A, conversations of simulated callers and runs say "No summary" in Conversations.
-
-## Q5: End of a text conversation
-
-**Question:** When does a text conversation without a goodbye get its summary, and what happens if it goes on afterwards? (FR-001)
-
-Why it matters: such a conversation counts as ended only after 30 to 120 seconds without a message, and the person can still continue it later. Its recorded end is the last reply, so 30 seconds from there can't be met.
-
-**Recommended:** Option A: the summary always fits the whole conversation. It costs one more request each time a conversation goes on, so it reads "one request for each conversation" as one for each end.
-
-| Option | Description |
-| --- | --- |
-| A | Within 30 seconds after the waiting time is over; if the conversation goes on, a new summary replaces the old one at the next end |
-| B | Within 30 seconds after the waiting time is over; the first summary stays, even if the conversation goes on |
-| C | Only text conversations that end with a goodbye get a summary |
-| Short | Provide a different short answer (up to five words) |
-
-Depends on: none. Covers: [FR-001](spec.md#functional-requirements).
-Scope, premises and consequences: While a conversation goes on, its old summary isn't shown in A. Voice calls aren't affected: they end when the person or Allegro hangs up.
-
-## Q6: Language
-
-**Question:** In which language is a summary written? (FR-013)
-
-Why it matters: the console is in English, but callers may speak other languages, and the planned grouping of reasons has to compare them.
-
-**Recommended:** Option A: every editor can read it, and reasons can be compared and grouped later.
-
-| Option | Description |
-| --- | --- |
-| A | Always English |
-| B | The language of the conversation |
-| Short | Provide a different short answer (up to five words) |
-
-Depends on: none. Covers: [FR-013](spec.md#functional-requirements).
-Scope, premises and consequences: The mood uses fixed English words in both options.
-
-## Blocked
-
-None.
+Depends on: none. Covers: P1 to P6, E1 and C1, with their links above.
+Scope, premises and consequences: With A or B, I change the documents, let the same reviewer look at the changes, and check the whole design again. Then I ask for your approval. The reviewer couldn't check the real settings in `int` (abuse monitoring, backups, log retention, access to the database), nor how often the model lets a name through.
 
 ## Settled
 
-None.
-
-## Presentation
-
-```json
-{"gate": "clarify", "revision": "commit:ba7fcd5cd92582520d94cceb30989b8cb4ba1064", "presentation_id": "P736C1", "ready_ids": ["Q1", "Q2", "Q3", "Q4", "Q5", "Q6"], "prior_ids": []}
-```
+- Q1 to Q6 were answered by @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/751#issuecomment-8305593810). The [questions as asked](https://github.com/PerfectThymeTech/allegro/blob/25cd9c1b/specs/736-conversation-summary/questions.md) and the [spec](spec.md#clarifications) keep them.
+- Q7 to Q11 are decisions of the agent, listed in the [ledger](gates.md#history). You confirm them with the approval.
