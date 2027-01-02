@@ -1,13 +1,13 @@
 ---
 feature: 722-prompt-review
 issue: 722
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 3
+analyze: passed
+analyze_passes: 4
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -79,3 +79,7 @@ as a person's answer or approval.
 - 2027-01-02 — clarify passed again after analysis pass 3; fresh scan of the changed spec found no remaining questions
 - 2027-01-02 — plan created or updated
 - 2027-01-02 — tasks created or updated
+- 2027-01-02 — analyze pass 4 started
+- 2027-01-02 — analyze pass 4 on commit 73928dd7: no findings. All artifacts read in full again, also by the independent review agent; saving was checked too and never changes the text of a prompt
+- 2027-01-02 — analyze passed after 4 pass(es); waiting for approval
+- 2027-01-02 — approval question Q18 posted for the design of commit 73928dd7
