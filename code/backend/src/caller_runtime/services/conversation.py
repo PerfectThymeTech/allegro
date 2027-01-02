@@ -1006,7 +1006,12 @@ class ConversationExecutor:
             # A question that still waits to be sent no longer counts.
             self.idle_question.asked = False
             await self._renew_idle(generation)
-            self.idle_question.caller(generation=generation, end_ms=event["end_ms"])
+            self.idle_question.caller(
+                event["delta"],
+                generation=generation,
+                start_ms=event["start_ms"],
+                end_ms=event["end_ms"],
+            )
         if speaker == "assistant" and event["delta"].strip():
             self.idle_question.allegro(
                 event["delta"], generation=generation, start_ms=event["start_ms"]
