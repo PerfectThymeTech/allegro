@@ -271,6 +271,22 @@ def test_the_command_says_when_it_cannot_limit_the_runtime(capfd, monkeypatch):
     assert "Without limits of the processor" in capfd.readouterr().out
 
 
+@pytest.mark.parametrize("works", [True, False])
+def test_the_runtime_gets_half_a_processor_and_1_gb_where_that_works(monkeypatch, capfd, works):
+    tried = []
+
+    def run(arguments, **_options):
+        tried.append(arguments)
+        return SimpleNamespace(returncode=int(not works))
+
+    monkeypatch.setattr(capacity.shutil, "which", lambda name: name)
+    monkeypatch.setattr(capacity.subprocess, "run", run)
+    prefix = capacity.limits()
+    assert {"-pCPUQuota=50%", "-pMemoryMax=1024M", "-pMemorySwapMax=0"} <= set(tried[0])
+    assert prefix == (tried[0][:-1] if works else [])
+    assert ("Without limits" in capfd.readouterr().out) is not works
+
+
 def test_only_the_runtime_is_limited_and_only_the_stand_ins_get_slower(monkeypatch):
     started = {}
 
