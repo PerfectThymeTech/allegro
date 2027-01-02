@@ -16,8 +16,9 @@ from reflex.vars.sequence import ArrayVar
 
 from management_app.components import Choice, button, chip, icon, inline_notice, segmented
 from management_app.components.studio_menu import test_agent
-from management_app.models.configuration import DESCRIPTION_LIMIT
+from management_app.models.configuration import DESCRIPTION_LIMIT, PROMPT_LIMIT
 from management_app.pages.agents import EDIT_AGENT, RESTORE_PROMPT, agent_fields
+from management_app.pages.studio_inspector.prompt_review import prompt_review
 from management_app.services.default_prompts import (
     ADDITION_LIMIT,
     COMPOSED_LIMIT,
@@ -30,7 +31,6 @@ from management_app.state.configuration_editor import ConfigurationEditorState a
 from management_app.state.editor_draft import Document
 from management_app.theme import var
 
-PROMPT_LIMIT: Final = 16 * 1024
 # The names of the modes in the shared rule for composing.
 MODES: Final = {"voice": "speech", "text": "text"}
 MODE_CHOICES: Final = (
@@ -417,6 +417,7 @@ def _own(layer: ObjectVar[Layer]) -> rx.Component:
                 ),
                 class_name="prompt-layer-actions",
             ),
+            prompt_review(),
         ),
     )
     return cast(

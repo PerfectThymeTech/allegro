@@ -223,6 +223,30 @@ and verified deletion require separate approval before intake.
 [Model qualification](https://github.com/PerfectThymeTech/allegro/issues/252)
 and any future real-data activation remain separate.
 
+## Check the review of a prompt
+
+Do this in `int` before a release beyond `int` that changes **Review prompt** or the text model. CI has
+no model, so it checks only the set itself. The set is
+[`prompt_review_examples.json`](../../code/management/tests/prompt_review_examples.json): ten prompts with
+one planted fault each and five good ones, all about a made-up library. You need the editor role. Plan
+about one minute for each example.
+
+1. In Agent Studio, add a community with one new agent to your draft. Don't save or publish it.
+2. For each example, paste `prompt` into the agent prompt and `description` into the handover
+   description on the **Instructions** tab. In the JSON file, `\n` stands for a new line. If `setup`
+   isn't empty, set that up too, and take it back afterwards.
+3. Choose **Review prompt** and compare the cards with `expected`:
+   - An example with a fault counts as found if a suggestion labeled **Important** is about this fault.
+   - A good example counts as right if the review came and nothing is labeled **Important**.
+   - A review that fails or takes too long counts as missed, also for a good example.
+4. Note the longest time from the click to the result.
+5. Write into the release record: the revision, the faults found, the good prompts that are right and the
+   longest time. Don't copy the suggestions.
+6. Leave the page without saving the draft.
+
+The goals are at least eight of the ten faults, at least four of the five good prompts, and no review
+over 30 seconds. If one is missed, the release stops.
+
 ## Audio clips
 
 This part applies only after [#273](https://github.com/PerfectThymeTech/allegro/issues/273) is done
