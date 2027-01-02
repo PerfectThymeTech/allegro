@@ -432,6 +432,36 @@ def test_a_summary_takes_the_place_that_gets_free(places, full):
     asyncio.run(scenario())
 
 
+def test_a_summary_gives_way_when_the_last_place_is_taken_during_the_read(places):
+    service, model = places.service, places.model
+    repository, taken = service._admission().repository, asyncio.Event()
+    read = repository.read
+
+    async def judges_come_first(*, deadline):
+        for _ in range(MAX_REQUESTS):
+            await service._running.acquire()
+        repository.read = read
+        taken.set()
+        return await read(deadline=deadline)
+
+    async def scenario():
+        repository.read = judges_come_first
+        summary = asyncio.create_task(service.summary(QUESTION))
+        await taken.wait()
+        await places.read.acquire()
+        # The next judge gets the place that is free again, so no summary stood in front of it.
+        service._running.release()
+        caller = asyncio.create_task(write(service))
+        await model.asked.acquire()
+        assert [sent["model"] for sent in model.requests] == ["strong"]
+        model.reply.set()
+        assert (await summary)[0] == "An answer"
+        with pytest.raises(JudgeRefused, match="unusable_answer"):
+            await caller
+
+    asyncio.run(scenario())
+
+
 def test_one_summary_runs_at_a_time_and_leaves_the_other_place(places):
     service, model = places.service, places.model
 
