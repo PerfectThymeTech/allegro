@@ -92,3 +92,5 @@ as a person's answer or approval.
 - 2027-01-02 — resumed: T006. Scope check: same issue, approved design and impacts; the answer changes no requirement so far
 - 2027-01-02 — T006 done: an editor tries a tool before and without saving. 206 unit and contract tests and all 14 browser tests of the servers pass, the late result and keyboard tests pass 10 times each, and the quick check passes. Product code is at 1251 new lines and 148 removed, limit 1550.
 - 2027-01-02 — T007 scope check: the issue, the approved design, the answer to Q11 and the diff agree, nothing new. Next is saving a server with its allowed tools.
+- 2027-01-02 — resumed: T007. Scope check: the issue, the approved design, the answer to Q11 and the diff agree, nothing new. One named test is missing, then T008
+- 2027-01-02 — T007 done: the contract test now also shows that the version published before keeps its server and tools after a later version drops them; all 15 browser tests of the server steps pass, and so does the contract file

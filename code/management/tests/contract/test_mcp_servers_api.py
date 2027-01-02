@@ -236,6 +236,24 @@ def test_a_draft_records_its_editor_and_earlier_versions_keep_what_they_had(
     assert record["allowedBy"] == access.authority.owners[0].actor_id
     assert record["allowedAt"] > "2027"
 
+    # The next version has no server, and the earlier one still has all of it.
+    view = client.get("/draft/v1", headers=auth).json()
+    earlier, rest = (
+        view["base"],
+        view["graph"]
+        | {name: configuration_graph[name] for name in ("agents", "tools", "mcpConnections")},
+    )
+    removed = client.put("/draft/v1", headers=auth, json=command(view, graph=rest))
+    assert removed.status_code == 200, removed.json()
+    review = client.get("/draft/v1/review", headers=auth).json()
+    assert publish(client, auth, review).status_code == 200
+    now = client.get("/draft/v1", headers=auth).json()
+    assert now["base"] != earlier and now["graph"]["mcpConnections"] == []
+    stored = access.authority.container.items
+    [version] = [item for item in stored.values() if item["id"] == earlier]
+    assert version["mcpConnections"] == live["mcpConnections"]
+    assert version["tools"] == live["tools"]
+
 
 def test_the_direct_request_records_its_editor(configuration_api, configuration_graph):
     client, _identity, _validator, repository = configuration_api
