@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -79,3 +79,4 @@ as a person's answer or approval.
 - 2027-01-02 — scope compared on resume: issue 764 is unchanged, and spec, plan and tasks read exactly as at 27f78263. Since then only the ledger and the approval question changed. Same impacts, standard track
 - 2027-01-02 — approved for implementation by @marvinbuss
 - 2027-01-02 — approval source: https://github.com/PerfectThymeTech/allegro/pull/776#issuecomment-8313807796, answer A to Q9 for the design at 27f78263, with the corrected citation and the two further tests; one push at the end
+- 2027-01-02 — implementation complete: 3 of 3 tasks, 145 of 250 new product lines. Product code, tests and documents are unchanged since the corrected design was approved
