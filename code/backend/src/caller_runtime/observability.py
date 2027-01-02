@@ -44,6 +44,7 @@ RECORD_REASONS = {
     "evaluation.listen": frozenset({"judged", *get_args(RefusalCode)}),
     "evaluation.caller_turn": frozenset({"written", *get_args(RefusalCode)}),
     "evaluation.written_caller": frozenset({"written", *get_args(RefusalCode)}),
+    "evaluation.prompt_review": frozenset({"reviewed", *get_args(RefusalCode)}),
     "evaluation.speech": frozenset({"spoken", *get_args(RefusalCode)}),
     "evaluation.caller_voice": frozenset(
         {"stopped", "time_limit", "disconnected", "refused", "failed"}

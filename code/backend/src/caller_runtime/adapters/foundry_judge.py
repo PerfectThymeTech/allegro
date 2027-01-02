@@ -35,12 +35,24 @@ class FoundryJudge:
         self._max_input_tokens, self._effort = max_input_tokens, reasoning_effort
         self._transport = transport
 
-    async def answer(self, instructions: str, document: str, answer_format: dict[str, Any]) -> str:
+    async def answer(
+        self,
+        instructions: str,
+        document: str,
+        answer_format: dict[str, Any],
+        max_output_tokens: int = MAX_OUTPUT_TOKENS,
+    ) -> str:
         """The text of the answer, empty when the model refused; it is asked exactly once."""
-        return (await self.counted_answer(instructions, document, answer_format))[0]
+        return (
+            await self.counted_answer(instructions, document, answer_format, max_output_tokens)
+        )[0]
 
     async def counted_answer(
-        self, instructions: str, document: str, answer_format: dict[str, Any]
+        self,
+        instructions: str,
+        document: str,
+        answer_format: dict[str, Any],
+        max_output_tokens: int = MAX_OUTPUT_TOKENS,
     ) -> tuple[str, Tokens]:
         """The same answer with what it cost."""
         # A token has at least one byte, so this is never too low. The rest is for the format.
@@ -63,7 +75,7 @@ class FoundryJudge:
                         input=document,
                         store=False,
                         reasoning=cast(Any, {"effort": self._effort}),
-                        max_output_tokens=MAX_OUTPUT_TOKENS,
+                        max_output_tokens=max_output_tokens,
                         text=cast(Any, {"format": answer_format}),
                     )
             usage = response.usage
