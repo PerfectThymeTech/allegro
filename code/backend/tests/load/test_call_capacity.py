@@ -173,6 +173,29 @@ def test_only_the_process_of_the_command_accepts_more_calls():
     assert TestAuthority.model_fields["slots"].metadata[0].max_length == 5
 
 
+STARTED = """
+import runpy
+import uvicorn
+from caller_runtime.domain.conversation import TestAuthority
+
+uvicorn.run = lambda *_, **__: None
+found = runpy.run_module("tests.load.capacity.runtime", run_name="__main__")
+print(found["runtime"]._max_calls, TestAuthority.model_fields["slots"].metadata[0].max_length)
+"""
+
+
+def test_the_runtime_of_the_command_accepts_the_calls_of_its_step():
+    given = json.dumps({"port": 1, "peers": 1, "calls": 20, "key": public_key()})
+    done = subprocess.run(
+        [sys.executable, "-c", STARTED, given],
+        cwd=BACKEND,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert done.stdout.split() == ["20", "20"]
+
+
 def test_each_call_has_its_own_connections_to_the_models(monkeypatch):
     """With shared ones, the first call that ends would end the requests of all others."""
     monkeypatch.setattr(foundry_text, "connection_pool", foundry_text.connection_pool)
