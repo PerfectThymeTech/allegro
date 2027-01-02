@@ -80,6 +80,8 @@ FIRST_WORDS_SECONDS = 6.0
 # How long the close of a failed request may hold up the next one.
 ABANDON_SECONDS = 2.0
 # Events after which the provider has finished the request.
+# A complete answer without words or a tool call.
+WITHOUT_ANSWER = "model_without_answer"
 FINISHED_EVENTS = frozenset({"response.completed", "response.incomplete", "response.failed"})
 # Codes a model failure diagnostic may carry; anything else is replaced by the failing stage.
 FIXED_CODE = re.compile(r"[a-z][a-z0-9_]{0,63}")
@@ -188,7 +190,7 @@ class _RequestWatch:
         code = str(error) if isinstance(error, (AdmissionError, PermissionError)) else ""
         if isinstance(error, TimeoutError) or code == "work_deadline_exceeded":
             return "deadline"
-        if self._answered:
+        if self._answered and str(error) != WITHOUT_ANSWER:
             return "ready"
         if isinstance(error, (asyncio.CancelledError, GeneratorExit)) or code in CUT_CODES:
             return "interrupted"
@@ -1072,7 +1074,7 @@ class FoundryTextAdapter:
                     await self._settle(recorded)
                     settled.set()
                     if isinstance(result, Response) and not usable(result):
-                        raise ValueError("model_without_answer")
+                        raise ValueError(WITHOUT_ANSWER)
                     return result
 
                 async def dispatch() -> asyncio.Task[Reply]:
@@ -1437,10 +1439,10 @@ class FoundryTextAdapter:
                     )
                     if not begun:
                         # Until the answer begins, the other model can still take over.
-                        if event.type in {"response.failed", "response.incomplete"}:
-                            raise ValueError("model_response_failed")
-                        begun = _begins(event) or event.type in FINISHED_EVENTS
+                        begun = _begins(event)
                         if not begun:
+                            if event.type in FINISHED_EVENTS:
+                                raise ValueError(WITHOUT_ANSWER)
                             held.append(event)
                             continue
                         if limited:

@@ -287,11 +287,14 @@ def faults(talk, monkeypatch):
             late = await healthy.handle_async_request(request)
             monkeypatch.setitem(talk.controls, "reply", "Synthetic answer")
             return late
-        if fault == "wordless":
+        if fault in {"wordless", "capped"}:
             # It answers, but with nothing that a person could hear or read.
+            empty = model_reply() | {"output": []}
             if not json.loads(request.content).get("stream"):
-                return httpx2.Response(200, json=model_reply() | {"output": []})
-            event = {"type": "response.incomplete", "response": model_capped()}
+                return httpx2.Response(200, json=empty)
+            event = {"type": "response.completed", "response": empty}
+            if fault == "capped":
+                event = {"type": "response.incomplete", "response": model_capped()}
             return httpx2.Response(
                 200,
                 headers={"Content-Type": "text/event-stream"},
@@ -325,7 +328,7 @@ def answers(talk):
 @pytest.mark.usefixtures("answers_are_spoken")
 @MODES
 @pytest.mark.parametrize("first, second", [(STRONG, FAST), (FAST, STRONG)])
-@pytest.mark.parametrize("fault", [503, 429, "slow", "late", "wordless"])
+@pytest.mark.parametrize("fault", [503, 429, "slow", "late", "wordless", "capped"])
 async def test_the_other_text_model_answers_the_same_request_once(
     talk, faults, mode, first, second, fault
 ):
