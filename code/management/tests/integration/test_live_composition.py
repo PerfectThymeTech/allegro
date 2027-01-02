@@ -1330,6 +1330,8 @@ def test_ready_sessions_have_owners_only_when_turn_judging_is_enabled(monkeypatc
     enabled = v2 and evaluation
     assert hasattr(managed.api.state, "turn_judging") == enabled
     assert hasattr(managed.api.state, "session_callers") == enabled
+    # A review needs no test session, only the evaluation setting.
+    assert hasattr(managed.api.state, "prompt_reviews") == evaluation
     note = relay.call_args.kwargs["note"]
 
     async def handler(_request):

@@ -697,6 +697,25 @@ open it.
   entry agent, Routing reads the community's routing description instead, and other communities read
   both. Pre-defined agents have no such field.
 
+**Review prompt** below the agent prompt asks a model what to improve. It reads the prompt and the
+handover description together with everything the agent gets: the shared texts, the additions, its
+handovers and its tools. It needs the AI judges to be set up.
+
+- Within 30 seconds you get one sentence about the whole and up to eight suggestions, the most
+  important first. Each one is **Important** or **Optional** and has a reason, the passage and the new
+  text. A good prompt gets none.
+- You can go on typing meanwhile, or choose **Cancel review**.
+- If a text seems to contain a secret, nothing is sent, and the page names the text.
+- **Apply** replaces exactly the passage in your draft with the new text, which you can change before.
+  The card then says **Applied**, and **Undo** puts the old passage back. **Dismiss** removes the card.
+  **Apply all** applies one after the other what is left and fits. Nothing is saved or published.
+- A suggestion can't be applied if its passage has changed or is there more than once, if the text would
+  get too long, or if it would seem to contain a secret. Undo needs the new text in the field exactly
+  once. If a suggestion only removed a passage, Undo works until the field changes. The card says why.
+- After applying, try the draft in Test Lab and check it in Quality.
+- The review is gone when you leave the page, load the draft again or start another one. The
+  [flow](architecture.md#evaluation-module) shows what happens in between.
+
 The **Standard system** bar below the canvas shows what applies to every agent: the voice model with
 the voice, and the sizes of the shared texts for text. Each part opens its section in Channels. If
 the model can't be read, the bar says **model unknown**.

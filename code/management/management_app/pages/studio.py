@@ -33,9 +33,11 @@ from management_app.pages.community_agent import (
 from management_app.pages.studio_inspector import INSPECTOR_CSS, selected_item
 from management_app.pages.studio_inspector.instructions import STACK_CSS
 from management_app.pages.studio_inspector.manage_tools import manage_tools
+from management_app.pages.studio_inspector.prompt_review import REVIEW_CSS
 from management_app.services import graph_view
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
 from management_app.state.configuration_editor import node_id
+from management_app.state.prompt_review import PromptReviewState
 from management_app.theme import var
 
 PAGE_CSS = f"""
@@ -185,6 +187,7 @@ def studio_content(*, personal: bool = False) -> rx.Component:
                 + MENU_CSS
                 + WARNINGS_CSS
                 + STACK_CSS
+                + REVIEW_CSS
                 + STANDARD_CSS
             ),
             ConfigurationLeaveGuard.create(dirty=Editor.dirty),
@@ -239,6 +242,8 @@ def studio_content(*, personal: bool = False) -> rx.Component:
                     ),
                 ),
             ),
+            on_mount=PromptReviewState.leave_review,
+            on_unmount=PromptReviewState.leave_review,
             class_name="studio-page",
         ),
     )

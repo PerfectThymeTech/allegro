@@ -30,7 +30,13 @@ class FoundryJudge:
         self._max_input_tokens, self._effort = max_input_tokens, reasoning_effort
         self._transport = transport
 
-    async def answer(self, instructions: str, document: str, answer_format: dict[str, Any]) -> str:
+    async def answer(
+        self,
+        instructions: str,
+        document: str,
+        answer_format: dict[str, Any],
+        max_output_tokens: int = MAX_OUTPUT_TOKENS,
+    ) -> str:
         """The text of the answer, empty when the model refused; it is asked exactly once."""
         # A token has at least one byte, so this is never too low. The rest is for the format.
         size = len(instructions.encode("utf-8")) + len(document.encode("utf-8"))
@@ -52,7 +58,7 @@ class FoundryJudge:
                         input=document,
                         store=False,
                         reasoning=cast(Any, {"effort": self._effort}),
-                        max_output_tokens=MAX_OUTPUT_TOKENS,
+                        max_output_tokens=max_output_tokens,
                         text=cast(Any, {"format": answer_format}),
                     )
             return response.output_text if response.status == "completed" else ""
