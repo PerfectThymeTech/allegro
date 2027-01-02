@@ -1076,6 +1076,12 @@ def test_the_words_are_readable_and_fit_in_both_themes(
                 box = control.bounding_box()
                 assert box["width"] >= 24 and box["x"] >= edge["x"], (width, box)
                 assert box["x"] + box["width"] <= edge["x"] + edge["width"] + 1, (width, box)
+            # An example wraps in its button. Otherwise it is cut off and repeated below.
+            examples = page.get_by_role("group", name="Examples")
+            expect(examples).to_have_text("".join(STYLE_EXAMPLES))
+            for example in examples.get_by_role("button").all():
+                assert example.evaluate("node => node.scrollWidth <= node.clientWidth"), width
+                assert example.evaluate("node => node.scrollHeight <= node.clientHeight"), width
     finally:
         context.close()
 

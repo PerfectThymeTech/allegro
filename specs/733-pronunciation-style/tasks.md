@@ -51,7 +51,7 @@ number only after asking.
 
 **Independent test**: Choose an example, change it, publish, and read it in the published version.
 
-- [ ] T005 [US2] Add the card **Speaking style** and its line in *How a voice turn is built* in `code/management/management_app/pages/channels.py` and `code/management/management_app/state/settings.py` (FR-004, FR-005, FR-006, FR-013, FR-016)
+- [X] T005 [US2] Add the card **Speaking style** and its line in *How a voice turn is built* in `code/management/management_app/pages/channels.py` and `code/management/management_app/state/settings.py` (FR-004, FR-005, FR-006, FR-013, FR-016)
   Follow *The page* in the plan. Tests go to the same two files as in T004: write a style, choose each of the three examples and change it, the number of characters, 301 characters and a secret refused with one sentence under the field, read-only, and the new order in *How a voice turn is built*. In the same commit, describe the card in `docs/configuration-guide.md` and `docs/management-frontend.md`.
   Check: `<management> tests/unit/test_settings_state.py` and `<management> tests/browser/test_channels_page.py` pass; before the change, the card is missing.
 

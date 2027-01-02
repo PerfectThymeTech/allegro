@@ -608,7 +608,11 @@ def _speaking_style() -> rx.Component:
                 ),
                 role="group",
                 aria_label="Examples",
-                style=ROW,
+                style=ROW
+                | {
+                    "& button": {"height": "auto", "white_space": "normal", "line_height": "1.4"},
+                    "& button .allegro-label": {"flex": "0 1 auto", "padding_block": var("sp-4")},
+                },
             ),
             style={"display": "grid", "gap": var("v-10")},
         ),
