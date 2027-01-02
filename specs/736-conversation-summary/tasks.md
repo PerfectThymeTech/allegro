@@ -92,7 +92,7 @@ once. After each task, count the new lines of product code as in the plan, *Size
 
 **Independent test**: The same conversations with a summary that hangs, one that fails, and the setting off.
 
-- [ ] T011 [US4] Prove that conversations never wait for a summary (FR-009, FR-011) in the new `code/backend/tests/integration/test_summary_load.py`
+- [X] T011 [US4] Prove that conversations never wait for a summary (FR-009, FR-011) in the new `code/backend/tests/integration/test_summary_load.py`
   Run voice and text conversations through the composed application while the request for a summary hangs, fails or is refused, and with the setting off. Starts, answers, endings and records are the same in all four cases, and no start is refused. These tests pass at once, because T004 and T006 build the behavior. To see that they can fail, let a summary wait in the queue of the judges for one local run, without a commit. A real failure is fixed in this task, in `code/backend/src/caller_runtime/services/judging.py` or `conversation_summary.py`.
   Check: `<backend> tests/integration/test_summary_load.py` passes.
 

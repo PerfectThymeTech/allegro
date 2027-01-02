@@ -94,3 +94,4 @@ as a person's answer or approval.
 - 2027-01-02 — T008 done, scope unchanged. T008 to T010 were built and tested together on one frontend build: 457 unit and contract tests and 123 browser tests pass. The card was looked at in light, with focus and at 320 px
 - 2027-01-02 — T009 done, scope unchanged. Tested together with T008; only an editor sees the column
 - 2027-01-02 — T010 done, scope unchanged. Tested together with T008
+- 2027-01-02 — T011 done, scope unchanged. Eight tests pass ten times in a row. With a temporary change that let a summary wait in the queue of the judges, the two cases with a hanging model failed, so the test proves the rule
