@@ -12,7 +12,7 @@ ledger, not here. "Quick check" means
 
 **Independent test**: The regression of T001.
 
-- [ ] T001 [US1] Reproduce `service-boundary-and-admission` (FR-001) with `code/backend/tests/integration/test_slow_state_read.py::test_one_bad_check_leaves_the_whole_answer`; expected failure: the call ends with `upstream_unavailable` before all pieces of sound have arrived; fix task T002
+- [X] T001 [US1] Reproduce `service-boundary-and-admission` (FR-001) with `code/backend/tests/integration/test_slow_state_read.py::test_one_bad_check_leaves_the_whole_answer`; expected failure: the call ends with `upstream_unavailable` before all pieces of sound have arrived; fix task T002
   Use the real endpoints and a store that disturbs only reads. Four cases: a voice call and a simulated caller, each with one slow and one failed check while 20 pieces of sound arrive. Expect all 20 and a normal end after a stop.
   Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/integration/test_slow_state_read.py` fails for this reason only.
 - [ ] T002 [US1] Fix `service-boundary-and-admission` (FR-001 to FR-006) in `code/backend/src/caller_runtime/services/admission.py`, `code/backend/src/caller_runtime/adapters/admission_repository.py` and `code/backend/src/caller_runtime/adapters/workload_identity.py`; rerun `code/backend/tests/integration/test_slow_state_read.py::test_one_bad_check_leaves_the_whole_answer`
