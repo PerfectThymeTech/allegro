@@ -28,7 +28,8 @@ function callerBase64(part) {
         reader.readAsDataURL(part);
     });
 }
-function CallerImportFile({controlId, limit, pieceSize, disabled, onChosen, onPiece, onRefused}) {
+function CallerImportFile({controlId, accept, limit, pieceSize, disabled, ...on}) {
+    const {onChosen, onPiece, onRefused} = on;
     const current = useRef(0);
     useEffect(() => () => { current.current = 0; }, []);
     async function send(file) {
@@ -49,7 +50,7 @@ function CallerImportFile({controlId, limit, pieceSize, disabled, onChosen, onPi
         }
     }
     return createElement("input", {
-        id: controlId, type: "file", accept: ".jsonl", disabled,
+        id: controlId, type: "file", accept, disabled,
         className: "allegro-control allegro-editor allegro-input",
         // Without a value, the same file counts as changed when it is chosen again.
         onClick(event) { event.currentTarget.value = ""; },
@@ -67,6 +68,7 @@ function CallerImportFile({controlId, limit, pieceSize, disabled, onChosen, onPi
 class _ImportFile(rx.Component):
     tag = "CallerImportFile"
     control_id: rx.Var[str]
+    accept: rx.Var[str]
     limit: rx.Var[int]
     piece_size: rx.Var[int]
     disabled: rx.Var[bool]
@@ -229,6 +231,7 @@ def import_dialog(notice: rx.Component, return_focus: Any) -> rx.Component:
                         "import-file",
                         _ImportFile.create(
                             control_id="import-file",
+                            accept=".jsonl",
                             limit=MAX_BYTES,
                             piece_size=PIECE_BYTES,
                             disabled=fixed,

@@ -154,13 +154,9 @@ class DraftService:
         self._scan(note, portable(graph_document(revision)))
         file = written(revision, self.environment)
         if len(file) > FILE_LIMIT:
-            raise ConfigurationRejected(
-                [
-                    self.repository.writer.validator.detector.issue(
-                        "file", "configuration_too_large", "file_limit"
-                    )
-                ]
-            )
+            detector = self.repository.writer.validator.detector
+            issue = detector.issue("file", "configuration_too_large", "file_limit")
+            raise ConfigurationRejected([issue])
         return file
 
     async def export(self, scope: DraftScope, identifier: str, correlation: str) -> Document:
@@ -217,10 +213,11 @@ class DraftService:
 
     async def import_file(self, scope: DraftScope, command: Document) -> tuple[Document, bool]:
         """Check a file, which stores nothing, or make the checked file the user's draft."""
-        if command.keys() == COMMON - {"action"} | {"file", "result", "replace"}:
-            return await self.execute(scope, command | {"action": "import"}, imported=True)
-        if command.keys() != {"file"} or not isinstance(command["file"], str):
+        confirmed = command.keys() == COMMON - {"action"} | {"file", "result", "replace"}
+        if not isinstance(command.get("file"), str) or not (confirmed or len(command) == 1):
             raise ValueError("invalid_command")
+        if confirmed:
+            return await self.execute(scope, command | {"action": "import"}, imported=True)
         view = await self.repository.load(scope)
         live, etag = view.live
         graph, shown, _ = await asyncio.to_thread(self._imported, command["file"], live)
@@ -290,6 +287,7 @@ class DraftService:
             "nextRevision": view.live[0]["revisionNumber"] + 1,
             "liveEtag": view.live[1],
             "updateRequired": view.base_etag != view.live[1],
+            "note": view.origin.note if view.origin else None,
             "changes": [
                 asdict(c) | {"edited_at": c.edited_at.isoformat(), "label": c.label}
                 for c in changes
@@ -546,20 +544,11 @@ class DraftService:
                 view = replace(
                     view, base=view.live[0], base_etag=view.live[1], stamps={}, origin=None
                 )
-            elif (
-                imported
-                and isinstance(command["file"], str)
-                and isinstance(command["replace"], bool)
-            ):
-                action = "draft.import"
-                live = view.live[0]
-                graph, shown, origin = await asyncio.to_thread(
-                    self._imported, command["file"], live
-                )
-                if (command["result"], command["replace"]) != (
-                    shown["result"],
-                    view.created is not None,
-                ):
+            elif imported and isinstance(command["replace"], bool):
+                action, text, live = "draft.import", command["file"], view.live[0]
+                graph, shown, origin = await asyncio.to_thread(self._imported, text, live)
+                agreed = (shown["result"], view.created is not None)
+                if (command["result"], command["replace"]) != agreed:
                     raise DraftConflict
                 if shown["blockers"] or not compare(live, graph, actor="", now=datetime.now(UTC)):
                     raise ValueError("unusable_file")

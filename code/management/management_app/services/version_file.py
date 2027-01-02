@@ -60,7 +60,6 @@ VALUES: Final = {
     "tools": {"address": "approvedDestinationRef"},
     "mcpConnections": {"address": "approvedEndpointRef", "signIn": "credentialRef"},
 }
-
 WORDS: Final = {"address": "address", "signIn": "sign-in"}
 # What a file leaves out of the graph.
 REST: Final = {"schemaVersion": "2.6.0", "layout": EMPTY_LAYOUT}
