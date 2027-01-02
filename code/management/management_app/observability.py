@@ -117,7 +117,7 @@ RECORDING_FAILURES = {
 }
 EVENTS = (
     frozenset({"startup", "shutdown", "request", "probe", "failure", "configuration", "live.read"})
-    | {"notification", "evaluation.clip_cleanup"}
+    | {"notification", "evaluation.clip_cleanup", "tool_key.audit"}
     | TEST_OPERATIONS
     | frozenset(RECORDING_ACTIONS)
 )
@@ -471,6 +471,15 @@ class Telemetry:
             safe_fields = _live_fields(outcome, fields or {})
         elif (name, outcome, mode, reason) == ("notification", "failure", None, None):
             safe_fields = _live_fields(outcome, fields or {})
+        elif (name, outcome, mode, reason) == (
+            *("tool_key.audit", "failure", None),
+            "dependency_unavailable",
+        ):
+            safe_fields = {key: str(value) for key, value in (fields or {}).items()}
+            if safe_fields.keys() != {"server_id"} or not re.fullmatch(
+                r"mcp-[0-9a-f]{32}", safe_fields["server_id"]
+            ):
+                raise ValueError("unsafe_key_field")
         elif fields is not None:
             raise ValueError("unsafe_recording_field")
         elif name in TEST_OPERATIONS:

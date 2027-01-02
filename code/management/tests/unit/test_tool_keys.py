@@ -247,3 +247,304 @@ def test_each_request_ends_with_its_own_limit(vault, remote, monkeypatch, operat
 def test_closing_closes_the_connection_to_the_vault(vault, remote) -> None:
     asyncio.run(vault.close())
     assert remote.closed
+
+
+ADDRESS = "https://crm.example.invalid/mcp"
+OTHER_KEY = "another-key-of-a-tool"  # pragma: allowlist secret
+WHO = {"actor": "editor-1", "by": "Erika Editor", "correlation": "synthetic"}
+
+
+class Records:
+    """An audit store that can fail for the first or the second record of a change."""
+
+    def __init__(self, *, fail: int | None = None) -> None:
+        self.kept: list[Any] = []
+        self.fail, self.asked = fail, 0
+
+    async def record(self, record: Any) -> bool:
+        self.asked += 1
+        if self.asked == self.fail:
+            raise RuntimeError("audit_store_unavailable")
+        self.kept.append(record)
+        return True
+
+    def seen(self) -> list[tuple[str, str, str]]:
+        return [(r.action, r.outcome, r.reason_code) for r in self.kept]
+
+
+def entry(secret: str = MARKED, **changes: Any) -> Any:
+    from management_app.services.tool_keys import KeyEntry
+
+    body = {"address": ADDRESS, "server": "CRM", "header": "Authorization", "replace": False}
+    return KeyEntry.model_validate_json(json.dumps(body | changes | {"secret": secret}))
+
+
+def removal(version: str | None = None) -> Any:
+    from management_app.services.tool_keys import KeyDelete
+
+    return KeyDelete(address=ADDRESS, version=version)
+
+
+def service(vault: Any, audit: Any = None) -> Any:
+    from management_app.observability import Telemetry
+    from management_app.services.tool_keys import ToolKeys
+
+    return ToolKeys(
+        vault=vault, audit=audit or Records(), telemetry=Telemetry("management", "local")
+    )
+
+
+def key_name() -> str:
+    from management_app.models.capabilities import server_identifier
+
+    return server_identifier(ADDRESS) + "-key"
+
+
+def kept(remote: FakeVault) -> list[str]:
+    return [json.loads(value)["secret"] for value in remote.enabled(key_name())]
+
+
+STARTED, DONE = ("success", "key_change_started"), ("success", "key_change_done")
+FAILED = ("error", "dependency_unavailable")
+
+
+def test_a_key_is_entered_replaced_listed_and_deleted(vault, remote) -> None:
+    audit = Records()
+    keys = service(vault, audit)
+
+    async def scenario() -> None:
+        first = await keys.change(entry(), **WHO)
+        assert first.keys() == {"version", "by", "at"} and first["by"] == "Erika Editor"
+        second = await keys.change(entry(OTHER_KEY, header="X-Key", replace=True), **WHO)
+        assert second["version"] != first["version"] and kept(remote) == [OTHER_KEY]
+        listed = {"keyName": key_name(), "server": "CRM", "by": "Erika Editor", "at": second["at"]}
+        assert await keys.list() == [listed]
+        await keys.change(removal(), **WHO)
+        await keys.change(removal(), **WHO)
+        assert await keys.list() == []
+
+    asyncio.run(scenario())
+    actions = ("tool-key.enter", "tool-key.replace", "tool-key.delete")
+    assert audit.seen() == [(action, *end) for action in actions for end in (STARTED, DONE)]
+    assert [r.changed_fields for r in audit.kept] == [
+        *(None, None),
+        *(["header", "secret"], ["header", "secret"]),
+        *(None, None),
+    ]
+    assert {(r.actor_ref, r.server_id) for r in audit.kept} == {("editor-1", key_name()[:-4])}
+    texts = repr(audit.kept) + "".join(r.model_dump_json(by_alias=True) for r in audit.kept)
+    assert MARKED not in texts and OTHER_KEY not in texts and "X-Key" not in texts
+    assert all(body.keys() == {"value"} for body in remote.bodies)
+
+
+def test_an_entered_key_hides_itself_when_printed() -> None:
+    shown = entry()
+    assert MARKED not in f"{shown!r} {shown} {shown.model_dump()} {shown.model_dump_json()}"
+
+
+@pytest.mark.parametrize("version", ["first", "second"])
+def test_cancel_deletes_only_the_key_that_was_entered_there(vault, remote, version) -> None:
+    keys = service(vault)
+
+    async def scenario() -> None:
+        first = await keys.change(entry(), **WHO)
+        second = await keys.change(entry(OTHER_KEY, replace=True), **WHO)
+        asked = {"first": first, "second": second}[version]
+        await keys.change(removal(asked["version"]), **WHO)
+
+    asyncio.run(scenario())
+    assert kept(remote) == ([OTHER_KEY] if version == "first" else [])
+
+
+def test_without_the_first_record_nothing_changes(vault, remote) -> None:
+    async def scenario() -> None:
+        with pytest.raises(RuntimeError):
+            await service(vault, Records(fail=1)).change(entry(), **WHO)
+        assert "set" not in remote.calls
+        await service(vault).change(entry(), **WHO)
+        for change in (
+            lambda keys: keys.change(entry(OTHER_KEY, replace=True), **WHO),
+            lambda keys: keys.change(removal(), **WHO),
+        ):
+            with pytest.raises(RuntimeError):
+                await change(service(vault, Records(fail=1)))
+
+    asyncio.run(scenario())
+    assert kept(remote) == [MARKED] and remote.calls.count("set") == 1
+
+
+def test_if_the_second_record_fails_the_change_stays_and_an_event_reports_it(
+    vault, remote, caplog
+) -> None:
+    keys = service(vault, Records(fail=2))
+    with caplog.at_level("INFO"):
+        asyncio.run(keys.change(entry(), **WHO))
+    assert kept(remote) == [MARKED]
+    [event] = keys._telemetry.events
+    assert (event["event"], event["outcome"]) == ("tool_key.audit", "failure")
+    assert event["reason_code"] == "dependency_unavailable"
+    assert event["server_id"] == key_name()[:-4] and MARKED not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("step", "left"),
+    [
+        ("get", [MARKED]),
+        ("set", [MARKED]),
+        ("versions", [MARKED, OTHER_KEY]),
+        ("update", [MARKED, OTHER_KEY]),
+    ],
+)
+def test_the_vault_fails_at_a_step_of_a_replacement(vault, remote, step, left) -> None:
+    audit = Records()
+
+    async def scenario() -> None:
+        await service(vault).change(entry(), **WHO)
+        remote.fail = {step: 403}
+        with pytest.raises(ToolKeyVaultError):
+            await service(vault, audit).change(entry(OTHER_KEY, replace=True), **WHO)
+        assert kept(remote) == left
+        remote.fail = {}
+        # The next change disables what was left.
+        await service(vault).change(entry("the-third-key", replace=True), **WHO)
+        assert kept(remote) == ["the-third-key"]
+
+    asyncio.run(scenario())
+    replace = "tool-key.replace"
+    assert audit.seen() == ([] if step == "get" else [(replace, *STARTED), (replace, *FAILED)])
+
+
+@pytest.mark.parametrize(
+    ("step", "left"),
+    [("get", [MARKED]), ("versions", [MARKED]), ("update", [MARKED]), ("delete", [])],
+)
+def test_the_vault_fails_at_a_step_of_a_deletion(vault, remote, step, left) -> None:
+    audit = Records()
+
+    async def scenario() -> None:
+        keys = service(vault, audit)
+        await service(vault).change(entry(), **WHO)
+        remote.fail = {step: 403}
+        with pytest.raises(ToolKeyVaultError):
+            await keys.change(removal(), **WHO)
+        remote.fail = {}
+        # If only the last step failed, the key is already disabled and counts as missing.
+        assert kept(remote) == left and len(await keys.list()) == len(left)
+
+    asyncio.run(scenario())
+    delete = "tool-key.delete"
+    assert audit.seen() == ([] if step == "get" else [(delete, *STARTED), (delete, *FAILED)])
+
+
+def test_a_change_goes_on_if_the_page_stops_waiting(vault, remote) -> None:
+    audit = Records()
+    keys = service(vault, audit)
+
+    async def scenario() -> None:
+        await keys.change(entry(), **WHO)
+        written, go = asyncio.Event(), asyncio.Event()
+        disable = vault.disable
+
+        async def waiting(name: str, *, keep: str | None = None) -> None:
+            written.set()
+            await go.wait()
+            await disable(name, keep=keep)
+
+        vault.disable = waiting
+        page = asyncio.create_task(keys.change(entry(OTHER_KEY, replace=True), **WHO))
+        await written.wait()
+        page.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await page
+        assert kept(remote) == [MARKED, OTHER_KEY]
+        go.set()
+        await asyncio.gather(*keys._running)
+
+    asyncio.run(scenario())
+    assert kept(remote) == [OTHER_KEY]
+    assert audit.seen()[-1] == ("tool-key.replace", *DONE)
+
+
+def test_a_change_that_runs_out_of_time_is_recorded_and_the_next_one_cleans_up(
+    vault, remote, monkeypatch
+) -> None:
+    import management_app.services.tool_keys as changes
+
+    assert changes.CHANGE_SECONDS == 30
+    audit = Records()
+    keys = service(vault, audit)
+
+    async def scenario() -> None:
+        await keys.change(entry(), **WHO)
+        remote.hang = {"versions"}
+        monkeypatch.setattr(changes, "CHANGE_SECONDS", 0.2)
+        with pytest.raises(TimeoutError):
+            await keys.change(entry(OTHER_KEY, replace=True), **WHO)
+        assert kept(remote) == [MARKED, OTHER_KEY]
+        assert audit.seen()[-1] == ("tool-key.replace", *FAILED)
+        remote.hang = set()
+        monkeypatch.setattr(changes, "CHANGE_SECONDS", 30)
+        await keys.change(entry("the-third-key", replace=True), **WHO)
+        assert kept(remote) == ["the-third-key"]
+
+    asyncio.run(scenario())
+
+
+def test_changes_at_the_same_time_run_one_after_the_other(vault, remote) -> None:
+    audit = Records()
+    keys = service(vault, audit)
+
+    async def scenario() -> None:
+        first = await keys.change(entry(), **WHO)
+        await asyncio.gather(
+            keys.change(entry(OTHER_KEY, replace=True), **WHO),
+            keys.change(removal(first["version"]), **WHO),
+            keys.change(entry("the-third-key", replace=True), **WHO),
+        )
+        assert kept(remote) == ["the-third-key"]
+        await asyncio.gather(keys.change(removal(), **WHO), keys.change(entry(replace=True), **WHO))
+
+    asyncio.run(scenario())
+    assert kept(remote) == [MARKED]
+    # Each change ends before the next one starts.
+    assert [end for _, *end in audit.seen()] == [list(STARTED), list(DONE)] * (len(audit.kept) // 2)
+    assert remote.calls.count("recover") == 1
+
+
+def test_a_secret_in_another_form_or_for_another_address_is_no_key(vault, remote) -> None:
+    keys = service(vault)
+
+    async def scenario() -> None:
+        good = {"address": ADDRESS, "header": "X-Key", "secret": MARKED, "server": "CRM"}
+        good |= {"by": "Erika Editor", "at": "2027-01-02T10:00:00Z"}
+        await vault.write(key_name(), json.dumps(good))
+        found = await keys.read(ADDRESS)
+        assert found is not None and found.secret.get_secret_value() == MARKED
+        for broken in (
+            "no json",
+            json.dumps(good | {"address": ADDRESS + "/other"}),
+            json.dumps(good | {"header": "Host"}),
+            json.dumps(good | {"secret": "short"}),  # pragma: allowlist secret
+            json.dumps({key: value for key, value in good.items() if key != "by"}),
+        ):
+            await vault.write(key_name(), broken)
+            assert await keys.read(ADDRESS) is None
+
+    asyncio.run(scenario())
+
+
+def test_the_event_of_a_lost_record_has_only_the_code_and_the_server() -> None:
+    from management_app.observability import Telemetry
+
+    telemetry, good = Telemetry("management", "local"), {"server_id": key_name()[:-4]}
+    lost = "dependency_unavailable"
+    for outcome, reason, fields in (
+        ("failure", lost, {"server_id": ADDRESS}),
+        ("failure", lost, good | {"more": "text"}),
+        ("failure", lost, None),
+        ("failure", MARKED, good),
+        ("success", lost, good),
+    ):
+        with pytest.raises(ValueError, match="^unsafe_"):
+            telemetry.event("tool_key.audit", outcome, reason=reason, fields=fields)
+    assert not telemetry.events

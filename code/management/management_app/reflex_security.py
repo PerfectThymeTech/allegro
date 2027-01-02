@@ -351,6 +351,9 @@ class ProtectedReflexBoundary:
             "/v1/evaluation/clips",
             "/v2/mcp-servers/tools",
             "/v2/mcp-servers/try",
+            "/v2/mcp-servers/key",
+            "/v2/mcp-servers/key/delete",
+            "/v2/mcp-servers/keys",
         }:
             raise ValueError("unreviewed_business_ingress")
         self.app = app

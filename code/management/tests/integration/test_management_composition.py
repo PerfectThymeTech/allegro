@@ -972,6 +972,63 @@ def test_a_publish_names_only_a_browser_user_and_the_script_sends_nothing(
     assert [item["person"] for item in container.documents.values()] == ["Kim Lee", "", ""]
 
 
+@pytest.mark.parametrize("enabled", [False, True])
+def test_the_requests_for_keys_reach_the_vault_only_with_the_setting(
+    composition_case, enabled, monkeypatch
+):
+    from management_app.adapters.tool_keys import ToolKeyVault
+    from management_app.health import lifecycle
+    from management_app.management_app import create_managed_app
+    from management_app.page_registry import V2
+    from management_app.security import Principal
+    from management_app.settings import Display
+    from tests.contract.test_tool_keys_api import EDITOR, REQUESTS
+    from tests.unit.test_security import TENANT
+    from tests.unit.test_tool_keys import MARKED, URI, Credential, FakeVault
+
+    settings, request, authority, resources, *_, records = composition_case
+    remote, limited = FakeVault(), []
+    # It would limit the loggers of the tests after this one.
+    monkeypatch.setattr(
+        "management_app.composition.keep_keys_out_of_logs", lambda: limited.append(True)
+    )
+    display = Display(code="INT", name="Test", description="Isolated", tenant="Fixture")
+
+    async def with_vault(value, *, fingerprint, deadline):
+        resolved = await resources(value, fingerprint=fingerprint, deadline=deadline)
+        vault = ToolKeyVault(URI, Credential(), transport=remote) if enabled else None
+        return replace(resolved, display=display, tool_keys=vault)
+
+    async def exercise():
+        application = await create_managed_app(
+            settings, request=request, resources=with_vault, authority=authority, registry=V2
+        )
+        api, origin = application.api, request.policy.origin
+        identity = api.state.management_identity
+        person = Principal(str(uuid4()), TENANT, int(time.time()) + 300, (EDITOR,), "Kim Lee")
+        ticket = identity.sessions.issue(person)
+        headers = {
+            "Cookie": f"{identity.cookie_name}={ticket.cookie}",
+            "Origin": origin,
+            "X-CSRF-Token": ticket.csrf,
+        }
+        async with lifecycle(api, settings):
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=application), base_url=origin
+            ) as client:
+                return [
+                    await client.post(path, json=body, headers=headers) for path, body in REQUESTS
+                ]
+
+    answers = asyncio.run(exercise())
+    assert [answer.status_code for answer in answers] == ([200] * 3 if enabled else [403] * 3)
+    if not enabled:
+        assert {answer.json()["code"] for answer in answers} == {"mcp_keys_off"}
+    assert bool(remote.calls) is bool(limited) is enabled and MARKED not in repr(records)
+    changes = [row["action"] for row in records if row["action"].startswith("tool-key.")]
+    assert changes == (["tool-key.enter"] * 2 + ["tool-key.delete"] * 2 if enabled else [])
+
+
 def test_composition_rechecks_authority_at_startup(composition_case):
     from management_app.health import lifecycle
     from management_app.management_app import create_managed_app
