@@ -190,6 +190,8 @@ def test_a_failed_tool_ends_before_the_answer(endpoint, monkeypatch):
     kinds = [kind for kind, _ in events]
     assert "error" not in kinds and "text.completed" in kinds
     assert events.index(ENDED) < kinds.index("text.delta")
+    phases = dict(events)["turn.timing"]["timing"]["phases"]
+    assert [(p["id"], p["ok"]) for p in phases if p["kind"] == "tool"] == [("beta-tool", False)]
 
 
 def test_the_failure_of_a_tool_counts_when_its_end_cannot_be_sent(text_execution_case, monkeypatch):

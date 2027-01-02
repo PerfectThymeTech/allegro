@@ -48,7 +48,7 @@ green before merge. The check in Test Lab is due before a release beyond `int`, 
 - [X] T004 [US2] Show by voice that the remarks continue while a tool is slow, per FR-007 (missing)
   Add a case to `code/backend/tests/integration/test_voice_wait_feedback.py` in which the tool, not the model, makes the caller wait, and then fails. The existing cases stay unchanged.
   Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/integration/test_voice_wait_feedback.py` passes. The case expects several remarks before the tool fails, then the answer once, and no remark after it.
-- [ ] T005 [US1] Show that the measured times keep a failed call, per FR-008 (missing)
+- [X] T005 [US1] Show that the measured times keep a failed call, per FR-008 (missing)
   Extend the case of a failed tool in `code/backend/tests/integration/test_tool_status.py`.
   Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/integration/test_tool_status.py` passes. The case fails when the failed call isn't recorded in the times of the turn.
 - [ ] T006 [US1] Send a failed tool call through the real runtime and the real console, per FR-001 (missing)
