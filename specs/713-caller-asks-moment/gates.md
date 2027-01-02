@@ -1,9 +1,9 @@
 ---
 feature: 713-caller-asks-moment
 issue: 713
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -43,3 +43,6 @@ as a person's answer or approval.
 ## History
 
 - 2027-01-02 — clarify round 1: 2 question(s) posted
+- 2027-01-02 — resumed: clarify round 1, answers from the pull request. Scope compared with the issue, the approved feature 584 and the diff: intent and impacts are unchanged, and only artifacts of this feature exist. The maintainer replaced one sentence of the issue and its test
+- 2027-01-02 — clarify round 1: 2 answered, 0 deferred
+- 2027-01-02 — agent decision Q3: words before and after a pause in which the voice stays quiet belong to one turn. This follows the definition in the answer to Q1

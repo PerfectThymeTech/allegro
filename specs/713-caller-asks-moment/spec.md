@@ -8,7 +8,7 @@ time.", and the caller had 56 seconds and came back. In runs 115 and 117 the voi
 nothing. "Are you still there?" came after 30 and 31 seconds, and run 117 ended after one
 minute.
 
-**Expected behavior**: A caller whose last words ask for a moment has at least 60 seconds of
+**Expected behavior**: A caller whose last turn asks for a moment has at least 60 seconds of
 quiet before the question, whether the voice answers or not.
 
 **Cause**: The request for a moment is recognized only by Allegro's own answer, such as
@@ -19,7 +19,7 @@ has nothing to say, so this answer is often missing.
 ```sdd-scope
 {
   "repair": true,
-  "expected": "After the caller's last words ask for a moment in English or German, the question whether they are still there comes after 60 seconds at the earliest, also when the voice says nothing.",
+  "expected": "After the caller's last turn asks for a moment in English or German, the question whether they are still there comes after 60 seconds at the earliest, also when the voice says nothing.",
   "source": {
     "kind": "spec",
     "revision": "commit:14210f5e57e8ff3dfdda9e5674383f73947e0941",
@@ -51,7 +51,26 @@ has nothing to say, so this answer is often missing.
 **Changes**: FR-005 of the same spec: the caller's own words count besides Allegro's. Nothing
 in 584 is edited.
 
-Acceptance scenarios: User Story 1 has the quiet voice, User Story 2 the caller who goes on with a request.
+Acceptance scenarios: User Story 1 has the quiet voice, User Story 2 the caller who goes on in a new turn.
+
+## Clarifications
+
+### Session 2027-01-02
+
+- Q: Which of the caller's words count when they go on after "One moment"? → A: The caller's
+  whole last turn: everything they said since Allegro last spoke. Sentences and pauses don't
+  matter, because the punctuation of a transcript is too unreliable. A new turn without a listed
+  phrase ends the moment. In doubt, more patience: ending the call of someone who asked for a
+  moment is much worse than a question that comes 30 seconds later
+  (Q1, [answered by the maintainer](https://github.com/PerfectThymeTech/allegro/pull/714#issuecomment-8296313013)).
+- Q: Does it end the moment when the voice hands the words to the agents as a request? → A: No.
+  "One moment, could you check my order?" in one turn also gets the 60 seconds after the answer.
+  This replaces the sentence of the issue that asks for the normal limit there, and its test
+  (Q2, [answered by the maintainer](https://github.com/PerfectThymeTech/allegro/pull/714#issuecomment-8296313013)).
+- Q: What if the voice stays quiet between "One moment." and "It's order twelve."? → A: Then
+  both belong to one turn, because Allegro didn't speak in between, and the 60 seconds also
+  apply to the next silence. This follows the definition in Q1 and its "in doubt, more
+  patience" (agent decision Q3).
 
 Visual decision: none, the feature has no visual output; the existing documentation text and diagram of idle time keep their structure
 
@@ -82,29 +101,35 @@ voice stay quiet, and measure when the question comes.
 5. **Given** the question came after the 60 seconds, **When** the caller stays silent for
    another idle limit, **Then** the goodbye comes, as today.
 
-### User Story 2 - Only the newest words count (Priority: P1)
+### User Story 2 - Only the last turn counts (Priority: P1)
 
 As a caller who asked for a moment and then goes on, I want the call to behave normally again.
 
 **Why this priority**: Otherwise one "One moment" would delay every later question.
 
-**Independent Test**: Say "One moment", then a request, then nothing, and measure when the
-question comes.
+**Independent Test**: Say "One moment", let Allegro answer, say something else, then nothing,
+and measure when the question comes.
 
 **Acceptance Scenarios**:
 
-1. **Given** the caller said "One moment… could you check my order?", **When** the request was
-   answered and the caller is silent, **Then** the question comes at the normal idle limit.
-2. **Given** the caller said "One moment", and after a pause something else without a listed
-   phrase, **When** they are silent, **Then** the normal idle limit applies.
-3. **Given** the caller went on and then asks for a moment again, **When** they are silent,
-   **Then** they have at least 60 seconds again.
+1. **Given** the caller said "One moment.", Allegro said "Of course.", and the caller then said
+   "It's order twelve.", **When** the caller is silent, also after the answer to it, **Then** the
+   question comes at the normal idle limit.
+2. **Given** the caller went on in a new turn and then asks for a moment again, **When** they are
+   silent, **Then** they have at least 60 seconds again.
+3. **Given** the caller said "One moment, could you check my order?" in one turn, **When** the
+   request was answered and the caller is silent, **Then** the request was handled like any other,
+   and they have at least 60 seconds.
+4. **Given** the caller said "One moment.", the voice stayed quiet, and the caller then said
+   "It's order twelve.", **When** they are silent, **Then** they have at least 60 seconds.
 
 ### Edge Cases
 
 - The caller answers "Are you still there?" with "One moment": they have at least 60 seconds again.
 - The idle limit is longer than 60 seconds: the question comes at the idle limit, not earlier.
-- The caller's words arrive late, after the voice has already answered: they still count.
+- The caller's words arrive late, after the voice has already answered: they still count, and the
+  order in which the words were spoken decides what belongs to a turn.
+- The voice says several things after the request for a moment: the caller's last turn stays the same.
 - A phrase is only part of a longer word, such as "Momentaufnahme": it doesn't count.
 - The caller asks in another language or in words that aren't listed, and Allegro's answer has
   no listed phrase either: the question comes at the normal idle limit.
@@ -116,20 +141,20 @@ question comes.
 
 ### Functional Requirements
 
-- **FR-001**: If the caller's last words before the silence ask for a moment, the question MUST
-  come no earlier than 60 seconds, and no earlier than the idle limit, after the last words of
-  the call. This MUST NOT depend on whether or what the voice answers.
-- **FR-002**: The caller's words ask for a moment when they contain a phrase of one short, fixed
+- **FR-001**: If the caller's last turn asks for a moment, the question MUST come no earlier than
+  60 seconds, and no earlier than the idle limit, after the last words of the call. This MUST NOT
+  depend on whether or what the voice answers, or on whether it hands the words to the agents as a
+  request.
+- **FR-002**: The caller's last turn asks for a moment when it contains a phrase of one short, fixed
   list in English and German. It MUST contain at least: "one moment", "just a moment", "one
   second", "just a sec", "hold on", "hang on", "give me a minute", "bear with me", "let me
   look", "let me find", "I have to look"; "einen Moment", "Moment bitte", "einen Augenblick",
   "eine Sekunde", "ich schaue nach", "ich muss nachsehen", "ich suche". Only whole words count.
   No model request may be used.
-- **FR-003**: Only the caller's newest words count. If the caller goes on with a request, the
-  request MUST be answered as usual, and a later silence MUST get the normal idle limit, unless
-  the caller asks for a moment again.
-  [NEEDS CLARIFICATION: which of the caller's words are the newest when they go on without a request, Q1]
-  [NEEDS CLARIFICATION: what counts when the voice hands over the request for a moment as a request, Q2]
+- **FR-003**: The caller's last turn is everything the caller said since Allegro last spoke,
+  whatever pauses it has. A new turn without a listed phrase MUST end the moment that the caller's
+  words gave: a later silence gets the normal idle limit, unless the caller asks for a moment again
+  or FR-004 applies. A request in any turn MUST be handled as usual.
 - **FR-004**: Allegro's own words MUST keep counting as today.
 - **FR-005**: After the 60 seconds, the question and the end of the call MUST follow as today.
   The limits for the whole call and the sign-in stay.
@@ -146,7 +171,7 @@ question comes.
   got no answer hears no question in the first 60 seconds of silence, with an idle limit of 30
   seconds. This fails before the change.
 - **SC-002**: In the automated tests, the question comes at the normal idle limit after a caller
-  asked for a moment and went on with a request.
+  asked for a moment, got an answer and went on in a new turn without a listed phrase.
 - **SC-003**: The existing tests of the question, the 60 seconds and the goodbyes pass unchanged.
 
 ## Assumptions
@@ -156,6 +181,8 @@ question comes.
 - The plan shows the complete list of phrases, and the approval confirms it.
 - A phrase that is recognized by mistake costs at most a later question. One that isn't
   recognized leads to the question at the normal limit, as today.
+- A request in the same turn as "One moment" is followed by the longer wait. The maintainer
+  accepted this.
 
 ## Out of scope
 

@@ -2,7 +2,7 @@
 feature: 713-caller-asks-moment
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: M713A
 ---
 
@@ -56,7 +56,10 @@ None.
 
 ## Settled
 
-None.
+- Q1: Option B, by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/714#issuecomment-8296313013), for presentation M713A. The caller's whole last turn counts:
+  everything they said since Allegro last spoke. Covers: FR-003.
+- Q2: Option B, by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/714#issuecomment-8296313013), for presentation M713A. A handover doesn't end the moment.
+  Covers: FR-001, FR-003.
 
 ## Record of this list
 
