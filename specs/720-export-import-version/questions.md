@@ -2,14 +2,18 @@
 feature: 720-export-import-version
 gate: clarify
 round: 1
-status: open
+status: answered
+answered_by: https://github.com/PerfectThymeTech/allegro/pull/726#issuecomment-8302775848
 presentation_id: P720-C1
 ---
 
-# Open questions: clarify round 1
+# Questions: clarify round 1
 
-Presentation ID: **P720-C1**. The [spec](https://github.com/PerfectThymeTech/allegro/blob/f0212b472ea1dcce8fc6e70f02a940dffdc3fd78/specs/720-export-import-version/spec.md) is written. These five
-decisions are yours. Answer with one comment on the pull request, for example:
+Presentation ID: **P720-C1**, about this [spec](https://github.com/PerfectThymeTech/allegro/blob/f0212b472ea1dcce8fc6e70f02a940dffdc3fd78/specs/720-export-import-version/spec.md).
+
+**Answered** by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/726#issuecomment-8302775848)
+on 2027-01-02: Q1 to Q5 all A. The comment also corrects Q5: #298 is closed, and the list of #297
+counts instead. The text below is as it was asked. Answers were possible in one comment:
 
 - `@copilot P720-C1 Q1: A, Q2: A, Q3: A, Q4: A, Q5: A`
 - `yes` or `recommended` instead of a letter takes the recommendation. Short answers of up to

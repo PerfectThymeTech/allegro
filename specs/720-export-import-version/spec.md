@@ -46,7 +46,30 @@ Diagram decision: required
 
 ## Clarifications
 
-Round 1 is open in [questions.md](questions.md).
+### Session 2027-01-02
+
+The answers Q1 to Q5 are in [this comment](https://github.com/PerfectThymeTech/allegro/pull/726#issuecomment-8302775848).
+
+- Q: What happens to a part that isn't offered or allowed here? → A: It is left
+  out and named before the editor confirms. A voice or language keeps the value
+  of this environment (Q1, FR-009).
+- Q: What does **Releases** say when the published content differs from the
+  file? → A: It adds "changed", for example "From INT, R28, changed". Values of
+  this environment don't count (Q2, FR-011).
+- Q: Does the checksum have to prove who made the file? → A: No. It finds damage
+  and changes by hand, and the origin is information (Q3, FR-012).
+- Q: Does the note of the file fill in the release note? → A: Yes, as a
+  suggestion that the editor can change or clear (Q4, FR-014).
+- Q: Who reviews security and privacy, and where does it work? → A: An
+  independent review agent before the approval, and the owner accepts its
+  result. After the merge it works where drafts are on. What is still due before
+  other environments and other people is in the list of #297 (Q5, FR-001).
+- Q: How can #721 use the file? → A: One short document with an example
+  describes the format, so that a GitHub workflow can read and compare files
+  without the console (same comment, FR-017).
+- Q: What if a version gives a file above the limit? → A: It isn't exported, and
+  one sentence says so. Texts of ordinary versions are far below the limit, so
+  only an extreme version is affected (agent decision Q6).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -97,6 +120,8 @@ An operator opens a version and sees its origin.
    where it came from, for example "From INT, R28".
 2. **Given** a version that was made here, **Then** nothing is said about an
    origin.
+3. **Given** an imported draft was changed before it was published, **Then** its
+   entry says "From INT, R28, changed".
 
 ### User Story 4 - A file that can't be used (Priority: P2)
 
@@ -106,6 +131,8 @@ An operator opens a version and sees its origin.
    plain sentence says so, and nothing can be used.
 2. **Given** a file that is complete but was changed by hand, **Then** a warning
    says so, and the editor can go on.
+3. **Given** a voice, tool or action that isn't available here, **Then** the
+   draft is made without it, and the page named it before (FR-009).
 
 ### Edge Cases
 
@@ -131,8 +158,9 @@ An operator opens a version and sees its origin.
 
 - **FR-001 Access**: Only editors can export or import. The server checks the
   role for each step. Without the role there are no buttons, and a direct call is
-  refused without content. Both exist where the v2 console has drafts. *Where it
-  may be switched on is open: Q5.*
+  refused without content. Both exist where the v2 console has drafts, without
+  a switch of their own. That is only `int` today. What is still due before other
+  environments and other people is in the list of #297.
 - **FR-002 Content**: The file has the communities, agents, prompts, handovers,
   texts and settings of Channels, tools and MCP servers of that version. It also
   has the version of the format, the short code of the environment, the number
@@ -147,8 +175,8 @@ An operator opens a version and sees its origin.
 - **FR-005 Same file**: The same version always gives the same file, byte by
   byte, while the format stays the same. The file is laid out so that a changed
   prompt or setting shows only its own lines in a Git comparison.
-- **FR-006 Import check**: The file is untrusted input. It is at most 2 MB, and
-  each version that can be published gives a file below this limit. The server
+- **FR-006 Import check**: The file is untrusted input. It is at most 2 MB. A
+  version whose file would be larger isn't exported, and one sentence says so. The server
   checks the size, the format, the checksum and the content with the same rules
   as a publish. A check stores nothing.
 - **FR-007 Result**: The result shows one sentence, then the changes compared
@@ -160,7 +188,9 @@ An operator opens a version and sees its origin.
   environment and aren't part of the file.
 - **FR-009 Missing here**: The result names each voice, language, tool, tool
   action and MCP server that isn't offered or allowed here, and who uses it.
-  *What then happens to it is open: Q1.* If the remaining content breaks another
+  It is left out of the draft: a voice or language keeps the value of this
+  environment, and a tool, action or server is left out, also for the agents that
+  use it. If the remaining content breaks another
   rule of a publish, the page names the rule, and the file can't be used.
 - **FR-010 Use as my draft**: After the editor confirms, the content replaces
   their whole draft, based on the current live version. They are asked first if
@@ -168,15 +198,18 @@ An operator opens a version and sees its origin.
 - **FR-011 Origin**: The draft and the version published from it keep the
   environment code and the number from the file. **Releases** shows them as
   "From INT, R28". Discarding the whole draft or loading another version removes
-  the origin from the draft. *What it says after later changes, or for a file
-  that was changed by hand, is open: Q2.*
+  the origin from the draft. If the published content differs from the content
+  of the exported version, it says "From INT, R28, changed". This covers edits of
+  the draft, parts left out on import and a file that was changed by hand. The
+  values of FR-008 don't count as a change.
 - **FR-012 Changed by hand**: If only the checksum doesn't fit, the page warns
-  and the editor can go on. All other checks still apply. *What the checksum has
-  to prove is open: Q3.*
+  and the editor can go on. All other checks still apply. The checksum finds
+  damage and ordinary changes, but doesn't prove who made the file.
 - **FR-013 Refusals**: A damaged file, a file above the limit and a file with a
   newer format each get their own plain sentence. None changes anything.
-- **FR-014 Release note**: The result shows the note of the file. *Whether it
-  also fills in the note for publishing is open: Q4.*
+- **FR-014 Release note**: The result shows the note of the file. It
+  also fills in the release note for publishing, as a suggestion that the editor
+  can change or clear.
 - **FR-015 Audit**: Each export and each **Use as my draft** is recorded with the
   person, the time, the version and the result, without content, note or file
   name. Without the record, there is no file and no changed draft. Refused
@@ -184,6 +217,10 @@ An operator opens a version and sees its origin.
 - **FR-016 Use**: Everything works by keyboard and with a screen reader, in both
   themes and on narrow windows, and meets WCAG 2.2 AA. Problems are never shown
   by colour alone.
+- **FR-017 Format document**: One short document describes the format with an
+  example. With it, a GitHub workflow can read a file, check its checksum and
+  compare the content of two files, also from different environments, without
+  the console.
 
 ### Key Entities
 
@@ -207,6 +244,9 @@ An operator opens a version and sees its origin.
   the version or a model name.
 - **SC-005**: Each invalid or hostile file in the tests gets one plain sentence
   and changes nothing.
+- **SC-006**: With the commands of the format document alone, a file passes its
+  checksum, and two files with the same content from different environments
+  compare as equal.
 
 ## Assumptions
 

@@ -1,9 +1,9 @@
 ---
 feature: 720-export-import-version
 issue: 720
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -45,3 +45,7 @@ as a person's answer or approval.
 - 2027-01-02 — spec created from the issue, with the enhanced evidence because content leaves an environment and a file from outside enters one
 - 2027-01-02 — agent decision (visual): the result of the check uses the card on the right of the list, because details and comparisons already appear there and the list of changes needs the room
 - 2027-01-02 — clarify round 1: 5 question(s) posted
+- 2027-01-02 — scope compared on resume: the issue, its text and main are unchanged, and only the answers of round 1 and the two instructions of the same comment were added
+- 2027-01-02 — clarify round 1: 5 answered by the maintainer marvinbuss, all A, 0 deferred; the list of 297 replaces 298
+- 2027-01-02 — agent decision Q6 (clarify): a version whose file would be larger than 2 MB is not exported and one sentence says so — the limit protects the import, and only an extreme version reaches it
+- 2027-01-02 — clarify passed after 1 round(s); fresh scan found no remaining questions

@@ -12,18 +12,19 @@
 
 ## Requirement Completeness
 
-- [ ] No open decisions remain in the requirements
-- [ ] Requirements are testable and unambiguous
+- [x] No open decisions remain in the requirements
+- [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable and technology-agnostic
 - [x] Acceptance scenarios and edge cases are defined
 - [x] Scope is bounded, with dependencies and assumptions identified
 
 ## Feature Readiness
 
-- [ ] Every functional requirement has acceptance criteria or a success criterion
+- [x] Every functional requirement has acceptance criteria or a success criterion
 - [x] User scenarios cover the primary flows
 
 ## Notes
 
-FR-001, FR-009, FR-011, FR-012 and FR-014 each wait for one answer of clarify
-round 1. The three open items are checked again after it.
+Checked again after clarify round 1. All five answers are in the requirements.
+FR-005, FR-008 and FR-016 are covered by SC-003, by user story 2 and by the
+accessibility checks of the plan. FR-017 is covered by SC-006.
