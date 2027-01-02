@@ -92,7 +92,7 @@ suggestions.
 Independent test: with a fixed review on the page, apply, change, undo and dismiss suggestions and compare the
 draft after each step.
 
-- [ ] T004 [US2] Apply, undo and dismiss suggestions (FR-012, FR-014 to FR-018), per
+- [X] T004 [US2] Apply, undo and dismiss suggestions (FR-012, FR-014 to FR-018), per
   [Finding a passage](data-model.md#finding-a-passage) and with `Suggestion.newText`,
   `Suggestion.state` and `Suggestion.before` of
   [data-model.md](data-model.md#suggestion). `code/management/management_app/state/prompt_review.py` finds the

@@ -129,7 +129,7 @@ class PromptReviews:
         request = review_request(graph, settings, agent_id)
         texts = {"Agent prompt": request["prompt"], "Handover description": request["description"]}
         texts |= {item["label"]: item["text"] for item in request["context"]}
-        found = [label for label, text in texts.items() if self._detector.text(text, label)]
+        found = [label for label, text in texts.items() if self.has_secret(text)]
         if found:
             raise EvaluationRefused("invalid", tuple((label, "secret") for label in found))
         self._judging.count_try(actor)
@@ -142,6 +142,9 @@ class PromptReviews:
             task.cancel()
             if self._running.get(page) is task:
                 del self._running[page]
+
+    def has_secret(self, text: str) -> bool:
+        return bool(self._detector.text(text, ""))
 
     def cancel(self, page: str) -> None:
         if task := self._running.get(page):

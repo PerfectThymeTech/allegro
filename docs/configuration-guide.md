@@ -706,6 +706,13 @@ handovers and its tools. It needs the AI judges to be set up.
   text. A good prompt gets none.
 - You can go on typing meanwhile, or choose **Cancel review**.
 - If a text seems to contain a secret, nothing is sent, and the page names the text.
+- **Apply** replaces exactly the passage in your draft with the new text, which you can change before.
+  The card then says **Applied**, and **Undo** puts the old passage back. **Dismiss** removes the card.
+  **Apply all** applies one after the other what is left and fits. Nothing is saved or published.
+- A suggestion can't be applied if its passage has changed or is there more than once, if the text would
+  get too long, or if it would seem to contain a secret. Undo needs the new text in the field exactly
+  once. If a suggestion only removed a passage, Undo works until the field changes. The card says why.
+- After applying, try the draft in Test Lab and check it in Quality.
 - The review is gone when you leave the page, load the draft again or start another one. The
   [flow](architecture.md#evaluation-module) shows what happens in between.
 

@@ -120,12 +120,7 @@ def test_an_editor_has_a_prompt_reviewed_with_the_keyboard(host, opened, theme, 
     for card, words in zip(
         review.cards.all(),
         (
-            (
-                "Important",
-                "Say what to do",
-                "may make up a fee",
-                "Help with fees.",
-            ),
+            ("Important", "Say what to do", "may make up a fee", "Help with fees."),
             ("Optional", "Speak in short sentences", "can't follow a list", "Read out the list."),
             ("Optional", "Handover description", "Say when to hand over", "(nothing)"),
         ),
@@ -156,3 +151,60 @@ def test_the_focus_returns_when_the_review_ends_and_leaving_forgets_it(host, ope
     tab(page, "Instructions").click()
     expect(review.start).to_be_visible()
     expect(review.cards).to_have_count(0)
+
+
+@pytest.mark.parametrize(("theme", "user"), [("light", USERS[3]), ("dark", USERS[4])])
+def test_an_editor_takes_over_suggestions_with_the_keyboard(host, opened, theme, user):
+    fixture_call(host, "/_test/review/send")
+    review = opened(user, theme)
+    page = review.page
+    review.press(review.start)
+    expect(review.cards).to_have_count(3)
+    first, second, third = review.cards.all()
+    title = "Say what to do without an answer"
+
+    new_text = first.get_by_label("New text")
+    keyboard_reach(page, new_text)
+    page.keyboard.press("Control+A")
+    page.keyboard.type("Help with fees only.")
+    review.press(review.button("Apply: " + title))
+    changed = "Help with fees only.\nRead out the list.\n"
+    expect(review.prompt).to_have_value(changed)
+    expect(review.status).to_have_text("Applied: " + title)
+    expect(review.button("Undo: " + title)).to_be_focused()
+    expect(first.get_by_text("Applied", exact=True)).to_be_visible()
+    expect(first).to_contain_text("Help with fees.")
+    expect(new_text).to_have_value("Help with fees only.")
+    expect(new_text).not_to_be_editable()
+    expect(review.panel).to_contain_text("Try the changed draft in Test Lab")
+    review.check()
+
+    page.keyboard.press("Enter")
+    expect(review.prompt).to_have_value(PROMPT)
+    expect(review.status).to_have_text("Undone: " + title)
+    expect(review.button("Apply: " + title)).to_be_focused()
+    expect(new_text).to_be_editable()
+
+    review.press(review.button("Dismiss: " + title))
+    expect(review.cards).to_have_count(2)
+    expect(review.status).to_have_text("Dismissed: " + title)
+    expect(review.panel.get_by_role("heading", name="Speak in short sentences")).to_be_focused()
+
+    keyboard_reach(page, review.prompt)
+    page.keyboard.press("Control+A")
+    page.keyboard.type("Another text.")
+    off = review.button("Apply: Speak in short sentences")
+    expect(off).to_have_attribute("aria-disabled", "true")
+    expect(off).to_have_accessible_description("This no longer fits: the text has changed.")
+    review.check()
+
+    page.keyboard.press("Control+A")
+    page.keyboard.type("Read out the list.")
+    expect(off).to_have_attribute("aria-disabled", "false")
+    review.press(review.button("Apply all"))
+    expect(review.prompt).to_have_value("Name up to three points.")
+    expect(review.status).to_have_text("Applied 2 of 2 suggestions.")
+    expect(review.panel.locator("#prompt-review-summary")).to_be_focused()
+    expect(review.button("Apply all")).to_have_count(0)
+    expect(inspector(page)).to_contain_text("Questions about fees.")
+    review.check()

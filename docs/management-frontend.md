@@ -1882,6 +1882,12 @@ survives a save but not a load, and another agent doesn't show it. The event run
 Each click gets a number, and a late answer with an older number is dropped. Leaving the page cancels
 the review and forgets it. The [flow](architecture.md#evaluation-module) shows the steps.
 
+`_change` decides what **Apply** and **Undo** do. It looks for the text in the field as it is now and
+keeps no places. Apply needs the passage exactly once, and the field must stay within its limit and
+free of secrets afterwards. Undo needs the new text exactly once. After a removal there is no such
+text, so the field must be exactly as Apply left it. Each render checks this again, so a card says at once
+why its button is off. The change goes through `edit_agent`, like typing, and is an unsaved edit.
+
 **Model.** `model_control` in `pages/agents.py` is the second field of `agent_fields`, for the
 legacy page and the Instructions tab. `read_models` of the configuration editor reads `/v1/status` in
 the background once the page has loaded, and the control appears only if the answer has `fastText`. A
