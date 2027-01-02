@@ -4,7 +4,7 @@ issue: 717
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -49,3 +49,4 @@ as a person's answer or approval.
 - 2027-01-02 — clarify round 1: 2 answered, 0 deferred
 - 2027-01-02 — the person replaced the earlier agent decision (visual): one plain line in the result, no change of the dialog and no new branch in the diagram
 - 2027-01-02 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2027-01-02 — plan created or updated
