@@ -367,8 +367,16 @@ def test_all_steps_run_and_one_that_is_not_carried_is_no_failure(monkeypatch, tm
         )
 
     monkeypatch.setattr(capacity, "step", measured)
-    assert capacity.main(["--output", str(tmp_path / "result.json")]) == 0
+    saved = tmp_path / "result.json"
+    assert capacity.main(["--output", str(saved), "--slower-database", "0.1"]) == 0
     assert steps == [(5, 120), (20, 120), (50, 120), (100, 120)]
+    result = json.loads(saved.read_text())
+    head = ["git", "rev-parse", "--short", "HEAD"]
+    assert result["commit"].split()[0] == subprocess.check_output(head, text=True).strip()
+    assert result["computer"] == capacity.computer()
+    named = {name: (one["seconds"], one["source"]) for name, one in result["stand_ins"].items()}
+    slower = {"added to each answer of the database": (0.1, "an option of the command")}
+    assert named == peers.TIMES | slower
     assert "1 refused: busy" in capfd.readouterr().out
 
 
