@@ -28,7 +28,7 @@ ledger, not here. "Quick check" means
 
 **Independent test**: The tests of T004.
 
-- [ ] T004 [US2] Write the silence clock next to the conversation (FR-004 to FR-006, FR-008) in `code/backend/src/caller_runtime/services/admission.py`
+- [X] T004 [US2] Write the silence clock next to the conversation (FR-004 to FR-006, FR-008) in `code/backend/src/caller_runtime/services/admission.py`
   Follow *Design* in the plan, point 4. Write the tests first, in `code/backend/tests/unit/test_admission.py`: storing it fails three times in a row while the caller speaks, the call goes on, and it ends as silent only after the full time from the last words; words every 0.125 seconds for 4 seconds lead to two writes, and no piece of words waits for one; a text message has the same rules; the closing starts after words that couldn't be stored, and its clock stays frozen; a refusal that the write finds ends the call with the next check; the limits of the call and of the sign-in still end a call whose caller speaks; words at the very moment the call starts are stored. In `code/backend/tests/integration/test_voice_session_end.py`, move the clock of the test that the plan names.
   Check: both test files, `code/backend/tests/contract/test_voice_endpoint.py`, `code/backend/tests/contract/test_text_endpoint.py` and the quick check pass.
 
