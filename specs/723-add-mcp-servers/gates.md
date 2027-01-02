@@ -1,7 +1,7 @@
 ---
 feature: 723-add-mcp-servers
 issue: 723
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -44,3 +44,4 @@ as a person's answer or approval.
 
 - 2027-01-02 — scope recorded: no approved design exists yet; compared with issues 723, 719 and 170; changed security rule, interface, data, access and privacy keep the full evidence
 - 2027-01-02 — agent decision (visual): no mockup, the issue describes the steps and the list in the existing dialog; the runbook diagram of a tool call changes
+- 2027-01-02 — clarify round 1: 4 question(s) posted
