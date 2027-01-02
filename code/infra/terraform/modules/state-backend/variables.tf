@@ -33,6 +33,12 @@ variable "writer_principal_ids" {
   type        = list(string)
 }
 
+variable "shared_with" {
+  description = "Stages that keep their state in this account, each with the object IDs of its deployment identities."
+  type        = map(list(string))
+  default     = {}
+}
+
 variable "tags" {
   description = "Tags applied to every resource of the module."
   type        = map(string)

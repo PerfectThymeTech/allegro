@@ -6,5 +6,6 @@ module "state_backend" {
   storage_account_name = var.state.storage_account_name
   state_retention_days = var.state.state_retention_days
   writer_principal_ids = var.state.writer_principal_ids
+  shared_with          = var.state.shared_with
   tags                 = local.tags
 }

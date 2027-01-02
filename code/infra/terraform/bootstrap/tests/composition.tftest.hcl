@@ -56,3 +56,50 @@ run "subnet_smaller_than_27_names_the_setting" {
 
   expect_failures = [var.bootstrap]
 }
+
+run "a_test_stage_uses_the_zones_of_int" {
+  command = plan
+
+  variables {
+    environment = merge(var.environment, { name = "tst" })
+    bootstrap   = merge(var.bootstrap, { shared_private_dns_resource_group_id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-caller-int-network" })
+  }
+
+  assert {
+    condition     = length(output.private_dns_zone_ids) == 10 && alltrue([for id in values(output.private_dns_zone_ids) : startswith(id, "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-caller-int-network/")])
+    error_message = "The app environment must get the shared zones."
+  }
+}
+
+run "int_owns_its_zones" {
+  command = plan
+
+  variables {
+    environment = merge(var.environment, { name = "int" })
+    bootstrap   = merge(var.bootstrap, { shared_private_dns_resource_group_id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-caller-int-network" })
+  }
+
+  expect_failures = [var.bootstrap]
+}
+
+run "production_owns_its_zones" {
+  command = plan
+
+  variables {
+    environment = merge(var.environment, { name = "prd" })
+    bootstrap   = merge(var.bootstrap, { shared_private_dns_resource_group_id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-caller-int-network" })
+  }
+
+  expect_failures = [var.bootstrap]
+}
+
+run "the_shared_zones_need_a_resource_group_id" {
+  command = plan
+
+  variables {
+    environment = merge(var.environment, { name = "tst" })
+    bootstrap   = merge(var.bootstrap, { shared_private_dns_resource_group_id = "rg-caller-int-network" })
+  }
+
+  expect_failures = [var.bootstrap]
+}

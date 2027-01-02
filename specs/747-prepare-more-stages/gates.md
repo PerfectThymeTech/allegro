@@ -11,7 +11,7 @@ analyze_passes: 5
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -68,3 +68,5 @@ as a person's answer or approval.
 - 2027-01-02 — analyze passed after 5 passes, no accepted risk; waiting for approval with question Q9. The lists M747A and M747B are answered
 - 2027-01-02 — Q9 answered A: approved for implementation by marvinbuss. Design commit 65bdabd6, unchanged since. Source https://github.com/PerfectThymeTech/allegro/pull/765#issuecomment-8308603522. The picture, Q3, Q4, Q5 and Q8 are confirmed. Limit added in the answer: about 100 lines of Python for the checks; the plan has 88
 - 2027-01-02 — scope compared before T001 with the issue, the answers, the approved design and the diff: unchanged
+- 2027-01-02 — T001 done. The new runs failed before the change, in the module because the resources were missing and in the root because nothing was refused. Now all 258 native Terraform tests and the scan pass, and the plans of int for state, bootstrap and app_environment are identical to main with 7, 28 and 84 resources and a simulated Azure. The quick check passes. 51 new lines of Terraform without tests.
+- 2027-01-02 — scope compared before T002 with the issue, the answers, the approved design and the diff: unchanged
