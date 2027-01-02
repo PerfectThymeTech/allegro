@@ -16,6 +16,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[3]
 WORKFLOW = ROOT / ".github/workflows/move-version.yml"
 SCRIPT = ROOT / "code/tools/scripts/move_version.py"
+TERRAFORM = ROOT / "code/infra/terraform/app_environment"
 CHANGE = {"kind": "Changed", "title": "Agent Welcome", "summary": "Prompt"}
 FOUND = {
     "number": 28,
@@ -85,6 +86,19 @@ def test_only_the_publish_waits_for_an_approval_and_for_other_publishes():
 def test_no_stage_is_switched_on():
     """A stage is one reviewed change here, after the review in the runbook."""
     assert json.loads(workflow()["env"]["MOVE_STAGES"]) == {}
+
+
+def test_the_two_identities_get_no_azure_role():
+    """Terraform knows who holds a role only after an apply, so its own tests can't tell."""
+    named = {
+        file.name
+        for file in TERRAFORM.glob("*.tf")
+        if "azurerm_user_assigned_identity.version_move" in file.read_text()
+    }
+    assert named == {"version_move.tf"}
+    created = re.findall(r'^resource "(\w+)"', (TERRAFORM / "version_move.tf").read_text(), re.M)
+    assert created == ["azurerm_user_assigned_identity", "azapi_resource"]
+    assert "roleAssignments" not in (TERRAFORM / "version_move.tf").read_text()
 
 
 @pytest.fixture

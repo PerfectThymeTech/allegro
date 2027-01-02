@@ -11,6 +11,7 @@ or claim production acceptance. Start with [release gates](../acceptance/release
 | Stored text conversations, retention, purge and recovery | [Text history](text-history.md) |
 | All data that is stored, in plain words | [Which data Allegro keeps](../stored-data.md) |
 | Manager graph/roles/conflicts and publication recovery | [Configuration](configuration.md) |
+| Moving a published version between stages with GitHub Actions, and its access | [Move a version](move-version.md) |
 | Ordinary revision refresh, pinning and immediate revocations | [Runtime configuration updates](configuration-updates.md), [Security blocks](capabilities.md#security-blocks) |
 | Same-community visibility and filtered fresh-session transfers | [Communities](communities.md) |
 | Reviewed public read-only tools/MCP, current authority, and reading, setting and lifting security blocks | [Capabilities](capabilities.md), with the diagram [What decides about a tool call](capabilities.md#what-decides-about-a-tool-call) |

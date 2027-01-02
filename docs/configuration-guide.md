@@ -275,7 +275,7 @@ default, and no environment selects it yet.
 The start is refused with `version_move_needs_drafts` while [drafts](#draft-storage) are off or with
 the older console, and with `settings_invalid` for any other value. The setting is part of the
 reviewed fingerprint. [Platform security](runbooks/platform-security.md#identities-to-move-a-version)
-describes the two identities that come with it.
+describes the two identities that come with it, and [Move a version](runbooks/move-version.md) how to switch it on and off.
 
 ## Notification Storage
 
