@@ -32,6 +32,11 @@ PLACES = {
     "conversation_voice": ("conversationSettings.voice", "Voice"),
     "conversation_limit": ("conversationSettings.maxOutputTokens", "Reply length limit"),
     "introduction_unclear": ("conversationSettings.aiIntroduction", None),
+    "brand_entry": ("conversationSettings.pronunciations[0].word", None),
+    "brand_twice": ("conversationSettings.pronunciations[0].word", None),
+    "brand_count": ("conversationSettings.pronunciations", None),
+    "brand_style": ("conversationSettings.speakingStyle", None),
+    "brand_room": ("conversationSettings.pronunciations", None),
     "text_required": ("conversationSettings.voiceInstructions", "Voice instructions"),
     "platform_rules": ("conversationSettings.textPlatformRules", "Text platform rules"),
     "layout_reference": ("layout.agentsByCommunity[0][1].nodeId", None),
@@ -113,6 +118,30 @@ def test_unclear_words_for_being_an_ai_are_answered_with_words_that_count():
     assert "din AI-assistent" in examples and len(examples) == 6
     # "AI" counts only together with a word for assistant, and the sentence says so.
     assert [words for words in examples if not says_ai(words)] == ["AI"]
+
+
+@pytest.mark.parametrize(
+    ("rule", "expected"),
+    [
+        (
+            "brand_entry",
+            "Entry 4 of the pronunciation list can't be used. Write the word in at most 40 "
+            "characters and how it is said in at most 60, each on one line.",
+        ),
+        (
+            "brand_twice",
+            "Entry 4 of the pronunciation list has the same word and language as an earlier one. "
+            "Remove one of them.",
+        ),
+        (
+            "bearer_token",
+            "Entry 4 of the pronunciation list contains an access token. Remove it.",
+        ),
+    ],
+)
+def test_a_wrong_entry_of_the_pronunciation_list_is_named_by_its_number(rule, expected):
+    issue = {"path": "conversationSettings.pronunciations[3].word", "rule_id": rule}
+    assert sentences([issue], {}) == [expected]
 
 
 def test_an_assignment_names_its_tool(graph):

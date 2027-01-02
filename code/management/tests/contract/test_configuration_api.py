@@ -779,6 +779,28 @@ def test_own_words_that_break_the_type_rules_name_the_field(
     assert {error["path"] for error in body["errors"]} == {"conversationSettings.aiIntroduction"}
 
 
+@pytest.mark.parametrize("field", ["word", "sayAs", "speakingStyle"])
+def test_a_secret_in_a_brand_setting_is_refused_without_its_text(
+    validated_api, configuration_graph, field, caplog
+) -> None:
+    client, repository = validated_api
+    marked = uuid4().hex
+    text = " ".join(("Bearer", marked))
+    entry = {"word": "Nuvia", "sayAs": "NOO-via"}
+    settings = (
+        {field: text} if field == "speakingStyle" else {"pronunciations": [entry | {field: text}]}
+    )
+    payload = copy.deepcopy(configuration_graph) | {"conversationSettings": settings}
+    with caplog.at_level("DEBUG"):
+        refused = client.put(PATH, json=payload, headers={"If-Match": ETAG})
+    body = problem(refused, 422)
+    place = field if field == "speakingStyle" else f"pronunciations[0].{field}"
+    assert [(error["path"], error["rule_id"]) for error in body["errors"]] == [
+        (f"conversationSettings.{place}", "bearer_token")
+    ]
+    assert marked not in refused.text + caplog.text and repository.publications == 0
+
+
 def test_tester_only_users_never_receive_the_newer_editor_fields(
     configuration_graph,
 ) -> None:
@@ -795,6 +817,8 @@ def test_tester_only_users_never_receive_the_newer_editor_fields(
         "expectedLanguage": "German",
         "languageVoices": {"German": "nuri"},
         "aiIntroduction": "Synthetic private chatbot",
+        "speakingStyle": "Synthetic private style",
+        "pronunciations": [{"word": "Synthetic private name", "sayAs": "nay-m"}],
     }
     graph["agents"][3]["description"] = "Synthetic private description"
     graph["agents"][1]["model"] = "fast"

@@ -11,6 +11,12 @@ from collections import Counter
 from collections.abc import Iterable, Mapping
 from typing import Any, Final
 
+from management_app.services.brand_voice import (
+    ENTRY_LIMIT,
+    SAY_AS_LIMIT,
+    STYLE_LIMIT,
+    WORD_LIMIT,
+)
 from management_app.services.revision_changes import SECTIONS, _label
 from management_app.services.secret_detection import Issue
 
@@ -74,6 +80,19 @@ SENTENCES: Final = {
     "batch_bytes": TOO_LARGE,
     "connection_count": "There are too many handovers. Keep at most 1,000.",
     "conversation_voice": "{where} isn't available. Choose another one in Channels.",
+    "brand_entry": (
+        f"{{item}} can't be used. Write the word in at most {WORD_LIMIT} characters and how it "
+        f"is said in at most {SAY_AS_LIMIT}, each on one line."
+    ),
+    "brand_twice": "{item} has the same word and language as an earlier one. Remove one of them.",
+    "brand_count": f"The pronunciation list has more than {ENTRY_LIMIT} words. Remove some.",
+    "brand_style": (
+        f"The speaking style can't be used. Write one line of at most {STYLE_LIMIT} characters."
+    ),
+    "brand_room": (
+        "Voice instructions, speaking style and pronunciation list are too long together. "
+        "Shorten a text or remove words."
+    ),
     "conversation_limit": "{where} is outside the allowed range. Change it in Channels.",
     "text_limit": "{where} is too long. Shorten it.",
     "text_required": "{where} is empty. Write it or restore the default in Channels.",
@@ -184,6 +203,8 @@ def _sentence(issue: Mapping[str, Any], graph: Document, names: dict[str, list[s
             if rule == "conversation_voice" and field == "languageVoices":
                 label = "Voice for " + str(issue["path"]).rpartition(".")[2]
             item, field = f'The setting "{label}"', None
+            if inner is not None:
+                item = f"Entry {int(inner) + 1} of the pronunciation list"
     where = item
     if section in KINDS and field and field != "unknown":
         where += f": the {FIELDS.get(field) or _label(field).lower()}"
