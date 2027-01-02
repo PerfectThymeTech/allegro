@@ -5,22 +5,25 @@
 **Observed behavior**: A conversation in Test Lab is either voice or text. To try both, a
 tester starts again and repeats everything.
 
-**Expected behavior**: A person talks and types in one conversation. After a switch, the same
-agent goes on and knows everything that was said.
+**Expected behavior**: A person who talks in Test Lab can go on by text in the same conversation.
+The same agent goes on and knows everything that was said.
+
+This is the first part of the issue. What was left out on purpose, and why, is in
+[Scope and non-goals](#scope-and-non-goals).
 
 ```sdd-scope
 {
   "repair": false,
-  "expected": "One button in Test Lab switches a running conversation between voice and text. The agent, the version, the history and the knowledge about tools and handovers stay the same, and Conversations shows one entry with both channels.",
+  "expected": "One button in Test Lab switches a running voice conversation to text. The agent, the version, the history and the knowledge about tools and handovers stay the same. Conversations shows two entries that name each other.",
   "source": null,
   "impact": {
-    "internalOnly": {"value": "no", "fact": "Testers get a new button and a new line in the thread, and editors see the switch in Conversations."},
+    "internalOnly": {"value": "no", "fact": "Testers get a new button and a new line in the thread, and editors see in Conversations which two entries belong together."},
     "intentChanged": {"value": "yes", "fact": "Feature 007 keeps each conversation in one channel and never stores the words of a voice conversation. Issue 121 changes both for conversations with a switch."},
-    "interaction": {"value": "yes", "fact": "Test Lab gets a button next to the microphone, a line at the switch and sentences for a failed switch and a lost connection."},
-    "interface": {"value": "yes", "fact": "The page needs a way to start one channel as the continuation of a conversation in the other channel."},
-    "data": {"value": "yes", "fact": "A record can have two channels and the times of its switches, and the stored text history can contain spoken words."},
+    "interaction": {"value": "yes", "fact": "Test Lab gets a button next to the microphone, a notice, a line at the switch and sentences for a failed switch."},
+    "interface": {"value": "yes", "fact": "The page needs a way to end the voice with a switch and to start a text test that goes on with this conversation."},
+    "data": {"value": "yes", "fact": "The stored text history can contain spoken words, and an entry in Conversations can name another entry."},
     "access": {"value": "no", "fact": "Sign-in, roles and permissions stay the same. The rule that only the owner can go on with a conversation exists for text today and also covers a switch."},
-    "security": {"value": "yes", "fact": "Typed words of a person reach the voice model when voice starts. They must be treated as untrusted content, never as instructions."},
+    "security": {"value": "yes", "fact": "A stored conversation with spoken words can be continued by its id. Only its owner may do this, and only with the same version."},
     "privacy": {"value": "yes", "fact": "Spoken words of a voice conversation that went on by text are stored, which doesn't happen today."},
     "breaking": {"value": "no", "fact": "Conversations without a switch and existing records keep working as before."},
     "destructive": {"value": "no", "fact": "Nothing that exists is deleted."},
@@ -41,7 +44,7 @@ that spoken words are never stored (FR-015). Everything else in 007 stays.
 
 ## User Scenarios & Testing
 
-Acceptance scenarios: the numbered cases under the three user stories cover both directions, several switches, a failed switch, a lost voice connection, the entry in Conversations and how long words are kept.
+Acceptance scenarios: the numbered cases under the two user stories cover the switch, a failed switch and the two entries in Conversations. The edge cases and FR-011 cover how long words are kept.
 
 ### User Story 1 - From voice to text (Priority: P1)
 
@@ -61,101 +64,77 @@ that was only spoken.
    that I talked to last answers. It knows what was said, which tools were used and who handed over.
 3. **Given** the conversation can't be saved for the switch, **When** I choose **Switch to text**,
    **Then** the voice goes on, and one sentence says that the switch didn't work.
-4. **Given** the voice connection is lost, **When** the page shows this, **Then** it says that the
-   last words may be missing, and I can go on by text with everything understood until then.
 
-### User Story 2 - From text to voice (Priority: P1)
+### User Story 2 - Two entries that name each other (Priority: P2)
 
-As a tester, I type, switch to voice, and the voice goes on without a greeting and without asking
-again.
+As an editor, I see in **Conversations** that a call went on by text.
 
-**Why this priority**: Without this direction, a tester still has to start again to hear an agent.
+**Why this priority**: Without the link, the two parts look like two conversations that have
+nothing to do with each other.
 
-**Independent Test**: Type a name and a request, switch, and ask by voice how the request stands.
+**Independent Test**: Switch a call to text and open both entries in Conversations.
 
 **Acceptance Scenarios**:
 
-1. **Given** a text conversation, **When** I choose **Switch to voice**, **Then** the voice starts
-   with the same agent and version, a line says "Switched to voice, same conversation", and nobody
-   greets me.
-2. **Given** I typed my order number before the switch, **When** I ask about the order by voice,
-   **Then** I'm not asked for the number again.
-3. **Given** no place for a call is free or the microphone isn't allowed, **When** I choose
-   **Switch to voice**, **Then** I can go on typing in the same conversation, and one sentence says
-   why there is no voice.
-4. **Given** 20 switches, **When** I look at the button, **Then** it is off and says that this
-   conversation can't switch again. The conversation itself goes on.
-
-### User Story 3 - One entry in Conversations (Priority: P2)
-
-As an editor, I see in **Conversations** that it was one conversation with a switch.
-
-**Why this priority**: Two entries would hide that the person went on, and would count it twice.
-
-**Independent Test**: Switch twice in one conversation and open it in Conversations.
-
-**Acceptance Scenarios**:
-
-1. **Given** a conversation with switches, **When** I open **Conversations**, **Then** there is one
-   entry with both channels, and the filter for either channel finds it.
-2. **Given** I open this entry, **When** I read its course, **Then** there is a line at the time of
-   each switch.
+1. **Given** a call that went on by text, **When** I open its entry, **Then** a line at the end says
+   that it went on by text and leads to the text entry.
+2. **Given** I open the text entry, **When** I read its course, **Then** a line at the start says
+   that it began as a call and leads back to the entry of the call.
 3. **Given** a conversation without a switch, **When** I open its entry, **Then** it looks as before.
 
 ### Edge Cases
 
-- The button is pressed twice, or two pages try to switch the same conversation: one switch happens.
-- A text answer is still being written: **Switch to voice** is off until it is finished.
-- The voice is answering or an agent is still working when **Switch to text** is chosen: the switch
-  happens at once, and the unfinished answer is dropped. The agent knows the question and that it is
-  still open. A step that already ran isn't repeated on its own.
-- The service restarts during a call: the spoken words are lost, and the conversation can't go on.
-- The version can no longer be used: the switch fails like any other. No other version takes over.
-- The conversation is too long for the limits of a text conversation: the switch to text follows the
-  existing limits and says so if they don't allow it.
+- The button is pressed twice: one switch happens.
+- The voice is answering or an agent is still working: the switch happens at once, and the unfinished
+  answer is dropped. The agent knows the question and that it is still open. A step that already ran
+  isn't repeated on its own.
+- The call is already ending, for example after **End**: the switch is refused, and nothing is stored.
+- It isn't clear whether the words were saved: the voice goes on, and the sentence says that the
+  words may have been kept.
+- The words are saved and the voice has ended, but text can't start: the thread stays, one sentence
+  says so, and the button tries again.
+- The draft that the call used was changed during the call: it can't go on by text, because no other
+  version may take over. The voice has ended by then, and the page says why.
+- The voice connection is lost, or the service restarts during a call: the test ends as today, and
+  the spoken words are gone.
+- The conversation is too long for the limits of a text conversation: the switch is refused, and the
+  voice goes on.
+- Nobody writes after the switch: there is no text entry yet. The line in the entry of the call is
+  there, and behind it Conversations says that the conversation isn't available. The same happens
+  when one of the two entries has expired.
 - The stored words have expired, or the page was reloaded: the conversation can't go on, as with
   text today.
-- The typed text contains something that looks like an instruction: the voice model treats it as
-  something that the person said.
 
 ## Requirements
 
 ### Functional Requirements
 
-- **FR-001**: Test Lab MUST show one button next to the microphone in a running conversation:
-  **Switch to text** during voice, **Switch to voice** during text. Nothing else switches the channel.
+- **FR-001**: During a call, Test Lab MUST show one button next to the microphone: **Switch to
+  text**. Nothing else switches the channel. During text, there is no such button.
 - **FR-002**: After a switch, the agent, the version, the history, a pending handover and the
-  knowledge about used tools MUST be the same as before.
-- **FR-003**: A switch to text MUST end the voice only after the conversation is ready to go on by
-  text.
-- **FR-004**: After a switch to voice, nobody MUST greet. The voice MUST know what was said before
-  and MUST NOT ask for it again. It gets the latest exchanges word for word, up to a fixed size. For
-  anything older it asks the agents, which know everything. No model writes a summary.
-- **FR-005**: Earlier words MUST reach the voice as content of the conversation, never as
-  instructions.
+  knowledge about used tools MUST be the same as before. Nobody greets again.
+- **FR-003**: A switch MUST end the voice only after the words are saved for text.
 - **FR-006**: The thread MUST stay at a switch and get the line "Switched to text, same
-  conversation" or "Switched to voice, same conversation". It looks like the line for a change of
-  the agent and is announced to screen readers.
-- **FR-007**: If a switch fails, the conversation MUST stay as it is in its channel, and one plain
-  sentence MUST say so. A failed switch doesn't count.
-- **FR-008**: If the voice connection is lost, the person MUST be able to go on by text with
-  everything understood until then. The page MUST say that the last words may be missing. Going on
-  counts as a switch.
+  conversation". It looks like the line for a change of the agent and is announced to screen readers.
+- **FR-007**: If the words can't be saved, the voice MUST go on, and one plain sentence MUST say that
+  the switch didn't work. If text can't start after that, the thread MUST stay, and one plain
+  sentence MUST say why.
 - **FR-009**: If the service ends the voice itself, after silence or at the time limit, the test MUST
   end as today. To go on by text, the person switches before.
-- **FR-010**: Only the owner of a conversation MUST be able to go on with it, only one channel MUST
-  be open at a time, and at most 20 switches MUST be possible.
+- **FR-010**: Only the owner of a conversation MUST be able to go on with it, only with the same
+  version, and only one channel MUST be open at a time. A conversation can switch once.
 - **FR-011**: The spoken words of a conversation that went on by text MUST be kept exactly as long
-  as a text conversation. Before that they MUST exist only in the memory of the service: during the
-  call, and for at most 10 minutes after a lost connection. They are stored once the person goes on
-  by text. After a switch to voice, the typed part stays stored, and the new spoken words are added
-  at the next switch to text. Without a switch, nothing MUST change.
-- **FR-012**: Before a switch to text, the page MUST say that the spoken words will then be kept
-  like typed ones and deleted automatically.
-- **FR-013**: Conversations MUST show one entry with both channels and a line at the time of each
-  switch. Existing entries MUST stay readable.
-- **FR-014**: The logs MUST say that a switch happened or failed, its direction and how long it took,
-  without any words of the conversation.
+  as a text conversation. Before the switch they MUST exist only in the memory of the service, and
+  only during the call. Without a switch, nothing MUST change.
+- **FR-012**: Before a switch, the page MUST say that the spoken words and the results of tools will
+  then be kept like typed ones and deleted automatically.
+- **FR-013**: Conversations MUST show two entries for a call that went on by text. The text entry
+  starts with the first message. Each entry MUST have a line at the switch that leads to the other
+  one. Existing entries MUST stay readable.
+- **FR-014**: The logs MUST say that a switch happened or failed and how long it took, without any
+  words of the conversation.
+
+FR-004, FR-005 and FR-008 belonged to the parts that were left out. Their numbers stay reserved.
 
 ### Visual decision
 
@@ -163,35 +142,33 @@ Visual decision: one text button with an icon directly next to the microphone; t
 
 Diagram decision: required
 
-The button keeps its place when its label changes. During a switch it is off and says "Switching…".
-It can be used with the keyboard, keeps the focus after a switch, and fits at a width of 320 px.
-The documentation gets one sequence diagram that shows both directions and a failed switch.
+During a switch, the button is off and says "Switching…". It can be used with the keyboard and fits
+at a width of 320 px. After the switch, the focus is in the text field. The documentation gets one
+sequence diagram that shows a switch and a failed switch.
 
 ### Key Entities
 
-- **Conversation**: one identity from start to end, with an owner, a version, its current agent, its
-  history and the number of switches.
-- **Switch**: a time, a direction, and how long it took.
-- **Entry in Conversations**: one or two channels and the times of the switches, without words.
+- **Conversation**: a call and the text that follows it, with one owner, one version, its current
+  agent and its history.
+- **Switch**: a time and how long it took.
+- **Entry in Conversations**: one channel and, after a switch, the other entry. It has no words.
 
 ## Success Criteria
 
-- **SC-001**: In a live check in `int`, a person switches voice → text → voice in one conversation
-  and never has to repeat a name, number or request.
-- **SC-002**: In 9 of 10 switches, the person can type within 2 seconds after **Switch to text**, and
-  speak within 6 seconds after **Switch to voice**.
-- **SC-003**: After every failed switch in the tests, the next message or sentence in the old channel
-  gets an answer.
-- **SC-004**: A conversation with a switch has exactly one entry in Conversations.
+- **SC-001**: In a live check in `int`, a person switches from voice to text and never has to repeat
+  a name, number or request.
+- **SC-002**: In 9 of 10 switches, the person can type within 2 seconds after **Switch to text**.
+- **SC-003**: In the tests, after every switch whose words couldn't be saved, the next spoken
+  sentence gets an answer.
+- **SC-004**: After the first text message, a call that went on by text has exactly two entries in
+  Conversations, and each one leads to the other.
 - **SC-005**: A voice conversation without a switch leaves no stored words, and no log contains words
   of a conversation.
 
 ## Assumptions
 
-- After a switch to voice, the page shows that it listens, and the person speaks first.
-- Each voice part has the limits for silence and length that a voice conversation has today. A switch
-  adds no limit for text.
-- The choice to record a voice test stays as it is: off at the start of every voice part.
+- A switch adds no limit for text.
+- The voice part is recorded only if the person chose this before the call, as today.
 - The time for keeping words counts from the last turn, as with text today (1 day in every deployed
   environment).
 - Going on is possible on the open page. A reload ends the conversation on the page, as today.
@@ -200,34 +177,56 @@ The documentation gets one sequence diagram that shows both directions and a fai
 
 ### Session 2027-01-02
 
-All answers and conditions are from
-[this comment](https://github.com/PerfectThymeTech/allegro/pull/729#issuecomment-8304865724) by
+Q1 to Q4 and the conditions for the plan are from
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/729#issuecomment-8304865724), and Q5 is
+from [this one](https://github.com/PerfectThymeTech/allegro/pull/729#issuecomment-8305565217), both by
 @marvinbuss.
 
 - Q1: How should the voice learn what was said before the switch to voice? → A: It gets the latest
-  exchanges word for word, up to a fixed size. For anything older it asks the agents (FR-004).
+  exchanges word for word, up to a fixed size. For anything older it asks the agents. This is for
+  later, because the switch to voice was left out.
 - Q2: Where should spoken words be kept until the person goes on by text? → A: Only in the memory of
-  the service, and for at most 10 minutes after a lost connection (FR-011).
+  the service (FR-011). The 10 minutes after a lost connection are for later, because that part was
+  left out.
 - Q3: Can the person go on by text after the service itself ended the voice? → A: No, the test ends
   as today (FR-009).
 - Q4: What happens to an answer that isn't finished when the person chooses **Switch to text**? → A:
   It is dropped. The agent knows the question and that it is still open (edge cases).
+- Q5: Which parts should be built now, as all of them need about 885 new lines instead of 400? → A:
+  Only the switch from voice to text, with two entries that name each other, and at most 460 new
+  lines. The other parts get no issue for now. The spec says that they were left out on purpose, and
+  why.
+- Q6: What does Conversations show when nobody writes after the switch? → A: Only the entry of the
+  call, with its line. An empty text entry would be a conversation that never took place (agent
+  decision Q6).
 - Conditions for the plan: see *Constraints*. In addition, an independent review agent looks at how
   long spoken words are kept and at who may go on with a conversation, before the design is approved.
 
 ## Scope and non-goals
 
-**In scope**: Test Lab, the runtime behind it, the entry in Conversations and the documentation.
+**In scope**: The switch from voice to text in Test Lab, the runtime behind it, two entries in
+Conversations that name each other, and the documentation.
 
-**Out of scope**: simulated callers that switch, numbers on the Overview, switches that an agent
-suggests, and phone calls.
+**Left out on purpose**: The issue also asks for these parts. The maintainer decided on 2027-01-02
+not to build them now (Q5), and there is no issue for them yet.
 
-**Constraints**: The stored text history and the start of a voice conversation are reused as they
-are. The feature has about 400 new lines of production code, without tests. The plan names them for
-each file. If they aren't enough, the plan first says what the feature needs without these parts, in
-this order: going on by text after a lost connection, one entry in Conversations for both channels
-(two entries that name each other are enough), and the switch from text to voice. Calls and text
-conversations without a switch run exactly as today; the plan names each place in the start, the end
-and the slot of a conversation that changes, and why.
+- The switch from text to voice, and with it several switches in one conversation and their limit
+  of 20.
+- Going on by text after a lost voice connection.
+- One entry in Conversations for both channels. Two entries that name each other are enough.
+
+Why: The whole feature needs about 885 new lines by estimate, but it was meant to stay at about 400.
+The switch from voice to text needs 410 by count. It is the main case, because callers will expect to
+go on by chat where the call ended.
+
+**Out of scope**, as the issue says: simulated callers that switch, numbers on the Overview, switches
+that an agent suggests, and phone calls. On the Overview, a call that went on by text therefore counts
+as two conversations.
+
+**Constraints**: The stored text history is reused as it is. The feature has at most 460 new lines of
+production code, without tests, and the plan names them for each file. Calls and text conversations
+without a switch run exactly as today; the plan names each place in the start, the end and the slot
+of a conversation that changes, and why. An independent review agent looks at how long spoken words
+are kept and at who may go on with a conversation, before the design is approved.
 [#709](https://github.com/PerfectThymeTech/allegro/issues/709) is done first; it is already part of
 this branch.

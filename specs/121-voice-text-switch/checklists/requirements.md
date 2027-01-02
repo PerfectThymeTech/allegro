@@ -31,5 +31,5 @@
 
 ## Notes
 
-- FR-004, FR-009 and FR-011 each have one open point, and one edge case waits for the same
-  clarify round. The three open items are ticked when the answers are in the spec.
+- Checked again on 2027-01-02 after the answer to Q5. The spec now has only the switch from voice to
+  text and names the parts that were left out. No point is open.

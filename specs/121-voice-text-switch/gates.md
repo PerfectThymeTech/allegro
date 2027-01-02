@@ -1,9 +1,9 @@
 ---
 feature: 121-voice-text-switch
 issue: 121
-awaiting: human
-clarify: in-progress
-clarify_rounds: 1
+awaiting: agent
+clarify: passed
+clarify_rounds: 3
 plan: pending
 tasks: pending
 analyze: pending
@@ -52,3 +52,7 @@ as a person's answer or approval.
 - 2027-01-02 — clarify reopened: the whole feature does not fit into 400 lines, so a person decides the scope before the plan is final
 - 2027-01-02 — clarify round 2: 1 question(s) posted
 - 2027-01-02 — existing tests on the trial copy: 771 of 774 console tests pass and the other 3 need the new link field; the runtime tests were cut off without a failure, so that part is not proven
+- 2027-01-02 — scope compared on resume: the issue is unchanged; the answer to Q5 makes the scope smaller than the issue, and nothing outside it was added; the track stays high-risk
+- 2027-01-02 — clarify round 2: 1 answered, 0 deferred; Q5 with option A by marvinbuss in comment 8305565217 of pull request 729, at most 460 new lines and no issue for the other parts for now
+- 2027-01-02 — agent decision Q6 (clarify): without a message after the switch there is only the entry of the call — an empty text entry would be a conversation that never took place
+- 2027-01-02 — clarify passed after 3 round(s); fresh scan found no remaining questions

@@ -2,14 +2,15 @@
 feature: 121-voice-text-switch
 gate: clarify
 round: 2
-status: open
+status: answered
 presentation_id: P121C2
 ---
 
 # Open questions: clarify round 2
 
-Answer with one pull request comment, for example `@copilot P121C2 Q5: A`.
-Nothing is built before you answer and approve the design.
+Q5 was answered by marvinbuss on 2027-01-02 with option A in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/729#issuecomment-8305565217): at most 460 new
+lines, and no issue for the other parts for now. Nothing is open.
 
 ## Ready
 
