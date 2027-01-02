@@ -59,7 +59,9 @@ Diagram index: `docs/runbooks/move-version.md`, in the section *How it works*. `
 5. **The workflow and its client** (`move-version.yml`, `move_version.py`). The job *check* has
    no environment, so that the summary can be read before the approval. Only version, result
    digest and live version go to the job *publish*. Only the publishes for one target wait for
-   each other, in their order, and none is dropped (Q16). The addresses of
+   each other, in the order in which they begin to wait. The job *publish* has a concurrency
+   group for its target with `queue: max`, as in `azure.yml`, so GitHub keeps up to 100 of them
+   and drops none of these (Q16). The job *check* has no group. The addresses of
    the stages stand in the workflow file, so that a change needs a review. The client follows
    no redirect and prints only names, as text.
 6. **The origin** (`models/configuration.py`, `pages/releases.py`). The origin of #720 gets the

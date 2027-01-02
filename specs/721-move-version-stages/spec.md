@@ -119,8 +119,9 @@ the console and the conversation service.
 
 - The version doesn't exist in the source: the run fails and says so.
 - Two runs for the same target: checks may run at the same time. Publishes run one after
-  the other, in the order they came, and none is dropped (Q16). If live changed in the
-  meantime, the later one publishes nothing.
+  the other, in the order in which they begin to wait for the target, and none is dropped
+  while at most 100 wait, which is GitHub's limit (Q16). If live changed in the meantime,
+  the later one publishes nothing.
 - An editor has a draft in the target: it stays as it is.
 - The source or the target can't be reached, or answers too late: the run fails
   with a sentence that names the stage.

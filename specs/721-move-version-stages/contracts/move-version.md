@@ -88,6 +88,9 @@ run from it and the repository in its own settings.
 the publish goes only `number`, `result` and `liveEtag`. The file is exported again and is
 never an output, an artifact or a line of the log.
 
+Only the job *publish* has a concurrency group, one for each target, with `queue: max`. GitHub
+then runs one publish at a time in the order in which they begin to wait, and keeps up to 100.
+
 | End of the run | Result |
 | --- | --- |
 | `stops`, always | Failure, before anybody is asked for an approval |

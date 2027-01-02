@@ -98,7 +98,7 @@ None.
 ## Settled
 
 None from this check. Q1 to Q5 are answered in [this comment](https://github.com/PerfectThymeTech/allegro/pull/773#issuecomment-8311412561), Q11 to Q15
-in [this one](https://github.com/PerfectThymeTech/allegro/pull/773#issuecomment-8312221750). Q6 to Q10 and Q19 are agent decisions in the [ledger](gates.md#history).
+in [this one](https://github.com/PerfectThymeTech/allegro/pull/773#issuecomment-8312221750). Q6 to Q10 and Q19 to Q21 are agent decisions in the [ledger](gates.md#history).
 
 ## Answers
 
