@@ -113,6 +113,8 @@ def problem(status: int, correlation: str, issues: list[Issue] | None = None) ->
         "community_description_required",
         INTRODUCTION_UNCLEAR,
         "approval_required",
+        "file_damaged",
+        "file_newer",
         *QUALITY,
     }
     code = next((item["code"] for item in safe if item["code"] in allowed), ERROR_CODES[status])
@@ -137,11 +139,11 @@ def publication_condition(request: Request) -> str:
     return values[0]
 
 
-async def read_graph(request: Request) -> Document:
+async def read_graph(request: Request, limit: int = SNAPSHOT_LIMIT) -> Document:
     body = bytearray()
     async for chunk in request.stream():
         body.extend(chunk)
-        if len(body) > SNAPSHOT_LIMIT:
+        if len(body) > limit:
             raise HTTPException(413, "configuration_too_large")
     try:
         document = json.loads(body, object_pairs_hook=unique_object)

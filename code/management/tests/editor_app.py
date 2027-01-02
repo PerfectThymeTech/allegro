@@ -363,6 +363,7 @@ if fixture.get("synthetic_drafts") is True:
         notifications=notifications,
         approval=approval,
         quality=quality,
+        environment="INT",
     )
     guard, copies = synthetic.guard, synthetic.copies
 else:

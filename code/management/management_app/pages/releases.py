@@ -47,7 +47,14 @@ def _number(revision: Any) -> rx.Component:
 
 def _author(revision: Any) -> Any:
     author = revision["author"].to(str)
-    return rx.cond(author != "", author, "Author not recorded")
+    return rx.fragment(
+        rx.cond(author != "", author, "Author not recorded"),
+        # Only a version from an imported file has one.
+        rx.cond(
+            revision["origin"].to(bool),
+            rx.fragment(" \u00b7 ", revision["origin"].to(str)),
+        ),
+    )
 
 
 def _row(revision: Any) -> rx.Component:
@@ -235,8 +242,13 @@ def _comparison() -> rx.Component:
     )
 
 
-def _detail(*result: rx.Component, action: rx.Component | None = None) -> rx.Component:
+def _detail(
+    *result: rx.Component, action: rx.Component | None = None, end: rx.Component | None = None
+) -> rx.Component:
+    """The card of a revision, or with an end that of a file to import."""
     revision = ReleasesState.revision
+    title = "Import version" if end else ""
+    changes = rx.cond(ReleasesState.against != "", _changes()) if end else _loaded_changes()
     return cast(
         rx.Component,
         rx.el.section(
@@ -256,9 +268,12 @@ def _detail(*result: rx.Component, action: rx.Component | None = None) -> rx.Com
                         margin_bottom=var("v-14"),
                     ),
                 ),
-                _loaded_changes(),
-                title=_label(revision),
-                subtext=rx.el.span(
+                changes,
+                end or rx.fragment(),
+                title=title or _label(revision),
+                subtext=None
+                if end
+                else rx.el.span(
                     "Published ",
                     time_display(revision["publishedAt"].to(str), mode="datetime"),
                     " ",
@@ -267,8 +282,9 @@ def _detail(*result: rx.Component, action: rx.Component | None = None) -> rx.Com
                     _author(revision),
                 ),
                 right=action,
+                wraps=True,
             ),
-            aria_label="Revision details",
+            aria_label=title or "Revision details",
             min_width="0",
         ),
     )
@@ -276,19 +292,23 @@ def _detail(*result: rx.Component, action: rx.Component | None = None) -> rx.Com
 
 def releases_content(*, personal: bool = False) -> rx.Component:
     drafts: tuple[rx.Component, ...] = ()
+    actions: tuple[rx.Component, ...] = ()
     details = rx.cond(ReleasesState.comparing, _comparison(), _detail())
     if personal:
         # Only the disposable editor host has drafts; other hosts must not load their state.
-        from management_app.components.draft_card import draft_card, load_button, revision_result
+        from management_app.components import version_import as transfer
+        from management_app.components.draft_card import draft_card, load_revision, revision_result
         from management_app.components.draft_rows import draft_open, draft_rows
         from management_app.components.release_card import release_card
 
-        drafts = (draft_rows(),)
-        revision = _detail(revision_result(), action=load_button())
+        drafts, actions = (draft_rows(),), (transfer.import_button(),)
+        action = transfer.version_actions(load_revision())
+        revision = _detail(revision_result(), transfer.export_notes(), action=action)
+        file = _detail(transfer.import_file(), end=transfer.import_end())
         details = rx.cond(
             draft_open(),
             release_card(draft_card()),
-            rx.cond(ReleasesState.comparing, _comparison(), revision),
+            rx.cond(ReleasesState.comparing, _comparison(), transfer.or_import(file, revision)),
         )
     return cast(
         rx.Component,
@@ -299,6 +319,7 @@ def releases_content(*, personal: bool = False) -> rx.Component:
                     "Every publish creates a new revision. Running conversations keep their values."
                 ),
                 actions=(
+                    *actions,
                     button(
                         "Compare revisions",
                         on_click=cast(Any, ReleasesState.compare),

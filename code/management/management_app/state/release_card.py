@@ -274,6 +274,8 @@ class ReleaseCardState(rx.State):
         if draft_id != self._note_draft:
             self._drop_note()
             self._note_draft = draft_id
+            # The note of an imported file is only a suggestion, once.
+            self.note = review._saved.get("note") or ""
         if await review._unsaved():
             self.unsaved = True
             return again

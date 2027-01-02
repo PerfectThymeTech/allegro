@@ -64,6 +64,7 @@ class Page:
         from management_app.state.release_card import ReleaseCardState
         from management_app.state.releases import ReleasesState
         from management_app.state.settings import SettingsState
+        from management_app.state.version_transfer import VersionTransferState
 
         self.answers = {
             "/draft/v1/drafts": {"drafts": [MINE]},
@@ -119,12 +120,19 @@ class Page:
         async def get_state(state, owner):
             return states[owner]
 
-        for owner in (DraftState, DraftReviewState, ReleaseCardState, ReleaseApprovalState):
+        for owner in (
+            DraftState,
+            DraftReviewState,
+            ReleaseCardState,
+            ReleaseApprovalState,
+            VersionTransferState,
+        ):
             monkeypatch.setattr(owner, "get_state", get_state)
             states[owner] = owner(_reflex_internal_init=True)
         self.drafts, self.state = states[DraftState], states[DraftReviewState]
         self.card = states[ReleaseCardState]
         self.approval = states[ReleaseApprovalState]
+        self.transfer = states[VersionTransferState]
 
     def open(self, *keys: str, **values) -> None:
         self.answers[DETAIL] = opened(*keys, **values)

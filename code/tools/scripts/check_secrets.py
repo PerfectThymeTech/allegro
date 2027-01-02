@@ -81,6 +81,12 @@ FINAL_EVIDENCE_LINE = (
 )
 # `gates.py` requires the source's commit SHA in the `sdd-scope` JSON of `specs/<feature>/spec.md`.
 SPEC_REVISION_LINE = rf' *"revision": *{_SHA},?'
+# The example of an exported version is real JSON, because a test recomputes its public digests.
+EXAMPLE_DIGEST_LINE = r' *"(?:checksum": "[0-9a-f]{64}|(?:address|signIn)": "[0-9a-f]{16})",?'
+EXAMPLE_DOCUMENTS = (
+    "docs/version-file.md",
+    "specs/720-export-import-version/contracts/version-file.md",
+)
 EXCLUDED_LINES = (
     REVIEWED_FINGERPRINT_LINE,
     GH_AW_SECRET_NAMES_LINE,
@@ -139,6 +145,8 @@ def _input_maps_are_scoped(record: object, path: tuple[str | int, ...] = ()) -> 
 
 
 def is_gate_evidence(filename: str, line: str) -> bool:
+    if re.fullmatch(EXAMPLE_DIGEST_LINE, line):
+        return Path(os.path.abspath(filename)) in [_ROOT / name for name in EXAMPLE_DOCUMENTS]
     final_evidence = re.fullmatch(FINAL_EVIDENCE_LINE, line)
     if final_evidence or re.fullmatch(SCOPE_EVIDENCE_LINE, line):
         document = "gates.md"
