@@ -4,6 +4,7 @@
 """
 
 import asyncio
+import json
 import time
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
@@ -19,7 +20,7 @@ from tests.contract.test_voice_endpoint import endpoint as endpoint
 from tests.doubles import parse_sse
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
 from tests.integration.test_slot_release_failures import slot_events
-from tests.integration.test_slow_state_read import SOUND, disturbed, piece, voice_call
+from tests.integration.test_slow_state_read import PRIVATE, SOUND, disturbed, piece, voice_call
 from tests.integration.test_slow_state_read import patient_clients as patient_clients
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
@@ -244,3 +245,140 @@ def test_one_missing_answer_of_the_sign_in_service_leaves_the_call(endpoint, mon
         piece(socket)
     finally:
         socket.__exit__(None, None, None)
+
+
+def check_lines(endpoint):
+    events = endpoint.client.app.state.telemetry.events
+    assert PRIVATE not in json.dumps(events)
+    return [event for event in events if event["event"] == "test.check"]
+
+
+def only_watch(endpoint, monkeypatch):
+    """Output also checks about once per second. Here only the other check meets the store."""
+    admission = endpoint.runtime.admission
+
+    async def confirmed():
+        return admission._confirmed[0]
+
+    monkeypatch.setattr(admission, "_media_snapshot", confirmed)
+
+
+def own_id(endpoint):
+    """The ID of the only call, as its other entries have it."""
+    (controller,) = endpoint.runtime._sessions.values()
+    return controller.policy.correlation_id
+
+
+def expect_line(endpoint, identifier, reason, cause, seconds):
+    """Exactly one line, which says how the disturbance ended and how long it lasted."""
+    wait_for(lambda: check_lines(endpoint))
+    (line,) = check_lines(endpoint)
+    assert (line["reason_code"], line["cause"], line["kind"]) == (reason, cause, "voice")
+    assert line["outcome"] == ("success" if reason == "recovered" else "failure")
+    assert line["correlation_id"] == identifier
+    low, high = seconds
+    assert low <= float(line["check_seconds"]) <= high
+
+
+@pytest.mark.parametrize(
+    ("bad", "cause", "seconds"),
+    [
+        (["slow"], "state_slow", (1.1, 2)),
+        (["failed"], "state_refused", (0.2, 1)),
+        (["slow", "failed"], "state_slow", (1.3, 2.5)),
+        (["failed", "slow"], "state_refused", (1.3, 2.5)),
+    ],
+)
+@pytest.mark.parametrize("kind", ["voice", "caller"])
+def test_a_survived_disturbance_has_one_line(endpoint, monkeypatch, kind, bad, cause, seconds):
+    store = disturbed(endpoint, monkeypatch)
+    began = successes(endpoint, monkeypatch)
+    socket, _ = voice_call(endpoint, kind)
+    try:
+        identifier = own_id(endpoint)
+        only_watch(endpoint, monkeypatch)
+        store.bad = list(bad)
+        expect_line(endpoint, identifier, "recovered", cause, seconds)
+        # The next checks succeed and write nothing.
+        known = len(began)
+        wait_for(lambda: len(began) >= known + 2)
+        assert len(check_lines(endpoint)) == 1
+    finally:
+        socket.__exit__(None, None, None)
+
+
+@pytest.mark.parametrize("kind", ["voice", "caller"])
+def test_a_call_that_ends_because_of_the_disturbance_has_one_line(endpoint, monkeypatch, kind):
+    store = disturbed(endpoint, monkeypatch)
+    socket, ready = voice_call(endpoint, kind)
+    try:
+        identifier = own_id(endpoint)
+        store.always = "failed"
+        with pytest.raises(AssertionError, match="authority_unavailable"):
+            for number in range(1, 100):
+                # Sound that is running can notice first that the time of the last state is over.
+                provider_event(endpoint, SOUND)
+                piece(socket)
+                caller_voice.send(
+                    socket, ready, number, "audio.played", audioSequence=number, generation=1
+                )
+                time.sleep(0.1)
+    finally:
+        socket.__exit__(None, None, None)
+    wait_for(lambda: not authority_slots(endpoint), timeout=10)
+    expect_line(endpoint, identifier, "ended", "state_refused", (3.5, 6.5))
+
+
+@pytest.mark.parametrize("end", ["stop", "hang up", "fence"])
+@pytest.mark.parametrize("kind", ["voice", "caller"])
+def test_a_call_that_ends_for_another_reason_has_one_line(endpoint, monkeypatch, kind, end):
+    store = disturbed(endpoint, monkeypatch)
+    socket, ready = voice_call(endpoint, kind)
+    try:
+        identifier = own_id(endpoint)
+        only_watch(endpoint, monkeypatch)
+        store.always = "failed"
+        wait_for(lambda: store.began is not None)
+        if end == "stop":
+            caller_voice.send(socket, ready, 1, "stop")
+        elif end == "fence":
+            (slot,) = authority_slots(endpoint)
+            in_runtime(endpoint, lambda: endpoint.runtime.admission.fence_local(slot.session_id))
+        if end != "hang up":
+            wait_for(lambda: check_lines(endpoint))
+    finally:
+        socket.__exit__(None, None, None)
+    expect_line(endpoint, identifier, "ended", "state_refused", (0, 1.5))
+
+
+def test_a_sign_in_service_without_an_answer_has_its_own_cause(endpoint, monkeypatch):
+    disturbed(endpoint, monkeypatch)
+    socket, _ = voice_call(endpoint, "voice")
+    try:
+        identity, identifier = endpoint.runtime._workload_identity, own_id(endpoint)
+        require, asked = identity.require_runtime, []
+
+        async def once(*arguments, **options):
+            asked.append(True)
+            if len(asked) == 1:
+                await asyncio.sleep(1.5)
+            return await require(*arguments, **options)
+
+        monkeypatch.setattr(identity, "require_runtime", once)
+        expect_line(endpoint, identifier, "recovered", "sign_in_unavailable", (1.1, 2))
+    finally:
+        socket.__exit__(None, None, None)
+
+
+def test_a_healthy_call_has_no_line(endpoint, monkeypatch):
+    disturbed(endpoint, monkeypatch)
+    began = successes(endpoint, monkeypatch)
+    socket, ready = voice_call(endpoint, "voice")
+    try:
+        wait_for(lambda: len(began) >= 3)
+        caller_voice.send(socket, ready, 1, "stop")
+        assert caller_voice.until(socket, "ended")["code"] == "stopped"
+    finally:
+        socket.__exit__(None, None, None)
+    wait_for(lambda: not authority_slots(endpoint), timeout=10)
+    assert not check_lines(endpoint)

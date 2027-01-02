@@ -15,7 +15,7 @@ import time
 from collections.abc import Awaitable, Callable, Coroutine
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
-from typing import Any, Final, Protocol, Self, TypeVar
+from typing import Any, Final, Literal, Protocol, Self, TypeVar
 from uuid import uuid4
 
 from pydantic import model_validator
@@ -26,6 +26,7 @@ from caller_runtime.adapters.admission_repository import (
     AuthorityConflict,
     AuthoritySnapshot,
     AuthorityUnavailable,
+    CheckCause,
     TestAdmissionRepository,
 )
 from caller_runtime.adapters.workload_identity import IdentityUnavailable
@@ -66,6 +67,8 @@ AUTHORITY_ATTEMPTS = 10
 CONFIRMED_SECONDS = 5.0
 CHECK_RETRY_SECONDS = 0.25
 MEDIA_CHECK_SECONDS = 0.3
+# How a disturbance of the check once per second ended, with its cause and its length.
+CheckReport = Callable[[str, Literal["recovered", "ended"], CheckCause, float], None]
 
 
 class AdmissionError(RuntimeError):
@@ -114,6 +117,7 @@ class TestAdmissionService:
         max_clock_skew_seconds: float,
         cleanup_verifier: CleanupReceiptVerifier | None = None,
         settlement_observer: SettlementObserver | None = None,
+        check_report: CheckReport | None = None,
     ) -> None:
         if (
             repository is None
@@ -138,6 +142,7 @@ class TestAdmissionService:
         self._pins: dict[str, RevisionSnapshot] = {}
         self._cleanup_verifier = cleanup_verifier
         self._settlement_observer = settlement_observer
+        self._check_report = check_report or (lambda *_: None)
         self._dispatched: dict[tuple[str, ResourceKind], str] = {}
         # Settlements of attempts that were never sent; a cancel of their caller spares them.
         self._unsent: set[asyncio.Task[None]] = set()
@@ -1275,30 +1280,42 @@ class TestAdmissionService:
             raise AdmissionError("stale_owner")
         loop = asyncio.get_running_loop()
         succeeded = loop.time()
-        while not stopped.is_set():
-            if self._stopped_here(session_id):
-                raise AdmissionError("terminal")
-            started = loop.time()
-            # A 0.1-s budget lost live sessions to one slow read or a signing-key refresh.
-            deadline = min(self._deadline(), started + WATCH_CHECK_SECONDS)
-            try:
-                current = await self._read(deadline=deadline)
-                slot = self._owned(current, session_id, self.owner_id, owner_epoch)
-                now = self._checked_now(current)
-                self._business(slot, now, None, media=slot.ready_at is not None)
-                async with asyncio.timeout_at(deadline):
-                    await observed(slot)
-                succeeded, pause = started, started + 1 - loop.time()
-            except AuthorityUnavailable, TimeoutError, IdentityUnavailable:
-                known = self._last_confirmed()
-                last = None if known is None else known.slot(session_id)
-                if last is not None:
-                    self._business(last, self._now(), None, media=last.ready_at is not None)
-                if loop.time() - succeeded >= CONFIRMED_SECONDS:
-                    raise AdmissionError("authority_unavailable") from None
-                pause = CHECK_RETRY_SECONDS
-            with suppress(TimeoutError):
-                await asyncio.wait_for(stopped.wait(), timeout=max(0.0, pause))
+        # The cause and the start of the first bad check of a disturbance that isn't over.
+        bad: tuple[CheckCause, float] | None = None
+        try:
+            while not stopped.is_set():
+                if self._stopped_here(session_id):
+                    raise AdmissionError("terminal")
+                started = loop.time()
+                # A 0.1-s budget lost live sessions to one slow read or a signing-key refresh.
+                deadline = min(self._deadline(), started + WATCH_CHECK_SECONDS)
+                try:
+                    current = await self._read(deadline=deadline)
+                    slot = self._owned(current, session_id, self.owner_id, owner_epoch)
+                    now = self._checked_now(current)
+                    self._business(slot, now, None, media=slot.ready_at is not None)
+                    async with asyncio.timeout_at(deadline):
+                        await observed(slot)
+                    succeeded, pause = started, started + 1 - loop.time()
+                    if bad is not None:
+                        self._check_report(session_id, "recovered", bad[0], loop.time() - bad[1])
+                        bad = None
+                except (AuthorityUnavailable, TimeoutError, IdentityUnavailable) as error:
+                    if bad is None:
+                        store = error.cause if isinstance(error, AuthorityUnavailable) else None
+                        bad = store or "sign_in_unavailable", started
+                    known = self._last_confirmed()
+                    last = None if known is None else known.slot(session_id)
+                    if last is not None:
+                        self._business(last, self._now(), None, media=last.ready_at is not None)
+                    if loop.time() - succeeded >= CONFIRMED_SECONDS:
+                        raise AdmissionError("authority_unavailable") from None
+                    pause = CHECK_RETRY_SECONDS
+                with suppress(TimeoutError):
+                    await asyncio.wait_for(stopped.wait(), timeout=max(0.0, pause))
+        finally:
+            if bad is not None:
+                self._check_report(session_id, "ended", bad[0], loop.time() - bad[1])
 
     def fence_local(self, session_id: str) -> None:
         terminal = self._terminal.get(session_id)

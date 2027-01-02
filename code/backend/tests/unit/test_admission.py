@@ -4455,6 +4455,35 @@ def test_a_call_that_the_runtime_has_stopped_is_refused_without_a_read(running):
     asyncio.run(scenario())
 
 
+@pytest.mark.parametrize("end", ["stop", "fence"])
+def test_a_call_that_ends_during_its_first_bad_check_is_reported_once(running, end):
+    from caller_runtime.services.admission import AdmissionError
+
+    async def scenario():
+        slot, stopped, reports = await running.begin(), asyncio.Event(), []
+        running.service._check_report = lambda *report: reports.append(report)
+
+        async def ends():
+            if end == "stop":
+                stopped.set()
+            else:
+                running.service.fence_local(slot.session_id)
+            await silent()
+
+        running.always = ends
+        try:
+            await running.service.watch(
+                slot.session_id, slot.owner_epoch, stopped=stopped, observed=AsyncMock()
+            )
+        except AdmissionError as error:
+            assert (end, error.code) == ("fence", "terminal")
+        ((session, outcome, cause, seconds),) = reports
+        assert (session, outcome, cause) == (slot.session_id, "ended", "state_slow")
+        assert 0.8 <= seconds < 1.5
+
+    asyncio.run(scenario())
+
+
 @pytest.mark.parametrize("read", ["check", "perform"])
 def test_a_failed_read_in_the_work_of_an_agent_is_repeated_for_five_seconds(running, read):
     from caller_runtime.services.admission import AdmissionError

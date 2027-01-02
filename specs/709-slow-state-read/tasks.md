@@ -27,7 +27,7 @@ ledger, not here. "Quick check" means
 
 **Independent test**: The tests of T004.
 
-- [ ] T004 [US3] Write `test.check` (FR-007, FR-008) from `code/backend/src/caller_runtime/services/admission.py`, `code/backend/src/caller_runtime/composition.py` and `code/backend/src/caller_runtime/observability.py` as in contracts/check-event.md
+- [X] T004 [US3] Write `test.check` (FR-007, FR-008) from `code/backend/src/caller_runtime/services/admission.py`, `code/backend/src/caller_runtime/composition.py` and `code/backend/src/caller_runtime/observability.py` as in contracts/check-event.md
   Write the tests first, in `code/backend/tests/integration/test_slow_state_read.py` and `code/backend/tests/unit/test_observability.py`: a slow check, a failed check and a silent sign-in service each have exactly one line `recovered` with the right cause, duration and correlation ID; a disturbance that ends the call has one line `ended`, also while sound is running and if the call is stopped or fenced during its first bad check; no entry contains the text of the store's error; an unknown cause is refused.
   Check: both test files and the quick check pass.
 
