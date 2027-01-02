@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: pending
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -55,3 +55,12 @@ as a person's answer or approval.
 - 2027-01-02 — clarify passed again: fresh scan of the changed spec found no new question
 - 2027-01-02 — plan corrected after two looks of an independent security review, findings and remedies are in research.md; 656 new lines of product code estimated, limit 650
 - 2027-01-02 — tasks created: 14 tasks in 4 story phases, client credentials last
+- 2027-01-02 — analyze pass 1 on commit 9abc3603: 7 findings; A1 size and A2 vault down go to the maintainer; A3 to A7 are fixed as agent decisions
+- 2027-01-02 — agent decision Q11 (A3, MEDIUM): the limits for the logs start only with the setting — the maintainer wants everything behind the setting
+- 2027-01-02 — agent decision Q12 (A4, MEDIUM): the plan names the limits of the vault, about 200 tool calls in a second, two seconds for a read and no second try — the constitution asks for targets
+- 2027-01-02 — agent decision Q13 (A5, LOW): the page shows who entered or replaced a key and not who deleted it — the deletion is in the audit and FR-003 says the same
+- 2027-01-02 — agent decision Q14 (A6, LOW): the page asks for the confirmation before publishing and the server does not enforce it — a call without a key is refused anyway
+- 2027-01-02 — agent decision Q15 (A7, LOW): the list of keys without a server says that a draft of somebody else may need a key — the page knows only the own draft
+- 2027-01-02 — clarify passed again after the fixes of analyze pass 1: fresh scan found no new question
+- 2027-01-02 — plan updated after analyze pass 1; 658 new lines of product code estimated, limit 650
+- 2027-01-02 — tasks updated after analyze pass 1, still 14

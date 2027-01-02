@@ -65,7 +65,8 @@ of the console overlap during a deployment. **Cancel** compares the version insi
 **7. Logs.** The library behind the MCP client, `httpx2`, logs each answer together with the server's own words in the
 status line. A server could write its key into the console's log that way. `httpx2` and `httpcore2` are limited to
 warnings, like the other libraries. If the page framework fails to handle an event, it logs it with its values. A filter
-for this one logger removes them. No event handler passes the form on to another event.
+for this one logger removes them. The limits and the filter start with the setting, so nothing changes while it is off.
+No event handler passes the form on to another event.
 
 **8. Who can read the vault.** Nobody gets a right to it except the identity of the console. But these can get at the
 keys as well: code that runs in the console's process; whoever may deploy the console or run commands in it, which
@@ -150,7 +151,7 @@ Diagram index: the two diagrams of a tool call in `docs/runbooks/capabilities.md
 
 Flow: The editor chooses **Add MCP server**, enters name and address, and chooses **Sign-in**: *None*, *Key in a header* or *Client ID and secret*. The fields of that kind appear. **Connect** stores the key and lists the tools. The steps after that are those of #723. **Cancel** deletes a key that was entered in these steps, unless the draft or the live version uses it. In the row of a saved server, **Replace key** opens the same fields, and **Delete key** names the agents of the live version that use it and asks.
 
-Layout: One column in the dialog that exists. **Sign-in** is a group of three options below the address, and its fields follow directly. In the row of a server, "Key entered by … on …", **Replace key** and **Delete key** are below the state. "Keys without a server" is a section below the list, and it is there only if there are such keys. At 320 px everything stacks.
+Layout: One column in the dialog that exists. **Sign-in** is a group of three options below the address, and its fields follow directly. In the row of a server, "Key entered by … on …", **Replace key** and **Delete key** are below the state. "Keys without a server" is a section below the list, and it is there only if there are such keys. Its first sentence says that a draft of somebody else may need one of them. At 320 px everything stacks.
 
 Reading order: Title, servers with state and key, keys without a server, **Add MCP server**, name, address, **Sign-in**, its fields, the advice to use a key that can only read, **Connect**, tools, save. In the dialogs: question, affected agents, **Cancel**, action.
 
@@ -163,7 +164,7 @@ the generated schema file aren't counted.
 
 | File | New lines | For |
 | --- | ---: | --- |
-| **Rules, vault and calls** | **361** | |
+| **Rules, vault and calls** | **363** | |
 | `models/capabilities.py` | 26 | `signIn` and its rule, the name of a key |
 | `models/configuration.py` | 5 | version 2.8.0 |
 | `services/tool_keys.py` (new) | 108 | form of a key and a header, enter, replace, delete, list, with the audit and the lock |
@@ -173,7 +174,7 @@ the generated schema file aren't counted.
 | `services/capability_policy.py` | 9 | the kind of sign-in and the setting in the decision about a call |
 | `services/capability_gateway.py` | 14 | the kind for list and **Try it**, new codes |
 | `services/audit.py` | 13 | the new records |
-| `observability.py` | 5 | limits for two libraries, filter for events of the page |
+| `observability.py` | 7 | limits for two libraries, filter for events of the page |
 | `services/configuration_publication.py`, `services/configuration_validation.py` | 9 | write 2.8.0, leave it out for the runtime, the setting |
 | `services/revision_changes.py`, `services/issue_wording.py` | 6 | words for a changed sign-in and its problems |
 | `services/version_file.py` | 4 | kind and name in an exported file |
@@ -189,9 +190,9 @@ the generated schema file aren't counted.
 | `settings.py`, `live.py`, `composition.py` | 20 | the setting and the wiring |
 | `tool_keys.tf` (new) in `code/infra/terraform/app_environment/` | 46 | second vault, private connection, role, log of reads |
 | `variables.tf`, `container_apps.tf`, `outputs.tf` there, and `modules/secret-store` | 15 | switch, setting, no exception for Azure services |
-| **Together** | **656** | **6 above the limit of 650** |
+| **Together** | **658** | **8 above the limit of 650** |
 
-Before the independent review it was 616. Its corrections add 40 lines. So the plan doesn't keep the limit, and it has
+Before the independent review it was 616. Its corrections and those of the first analysis add 42 lines. So the plan doesn't keep the limit, and it has
 no reserve. The estimates are also uncertain: #723 was planned with 930 lines and ended with 1,850. Whether something is
 left out is a question to the maintainer before the approval. The lines are counted after each task and written into the
 ledger. If the count shows that the limit won't be enough, the work stops and we ask. This could be left out, in this order:
@@ -216,7 +217,11 @@ Checked before and after the design, without a violation.
 - **III**: runbook, guide, Azure page and contracts change in the same pull request.
 - **VI, failures and costs**: if the vault is down, every call to a server from the console is refused while the
   setting is on. If a sign-in service is down, only its servers are. One vault and one private connection cost extra in an environment that adds them, and nothing elsewhere. The amount
-  wasn't looked up.
+  wasn't looked up. **Targets**: a call keeps its limit of 10 seconds, and the vault has two seconds of it. Azure allows
+  4,000 reads in 10 seconds for each vault
+  ([service limits](https://learn.microsoft.com/en-us/azure/key-vault/general/service-limits)). With two reads for each
+  call that is about 200 tool calls in a second. Above that, or if the vault is too slow, the call is refused and isn't
+  repeated. There is no load test before real callers, because only `int` can switch it on.
 - **VII**: new events have a code and the identifier of the server, without contents. Tests search the logs for
   marked keys.
 - **VIII**: all resources come from Terraform. **Due before any apply**: the independent review of the plan, because a
@@ -236,7 +241,7 @@ Checked before and after the design, without a violation.
 
 Impact: Editors can store keys of customer systems and delete one that live calls need. Agents can reach data behind a sign-in, also data about persons. Existing versions and environments without the setting don't change. With the setting, a call to a server from the console without a sign-in also needs the vault and is refused if it doesn't answer. That is an exception to FR-018, and the maintainer decides about it before the approval.
 
-Rollout: Without the setting, the merge changes only the two limits and the filter for logs. The runtime is deployed before the console, so that it accepts 2.8.0 before an editor can write it. In `int`, a separate pull request first adds the vault with the setting off: its plan shows only additions. Before that, an administrator checks that the identity that runs Terraform may create and grant the new role, as for recordings, and who can get at the vault (*Who can read the vault*). After the review of the built code, a second one sets the setting and the new reviewed fingerprint. Terraform refuses to switch it on in any other environment for now.
+Rollout: Without the setting, the merge changes only that the runtime and the console can read 2.8.0. The runtime is deployed before the console, so that it accepts 2.8.0 before an editor can write it. In `int`, a separate pull request first adds the vault with the setting off: its plan shows only additions. Before that, an administrator checks that the identity that runs Terraform may create and grant the new role, as for recordings, and who can get at the vault (*Who can read the vault*). After the review of the built code, a second one sets the setting and the new reviewed fingerprint. Terraform refuses to switch it on in any other environment for now.
 
 Success and failure checks: In `int`, an editor adds a test server with a key, an agent answers by text and by voice, the key is replaced and the next call uses the new one (SC-001, SC-003). It is a failure if a marked key appears anywhere outside the vault, if an address other than its own gets it, if somebody without the editor role changes one, or if an old version doesn't load.
 

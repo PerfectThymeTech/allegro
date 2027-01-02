@@ -57,7 +57,7 @@ looked at that last correction. Nothing is built yet, so the tests named here pr
 
 | ID | Severity | Finding | Done in the design |
 | --- | --- | --- | --- |
-| F1 | High | `httpx2` logs each answer with the server's own words. Shown by running `httpx2` with the console's log setup and a marked text, without the gateway or the MCP client | `httpx2` and `httpcore2` limited to warnings; test with a marked key (T002) |
+| F1 | High | `httpx2` logs each answer with the server's own words. Shown by running `httpx2` with the console's log setup and a marked text, without the gateway or the MCP client | `httpx2` and `httpcore2` limited to warnings as soon as the setting is on; test with a marked key (T002) |
 | F2 | Medium | An older key stays usable after a replacement, and deleting can collide with replacing or **Cancel** | One lock, and at most one version stays enabled (T005) |
 | F3 | Medium | The audit names the changed details only after the change | They are in the first record (T005, T012) |
 | F4 | Medium | A repeated key isn't found if it is escaped in JSON or if the server is now used with another kind | The search runs on decoded texts, with both secrets of the address (T006, T009); completed by N1 |

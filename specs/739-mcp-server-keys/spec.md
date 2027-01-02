@@ -78,6 +78,16 @@ The answers Q1 to Q7 and the instructions are from
 - The independent review found that the console recognises only some forms of a key in a name or an address. What should
   happen to a key there? → The key that is being entered is refused if it is also in the name, the address or a detail.
   Other forms can't be recognised, and the spec says so now (edge cases) (agent decision Q8).
+- Q: Do the new limits for the log also apply while the setting is off? → A: No. Everything stays behind the setting, as
+  the maintainer asked (agent decision Q11).
+- Q: How many calls does the vault allow? → A: About 200 tool calls in a second, with two reads for each. More are
+  refused (plan, Constitution Check) (agent decision Q12).
+- Q: Does the page show who deleted a key? → A: No, only who entered or replaced it. The deletion is in the audit
+  (FR-019) (agent decision Q13).
+- Q: Does the server also refuse to publish without the confirmation? → A: No, the page asks. Without a key every call is
+  refused anyway (FR-017) (agent decision Q14).
+- Q: What if somebody else's draft uses a key from "Keys without a server"? → A: The list says that this can be the case
+  (FR-005) (agent decision Q15).
 
 ## User Scenarios & Testing
 
@@ -248,9 +258,9 @@ As an editor, I add a server that wants OAuth with client credentials.
   call on, without a new version, and the page MUST say so before the editor confirms. Before it deletes a key, the
   page MUST name the agents of the live version that use it. After that, every call that needs it MUST be refused at once.
 - **FR-005 Unused keys**: No key MUST stay without an editor being able to find and delete it. If an editor cancels
-  while adding a server, a key entered in these steps MUST be deleted. Every other key whose server is neither in the draft
-  nor in the live version MUST be in the list "Keys without a server", with only the name of the server, who entered it
-  and when, and **Delete**. No such key is deleted by itself.
+  while adding a server, a key entered in these steps MUST be deleted. Every other key whose server is neither in the editor's
+  draft nor in the live version MUST be in the list "Keys without a server", with only the name of the server, who entered
+  it and when, and **Delete**. One sentence above the list MUST say that a draft of somebody else may need a key. No such key is deleted by itself.
 - **FR-006 Roles**: Only editors MUST be able to enter, replace or delete a key. The server MUST check the role for
   each request, and a refused attempt MUST be recorded.
 
@@ -285,14 +295,15 @@ As an editor, I add a server that wants OAuth with client credentials.
 - **FR-016 Own key**: Each environment MUST use its own key for the same version. The address
   of the server is the same in each environment.
 - **FR-017 Named before publishing**: Before publishing, the page MUST name each server whose key is missing in this
-  environment. Publishing MUST be possible only after the editor confirmed it.
+  environment. The page MUST offer publishing only after the editor confirmed it.
 - **FR-018 Existing versions**: Versions and drafts without a sign-in MUST stay valid and behave as before.
 
 **Audit and protection**
 
 - **FR-019 Audit**: Entering, replacing and deleting a key MUST be recorded with the person, the time, the server and
   the result, never with the key. A change of the client ID, the sign-in address or the scope MUST be recorded as
-  well. Without the record, nothing MUST change. The page MUST show the last change next to the server. The record
+  well. Without the record, nothing MUST change. The page MUST show next to the server who last
+  entered or replaced the key, and when. The record
   of a call stays as it is today.
 - **FR-020 Second Key Vault**: The Key Vault for tools MUST be separate from the one of the platform and reachable only
   by a private connection. Only the gateway's application MUST be able to read or write its keys. When it
