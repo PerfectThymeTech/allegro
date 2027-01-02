@@ -1,9 +1,9 @@
 ---
 feature: 723-add-mcp-servers
 issue: 723
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -45,3 +45,8 @@ as a person's answer or approval.
 - 2027-01-02 — scope recorded: no approved design exists yet; compared with issues 723, 719 and 170; changed security rule, interface, data, access and privacy keep the full evidence
 - 2027-01-02 — agent decision (visual): no mockup, the issue describes the steps and the list in the existing dialog; the runbook diagram of a tool call changes
 - 2027-01-02 — clarify round 1: 4 question(s) posted
+- 2027-01-02 — clarify round 1: 4 answered, 0 deferred; the three readings are confirmed and the limits for the plan are recorded
+- 2027-01-02 — agent decision Q5: with the setting off, a version whose servers and allowed tools are unchanged can still be published — otherwise every other change would wait, and calls stay refused anyway
+- 2027-01-02 — agent decision Q6: a blocked server or tool can't be tried either — the strict reading of the rule that blocks stop every call
+- 2027-01-02 — scope reassessed: the answers stay within issue 723 and add no new impact; nothing was approved or built before
+- 2027-01-02 — clarify rescan after round 1: no question left; function, data, interface, limits, failures, privacy and terms are clear

@@ -2,13 +2,15 @@
 feature: 723-add-mcp-servers
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: M723A
 ---
 
 # Open questions: clarify round 1
 
-Four decisions are open. Nothing is built yet. Please answer in one comment on the pull request:
+**Answered** by @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/725#issuecomment-8302775520) on 2 January 2027: Q1: A, Q2: A, Q3: A, Q4: A. The text below is the list as it was asked.
+
+Four decisions were open. Nothing was built yet:
 
 - To accept every recommendation: `@copilot M723A Q1: A, Q2: A, Q3: A, Q4: A`
 - Or change single letters. A short answer of up to five words works too, such as `Q3: 24,000 characters`.
@@ -106,7 +108,12 @@ None.
 
 ## Settled
 
-None.
+All by @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/725#issuecomment-8302775520):
+
+- Q1: A. A tool without a mark can be allowed and tried after the editor confirms that it only reads.
+- Q2: A. The agent gets the server's text as the editor allowed it, marked as text from outside.
+- Q3: A. 16,000 characters.
+- Q4: A. Turning the setting off also refuses every call of published tools.
 
 ## Record of this list
 

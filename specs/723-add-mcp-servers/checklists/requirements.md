@@ -31,6 +31,6 @@
 
 ## Notes
 
-- No marker is left in the spec. The open decisions are asked in the first clarify round, and the
-  items are checked again after the answers.
+- No marker is left in the spec. The first clarify round is answered, and the items were checked again
+  after the answers were integrated.
 - "MCP", "HTTPS" and "JSON" appear because the issue and the console use these words.

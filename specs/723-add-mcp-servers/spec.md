@@ -45,6 +45,36 @@ Visual decision: no mockup; the existing dialog gets the button, the three steps
 
 Diagram decision: required. The runbook's diagram of what decides about a tool call changes, because a tool no longer has to come from the list in the program.
 
+## Clarifications
+
+### Session 2027-01-02
+
+The answers Q1 to Q4 and the instructions are from
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/725#issuecomment-8302775520).
+
+- Q1: May an editor allow a tool if the server doesn't say whether it only reads? → A: Yes. The list
+  says that the server doesn't tell, and the editor confirms it. Such a tool can be tried only after
+  the confirmation (FR-002, FR-006, FR-007).
+- Q2: Which description of a tool should an agent get? → A: The server's text, exactly as the editor
+  allowed it, marked as text from outside (FR-012, FR-014).
+- Q3: How much of a result should an agent get before it is cut? → A: 16,000 characters (FR-013).
+- Q4: If the setting is turned off later, should published tools from such servers stop too? → A: Yes.
+  Every call is refused, and the list says **Off** (FR-011, FR-016).
+- The three points of our own reading are right: more than 128 tools are too many, the address of a
+  saved server can't be changed, and the *Save* step says that the inputs go to this server.
+- Instruction for the plan: at most about 900 new lines of product code without tests, named for each
+  file. If it needs more, the plan says what could be left out. It builds on the gateway, the
+  connections and the **Tools** tab that exist, without a second way to call a tool.
+- Instruction for the plan: it says in plain words how an address is kept public at the moment of each
+  connection, for redirects, and for a name that later points to an inner address. An independent
+  review agent reviews exactly this before the design is approved, and its result goes into the pull
+  request (FR-005, FR-021).
+- Q5: Can a version be published while the setting is off, if it still has such servers? → Yes, if the
+  servers and their allowed tools are unchanged. Otherwise nobody could publish another change until
+  the servers are removed. Their calls stay refused (FR-016) (agent decision Q5).
+- Q6: Can an editor try a tool that is blocked? → No. A block stops every call, also from **Try it**
+  (FR-006, FR-011) (agent decision Q6).
+
 ## User Scenarios & Testing
 
 ### User Story 1 - Add a server and see its tools (Priority: P1)
@@ -88,6 +118,7 @@ As an editor, I try a tool with my own input and read the result.
 2. **Given** a saved tool, **When** I try it, **Then** it works the same way.
 3. **Given** a tool that the server marks as changing or deleting data, **When** I open its row,
    **Then** it can't be tried either, and the page says why.
+   A tool without a mark can be tried only after I confirm that it only reads.
 4. **Given** a try that fails or takes longer than 10 seconds, **When** it ends, **Then** one plain
    sentence says so, and my inputs are still there.
 
@@ -107,7 +138,8 @@ and the live version before and after publishing.
 1. **Given** the list of tools, **When** I choose some and confirm that they only read, **Then** I can
    save them. Without the confirmation I can't.
 2. **Given** a tool that the server marks as changing or deleting data, **When** I see the list,
-   **Then** I can't choose it, and the page says why.
+   **Then** I can't choose it, and the page says why. If the server doesn't say whether a tool only
+   reads, the list says so, and I can choose it.
 3. **Given** I save, **When** I look at the list of changes, **Then** the server and its tools are
    there, and the live version hasn't changed.
 4. **Given** an allowed tool, **When** I open the **Tools** tab of an agent of our own, **Then** I can
@@ -132,10 +164,10 @@ read the trace.
    answer uses the result, and the trace shows the call.
 2. **Given** a result as JSON, nested JSON or plain text, **When** the agent gets it, **Then** it can use
    it.
-3. **Given** a result that is longer than the fixed size, **When** the agent gets it, **Then** it is cut,
+3. **Given** a result that is longer than 16,000 characters, **When** the agent gets it, **Then** it is cut,
    and the agent is told that a part is missing.
-4. **Given** a result, a name or a description with text that looks like an instruction, **When** it
-   reaches an agent, **Then** it is marked as data from outside and never becomes part of the agent's
+4. **Given** a result, or the description that an editor allowed, with text that looks like an
+   instruction, **When** it reaches an agent, **Then** it is marked as data from outside and never becomes part of the agent's
    instructions.
 
 ---
@@ -167,6 +199,7 @@ allow it again.
 - The server sends no description of a result: the tool works like the others.
 - The server offers no tool at all: one sentence says so, and nothing is saved.
 - The address leads to another address, or its name now points to a private one: the call is refused.
+- The setting is turned off while agents use such tools: every call is refused, and the list says **Off**.
 - The same address is already in the draft: the page says so and names the existing server.
 - A result contains something that looks like a secret: it is refused, as today.
 - Somebody else changed the draft in the meantime: the same message as for every other change.
@@ -195,9 +228,10 @@ allow it again.
 **Try and allow**
 
 - **FR-006 Try it**: An editor MUST be able to try a tool with own inputs before and after saving, and
-  see the result as an agent would get it, and the time it took.
+  see the result as an agent would get it, and the time it took. A tool without a mark MUST be confirmed
+  first. A blocked server or tool MUST NOT be tried.
 - **FR-007 Allow**: An editor MUST choose each tool and confirm that the chosen ones only read before
-  they can be saved.
+  they can be saved. This includes tools for which the server doesn't say whether they only read.
 - **FR-008 Changing tools**: A tool that the server marks as changing or deleting data MUST NOT be
   chosen, tried or called, and the page MUST say why.
 - **FR-009 Record**: Who allowed a tool, and when, MUST be recorded and stay with the version.
@@ -212,10 +246,12 @@ allow it again.
 - **FR-012 Changed**: Before each call, the tool on the server MUST be compared with what was
   allowed: its description, its inputs and its marks. If one differs or the tool is gone, the call MUST be
   refused until an editor allows the tool again and publishes. Other tools MUST NOT be affected.
-- **FR-013 Results**: Results as JSON, nested JSON and plain text MUST reach the agent up to a fixed
-  size. A longer one MUST be cut, and the agent MUST be told so.
-- **FR-014 Data, not instructions**: All text from a server MUST be treated as data. The server's own
-  instructions MUST NOT reach an agent.
+- **FR-013 Results**: Results as JSON, nested JSON and plain text MUST reach the agent up to 16,000
+  characters. A longer one MUST be cut at its end, and the agent MUST be told so. **Try it** MUST show
+  the same.
+- **FR-014 Data, not instructions**: All text from a server MUST be treated as data. An agent MUST get
+  the description exactly as the editor allowed it, and the description and each result MUST be marked as
+  text from outside. The server's own instructions MUST NOT reach an agent.
 
 **States, setting and protection**
 
@@ -223,8 +259,10 @@ allow it again.
   **OK**, **Changed**, **Not reachable** or **Off**. The **Tools** tab MUST show **Changed** and offer the
   comparison.
 - **FR-016 Setting**: An environment setting MUST decide whether servers can be added in the console.
-  It MUST be off by default and on in `int`. While it is off, the button MUST be missing, and every
-  request to add, list, try or allow MUST be refused.
+  It MUST be off by default and on in `int`. While it is off, the button MUST be missing, every
+  request to add, list, try or allow MUST be refused, and so MUST every call of a published tool from such
+  a server. The list MUST then say **Off**. A version whose servers and allowed tools are unchanged MUST
+  still be publishable.
 - **FR-017 Roles**: Without the editor role, no data about servers MUST be returned, and no change MUST
   be accepted.
 - **FR-018 No contents in records**: Inputs and results of a tool MUST NOT get into logs or the audit,
@@ -258,17 +296,17 @@ allow it again.
 
 ## Assumptions
 
-- "Too many tools" means more than 128, the most that one agent can have today.
+- "Too many tools" means more than 128, the most that one agent can have today (confirmed).
 - The states are checked when an editor opens the dialog or the **Tools** tab, and with each call.
   Nothing checks the servers in the background.
 - The address of a saved server can't be changed. An editor adds the new one and removes the old one,
-  so that each tool is allowed for the address it comes from.
+  so that each tool is allowed for the address it comes from (confirmed).
 - Only agents of our own get tools, as today.
 - The setting is turned on in `int` by the separate change that brings the new version there, as
   every time, and only after the review of FR-021. SC-001 and SC-002 are checked afterwards.
 - The trace shows which tool was called, its state and its duration, as today.
 - The *Save* step says in one sentence that the inputs, which can contain what a caller said, go to
-  this server.
+  this server (confirmed).
 
 ## Out of Scope
 
