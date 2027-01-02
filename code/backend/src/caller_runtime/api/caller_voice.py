@@ -24,6 +24,7 @@ from starlette.websockets import WebSocketDisconnect, WebSocketState
 from caller_runtime.api.connection import (
     FIRST_MESSAGE_SECONDS,
     MAX_CONTROL_BYTES,
+    SIMULATED_CALLERS,
     PermitVerifier,
     WorkloadIdentity,
     public_error_for,
@@ -63,8 +64,6 @@ from caller_runtime.services.speech_parts import PART_BYTES, split_reply
 
 PATH = "/v1/evaluation/caller-voice"
 SUBPROTOCOL = "caller.simulated.v1"
-# Only this technical caller has the caller's side, so there is one such session at a time.
-ACTOR = "evaluation-voice-caller"
 MAX_TURN_BYTES = 64 * 1024
 MAX_MODEL_REQUESTS = 200
 # Connections whose first message isn't verified yet.
@@ -151,7 +150,7 @@ def create_router(
         permit = await verify_permit(permits, start.permit)
         digest = hashlib.sha256(start.caller.encode("utf-8")).hexdigest()
         if (
-            permit.actor_id != ACTOR
+            permit.actor_id not in SIMULATED_CALLERS
             or permit.caller_sha256 is None
             or not hmac.compare_digest(permit.caller_sha256, digest)
         ):
@@ -172,6 +171,7 @@ def create_router(
         longest_start: float | None = None
         refusal: str | None = None
         failure: str | None = None
+        cause: str | None = None
         saying_goodbye = False
 
         def opened() -> None:
@@ -486,10 +486,10 @@ def create_router(
             with suppress(Exception):
                 await socket.close(code=1000, reason=result)
         except WebSocketDisconnect:
-            result, failure = "disconnected", "browser"
+            result, failure, cause = "disconnected", "browser", "browser"
         except asyncio.CancelledError:
             if not saying_goodbye:
-                result, failure = "disconnected", "browser"
+                result, failure, cause = "disconnected", "browser", "browser"
             raise
         except Exception as raised:
             error: Exception = raised
@@ -498,6 +498,7 @@ def create_router(
                 error = PermissionError("live_unavailable")
             code = error.args[0] if error.args and isinstance(error.args[0], str) else "other"
             failure = slot_failure(error.code if isinstance(error, AdmissionError) else code)
+            cause = code if code in {"caller_silent", "caller_failed"} else failure
             result = "refused" if session is None else "failed"
             if code == "caller_failed":
                 refusal = error.args[1]
@@ -538,7 +539,8 @@ def create_router(
                                 if longest_start is None
                                 else {"longest_start_seconds": round(longest_start, 1)}
                             )
-                            | ({} if refusal is None else {"refusal": refusal}),
+                            | ({} if refusal is None else {"refusal": refusal})
+                            | ({} if cause is None else {"cause": cause}),
                         )
                 if closing is not None:
                     await asyncio.shield(closing)

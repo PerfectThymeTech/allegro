@@ -549,15 +549,20 @@ def test_the_numbers_before_the_start_match_the_calls_of_the_run(lab):
         await board.add_caller(digit=20, channel="both")
         parts = (await board.mine.overview(EDITOR)).parts
         assert [caller.entry.name for caller in parts.voices] == [*voices]
-        assert (parts.call_minutes, parts.callers_left_out) == (30, 1)
+        # Of 6, 7, 8 and 9 minutes: each call goes where one ends first, so 6 + 8 and 7 + 9.
+        minutes = [parts.call_seconds(at_once) // 60 for at_once in (1, 2)]
+        assert (minutes, parts.callers_left_out) == ([30, 16], 1)
+        alone = replace(parts, voices=parts.voices[:1])
+        assert [alone.call_seconds(at_once) for at_once in (1, 2)] == [360, 360]
         assert parts.unjudged == ["Anna", "Carl", "Dora"]
         # The case and the text caller share three places, the calls go one by one.
         texts = await board.service.estimate(EDITOR, [(DATASET_ID, 1)], conversations=1)
         assert parts.estimate.seconds == texts.seconds + 30 * 60
 
         async with board.working(), board.scoring():
-            run = await board.started()
+            run = await board.started(at_once=2)
             assert len(run.items) == parts.estimate.conversations == 6
+            assert board.run()["callsAtOnce"] == 2
             await board.judged()
         channels = [item.get("channel") for item in board.run()["items"]]
         assert channels == [None] * 2 + ["voice"] * 4

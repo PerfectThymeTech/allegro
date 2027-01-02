@@ -313,7 +313,7 @@ def _as_stored(last_turn: LastTurn, turns: int) -> list[HistoryEntry]:
 
 
 def _failed(entry: HistoryEntry) -> bool:
-    # A good result is always JSON, so it can't start like this.
+    # A good result is JSON or starts with a fixed sentence, so it can't start like this.
     return entry.content.startswith("failed:")
 
 

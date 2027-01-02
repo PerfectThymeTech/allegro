@@ -13,7 +13,8 @@ from websockets.http11 import Response
 from management_app.models.evaluation import EvaluationRefused
 from management_app.observability import Telemetry
 from management_app.services.run_reading import conversation_of, latest_of
-from tests.evaluation_double import CALLER, PRIVATE, TURN_TAKING_JUDGE
+from tests.contract.test_permit_vector import CONTRACT
+from tests.evaluation_double import CALLER, JUDGE, PRIVATE, TURN_TAKING_JUDGE
 from tests.integration.test_caller_tries import ENDS, Tries, recorded
 from tests.integration.test_evaluation_runs import (
     CALLER_ID,
@@ -25,10 +26,10 @@ from tests.integration.test_evaluation_runs import (
     play,
     refused,
 )
-from tests.integration.test_judging import Bench
+from tests.integration.test_judging import BUSY, Bench
 from tests.unit.test_turn_timing import spoken
 from tests.unit.test_voice_conversation import long as stops_when_interrupted
-from tests.voice_double import LOUD, Voices, written
+from tests.voice_double import LOUD, Apart, Voices, written
 
 
 class Calls(Tries):
@@ -59,6 +60,20 @@ class Calls(Tries):
 
         self.voices.connect = connected
 
+    def losing(self, *moments):
+        """One moment for each start, which begins as soon as both of its sides are ready."""
+        moments, begin = list(moments), self.voices.begin
+        self.starts = 0
+
+        def ready(session):
+            begin(session)
+            if not session.simulated and not session.ended:
+                self.starts += 1
+                if moments:
+                    self.voices.work(moments.pop(0)(self))
+
+        self.voices.begin = ready
+
     def items(self):
         return [self.item(position) for position in range(len(self.run()["items"]))]
 
@@ -69,6 +84,19 @@ class Calls(Tries):
         """Until Allegro is in the middle of the answer of this call."""
         await self.until(lambda: len(self.voices.sessions) == 2 * call)
         await self.until(lambda: self.voices.allegro.played > 200)
+
+
+def lost(*sides):
+    """The connections of these sides break in this order, before anybody speaks."""
+
+    async def moment(calls):
+        await asyncio.sleep(0.1)
+        for side in sides:
+            session = getattr(calls.voices, side)
+            session.waiting.put_nowait(ConnectionClosedError(None, None))
+            session.ended = True
+
+    return moment
 
 
 async def long(allegro):
@@ -546,6 +574,22 @@ def test_a_failed_call_is_not_repeated_and_the_run_goes_on(problem, reason, capl
     play(scenario)
 
 
+def test_a_second_start_saves_a_call_whose_caller_breaks_first():
+    async def scenario():
+        calls = Calls([("goal_reached", "Thanks")])
+        calls.losing(lost("caller"))
+        await calls.begun(voices=1)
+        async with calls.working():
+            assert await calls.ended() == ("finished", None)
+        assert (calls.item(), calls.starts) == (("finished", None), 2)
+        assert all(session.closed_at is not None for session in calls.voices.sessions)
+        run = calls.run()
+        assert (run["counts"]["finished"], run["counts"]["failed"]) == (1, 0)
+        assert calls.free() == 3
+
+    play(scenario)
+
+
 @pytest.mark.parametrize(
     "moment", ["connecting", "in a sentence", "between two calls", "slow storage", "elsewhere"]
 )
@@ -841,5 +885,237 @@ def test_a_recording_never_changes_what_a_run_says_and_how_it_is_scored():
         ):
             lost, found = await result(said, **choice)
             assert lost is None and found == expected
+
+    play(scenario)
+
+
+def own_words(name):
+    """What is said in the call of this caller. Nothing of it is the same in another one."""
+    number = int(name.split()[1])
+    return {
+        "greeting": f"Hello {name}",
+        "lines": [("go_on", f"Question {name}"), ("goal_reached" if number % 2 else "gave_up", "")],
+        "answers": [answer(f"Answer {name}", totalMs=1000 + number), None],
+        "recording": lambda claim: {"active": True, "id": f"r_{claim['runId']}_{number:032x}"},
+    }
+
+
+def endless(name):
+    return own_words(name) | {"answers": [long]}
+
+
+def parallel(made=own_words, kind=Calls):
+    calls = kind()
+    calls.voices = Apart(made)
+    return with_recordings(calls)
+
+
+async def together(calls, texts=0, voices=3, at_once=2, judges=None, **choice):
+    """A run that holds this many calls at the same time, each with a caller of its own."""
+    for digit in range(texts):
+        await calls.add_caller(digit=20 + digit, turns=1)
+    fields = {"judges": judges} if judges else {}
+    for number in range(voices):
+        name = f"Person {number}"
+        await calls.add_voice(digit=40 + number, instructions=name, **fields)
+    texts = 1 if texts else None
+    choice |= {"calls": True, "purpose": "quality", "at_once": at_once}
+    await calls.service.start(EDITOR, conversations=texts, **choice)
+
+
+def overlap(items):
+    """The most of these items that ran at the same time."""
+    return max(
+        sum(other["startedAt"] <= item["startedAt"] < other["endedAt"] for other in items)
+        for item in items
+    )
+
+
+@pytest.mark.parametrize("texts", [0, 3])
+@pytest.mark.parametrize("at_once", [1, 2])
+def test_calls_at_the_same_time_keep_only_their_own_result(at_once, texts):
+    async def scenario():
+        calls = parallel(kind=Judged)
+        # The judges find no free place at first and ask again.
+        calls.replies = [BUSY, BUSY]
+        judge = await calls.add_judge(1, JUDGE | {"appliesTo": "callers"})
+        await together(calls, texts, 5, at_once, [judge], record=True)
+        async with calls.working(), calls.scoring():
+            assert await calls.ended() == ("finished", None)
+            await calls.judged()
+        assert calls.free() == 3 and not calls.voices.open()
+        run = calls.run()
+        items = run["items"][texts:]
+        assert run["callsAtOnce"] == overlap(items) == at_once
+        assert calls.voices.most == 2 * at_once and len(calls.voices.calls) == 5
+        if texts:
+            begun = max(item["startedAt"] for item in run["items"][:texts])
+            assert begun < min(item["startedAt"] for item in items)
+        actors = [[actor for actor, _ in call.actors] for call in calls.voices.calls]
+        callers = CONTRACT["CALLER_IDENTITIES"]
+        assert {simulated for simulated, _ in actors} == set(callers[:at_once])
+        assert {own for _, own in actors} <= {"evaluation-1", "evaluation-2", "evaluation-3"}
+        for number, item in enumerate(items):
+            name, position = f"Person {number}", texts + number
+            words = [f"Hello {name}", f"Question {name}", f"Answer {name}"]
+            assert [one.text for one in await calls.store.messages(1, position)] == words
+            assert item["ending"] == ("goal_reached" if number % 2 else "gave_up")
+            assert [time["answerMs"] for time in item["answers"]] == [1000 + number]
+            assert item["recording"] == f"r_{run['recordings']}_{number:032x}"
+            (result,) = await calls.judging.results(EDITOR, 1, position)
+            assert result.outcome == "pass"
+        # Each call was judged once, from its own words only.
+        asked = [json.dumps(request) for request, _ in calls.asked[2:]]
+        assert len(asked) == 5 + texts
+        for number in range(5):
+            assert [f"Person {number}" in request for request in asked].count(True) == 1
+
+    play(scenario)
+
+
+@pytest.mark.parametrize("problem", ["breaks", "starts again", "full"])
+def test_a_call_with_a_problem_leaves_the_other_one_alone(problem):
+    async def scenario():
+        names = []
+
+        def made(name):
+            names.append(name)
+            found = own_words(name)
+            if name == "Person 0" or problem == "breaks":
+                return found | {"answers": [long]}
+            if problem == "full" and len(names) < 5:
+                return found | {"refusals": {"allegro": "capacity_unavailable"}}
+            if problem == "starts again" and len(names) < 3:
+                return found | {"moment": lost("caller")}
+            return found
+
+        calls = parallel(made)
+        voices = calls.voices
+        await together(calls, voices=2)
+        async with calls.working():
+            if problem == "breaks":
+                await calls.until(lambda: len(voices.speaking()) == 2)
+                voices.calls[1].allegro.waiting.put_nowait(ConnectionClosedError(None, None))
+            await calls.until(lambda: calls.item(1)[0] in {"finished", "failed"})
+            assert calls.item() == ("running", None) and len(voices.open()) == 2
+            assert await calls.ended() == ("finished", None)
+        end = ("failed", "conversation_broke") if problem == "breaks" else ("finished", None)
+        assert calls.items() == [("finished", None), end]
+        assert names.count("Person 0") == 1 and calls.free() == 3
+        assert names.count("Person 1") == {"breaks": 1, "starts again": 2, "full": 4}[problem]
+
+    play(scenario)
+
+
+def test_two_calls_that_find_a_full_runtime_ask_as_rarely_as_one():
+    async def scenario():
+        tries = []
+        for at_once in (1, 2):
+            full = {"refusals": {"caller": "capacity_unavailable"}}
+            calls = parallel(lambda name, full=full: own_words(name) | full)
+            await together(calls, at_once=at_once)
+            async with calls.working():
+                await asyncio.sleep(300)
+                tries.append(len(calls.voices.calls))
+                full.clear()
+                assert await calls.ended() == ("finished", None)
+            assert calls.free() == 3
+        assert 0 < tries[1] <= 2 * tries[0]
+
+    play(scenario)
+
+
+@pytest.mark.parametrize("elsewhere", [False, True])
+def test_a_cancel_ends_both_calls_within_two_seconds_and_no_other_begins(elsewhere):
+    async def scenario():
+        calls = parallel(endless)
+        await together(calls)
+        async with calls.working():
+            await calls.until(lambda: len(calls.voices.speaking()) == 2)
+            begun = asyncio.get_running_loop().time()
+            await (beside(calls) if elsewhere else calls).service.cancel(EDITOR, 1)
+            assert await calls.ended() == ("cancelled", None)
+            assert all(side.closed_at - begun < 2 for side in calls.voices.sessions)
+            await asyncio.sleep(120)
+        assert len(calls.voices.sessions) == 4 and calls.free() == 3
+        assert calls.items() == [("cancelled", None)] * 3
+
+    play(scenario)
+
+
+def test_a_call_that_is_still_prepared_at_a_cancel_never_opens_its_connections():
+    async def scenario():
+        calls = parallel(endless)
+        await together(calls, record=True)
+        recordable, waiting, released = calls.service.recordable, [], asyncio.Event()
+
+        async def asked():
+            waiting.append(1)
+            if len(waiting) == 2:
+                await released.wait()
+            return await recordable()
+
+        calls.service.recordable = asked
+        async with calls.working():
+            await calls.until(lambda: len(waiting) == 2 and calls.voices.speaking())
+            assert calls.item(1) == ("running", None)
+            await calls.service.cancel(EDITOR, 1)
+            released.set()
+            assert await calls.ended() == ("cancelled", None)
+            await asyncio.sleep(120)
+        assert len(calls.voices.sessions) == 2 and calls.free() == 3
+        assert calls.items() == [("cancelled", None)] * 3
+
+    play(scenario)
+
+
+def test_a_restart_fails_both_running_calls_and_the_others_go_on():
+    async def scenario():
+        calls = parallel(endless)
+        await together(calls, voices=4)
+        async with calls.working():
+            await calls.until(lambda: len(calls.voices.speaking()) == 2)
+        assert not calls.voices.open() and calls.free() == 3
+        calls.voices.made = own_words
+        async with calls.working():
+            assert await calls.ended() == ("finished", None)
+        assert calls.items() == [("failed", "interrupted")] * 2 + [("finished", None)] * 2
+        assert calls.free() == 3 and calls.voices.most == 4
+
+    play(scenario)
+
+
+def test_a_try_runs_beside_one_call_of_a_run_and_then_two_calls_run():
+    async def scenario():
+        calls = parallel(endless)
+        await calls.add_voice(instructions="Person 9")
+        async with calls.working():
+            await calls.start()
+            await calls.until(lambda: calls.voices.speaking())
+            await together(calls, voices=3)
+            await calls.until(lambda: len(calls.voices.speaking()) == 2)
+            await asyncio.sleep(30)
+            # The try takes two places, so only the second call finds one.
+            assert len(calls.voices.open()) == 4 and calls.free() == 0
+            callers = [call.actors[0][0] for call in calls.voices.calls[:2]]
+            assert callers == list(CONTRACT["CALLER_IDENTITIES"])
+            await calls.tries.end(EDITOR, 1)
+            calls.voices.made = own_words
+            assert await calls.ended(2) == ("finished", None)
+        assert overlap(calls.run(2)["items"]) == 2 and calls.voices.most == 4
+        assert calls.free() == 3
+
+    play(scenario)
+
+
+def test_a_run_from_before_the_choice_holds_one_call_at_a_time():
+    async def scenario():
+        calls = parallel()
+        await together(calls)
+        calls.run().pop("callsAtOnce")
+        async with calls.working():
+            assert await calls.ended() == ("finished", None)
+        assert "callsAtOnce" not in calls.run() and overlap(calls.run()["items"]) == 1
+        assert {call.actors[0][0] for call in calls.voices.calls} == {"evaluation-voice-caller"}
 
     play(scenario)

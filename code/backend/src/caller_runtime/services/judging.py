@@ -1,6 +1,6 @@
-"""Judge one test conversation, or write a simulated caller or its next message. People keep
-their capacity: a model is asked only while a conversation slot is free, and at most two requests
-run at a time."""
+"""Judge one test conversation, write a simulated caller or its next message, or review a prompt.
+People keep their capacity: a model is asked only while a conversation slot is free, and at most two
+requests run at a time."""
 
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
@@ -28,6 +28,12 @@ from caller_runtime.domain.judging import (
     check_answer,
     model_input,
     needs_trace,
+)
+from caller_runtime.domain.prompt_review import (
+    PromptReview,
+    PromptReviewRequest,
+    check_review,
+    review_question,
 )
 from caller_runtime.domain.shared_history import HistoryEntry
 from caller_runtime.domain.written_caller import (
@@ -130,6 +136,14 @@ class JudgeService:
             await require_free_slot(self._admission())
             answer = await self._model.answer(*written_input(request), written_format())
             return check_written(answer)
+
+    async def prompt_review(self, request: PromptReviewRequest) -> PromptReview:
+        """What to improve in the prompt of the request. The model is asked exactly once."""
+        if self._running.locked():
+            raise JudgeRefused("capacity_unavailable")
+        async with self._running:
+            await require_free_slot(self._admission())
+            return check_review(request, await self._model.answer(*review_question(request)))
 
     async def _entries(self, permit: JudgePermit) -> Sequence[HistoryEntry]:
         history = self._history()

@@ -14,6 +14,7 @@ from fastapi import HTTPException
 from management_app.models.evaluation import EvaluationRefused, dump, judge_fits, new_item_id, parse
 from management_app.page_registry import Badge
 from management_app.services.evaluation import Actor, EvaluationService
+from management_app.state.attack_set import AttackSet
 from management_app.state.evaluation_page import (
     PROBLEMS,
     actor_of,
@@ -107,7 +108,7 @@ def _channel(value: str) -> str:
     return CHANNELS.get(value, "Voice and text")
 
 
-class CallersState(rx.State):
+class CallersState(AttackSet, rx.State):
     status: str = "loading"
     error: str = ""
     can_edit: bool = False
@@ -334,7 +335,7 @@ class CallersState(rx.State):
         self.selected, self.version = item_id, found.info.version
         self._show(found.content)
 
-    async def _read(self, wanted: str) -> AsyncIterator[None]:
+    async def _read(self, wanted: str, keep: bool = False) -> AsyncIterator[None]:
         self.status, self.error = "loading", ""
         if wanted != NEW:
             self._written = {}
@@ -352,7 +353,7 @@ class CallersState(rx.State):
             async with asyncio.timeout(SECONDS):
                 await self._read_rows(service, actor)
                 await self._read_judges(service, actor)
-                if not self.dirty:
+                if not (self.dirty or keep):
                     await self._open(service, actor, wanted)
                 else:
                     await self._name_gone(service, actor, list(self.draft["judges"]))
@@ -370,8 +371,15 @@ class CallersState(rx.State):
     @rx.event
     async def load(self) -> AsyncIterator[None]:
         """Read the list and the caller in the address, or the first one without a link."""
+        self.attacks_trouble = ""
         async for _ in self._read(self._link()):
             yield
+
+    async def _show_attacks(self, message: str, audit_pending: bool, added: bool) -> None:
+        self._say(message, audit_pending)
+        # An open caller isn't opened again, because that would drop text that is on its way.
+        async for _ in self._read(self._link(), keep=bool(self.selected)):
+            pass
 
     # In the background, so that a slow answer can't hold up the list or a selection.
     @rx.event(background=True)

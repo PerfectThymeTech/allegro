@@ -35,7 +35,7 @@ from caller_runtime.api.connection import (
     parse_settings,
     public_error,
     public_error_for,
-    verify_permit,
+    verify_conversation_permit,
 )
 from caller_runtime.domain.conversation import (
     ClosingReason,
@@ -861,14 +861,11 @@ def create_router(
                     assertion = Authenticate.model_validate_json(
                         json.dumps(control(first), allow_nan=False)
                     )
-                    permit = await verify_permit(permits, assertion.permit)
+                    permit = await verify_conversation_permit(permits, assertion.permit)
                     if permit.request_id != assertion.request_id:
                         raise PermissionError("invalid_test_permit")
                     if permit.mode != "speech":
                         raise PermissionError("mode_mismatch")
-                    if permit.caller_sha256 is not None:
-                        # The permit for the caller's side of a simulated call.
-                        raise PermissionError("invalid_test_permit")
                     settings = parse_settings(assertion.settings)
                     if pre_auth_by_actor.get(permit.actor_key, 0) >= 2:
                         # One manager cannot fill the pre-auth pool with unfinished starts.

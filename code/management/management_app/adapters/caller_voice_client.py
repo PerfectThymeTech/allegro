@@ -41,7 +41,6 @@ from management_app.services.evaluation_talk import Ended, Waits
 
 CALLER_PATH: Final = "/v1/evaluation/caller-voice"
 CALLER_SUBPROTOCOL: Final = "caller.simulated.v1"
-CALLER_ACTOR: Final = "evaluation-voice-caller"
 # 20 ms of PCM 16 bit, 24 kHz, mono.
 STEP_BYTES: Final = 960
 # The voice model sends sound for the whole call, silence included: its peaks are up to 34 then, and
@@ -138,6 +137,8 @@ class Side:
         self._invalid_time = invalid_time
         # Nothing more is sent or read once the session was stopped or has ended.
         self.stopped = False
+        # Whether the runtime confirmed the stop and gave the place back: this side hadn't failed.
+        self.confirmed = False
         # What arrived and wasn't played: `sound`, `words`, `agent` and `time`, in this order.
         self._arrived: deque[tuple[str, Any]] = deque()
         # How much silence was played since this side was heard last.
@@ -201,6 +202,8 @@ class Side:
                 continue
             if kind == "ended" and value.get("code") in ENDED_CODES:
                 self.stopped = True
+                cleaned = value.get("cleanupStatus") != "pending"
+                self.confirmed = value["code"] == "stopped" and cleaned
                 return str(value["code"])
             if kind == "transcript.delta":
                 if (

@@ -41,8 +41,10 @@ CallerEnding = Literal["goal_reached", "gave_up", "turn_limit", "minute_limit", 
 OPEN_RUNS: Final = 6
 RUN_ITEMS: Final = 200
 RUNNING_ITEMS: Final = 3
-# A run makes its calls one after another, so they decide how long it takes.
+# The calls of a run decide how long it takes.
 RUN_CALLS: Final = 20
+# The most calls that a run holds at the same time. Stored runs can have more after it changed.
+CALLS_AT_ONCE: Final = 2
 # The times that a call keeps; a turn can have more than one answer.
 MAX_ANSWERS: Final = 100
 LISTED_RUNS: Final = 50
@@ -187,6 +189,8 @@ class CallerItem(Timed):
     # Left out for a written conversation, so that those stored before keep their form.
     channel: Literal["voice"] | None = Field(default=None, exclude_if=lambda value: value is None)
     recording: RecordingId | None = Field(default=None, exclude_if=lambda value: value is None)
+    # The caller's side failed before the first word, so the call gets or had a second start.
+    started_twice: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
 class Counts(Stored):
@@ -221,6 +225,8 @@ class RunInfo(Stored):
 
 class RunDetails(RunInfo):
     items: list[RunItem | CallerItem] = Field(min_length=1, max_length=RUN_ITEMS)
+    # How many calls its starter chose to hold at the same time. Runs without it held one.
+    calls_at_once: int | None = Field(default=None, ge=1, exclude_if=lambda value: value is None)
 
 
 class AnswerGroup(Stored):
@@ -373,6 +379,8 @@ class Run(RunDetails):
             raise ValueError("invalid_recordings")
         if self.limits is not None and not calls:
             raise ValueError("invalid_run_limits")
+        if self.calls_at_once is not None and not calls:
+            raise ValueError("invalid_calls_at_once")
         return self
 
     def judges_of(self, item: RunItem | CallerItem) -> list[JudgeRef]:

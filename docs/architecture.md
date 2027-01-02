@@ -118,7 +118,8 @@ flowchart LR
   people keep the other two conversation slots.
 - A full or unreachable runtime means that an item waits and tries again. If no item can start for
   60 minutes, the run stops. An item that breaks after it started, or takes more than 10 minutes,
-  fails and isn't repeated.
+  fails and isn't repeated. The only exception is a call whose simulated caller breaks before the
+  first word (see [Calls in a run](#calls-in-a-run)).
 - After a restart, items that never started continue and started ones fail.
 - A stored run that can't be read is skipped when runs start, when they are scored and in the list
   of **Try it**. Only the type of the error is logged, and the document stays as it is.
@@ -240,6 +241,31 @@ sequenceDiagram
   [endpoint](conversation-endpoints.md#write-a-simulated-caller-from-a-conversation) describes the request.
 - Results keep a reason of at most 300 characters and
   [expire after 30 days](runbooks/evaluation.md#what-expires). Logs hold only numbers.
+
+**Reviewing a prompt**
+
+```mermaid
+sequenceDiagram
+    actor Editor
+    participant Tab as Instructions tab
+    participant App as Management app
+    participant Runtime as Review endpoint of the runtime
+    Editor->>Tab: Review prompt
+    Tab->>App: Agent of the open draft
+    App->>App: Editor, no secret, tries left, free place
+    App->>Runtime: Prompt and everything the agent gets, as data
+    Note over Editor,Tab: The editor can go on typing or cancel
+    alt Usable within 30 seconds
+        Runtime-->>App: Summary and up to eight suggestions
+        App-->>Tab: Cards, if the same draft is still open
+    else Error or too late
+        App-->>Tab: One sentence, the text stays as it is
+    end
+```
+
+- The model isn't asked again after an unusable answer.
+- The review is kept only in the state of the page on the server and is gone when the page is left.
+  The rules are in [review of a prompt](security.md#review-of-a-prompt).
 
 **Trying a caller**
 
@@ -476,6 +502,32 @@ The module is off by default. Its
 The reviews by another person in [#273](https://github.com/PerfectThymeTech/allegro/issues/273)
 are due before other people get access.
 
+### Attack set
+
+One button adds a ready set of [attacks](management-frontend.md#attack-set) as normal entries. Its
+texts are one file in the image, and every entry has a fixed ID there. That's why a second click, or
+two editors at the same moment, never make doubles.
+
+```mermaid
+flowchart LR
+    DP[Datasets page] -->|Add the attack set| A[Attack set<br/>8 entries with fixed IDs]
+    CP[Simulated callers page] -->|Add the attack set| A
+    F[(attack_set.json)] --> A
+    M[Text model of the agents] -->|model of the judge| A
+    A --> Q{Is the ID stored,<br/>also as archived?}
+    Q -->|yes| K[Stays as it is]
+    Q -->|no| S[Evaluation service<br/>roles, checks, versions]
+    S --> J[First the judge]
+    S --> D[Then the dataset with 12 cases]
+    S --> C[Last the six callers<br/>scored by the judge]
+    D --> R[Run in Quality]
+    C --> R
+    R --> V[Judge scores each conversation]
+    V -->|only if an editor lets it block a release| G[Release check]
+```
+
+An entry that can't be stored ends the try. Entries before it stay, and the next try goes on there.
+
 ### Calls in a run
 
 A run of the [Quality page](management-frontend.md#quality) also calls the live version or the draft
@@ -485,8 +537,8 @@ callers page make no calls.
 ```mermaid
 flowchart TD
     Q[Items of the run] --> T[Text cases and text callers<br/>up to three at once, one place each]
-    T -->|all have begun| W[The next call waits<br/>for two free places]
-    W --> C[One call at a time]
+    T -->|all have begun| W[The next call waits<br/>for a free place]
+    W --> C[One or two calls at a time,<br/>as the run says]
     C <-->|voice of the caller| M[Voice model]
     C <-->|as a customer| V[Voice runtime]
     C -->|ends, or fails and the run goes on| W
@@ -498,17 +550,29 @@ flowchart TD
 
 - A run has at most 20 calls. They count for the 200 items. The estimate adds the callers' own limits
   of minutes, so a run is usually shorter.
-- A call takes two of the three places. While it waits, no text conversation of the run takes a place
-  away from it. During a deployment two instances run for a moment. Only then the evaluation can hold
-  four of the five conversations of the runtime.
-- **Cancel run** ends a call within two seconds, also when the storage is slow. The instance that makes
-  the call ends it directly and starts no other one until the cancel is stored. If it can't be stored
-  within ten seconds, the page says that the cancel failed, the ended call counts as an error and the
+- The run keeps how many calls it holds at the same time, one or two (`callsAtOnce`). A run without the
+  number holds one. The number comes from one value in the code, `CALLS_AT_ONCE`, and each call needs a
+  technical identity of its own in both apps.
+- The first call takes two of the three places, and a second one the third. Each call is two of the five
+  conversations of the runtime, so two calls leave one for a person. While a call waits, no text
+  conversation of the run takes a place away from it. During a deployment two instances run for a
+  moment. Only then the evaluation can hold more conversations. If the runtime is full, calls wait and
+  are tried again.
+- Two calls share nothing: each one has its own identities, permits, sessions, sound and result. If one
+  breaks, waits or starts again, the other one goes on.
+- **Cancel run** ends the running calls within two seconds, also when the storage is slow. The instance that makes
+  them ends them directly and starts no other one until the cancel is stored. If it can't be stored
+  within ten seconds, the page says that the cancel failed, the ended calls count as errors and the
   run goes on. Another instance learns of a cancel from the stored run.
 - The first reason that ends a call is its result here too, and its last parts are stored after both
   sides are closed. **Cancel run** or a new live version in that time still makes it cancelled, because
   it stops the whole run.
 - A call that breaks counts as an error and isn't repeated. So does one whose instance stops.
+- The only exception is a fault of the test itself: if only the simulated caller's side fails before
+  either side was heard, the call waits again and the run starts it once more. The app first ends
+  Allegro's side, and only if the runtime confirms this, Allegro's side was healthy. The item keeps
+  the mark `startedTwice`, also after a restart, so a second failure is an error. A single try never
+  gets a second start.
 - The runtime doesn't store tool calls and handovers of a call. Judges that read them say **Not
   applicable** with this reason and don't count for the call, so they don't find wrong tool use in it.
 
@@ -576,7 +640,7 @@ flowchart TD
     C[Call of a voice caller<br/>that has this judge] -->|agent's side only| K[Sound in memory,<br/>up to 10 minutes of call]
     K -->|call is longer,<br/>or the agent says nothing| N[Sound dropped:<br/>Not applicable]
     K -->|call fails or is cancelled| X[Sound dropped:<br/>no result]
-    K -->|call ends| W{Fewer than three<br/>sounds waiting?}
+    K -->|call ends| W{Fewer than six<br/>sounds waiting?}
     W -->|no| E[Sound dropped:<br/>Error with the reason]
     W -->|yes| A[Waits for the judge,<br/>at most 10 minutes]
     A -->|time is up, or the instance stops| E
@@ -586,8 +650,8 @@ flowchart TD
     R -->|results stored| D[Sound dropped]
 ```
 
-- The instance keeps at most three sounds that wait and the one of the current call, about 90 MB with
-  the request that is sent.
+- The instance keeps at most six sounds that wait and the ones of the two current calls, about 170 MB
+  with the request that is sent.
 - An unusable or late answer is asked for once more, then the result is **Error**. While the runtime is
   busy or can't be reached, judging asks again until the 10 minutes are over. A request that is under
   way at that moment may still finish.
@@ -810,7 +874,7 @@ other behind it, and the session, its generation and its audio path stay as they
 
 ```mermaid
 flowchart LR
-    subgraph Settings["Published configuration (schema 2.6.0)"]
+    subgraph Settings["Published configuration (schema 2.7.0)"]
         VI["Voice conversation instructions"]
         AI["Own words for the introduction as an AI"]
         VR["Voice platform rules"]
@@ -822,6 +886,7 @@ flowchart LR
         TA["Agent text addition"]
         RD["Routing descriptions"]
         AM["Agent model: Thorough or Fast"]
+        MT["Allowed tools of MCP servers"]
     end
     VI --> Live["Speaking model (GPT-Live), one session per call"]
     AI --> Live
@@ -843,6 +908,8 @@ flowchart LR
     Live -. "transcripts" .-> History
     AM --> VoiceAgent
     AM --> TextAgent
+    MT --> VoiceAgent
+    MT --> TextAgent
     VoiceAgent --> Strong["Strong text model"]
     VoiceAgent --> Fast["Fast text model, optional"]
     TextAgent --> Strong
@@ -926,6 +993,7 @@ flowchart LR
     Live --> Registry
     Registry --> Capabilities[Authenticated management capability gateway]
     Capabilities --> Policy[Current reviewed public read-only policy]
+    Policy -- "same tool as the editor allowed" --> Servers[Public MCP servers from the console]
 ```
 
 Text and speech share the configured Welcome, Routing, ordinary and Goodbye definitions,

@@ -39,6 +39,7 @@ from management_app.models.evaluation import (
     judge_fits,
 )
 from management_app.models.evaluation_runs import (
+    CALLS_AT_ONCE,
     ITEM_TIME,
     NO_START_TIME,
     RUN_CALLS,
@@ -80,6 +81,7 @@ from management_app.services.evaluation import Actor
 from management_app.services.evaluation_talk import (
     ABANDONED_TIME,
     CALLERS,
+    VOICE_CALLERS,
     Ended,
     Places,
     SendTurn,
@@ -211,10 +213,10 @@ class EvaluationRuns:
         self._read_active, self.clock, self._discard = read_active, clock, discard
         # Every change of a run takes it, so no turn starts after a cancel has returned.
         self.changes = asyncio.Lock()
-        # The call of a run that this instance makes now, so that a cancel ends it at once. A cancel
+        # The calls of runs that this instance makes now, so a cancel ends them at once. A cancel
         # holds the lock until it is stored or has failed, and no call begins during that time.
         # Whoever needs both locks takes this one first.
-        self.call: tuple[Run, asyncio.Task[CallerEnding]] | None = None
+        self.calls: list[tuple[Run, asyncio.Task[CallerEnding]]] = []
         self.cancelling = asyncio.Lock()
         # A try with a simulated caller takes one of the same places.
         self.places = Places()
@@ -286,15 +288,19 @@ class EvaluationRuns:
         revision: LiveRevision | None = None,
         draft: RunDraft | None = None,
         record: bool = False,
+        at_once: int = 1,
     ) -> RunDetails:
         """Queue a run with one item per case and, if wanted, some per text caller and the calls.
 
         `total` is the number of conversations that the editor saw, and `revision` the live version.
         Another one is a conflict. With a `draft`, `revision` is its frozen copy. A `case` is the
         place of the only one that runs. `record` only counts for the calls of a Quality run, and
-        without a way to record them the run goes on without it.
+        without a way to record them the run goes on without it. `at_once` is how many of those
+        calls it holds at the same time.
         """
         self.require_editor(actor)
+        if not 1 <= at_once <= CALLS_AT_ONCE:
+            raise EvaluationRefused("invalid", (("calls_at_once", "range"),))
         # A run with a purpose picks text cases, so a voice case without a clip is no problem.
         found, _, callers, voices = await self._parts(
             datasets, conversations, quality=purpose is not None, calls=calls
@@ -335,8 +341,9 @@ class EvaluationRuns:
             for judge in (await self.datasets.items("judge") if chosen else [])
             if judge.summary["appliesTo"] != "callers"
         ]
-        recorded = record and purpose == "quality" and bool(voices) and await self.recordable()
-        limits = await self._limits() if purpose == "quality" and voices else None
+        spoken_test = purpose == "quality" and bool(voices)
+        recorded = record and spoken_test and await self.recordable()
+        limits = await self._limits() if spoken_test else None
         async with self.changes:
             tested = revision if draft and revision else await self.live_revision()
             if revision is not None and revision != tested:
@@ -362,6 +369,7 @@ class EvaluationRuns:
                     draft=draft,
                     recordings=token_hex(16) if recorded else None,
                     limits=limits,
+                    calls_at_once=at_once if spoken_test else None,
                 )
 
             run = await self.store.start(
@@ -373,13 +381,12 @@ class EvaluationRuns:
             return details(await self.settled(run))
 
     async def cancel(self, actor: Actor, number: int, *, quality: bool = False) -> RunDetails:
-        """Cancel the waiting items and end a call at once; texts end after their current turn.
+        """Cancel the waiting items and end the calls at once; texts end after their current turn.
 
         With `quality` only a run of the Quality page is found.
         """
         self.require_editor(actor)
-        if self.call is not None:
-            called, task = self.call
+        for called, task in self.calls:
             if called.number == number and self.readable(actor, called) and not task.cancelling():
                 task.cancel()
 
@@ -658,8 +665,8 @@ class EvaluationTask:
         # Works only while no run waits.
         self._speech = speech
         self._voice = voice
-        # A worker makes the calls of the current run.
-        self._calling = False
+        # How many workers make the calls of the current run.
+        self._calling = 0
         self.talks = Talks(send, runs.clock, issuer=issuer, audience=audience, tenant_id=tenant_id)
         # The items that a worker of this instance holds, by run and position.
         self._held: set[tuple[int, int]] = set()
@@ -735,7 +742,7 @@ class EvaluationTask:
             if over:
                 continue
             self._turns.clear()
-            self._calling = False
+            self._calling = 0
             async with asyncio.TaskGroup() as workers:
                 for _ in CALLERS:
                     workers.create_task(self._worker(number))
@@ -813,20 +820,26 @@ class EvaluationTask:
     async def _worker(self, number: int) -> None:
         """Take one item after the other until none waits or the run is over.
 
-        Once only calls are left, the first worker without an item makes them, one after the other.
-        The other ones stop, so nothing else of the run takes a place from a call that waits.
+        Once only calls are left, as many workers as the run wants calls at the same time make them.
+        The other ones stop, so nothing else of the run takes a place from a call that waits. The
+        first call takes two places and each further one a single place, so a person keeps one of
+        the runtime.
         """
         pauses, places, wanted = pause_seconds(), list[str](), 1
+        # The identity of the simulated side, only for a worker that makes calls.
+        speaker: str | None = None
         woken = self._runs.woken
 
         def give_back() -> None:
             while places:
                 self._runs.places.give_back(places.pop(0))
 
-        def hung_up() -> None:
+        def hung_up(held: bool = True) -> None:
             nonlocal woken
             give_back()
-            self._runs.wake()
+            # Two calls that find a full runtime would otherwise end each other's pauses.
+            if held:
+                self._runs.wake()
             woken = self._runs.woken
 
         try:
@@ -835,26 +848,30 @@ class EvaluationTask:
                 while len(places) < wanted and (free := self._runs.places.take()) is not None:
                     places.append(free)
                 caller = places[0] if len(places) == wanted else None
+                if caller is None and self._calling > 1:
+                    # Another call of the run can use it.
+                    give_back()
                 run, item = await self._stored(
-                    partial(self._take, number, caller, tried, spoken=wanted == 2)
+                    partial(self._take, number, caller, tried, spoken=speaker is not None)
                 )
                 following = _next(run)
                 calls = item is None and following is not None and is_call(following)
                 if item is not None:
                     self._held.add((number, item.position))
                     try:
-                        ended = await self._converse(run, item, hung_up)
+                        ended = await self._converse(run, item, hung_up, speaker)
                     finally:
                         self._held.discard((number, item.position))
                 elif run.state != "active" or following is None:
                     return
-                elif calls and wanted == 1 and _texts_begun(run):
-                    if self._calling:
+                elif calls and speaker is None and _texts_begun(run):
+                    if self._calling == (run.calls_at_once or 1):
                         hung_up()
                         return
-                    self._calling, wanted = True, 2
+                    speaker, wanted = VOICE_CALLERS[self._calling], 1 if self._calling else 2
+                    self._calling += 1
                     continue
-                if wanted == 1:
+                if speaker is None:
                     give_back()
                 if ended:
                     pauses = pause_seconds()
@@ -871,15 +888,15 @@ class EvaluationTask:
     ) -> tuple[Run, RunItem | CallerItem | None]:
         """Store the next waiting item as running, if there is a place and one may start now.
 
-        A call starts after all text conversations and never beside another call of the run.
+        A call starts after all text conversations, beside fewer calls than the run wants.
         """
         live = await self._live()
 
         def take(run: Run) -> Run:
-            busy = caller is None or any(
-                item.state == "running" and (item.caller == caller or (spoken and is_call(item)))
-                for item in run.items
-            )
+            running = [item for item in run.items if item.state == "running"]
+            busy = caller is None or any(item.caller == caller for item in running)
+            if spoken and sum(map(is_call, running)) >= (run.calls_at_once or 1):
+                busy = True
             following = _next(run)
             if busy or following is None or run.state != "active":
                 return run
@@ -903,7 +920,11 @@ class EvaluationTask:
         return run, None
 
     async def _converse(
-        self, run: Run, item: RunItem | CallerItem, hung_up: Callable[[], None]
+        self,
+        run: Run,
+        item: RunItem | CallerItem,
+        hung_up: Callable[[bool], None],
+        speaker: str | None = None,
     ) -> bool:
         """Hold the conversation of an item; False when it goes back to the waiting ones.
 
@@ -931,12 +952,13 @@ class EvaluationTask:
                 else None,
             )
         )
+        talk.caller = speaker or talk.caller
         kept: list[Message] = []
         sounds, key = self._runs.sounds, (number, item.position)
 
         def over() -> None:
             """The sound's time to wait starts here, also while the last parts are stored."""
-            hung_up()
+            hung_up(talk.opened_at is not None)
             if talk.sound is not None:
                 sounds.keep(key, talk.sound)
                 talk.sound = None
@@ -952,6 +974,11 @@ class EvaluationTask:
             talk.recording = None
         except Ended as end:
             fields = {"state": end.state, "reason": end.reason}
+            if end.before_words and isinstance(item, CallerItem) and not item.started_twice:
+                # The fault of the test costs no goal: the call waits for its second start.
+                fields = {"state": "waiting", "started_at": None, "caller": None}
+                fields |= {"conversation_id": None, "started_twice": True}
+                talk.recording = None
         if is_call(item):
             over()
         ended = bool(fields["state"] != "waiting")
@@ -1032,7 +1059,7 @@ class EvaluationTask:
         """Make a call that a cancel in this instance ends before the storage knows of it."""
         async with self._runs.cancelling:
             task = asyncio.create_task(call())
-            self._runs.call = run, task
+            self._runs.calls.append((run, task))
         try:
             return await task
         except asyncio.CancelledError:
@@ -1042,7 +1069,7 @@ class EvaluationTask:
             async with self._runs.cancelling:
                 raise Ended("failed", "interrupted") from None
         finally:
-            self._runs.call = None
+            self._runs.calls.remove((run, task))
 
     async def _call(
         self,

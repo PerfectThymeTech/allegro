@@ -28,6 +28,9 @@ if TYPE_CHECKING:
 
 # One technical caller per conversation: the runtime allows each caller one at a time.
 CALLERS: Final = tuple(f"evaluation-{number}" for number in range(1, RUNNING_ITEMS + 1))
+# One for the simulated side of each call at the same time. A try has the first one, because it
+# takes two places like the first call of a run.
+VOICE_CALLERS: Final = ("evaluation-voice-caller", "evaluation-voice-caller-2")
 LONGEST_PAUSE: Final = 60
 # How long a page or a call waits to learn whether recording is possible.
 STATUS_LIMIT: Final = 3
@@ -77,10 +80,16 @@ class Ended(Exception):
     """The conversation can't go on."""
 
     def __init__(
-        self, state: Literal["failed", "cancelled"], reason: TryReason | None = None
+        self,
+        state: Literal["failed", "cancelled"],
+        reason: TryReason | None = None,
+        *,
+        before_words: bool = False,
     ) -> None:
         super().__init__(state)
         self.state, self.reason = state, reason
+        # Only the simulated caller's side failed, before either side was heard.
+        self.before_words = before_words
 
 
 @dataclass(slots=True)
@@ -88,6 +97,7 @@ class Talk:
     """What the app knows about a running conversation."""
 
     permit: StartPermit
+    caller: str = VOICE_CALLERS[0]
     time: timedelta = ITEM_TIME
     conversation: str | None = None
     # When the runtime accepted the greeting, and the time of the loop when the talk must end.

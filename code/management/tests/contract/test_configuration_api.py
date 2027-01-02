@@ -816,6 +816,21 @@ def test_tester_only_users_never_receive_the_newer_editor_fields(
     assert all(not {"description", "model"} & agent.keys() for agent in reader.json()["agents"])
 
 
+def test_tester_only_users_never_receive_servers_from_the_console(
+    configuration_graph, console_graph
+) -> None:
+    from management_app.api.configuration import revision_response
+
+    def read(graph):
+        published = (revision(graph, 1, "bootstrap-fixture"), ETAG)
+        return json.loads(revision_response(published, "correlation", editor=False).body)
+
+    shown, without = read(console_graph), read(configuration_graph)
+    for key in ("mcpConnections", "tools", "agents"):
+        assert shown[key] == without[key]
+    assert "editor-fixture" not in json.dumps(shown)
+
+
 @pytest.mark.parametrize("value", ["thorough", "Fast", "", "gpt-fixture", None, True, 1])
 def test_an_agent_accepts_no_other_model_than_fast(validated_api, configuration_graph, value):
     client, repository = validated_api

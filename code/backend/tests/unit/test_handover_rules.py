@@ -1,5 +1,6 @@
 """Handover destinations (feature 007): which agents each agent may hand over to, and how."""
 
+import ast
 import copy
 import hashlib
 import json
@@ -546,3 +547,17 @@ def test_after_not_sure_routing_enables_only_what_the_agent_could_have_named(gra
     for community in graph["communities"]:
         community["routable"] = community["communityId"] == "alpha"
     assert reached("alpha") == []
+
+
+def test_the_review_of_a_prompt_tells_the_same_fixed_texts():
+    """The management app has copies. Its file is only read, because it belongs to another app."""
+    from caller_runtime.services import handover_rules
+
+    source = Path(__file__).parents[3] / "management/management_app/services/prompt_review.py"
+    copies = {
+        node.target.id: node.value
+        for node in ast.parse(source.read_text()).body
+        if isinstance(node, ast.AnnAssign)
+    }
+    for name in ("GOODBYE_DESCRIPTION", "FALLBACK", "WAY_BACK"):
+        assert ast.literal_eval(copies[name]) == getattr(handover_rules, name)

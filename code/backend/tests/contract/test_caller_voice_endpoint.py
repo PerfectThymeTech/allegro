@@ -19,6 +19,7 @@ import pytest
 from starlette.websockets import WebSocketDisconnect
 
 from caller_runtime.api import caller_voice
+from caller_runtime.api.connection import SIMULATED_CALLERS
 from caller_runtime.services import judging
 from tests.contract.test_permit_vector import CONTRACT, PERMITS
 from tests.contract.test_recording_media import window
@@ -92,12 +93,12 @@ def replies(endpoint):
     return planned, requests
 
 
-def start(endpoint, number=1, caller=None, permit=None):
+def start(endpoint, number=1, caller=None, permit=None, actor=CONTRACT["CALLER_IDENTITIES"][0]):
     caller = json.dumps(CALLER) if caller is None else caller
     claims = CONTRACT["ANSWERING_SIDE"] | {
         "callerSha256": hashlib.sha256(caller.encode()).hexdigest()
     }
-    signed = endpoint.message(number, "evaluation-voice-caller", permit=claims | (permit or {}))
+    signed = endpoint.message(number, actor, permit=claims | (permit or {}))
     return {"type": "start", "permit": signed["permit"], "caller": caller}
 
 
@@ -204,6 +205,13 @@ def logged(endpoint):
     events = endpoint.client.app.state.telemetry.events
     (line,) = [e for e in events if e["event"] == "evaluation.caller_voice"]
     return line["outcome"], line["reason_code"]
+
+
+def caused(endpoint):
+    """The cause that the one event of a call names, if it has one."""
+    events = endpoint.client.app.state.telemetry.events
+    (line,) = [e for e in events if e["event"] == "evaluation.caller_voice"]
+    return line.get("cause")
 
 
 def released(endpoint):
@@ -501,6 +509,71 @@ def test_each_permit_works_only_on_its_own_path(endpoint):
     assert not endpoint.provider_sockets
 
 
+def test_the_callers_side_has_exactly_the_two_identities_of_the_contract():
+    assert SIMULATED_CALLERS == CONTRACT["CALLER_IDENTITIES"]
+
+
+def test_both_identities_speak_at_the_same_time_but_each_only_once(endpoint):
+    first, second = CONTRACT["CALLER_IDENTITIES"]
+    with connect(endpoint) as one, connect(endpoint) as two:
+        sessions = [
+            opened(endpoint, one, actor=first),
+            opened(endpoint, two, number=2, actor=second),
+        ]
+        assert sessions[0]["sessionId"] != sessions[1]["sessionId"]
+        for number, actor in enumerate((first, second), start=3):
+            with connect(endpoint) as again:
+                again.send_json(start(endpoint, number, actor=actor))
+                assert refusal(again)[1] == 4503
+        for socket, ready in zip((one, two), sessions, strict=True):
+            send(socket, ready, 1, "stop")
+            until(socket, "ended")
+    released(endpoint)
+    assert len(endpoint.provider_sockets) == 2
+
+
+@pytest.mark.parametrize(
+    "actor",
+    [
+        "evaluation-1",
+        "evaluation-voice-caller-1",
+        "evaluation-voice-caller-3",
+        "evaluation-voice-caller-22",
+        "evaluation-voice-caller-2 ",
+        "Evaluation-voice-caller-2",
+        "00000000-0000-4000-8000-000000000041",
+    ],
+)
+def test_no_other_identity_may_speak_as_a_simulated_caller(endpoint, actor):
+    with connect(endpoint) as socket:
+        socket.send_json(start(endpoint, actor=actor))
+        errors, code = refusal(socket)
+    assert (code, errors[0]["reason"]) == (4401, "permit_invalid")
+    assert not endpoint.provider_sockets
+
+
+@pytest.mark.parametrize("actor", CONTRACT["CALLER_IDENTITIES"])
+def test_an_identity_of_the_callers_side_opens_nothing_else(endpoint, actor):
+    other = start(endpoint, 1, actor=actor) | {"caller": json.dumps(CALLER | {"mood": "Calm"})}
+    plain = start(endpoint, 2, actor=actor) | {
+        "permit": endpoint.message(3, actor, permit=CONTRACT["ANSWERING_SIDE"])["permit"]
+    }
+    for message in (other, plain):
+        with connect(endpoint) as socket:
+            socket.send_json(message)
+            errors, code = refusal(socket)
+        assert (code, errors[0]["reason"]) == (4401, "permit_invalid")
+    # The address for conversations of people refuses it with and without the hash of a caller.
+    for number, claims in enumerate(
+        (CONTRACT["CALLER_SIDE"], CONTRACT["ANSWERING_SIDE"], {"mode": "speech"}), start=4
+    ):
+        with endpoint.connect() as socket:
+            socket.send_json(endpoint.message(number, actor, permit=claims))
+            errors, code = refusal(socket)
+        assert (code, errors[0]["reason"]) == (4401, "permit_invalid")
+    assert not endpoint.provider_sockets and not authority_slots(endpoint)
+
+
 def test_a_start_is_refused_before_a_voice_session_opens(endpoint):
     used = start(endpoint, 1)
     with connect(endpoint) as socket:
@@ -604,8 +677,24 @@ def test_the_longest_messages_are_accepted_and_longer_ones_refused(endpoint, ask
     released(endpoint)
 
 
-@pytest.mark.parametrize("cause", ["answer", "silent", "lost", "sound", "two_turns", "voice"])
-def test_every_failure_frees_the_place(endpoint, asked, cause, monkeypatch):
+@pytest.mark.parametrize(
+    ("cause", "named"),
+    [
+        ("answer", "caller_failed"),
+        ("no_sound", "caller_silent"),
+        ("silent", "browser"),
+        ("lost", "browser"),
+        ("sound", "other"),
+        ("two_turns", "other"),
+        ("voice", "live_connection"),
+        ("sending", "live_connection"),
+    ],
+)
+def test_every_failure_frees_the_place_and_names_its_cause(
+    endpoint, asked, cause, named, monkeypatch
+):
+    if cause == "no_sound":
+        monkeypatch.setattr(caller_voice, "SOUND_SECONDS", 0.1)
     if cause == "silent":
         monkeypatch.setattr(caller_voice, "CLIENT_SILENCE_SECONDS", 0.2)
     if cause == "answer":
@@ -628,8 +717,18 @@ def test_every_failure_frees_the_place(endpoint, asked, cause, monkeypatch):
         elif cause == "voice":
             provider_event(endpoint, {"type": "error", "error": {"type": "server_error"}})
             until(socket, "error")
+        elif cause == "sending":
+            endpoint.provider_sockets[0].send = AsyncMock(side_effect=OSError("private detail"))
+            until(socket, "error")
+        elif cause == "no_sound":
+            turn(socket, ready)
+            until(socket, "turn")
+            turn(socket, ready, 2)
+            assert until(socket, "error")["reason"] == "caller_silent"
     released(endpoint)
     assert logged(endpoint) == ("failure", "disconnected" if cause == "lost" else "failed")
+    assert caused(endpoint) == named
+    assert "private detail" not in str(endpoint.client.app.state.telemetry.events)
 
 
 GOOD = json.dumps({"message": WORDS, "next": "go_on", "interruptNext": False})
@@ -666,6 +765,7 @@ def test_the_model_is_asked_once_more_before_the_call_ends(
             assert until(socket, "error")["reason"] == "caller_failed"
     released(endpoint)
     assert logged(endpoint) == (("success", "stopped") if goes_on else ("failure", "failed"))
+    assert caused(endpoint) == (None if goes_on else "caller_failed")
     assert len(requests) == sent
     for _, document in requests:
         assert json.loads(document)["conversation"] == [{"speaker": "agent", "text": "Hello"}]
@@ -766,6 +866,7 @@ def test_a_regular_ending_stays_when_the_console_is_gone_before_ended(endpoint, 
         end(endpoint, socket, ready, result)
         released(endpoint)
     assert logged(endpoint) == ("success", result)
+    assert caused(endpoint) is None
 
 
 @pytest.mark.parametrize("result", ["stopped", "time_limit"])
@@ -782,6 +883,7 @@ def test_a_slow_goodbye_still_closes_normally(endpoint, result):
     assert (closed.value.code, closed.value.reason) == (1000, result)
     released(endpoint)
     assert logged(endpoint) == ("success", result)
+    assert caused(endpoint) is None
 
 
 def test_a_regular_ending_stays_when_the_runtime_stops_during_the_goodbye(endpoint):
@@ -820,6 +922,7 @@ def test_a_call_that_is_cancelled_before_the_goodbye_is_still_a_failure(endpoint
         assert closing.wait(10)
     released(endpoint)
     assert logged(endpoint) == ("failure", "disconnected")
+    assert caused(endpoint) == "browser"
 
 
 def test_a_silent_caller_stays_connected_and_the_call_ends_at_ten_minutes(endpoint, monkeypatch):

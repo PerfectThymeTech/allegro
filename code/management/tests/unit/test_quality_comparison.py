@@ -136,6 +136,30 @@ def test_words_say_how_much_slower_or_faster_the_answers_came(own, other, words)
     assert (direct["half_change"], direct["most_change"]) == ("", "")
 
 
+@pytest.mark.parametrize(
+    ("own", "other", "words"),
+    [
+        (
+            (4149, 8400),
+            (3600, 6400),
+            ("3.6 s with 1 call at a time", "6.4 s with 1 call at a time"),
+        ),
+        ((4149, 8400), (None, None), ("No value to compare", "No value to compare")),
+        ((None, None), (3600, 6400), ("", "")),
+        ((4149, 8400), None, ("", "")),
+    ],
+)
+def test_the_times_of_a_run_with_another_number_of_calls_stand_there_without_a_difference(
+    own, other, words
+):
+    earlier = EarlierTimes(2, waits(*other) if other else None, at_once=1)
+    handover, _ = answer_rows(waits(*own), [], earlier, at_once=2)
+    assert (handover["half_change"], handover["most_change"]) == words
+    # A run without times says so, whatever its number was.
+    missing = compared_with(EarlierTimes(2, None, at_once=1), "R13", draft=True, at_once=2)
+    assert missing == "Not compared: run 2 on R13 has no times to the answer."
+
+
 @pytest.mark.parametrize("draft", [True, False])
 def test_a_note_names_the_other_run_or_says_why_there_is_none(draft):
     assert compared_with(EarlierTimes(2, waits(4149, 8400)), "R13", draft=draft) == (

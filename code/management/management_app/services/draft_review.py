@@ -26,6 +26,7 @@ ACTIONS: Final = {
     "draft.discard": "Discarded",
     "draft.update": "Updated",
     "draft.load": "Loaded",
+    "draft.import": "Imported",
     "draft.publish": "Published",
     "draft.request": "Review requested",
     "draft.approve": "Approved",

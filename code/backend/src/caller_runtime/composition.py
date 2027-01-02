@@ -75,6 +75,7 @@ from caller_runtime.services.conversation import ConversationExecutor
 from caller_runtime.services.conversation_policy import ConversationPolicy, SpeechSegments
 from caller_runtime.services.delegation_update import static_delegation_block
 from caller_runtime.services.judging import JudgeService
+from caller_runtime.services.load import watch_load
 from caller_runtime.services.record_writer import RecordWriter
 from caller_runtime.services.recording import DISABLED, RecordingPolicy, RecordingPool
 from caller_runtime.services.speech import SpeechService
@@ -346,6 +347,7 @@ class ConversationRuntime:
         self._history_probe: asyncio.Task[None] | None = None
         self._release_sweep: asyncio.Task[None] | None = None
         self._heartbeat: asyncio.Task[None] | None = None
+        self._load: asyncio.Task[None] | None = None
         self._cleanup_tasks: set[asyncio.Task[None]] = set()
         self._starting: set[asyncio.Task[object]] = set()
         self._stop = asyncio.Event()
@@ -955,6 +957,7 @@ class ConversationRuntime:
                     )
                     self.records.start()
                     self.status.writer = self.records
+                self._load = asyncio.create_task(watch_load(lambda: len(self._sessions), telemetry))
         except Exception:
             if self._credential is not None:
                 close = getattr(self._credential, "close", None)
@@ -976,7 +979,12 @@ class ConversationRuntime:
             if refresh is not None:
                 refresh.cancel()
                 await asyncio.gather(refresh, return_exceptions=True)
-            for background in (self._history_probe, self._release_sweep, self._heartbeat):
+            for background in (
+                self._history_probe,
+                self._release_sweep,
+                self._heartbeat,
+                self._load,
+            ):
                 if background is not None:
                     background.cancel()
                     await asyncio.gather(background, return_exceptions=True)

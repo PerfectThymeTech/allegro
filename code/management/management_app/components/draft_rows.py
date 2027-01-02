@@ -10,6 +10,7 @@ from management_app.components.states import error_state
 from management_app.components.time_display import time_display
 from management_app.state.draft_review import DraftReviewState
 from management_app.state.releases import ReleasesState
+from management_app.state.version_transfer import VersionTransferState
 from management_app.theme import var
 
 
@@ -19,7 +20,8 @@ def draft_open() -> rx.Var[bool]:
         rx.Var[bool],
         (DraftReviewState.selected != "")
         & (ReleasesState.selected == "")
-        & ~cast(rx.Var[bool], ReleasesState.comparing),
+        & ~cast(rx.Var[bool], ReleasesState.comparing)
+        & ~cast(rx.Var[bool], VersionTransferState.importing),
     )
 
 

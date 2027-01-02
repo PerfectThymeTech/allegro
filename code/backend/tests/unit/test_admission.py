@@ -2771,6 +2771,81 @@ def test_a_live_reader_failure_names_its_fixed_code(live_case, monkeypatch, repl
         telemetry.close()
 
 
+@pytest.mark.parametrize(("received", "code"), [(1011, "send_ws_1011"), (None, "send")])
+def test_a_failed_send_to_the_voice_is_named_once_and_hides_no_failed_read(
+    live_case, monkeypatch, received, code
+):
+    from types import SimpleNamespace
+
+    from caller_runtime.observability import Telemetry
+
+    service, repository, clock, socket, opened = live_case
+    telemetry = Telemetry("caller-runtime", "local")
+
+    class Dropped(Exception):
+        rcvd = None if received is None else SimpleNamespace(code=received)
+
+    async def dropped(*_):
+        raise Dropped("synthetic private close detail")
+
+    def named():
+        failures = [e for e in telemetry.events if e["event"] == "test.live.failure"]
+        return [(e["error_class"], e["error_code"]) for e in failures]
+
+    async def scenario():
+        original, segment = await opened()
+        monkeypatch.setattr(segment.adapter, "_telemetry", telemetry)
+        monkeypatch.setattr(socket, "send", dropped)
+        for _ in range(2):
+            with pytest.raises(PermissionError, match="live_unavailable"):
+                await segment.send_audio(b"\x01\x00" * 480)
+        with pytest.raises(PermissionError, match="live_context_unavailable"):
+            await segment.append_context(None, "synthetic private words")
+        assert named() == [("Dropped", code)]
+        monkeypatch.setattr(socket, "recv", dropped)
+        with pytest.raises(PermissionError, match="live_unavailable"):
+            await segment.next_event()
+        with pytest.raises(PermissionError, match="live_unavailable"):
+            await segment.send_audio(b"\x01\x00" * 480)
+        assert named() == [("Dropped", code), ("Dropped", code.replace("send", "read"))]
+        assert "private" not in json.dumps(telemetry.events)
+
+    try:
+        asyncio.run(scenario())
+    finally:
+        telemetry.close()
+
+
+@pytest.mark.parametrize("case", ["retired", "retired_while_sending", "refused"])
+def test_a_send_of_an_ended_or_refused_session_names_no_failure(live_case, monkeypatch, case):
+    from caller_runtime.observability import Telemetry
+
+    service, repository, clock, socket, opened = live_case
+    telemetry = Telemetry("caller-runtime", "local")
+
+    async def scenario():
+        original, segment = await opened()
+        monkeypatch.setattr(segment.adapter, "_telemetry", telemetry)
+
+        async def dropped(_):
+            segment.retire_output()
+            raise ConnectionError("synthetic private close detail")
+
+        monkeypatch.setattr(socket, "send", dropped)
+        if case == "retired":
+            segment.retire_output()
+        elif case == "refused":
+            await service.mark_terminal(original.session_id, original.owner_epoch)
+        with pytest.raises(PermissionError):
+            await segment.send_audio(b"\x01\x00" * 480)
+        assert not [e for e in telemetry.events if e["event"] == "test.live.failure"]
+
+    try:
+        asyncio.run(scenario())
+    finally:
+        telemetry.close()
+
+
 def test_a_stopped_live_reader_logs_no_failure(live_case, monkeypatch):
     from caller_runtime.observability import Telemetry
 

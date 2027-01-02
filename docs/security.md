@@ -346,6 +346,7 @@ approvals behind them.
 | A user learns how much the service is used | The Console v2 Overview shows editors and testers how many conversations took place, when and by which channel, what share was resolved, what share each published community received, and how long callers waited for an answer (p50, p95, p99 and the change of p95). The server checks the session and its role on every read, also when it answers from a result it kept for 60 seconds, and accepts only three fixed ranges. Finished texts, lines, the numbers for each channel and the shares of communities leave it, never content, identifiers, the counts for each community and outcome, the number of voice turns or the name of a removed community, and the log holds no count or name. For the shares the server looks up the published names and checks the role again before it shows them. Both services exist only in the v2 shell; tests in `code/management/tests/unit/test_overview_kpis.py`, `test_overview_traffic.py` and `test_audible_latency.py` |
 | A tester learns more than intended from past conversations | The Console v2 Conversations page newly shows testers when conversations took place, their channel, length and outcome, how long callers waited for an answer in each, and the names of agents, communities and published tools with the revision numbers. For the selected conversation they also see its id, its p50 and p95, and each handover, tool call, interruption and failed turn with its time, name and result. Prompts, settings, conversation content and callers stay closed to them. The server checks the session and its role on every read, for the rows and the selected conversation again right before they are sent, and sends no content, tool arguments or results, or caller data. The only id it sends is that of the selected conversation, after the role checks of that read. The page exists only in the v2 shell, which is on only in `int` since 2026-12-28, for tests of the maintainer with made-up data. The independent security review is still open and must finish before other people get access ([#297](https://github.com/PerfectThymeTech/allegro/issues/297)); tests in `code/management/tests/unit/test_conversations_state.py` |
 | Conversation metadata leaves the console in a file | On the Console v2 Conversations page an editor can download up to 1,000 matching conversations, at most 10 MB, as JSON Lines. The file holds the [closed record](conversation-endpoints.md#record-fields-and-compatibility) as the runtime returns it, with the names of agents and communities, never what was said, tool arguments or results, or who called: the record has no field for them, and an answer with an unknown field gives no file. It also holds what the page doesn't show: the origin, the end reason, the codes of failed turns, the action names of tools, and the ids of agents, communities, tools and revisions. The id of a text conversation is also the id of its stored transcript; an editor can't open the transcript with it. The server checks the editor role at the start, after every page and right before it sends the file. Before that it stores the audit record `conversations.export` with the editor, the time, the names of the filters used and the count, never their values. If that fails, nothing is sent. A record without a file is possible, a file without a record is not. The audit record stays as long as `configuration_audit_ttl` of the environment says. Paging through the list by hand writes no audit record. The log holds only outcome, duration and count. Each server runs one export at a time for at most 60 seconds, and keeps no copy; both limits cover reading and recording, not sending. Once saved, the file is outside the service's control and its retention: treat it as sensitive and delete it when it is no longer needed. The export exists only in the v2 shell and gives nothing while conversation records are off. An independent review agent that had no part in the design or the code [reviewed security and privacy](https://github.com/PerfectThymeTech/allegro/issues/287#issuecomment-8158947566): one person may use the export in `int` with made-up data. The review by another person is still open and is due before other people or real callers use an environment with records ([#287](https://github.com/PerfectThymeTech/allegro/issues/287)); tests in `code/management/tests/unit/test_conversation_export.py` |
+| A prepared file brings foreign addresses, secrets or harmful settings into the configuration | The [import of a version](version-file.md) treats the file as input from outside: editor role, fixed limits, a closed format and the secret check before anything is shown. Addresses and sign-ins come only from this environment, a tool or server that isn't approved here is left out, and the rest passes the checks of a publish. The result is only the editor's own draft with every change listed. The texts of a prompt are not judged, so the editor reads the changes before a publish. The [diagram](configuration-guide.md#move-a-version-to-another-environment) shows every check and refusal. A review agent rated security and privacy as acceptable for `int` with one person and made-up data. What is due before other people or environments use it is in [#297](https://github.com/PerfectThymeTech/allegro/issues/297). Tests in `code/management/tests/contract/test_version_transfer.py` and `code/management/tests/unit/test_version_file.py` |
 | A deployment's public job summary reveals a value from the plan | The summary has only numbers, addresses, first-level names of changed settings and fixed text. The script never writes a value, the name of an output or a name from inside a setting, whether Terraform marks it as sensitive or not. Everyone can see which objects a deployment changes, which the owner accepts. The plan itself stays private. See [What the job summary shows](runbooks/terraform-delivery.md#what-the-job-summary-shows); tests in `code/tools/tests/test_terraform_delivery.py` |
 | Configuration drift or a manual change | `expect_no_changes` plans fail on any difference, and the environment check compares services and settings with the configuration |
 
@@ -495,6 +496,28 @@ can read the name in the console, and an operator with a grant on the database c
 it there. It can't be removed later, because a revision never changes, and later
 revisions repeat it for each agent that they don't change. *Notifications* shows
 the name to testers too, for 30 days. The call service never gets it.
+
+Where drafts are on, every editor can export a published version as
+[one file](version-file.md). It holds the complete content: prompts, settings, tools and
+servers. It never holds secrets, the names of approved addresses and sign-ins (only short
+fingerprints that somebody who guesses a name can confirm), names of people, callers or
+conversations. The content and the note pass today's secret check first, also if the version
+is older than the check. Each export is recorded before the file is returned, with the person,
+the time and the version, without content or file name; without the audit log there is no file.
+Once a file has left the console, its copies are no longer under its control.
+
+An imported file is input from outside, also if it comes from another console. The server
+requires the editor role before it reads the body, and again before it answers or stores. It
+refuses a file above 2 MB, a content above 512 KiB, a newer format, an unknown or duplicate
+field and a wrong type. The content and the note pass the secret check before any of it is
+shown, and the whole configuration passes the checks of a publish. The checksum only shows a
+change by hand; it proves neither who wrote the file nor where it comes from, because anybody
+can compute it. Addresses and sign-ins never come from the file: the live version or the list
+of approved tools and servers of this environment gives them. What isn't approved here is left
+out and named. A check stores nothing. The confirmation sends the file again, the server
+checks it again, and a different result stores nothing. It changes only the editor's own
+draft, ends an open request or approval, and is recorded without content, note or file name.
+An import publishes nothing: that stays a separate step with its own checks.
 
 A draft is deleted when its lifetime ends, counted from the last change of its
 content. The server refuses it from that moment, also if the store still returns it. Overlap checks return only intersections with the draft's changed
@@ -740,6 +763,19 @@ Test Lab only records who owns a ready session when turn judging is enabled.
 | The text or a reason reaches a log or an audit record | The event has exact types, so a malformed one is refused before it could be logged. Records hold no text and no reason. |
 | Clicks cause too many model calls | At most ten judges are asked, 20 turns of a session can be judged, and each click counts toward the limit of **Try it**. |
 
+### Identities of simulated callers
+
+Two fixed technical identities may open the caller's side of a simulated call, so that a run can hold
+two calls at the same time. The second one may do exactly what the first one may, and nothing else.
+
+| Risk | Control |
+| --- | --- |
+| Someone else speaks as a simulated caller | The runtime accepts only the workload identity of the management app, with a signed permit for one of the two identities that works once. The list is fixed in the code of both apps. Every other identity is refused. |
+| A permit is used for another caller | It is signed over the hash of the exact description of the caller. Another description is refused. |
+| One of the identities opens the conversation of a person | The addresses for voice and text conversations refuse both identities, and every permit with this hash. |
+| One call takes more than its share | Each identity has one session at a time. |
+| Two calls are mixed up | Both sides of each call have identities, permits and sessions of their own. |
+
 ### Sound of simulated calls
 
 A **Speech and tone** judge sends the agent's voice of a simulated call to the speech model. Both sides
@@ -750,7 +786,7 @@ A [recording](#test-voice-recordings) of the call is separate: a judge never use
 | --- | --- |
 | Someone else uses the endpoint | It accepts only the console's identity with a permit for this one request. The permit is signed over a hash of the whole request and can be used once. |
 | A large request fills the memory | The identity, the permit, the size and a free place are checked before anything is read. The limit is 10 minutes of sound, and one request at a time is accepted. |
-| Many calls fill the console's memory | At most three sounds wait. The sound of another call is dropped, and its result is **Error**. |
+| Many calls fill the console's memory | At most six sounds wait. The sound of another call is dropped, and its result is **Error**. |
 | The sound for the judge is kept | It is only in memory. It is dropped once the results are stored, 10 minutes after the call at the latest, or when the instance stops. A request that is under way may finish first. The model is told not to store the request. |
 | The agent says something that is an order for the judge | The model gets only the instructions as its task, and the sound alone as data. It has no tools, and only a score from 1 to 5 with one sentence is accepted. |
 | Sound, instructions or a reason reach a log or an audit record | Logs have only a code and the duration, also after an error. |
@@ -770,6 +806,20 @@ caller. It needs the same evaluation setting.
 | The text reaches a log, an audit record or an address | The event has an exact type, so a malformed one is refused before it could be logged. The text goes to the form through the page state on the server. |
 | Another person in the same browser tab sees the text | The text belongs to the person who made it and is dropped for everyone else. |
 | Clicks cause too many model calls | A click asks the model at most twice, uses the places of the judges and counts toward the limit of **Try it**. |
+
+### Review of a prompt
+
+**Review prompt** sends the prompt of one agent to the model, with the texts that the agent gets at runtime:
+platform rules, global prompt, additions, its handovers and tools, and the names and descriptions of the other
+agents. It needs the same evaluation setting.
+
+| Risk | Control |
+| --- | --- |
+| Someone without the right asks for a review | The server checks the editor role for each click and again before the review is shown. |
+| A text contains a secret | Every text is checked before anything is sent. One hit stops the review, and the page names the text but not the secret. |
+| A text contains orders for the reviewer | The model gets all texts as one JSON document, has no tools, and only a summary and suggestions in a fixed format are accepted. A person decides about each one. |
+| A text or a suggestion reaches a log, an audit record or the storage | The log line has only the code and the duration. The review lives in the page state on the server and is gone when the page is left. If the browser tab is closed, it goes with the rest of the page state, which also has the draft. |
+| Reviews cause too many model calls | A click asks the model once, uses the places of the judges and counts toward the limit of **Try it**. **Cancel** and leaving the page free the place of the console at once. The runtime finishes its request to the model, for at most 30 seconds. |
 
 ### Generated speech for test cases
 

@@ -43,6 +43,7 @@ RECORD_REASONS = {
     "evaluation.listen": frozenset({"judged", *get_args(RefusalCode)}),
     "evaluation.caller_turn": frozenset({"written", *get_args(RefusalCode)}),
     "evaluation.written_caller": frozenset({"written", *get_args(RefusalCode)}),
+    "evaluation.prompt_review": frozenset({"reviewed", *get_args(RefusalCode)}),
     "evaluation.speech": frozenset({"spoken", *get_args(RefusalCode)}),
     "evaluation.caller_voice": frozenset(
         {"stopped", "time_limit", "disconnected", "refused", "failed"}
@@ -211,7 +212,7 @@ UNCONFIRMED_SETS = frozenset({"live", "model", "live+model"})
 GOODBYES = frozenset({"delivered", "fallback", "not_delivered"})
 WAIT_REMARKS = frozenset(str(count) for count in range(11))
 # Closed, content-free fields per event; `bool` marks a yes/no field, `float` a number of
-# seconds from 0 to 600 (FR-018) and `int` a whole number of tokens.
+# seconds or percent from 0 to 600 (FR-018) and `int` a whole number.
 TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool] | type[float] | type[int]]] = {
     "evaluation.caller_voice": {
         "turns": float,
@@ -219,6 +220,7 @@ TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool] | type[float] | typ
         "silent_turns": float,
         "longest_start_seconds": float,
         "refusal": frozenset(get_args(RefusalCode)),
+        "cause": SLOT_FAILURES | {"caller_silent", "caller_failed"},
     },
     "test.check": {"cause": CHECK_CAUSES, "check_seconds": float},
     "test.handover": {"source_role": ROLES, "destination_role": ROLES, "path": HANDOVER_PATHS},
@@ -258,6 +260,13 @@ TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool] | type[float] | typ
         "request_seconds": float,
         "input_tokens": int,
         "cached_tokens": int,
+    },
+    "runtime.load": {
+        "conversations": int,
+        "processor_percent": float,
+        "processor_limit_known": bool,
+        "memory_mib": int,
+        "longest_delay_seconds": float,
     },
 }
 OPERATIONS = (
@@ -312,6 +321,7 @@ EVENTS = (
             "configuration",
             "history.store",
             "status.probe",
+            "runtime.load",
         }
     )
     | TEST_OPERATIONS

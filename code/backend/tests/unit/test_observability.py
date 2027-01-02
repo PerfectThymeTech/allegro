@@ -1270,3 +1270,50 @@ def test_a_switch_to_text_logs_only_its_result_and_its_time():
         assert len(telemetry.events) == 1
     finally:
         telemetry.close()
+
+
+def test_the_load_of_the_runtime_has_closed_fields_without_content(caplog):
+    line = {
+        "conversations": 5,
+        "processor_percent": 87.5,
+        "processor_limit_known": True,
+        "memory_mib": 412,
+        "longest_delay_seconds": 0.25,
+    }
+    telemetry = Telemetry("caller-runtime", "local")
+    try:
+        telemetry.event("runtime.load", "success", fields=line)
+        (event,) = telemetry.events
+        assert {name: event[name] for name in line} == {
+            "conversations": "5",
+            "processor_percent": "87.5",
+            "processor_limit_known": "true",
+            "memory_mib": "412",
+            "longest_delay_seconds": "0.25",
+        }
+        assert set(event) - set(line) == {
+            "timestamp",
+            "severity",
+            "service",
+            "environment",
+            "event",
+            "outcome",
+            "correlation_id",
+            "trace_id",
+            "span_id",
+        }
+        for extra in (
+            {"caller": "synthetic-private-person"},
+            {"conversations": "synthetic-private-person"},
+            {"conversations": 1.5},
+            {"processor_percent": 601},
+            {"longest_delay_seconds": float("nan")},
+            {"processor_limit_known": "synthetic-private-person"},
+        ):
+            with pytest.raises(ValueError, match="^unsafe_test_field$"):
+                telemetry.event("runtime.load", "success", fields=line | extra)
+        with pytest.raises(ValueError, match="^unsafe_test_metadata$"):
+            telemetry.event("runtime.load", "success", mode="speech", reason="ready")
+        assert len(telemetry.events) == 1 and "synthetic-private" not in caplog.text
+    finally:
+        telemetry.close()
