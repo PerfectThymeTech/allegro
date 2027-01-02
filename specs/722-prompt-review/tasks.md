@@ -64,7 +64,7 @@ suggestions.
   tests/integration/test_live_composition.py` and
   `uv run --directory code/backend --no-sync python -m pytest -q tests/unit/test_handover_rules.py` pass; the new
   cases fail before the change.
-- [ ] T003 [US1] Show the review in the Instructions tab, as the spec's visual decision says (FR-001 to
+- [X] T003 [US1] Show the review in the Instructions tab, as the spec's visual decision says (FR-001 to
   FR-004, FR-010, FR-011, FR-013, FR-018, FR-019). The new `code/management/management_app/state/prompt_review.py`
   holds the review with its agent, its draft and the number of the click, per
   [States of a review](data-model.md#states-of-a-review). The new

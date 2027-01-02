@@ -697,6 +697,18 @@ open it.
   entry agent, Routing reads the community's routing description instead, and other communities read
   both. Pre-defined agents have no such field.
 
+**Review prompt** below the agent prompt asks a model what to improve. It reads the prompt and the
+handover description together with everything the agent gets: the shared texts, the additions, its
+handovers and its tools. It needs the AI judges to be set up.
+
+- Within 30 seconds you get one sentence about the whole and up to eight suggestions, the most
+  important first. Each one is **Important** or **Optional** and has a reason, the passage and the new
+  text. A good prompt gets none.
+- You can go on typing meanwhile, or choose **Cancel review**.
+- If a text seems to contain a secret, nothing is sent, and the page names the text.
+- The review is gone when you leave the page, load the draft again or start another one. The
+  [flow](architecture.md#evaluation-module) shows what happens in between.
+
 The **Standard system** bar below the canvas shows what applies to every agent: the voice model with
 the voice, and the sizes of the shared texts for text. Each part opens its section in Channels. If
 the model can't be read, the bar says **model unknown**.
