@@ -4710,7 +4710,9 @@ def test_a_late_answer_of_an_older_read_does_not_bring_back_a_released_slot(runn
         with pytest.raises(AdmissionError, match="^stale_owner$"):
             await running.media(slot)
         answer.set()
-        await older
+        # The work whose own read was late sees the newer state too.
+        with pytest.raises(AdmissionError, match="^stale_owner$"):
+            await older
         running.always = failed
         running.clock.advance(0.5)
         with pytest.raises(AdmissionError, match="^stale_owner$"):

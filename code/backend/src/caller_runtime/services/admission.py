@@ -174,14 +174,15 @@ class TestAdmissionService:
     async def _read(self, *, deadline: float) -> AuthoritySnapshot:
         tick = self._monotonic()
         current = await self.repository.read(deadline=deadline)
-        self._confirm(current, tick, tick)
-        return current
+        return self._confirm(current, tick, tick)
 
-    def _confirm(self, state: AuthoritySnapshot, tick: float, since: float) -> None:
-        """A late answer never replaces a newer state."""
+    def _confirm(self, state: AuthoritySnapshot, tick: float, since: float) -> AuthoritySnapshot:
+        """The newest known state, which a late answer never replaces."""
         known = self._confirmed
-        if known is None or (known[0].high_water, known[2]) <= (state.high_water, since):
-            self._confirmed = (state, tick, since)
+        if known and (known[0].high_water, known[2]) > (state.high_water, since):
+            return known[0]
+        self._confirmed = (state, tick, since)
+        return state
 
     @asynccontextmanager
     async def _turn(self, deadline: float) -> AsyncGenerator[None]:
