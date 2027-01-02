@@ -57,7 +57,7 @@ it refuses the whole answer. This also counts for a server that is used without 
 Errors of a server are never passed on, as today.
 
 **6. Replacing and deleting.** One lock makes sure that only one change of a key runs at a time. After a replacement,
-the older version is disabled. For a deletion, every version is disabled and then the secret is deleted. Key Vault
+every older version is disabled. For a deletion, every version is disabled and then the secret is deleted. Key Vault
 keeps it for 30 days for an administrator. If a new key is entered in this time, the name is recovered, every version
 in it is disabled again, and only then the new key is written. So no old key becomes active again, also if two releases
 of the console overlap during a deployment. **Cancel** compares the version inside the lock.
@@ -113,6 +113,10 @@ before it ends. Without a stated end it is used for one call only. If the server
 
 **Time.** Reading the key, signing in and the call share the 10 seconds of a call. Reading gets at most two of them and no
 second try. A change by an editor may take up to 30 seconds, because Key Vault needs time to recover a deleted name.
+The requests that change a key therefore have their own limits: the request ends after 35 seconds instead of 15, and the
+page waits 40 instead of 20. A change that has started goes on up to its 30 seconds even if the page is closed or stops waiting, so
+that the older version is disabled and the second audit record is written. If the 30 seconds run out, the page reads the
+list again and shows the real state, and the next change disables every older version that is still enabled.
 
 **Audit.** A first record says who starts to enter, replace or delete the key of which server, and which details change,
 such as `token_address`, never their values. If it can't be written, nothing changes. A second record has the result. If
@@ -165,10 +169,10 @@ the generated schema file aren't counted.
 
 | File | New lines | For |
 | --- | ---: | --- |
-| **Rules, vault and calls** | **363** | |
+| **Rules, vault and calls** | **365** | |
 | `models/capabilities.py` | 26 | `signIn` and its rule, the name of a key |
 | `models/configuration.py` | 5 | version 2.8.0 |
-| `services/tool_keys.py` (new) | 108 | form of a key and a header, enter, replace, delete, list, with the audit and the lock |
+| `services/tool_keys.py` (new) | 110 | form of a key and a header, enter, replace, delete, list, with the audit and the lock |
 | `adapters/tool_keys.py` (new) | 55 | Key Vault: read, write, disable, delete, recover, list |
 | `adapters/public_tools.py` | 67 | header of a call, sign-in with client credentials, access in memory |
 | `adapters/mcp.py` | 34 | refused, missing and repeated keys |
@@ -181,9 +185,9 @@ the generated schema file aren't counted.
 | `services/version_file.py` | 4 | kind and name in an exported file |
 | `services/agent_tools.py` | 3 | **Key refused** and **Key missing** |
 | `domain/configuration.py`, `domain/visibility.py` in `code/backend/src/caller_runtime/` | 3 | the runtime accepts 2.8.0 |
-| **Console: requests and pages** | **214** | |
-| `api/mcp_servers.py` | 46 | three requests |
-| `state/mcp_servers.py` | 76 | choice, enter, replace, delete, unused keys |
+| **Console: requests and pages** | **217** | |
+| `api/mcp_servers.py` | 48 | three requests, with a longer limit for changes |
+| `state/mcp_servers.py` | 77 | choice, enter, replace, delete, unused keys |
 | `pages/studio_inspector/mcp_servers.py` | 64 | fields, row, dialog, unused keys |
 | `state/editor_draft.py` | 5 | save the kind into the draft |
 | `state/release_card.py`, `components/release_card.py`, `pages/community_agent.py` | 23 | missing keys before publishing |
@@ -191,9 +195,9 @@ the generated schema file aren't counted.
 | `settings.py`, `live.py`, `composition.py` | 20 | the setting and the wiring |
 | `tool_keys.tf` (new) in `code/infra/terraform/app_environment/` | 46 | second vault, private connection, role, log of reads |
 | `variables.tf`, `container_apps.tf`, `outputs.tf` there, and `modules/secret-store` | 15 | switch, setting, no exception for Azure services |
-| **Together** | **658** | **8 above the limit of 650** |
+| **Together** | **663** | **13 above the limit of 650** |
 
-Before the independent review it was 616. Its corrections and those of the first analysis add 42 lines. So the plan doesn't keep the limit, and it has
+Before the independent review it was 616. Its corrections and those of the first analysis add 47 lines. So the plan doesn't keep the limit, and it has
 no reserve. The estimates are also uncertain: #723 was planned with 930 lines and ended with 1,850. Whether something is
 left out is a question to the maintainer before the approval. The lines are counted after each task and written into the
 ledger. If the count shows that the limit won't be enough, the work stops and we ask. This could be left out, in this order:
@@ -240,13 +244,13 @@ Checked before and after the design, without a violation.
 
 ## Impact and rollout
 
-Impact: Editors can store keys of customer systems and delete one that live calls need. Agents can reach data behind a sign-in, also data about persons. Existing versions and environments without the setting don't change. With the setting, a call to a server from the console without a sign-in also needs the vault and is refused if it doesn't answer. That is an exception to FR-018, and the maintainer decides about it before the approval.
+Impact: Editors can store keys of customer systems and delete one that live calls need. Agents can reach data behind a sign-in, also data about persons. Existing versions and environments without the setting don't change. With the setting, a call to a server from the console without a sign-in also needs the vault and is refused if it doesn't answer. That is an exception to FR-018 and to the end of FR-021, and the maintainer decides about it before the approval.
 
 Rollout: Without the setting, the merge changes only that the runtime and the console can read 2.8.0. The runtime is deployed before the console, so that it accepts 2.8.0 before an editor can write it. In `int`, a separate pull request first adds the vault with the setting off: its plan shows only additions. Before that, an administrator checks that the identity that runs Terraform may create and grant the new role, as for recordings, and who can get at the vault (*Who can read the vault*). After the review of the built code, a second one sets the setting and the new reviewed fingerprint. Terraform refuses to switch it on in any other environment for now.
 
 Success and failure checks: In `int`, an editor adds a test server with a key, an agent answers by text and by voice, the key is replaced and the next call uses the new one (SC-001, SC-003). It is a failure if a marked key appears anywhere outside the vault, if an address other than its own gets it, if somebody without the editor role changes one, or if an old version doesn't load.
 
-Recovery: Turn the setting off, and every call with a key is refused at once while the versions still load. The vault and its keys stay, and until it is on again only an administrator can delete them, in Azure. For one server, a manager sets a block or an editor deletes the key. An older release of the console can't read 2.8.0, so before going back to it an editor publishes a version without `signIn` and removes it from drafts. A key that leaked is made invalid in the customer's system first.
+Recovery: Turn the setting off, and every call with a key is refused at once while the versions still load. The vault and its keys stay, and until it is on again only an administrator can delete them, in Azure. For one server, a manager sets a block or an editor deletes the key. An older release of the console can't read 2.8.0, so before going back to it an editor publishes a version without `signIn` and removes it from drafts. A key that leaked is made invalid in the customer's system first. The limits for the logs end with the setting too, and a server that already received a key could then write it into the log when an editor lists or tries its tools without a sign-in. So if the setting stays off, every key that was in use is made invalid in the customer's system as well.
 
 ## Files of this feature
 

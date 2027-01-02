@@ -70,3 +70,7 @@ as a person's answer or approval.
 - 2027-01-02 — clarify passed again after the fixes of analyze pass 2: fresh scan found no new question
 - 2027-01-02 — plan updated after analyze pass 2, size unchanged at 658
 - 2027-01-02 — tasks updated after analyze pass 2, still 14
+- 2027-01-02 — third look of the security agent on commit 315c03f8: ready to approve from a security view, nothing blocks it; two new LOW findings N6 and N7
+- 2027-01-02 — agent decision Q18 (N6, LOW): changing a key gets its own time limits and a started change goes on without the page — otherwise a replaced key could stay enabled
+- 2027-01-02 — agent decision Q19 (N7, LOW): if the setting stays off, keys that were in use are made invalid at the customer — the log limits end with the setting
+- 2027-01-02 — plan and tasks updated after the third look, still 14 tasks; 663 new lines of product code estimated, limit 650

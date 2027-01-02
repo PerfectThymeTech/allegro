@@ -41,14 +41,16 @@ role and the refusal of events that the page framework would log with their valu
 On 2 January 2027, a review agent that wrote nothing of this feature read the design and parts of the code it builds
 on. Its verdict: **not ready to approve**, with one finding of high, six of medium and four of low severity. The design
 was corrected, and the same agent looked at it a second time: nine findings were closed in the design and two partly, and
-there were five new ones, two of medium and three of low severity. These were corrected as well, but the agent hasn't
-looked at that last correction. Nothing is built yet, so the tests named here prove it later.
+there were five new ones, two of medium and three of low severity. It looked a third time at the corrected design
+(commit `315c03f8`). Its verdict then: **ready to approve from a security view, no finding blocks it**. F4, F5, N1, N2, N4
+and N5 are closed. N3 waits for the decision of the maintainer. There were two new ones of low severity, N6 and N7. They are
+corrected too, and the agent hasn't looked at that small correction. Nothing is built yet, so the tests named here prove it later.
 
 ### Answers to the four questions
 
 | Question | Answer of the review | After the correction |
 | --- | --- | --- |
-| Can anybody read a key again? | Yes, in a log (F1), and replaced keys stayed readable for the console's identity (F2). No path found in the console, an error, a trace or the plan of Terraform | Closed in the design (plan, steps 6 and 7) |
+| Can anybody read a key again? | Yes, in a log (F1), and replaced keys stayed readable for the console's identity (F2). No path found in the console, an error, a trace or the plan of Terraform | Closed in the design (plan, steps 6 and 7) while the setting is on. If it is turned off later, a server could still bring a key it already has into the log (N7) |
 | Can a key reach another address? | No path found, also not after a redirect or a changed address | Unchanged |
 | Can a tester, a caller, the text of an agent or an answer of a server cause it? | An answer of a server can (F1, F4). No other path found | Closed in the design. A server that returns its key in another spelling stays a limit (plan, *What this doesn't do*) |
 | Who can read the new Key Vault? | More people than the plan said (F6) | The plan names all that the review named, and each read is logged. Nobody checked real role assignments |
@@ -70,11 +72,14 @@ looked at that last correction. Nothing is built yet, so the tests named here pr
 | F11 | Low | Names of editors in tags are probably visible to everybody with the Azure role *Reader* (known, not tested) | They are in the value of the secret, which has no tags (T005) |
 | N1 | Medium | The search misses a key of digits that comes back as a number, and one that appears only when control characters become blanks | Numbers and the finished text are searched too (T006) |
 | N2 | Medium | The plan offered to leave out the changed details in the audit, which would reopen F3 | No longer offered |
-| N3 | Low | With the setting, servers without a sign-in depend on the vault, but *Impact* and FR-018 say that nothing changes for them | *Impact* corrected; the maintainer decides about the exception |
+| N3 | Low | With the setting, servers without a sign-in depend on the vault, but *Impact*, FR-018 and FR-021 say that nothing changes for them | *Impact* corrected; the maintainer decides about the exception |
 | N4 | Low | The console's many reads hide a read by a person | A query for reads by any other identity (T008) |
 | N5 | Low | A replaced key that a server repeats isn't found | Named as a limit |
+| N6 | Low | The existing request stops after 15 seconds and the page after 20, but a change may take 30. A change that is cut off can leave the old key enabled and the second audit record missing | Own limits, and a started change goes on without the page (plan, *Time*; T005) |
+| N7 | Low | Turning the setting off also ends the limits for the logs, and a server may still have a key | *Recovery* says to make the keys invalid at the customer (T008) |
 
-Apart from F1, all findings come from reading, not from running code.
+Apart from F1, all findings come from reading, not from running code. In the third look the agent only read documents and
+code, and ran no product code and no tests.
 
 ### What the review didn't check
 

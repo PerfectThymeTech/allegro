@@ -43,7 +43,7 @@ of exactly this address.
 | 422 | `mcp_key_missing` | the server needs a key, and there is none here |
 | 422 | `mcp_key_refused` | the server or its sign-in service refuses the key |
 | 422 | `mcp_key_repeated` | the server repeats the key in its answer, so the answer isn't shown |
-| 503 | `mcp_key_store` | the vault or the audit didn't answer; the page reads the list again and shows the real state |
+| 503 | `mcp_key_store` | the vault or the audit didn't answer, or a change took longer than 30 seconds; the page reads the list again and shows the real state |
 
 For an agent, each of these is the answer "not available" that exists today, without a reason.
 

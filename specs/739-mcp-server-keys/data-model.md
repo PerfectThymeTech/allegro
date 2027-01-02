@@ -54,7 +54,7 @@ It is gone after a restart.
 | `serverId` | the identifier of the server; only on these records |
 | `changedFields` | `secret`, `header`, `client_id`, `token_address`, `scope`; on both records of a replacement |
 
-Integrity: A version is refused if `signIn` is on a server without an address, if the kind is unknown, if `keyName` isn't the calculated name, or if it has any other field. A secret isn't used if the address in it isn't the address of the call, if a part is missing, or if it has the wrong form. Entering and replacing checks the form first, then writes the audit record, then the vault. At most one version of a secret is enabled when a change has ended. One server can have two secrets, one of each kind, and they are independent.
+Integrity: A version is refused if `signIn` is on a server without an address, if the kind is unknown, if `keyName` isn't the calculated name, or if it has any other field. A secret isn't used if the address in it isn't the address of the call, if a part is missing, or if it has the wrong form. Entering and replacing checks the form first, then writes the audit record, then the vault. At most one version of a secret is enabled when a change has ended. If a change is cut off after its 30 seconds, an older one can stay enabled until the next change; calls always use the newest. One server can have two secrets, one of each kind, and they are independent.
 
 Transition: A key is **missing**, then **entered**, then any number of times **replaced**, then **deleted**, which is the same as missing for every call. Entering again after that makes a new version of the same secret. A server gets a sign-in, loses it or changes its kind only by publishing. Existing versions aren't rewritten and keep their hash.
 
