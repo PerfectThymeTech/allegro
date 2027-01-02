@@ -70,6 +70,14 @@ its own, so with a store that hangs, the calls of its copy could wait longer tha
 Depends on: none. Covers: [F2, HIGH](https://github.com/PerfectThymeTech/allegro/blob/fb7f7394f3b30f68de12afc2b917de0efa406b7c/specs/762-slow-database-calls/plan.md#risks).
 Scope, premises and consequences: How long the sweep may keep the turn of its copy. Each release in the sweep has a limit of its own today. Calls of the same copy wait 10 seconds at most for the sweep.
 
+## Pass 3
+
+A fresh pass over the whole spec, plan and tasks with both corrections found nothing.
+
+```json
+{"revision": "commit:2c486586d6198b7eea7f7115de194ae811323840", "pass": 3, "finding_ids": []}
+```
+
 ## Settled
 
 - Q1 to Q3: A, answered by @marvinbuss in
