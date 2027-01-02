@@ -1,7 +1,7 @@
-# Specification Quality Checklist: The voice service no longer asks for "let me check"
+# Specification Quality Checklist: The voice no longer announces a check before its answers
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
-**Created**: 2027-01-01
+**Created**: 2027-01-02
 **Feature**: [spec.md](../spec.md)
 
 ## Content Quality
@@ -31,4 +31,5 @@
 
 ## Notes
 
-- Rounds 1 and 2 are answered, and no marker is left.
+- The scope was decided on 2 January, and no marker is left. The name of the dropped setting appears
+  only where it bounds the scope.

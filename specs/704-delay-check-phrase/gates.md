@@ -2,20 +2,20 @@
 feature: 704-delay-check-phrase
 issue: 704
 awaiting: agent
-clarify: passed
+clarify: pending
 clarify_rounds: 2
-plan: done
-tasks: done
-analyze: passed
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 2
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: done
-converge: converged
+approval: pending
+approved_by:
+implement: pending
+converge: pending
 converge_passes: 1
 converge_gap_passes: 0
-updated: 2027-01-01
+updated: 2027-01-02
 ---
 
 # Gate ledger: 704-delay-check-phrase
@@ -78,3 +78,6 @@ as a person's answer or approval.
 - 2027-01-01 — implementation complete: all four tasks are ticked
 - 2027-01-01 — final-reassessment {"type":"full","changes":"Pass 1 compared the whole diff to the base with every requirement, scenario, success criterion, plan statement, task, principle and test, and found no gap. Spec, plan and the wording of the tasks are unchanged since the approval. Run on this code: 386 voice tests, which include the reproducer, all five answers of the service, the second attempt, the log entry and the quiet note with the switch on and off; the repository check with 1712 passed and 12 skipped; and the docs check. Project checks is pending and no job of it has failed on this code. Nothing was tried on Azure. SC-004 and SC-005 are measured after the deployment to int, as the spec says","request":{"selection":{"snapshot":{"feature":"704-delay-check-phrase","approval":"commit:308ebbd59e8be8968d77a5194679d4ba66ff7aac","head":"commit:a6211ecf31908102bf89da11e5ea30f2b305f320","tree":"commit:27e4a74b4eb08920c959a1980ba8b2f7779e0554","base":"commit:b02a2d0bd1b2913f136bc907f47f9c5b8db7597b","inputs":{"spec":"sha256:85c1585135fa175e2f5ad6743ce22322a5bf2582bc8b49b8425f604f9ba841de","plan":"sha256:9daf1fcbae4801aa4c7fc7448e9a08306093f8b0b62109b839c60f678e015ce6","tasks":"sha256:eb42f5cf28377db3b7bdedcb72b8463454b218fac1e812395a44880c5c06c6c1","constitution":"sha256:491690f56a6658e08c92ac2b1702b9d094d4b358c88e477c4ac7dc51caa3ca9e"}},"sources":{"requirements":["FR-001","FR-002","FR-003","FR-004","FR-005","FR-006","FR-007","FR-008","FR-009","FR-010"],"acceptance":["US1/AC1","US1/AC2","US1/AC3","US1/AC4","US2/AC1","US2/AC2","US2/AC3","US2/AC4","US2/AC5","US2/AC6","US2/AC7","US3/AC1","US3/AC2","US3/AC3"],"success":["SC-001","SC-002","SC-003","SC-004","SC-005"],"plan":["plan:what-is-asked-for","plan:refusal-table","plan:accepted-start","plan:where-recorded","plan:log","plan:unchanged-parts","plan:tests","plan:documents"],"tasks":["T001","T002","T003","T004"],"constitution":["constitution:II","constitution:III","constitution:VI","constitution:VII","constitution:IX","constitution:X","constitution:XI","constitution:XIII","constitution:XIV","constitution:XVI","constitution:XVIII"],"tests":["test:regression","test:five-answers","test:classification","test:log-entry","test:second-attempt","test:quiet-note"]},"checks":["Project checks","reproducer and answer tests","voice start and observability tests","quiet note tests","repository check","docs check"]},"ordinal":1,"open_tasks":[],"gaps":[],"matches":[],"applicable":{"Project checks":{"environment":"merge"}},"results":{"Project checks":{"outcome":"pending"},"reproducer and answer tests":{"outcome":"success"},"voice start and observability tests":{"outcome":"success"},"quiet note tests":{"outcome":"success"},"repository check":{"outcome":"success"},"docs check":{"outcome":"success"}}},"approval":"commit:308ebbd59e8be8968d77a5194679d4ba66ff7aac","snapshot":"snapshot:8fceda9ee2af09b41d0ab610d30667ccbea461931f3d3476752a7f344e429270","pass":1}
 - 2027-01-01 — converged after 1 pass(es); Project checks pending
+- 2027-01-02 — scope changed by marvinbuss on 2 January in https://github.com/PerfectThymeTech/allegro/pull/706#issuecomment-8295504882: a stricter voice text replaces the setting, and issue 704 is rewritten. The earlier approval no longer fits, so clarify and every later gate are open again
+- 2027-01-02 — main is merged without conflicts, and the setting is removed: code, telemetry, tests and documents equal main again. T001 to T004 and the answers to Q1 to Q7 are superseded
+- 2027-01-02 — scope comparison: compared issue 704 as rewritten, the comment of 2 January, the approved first design and the full diff. Nothing of the first design stays except the limit of a third from issue 674. New are the stricter wording, the fixed limit of 2,400 bytes and the replaced text as a fixture

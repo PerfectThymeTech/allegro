@@ -1,22 +1,11 @@
-# Data model: The wait before the automatic acknowledgement
+# Data model: The voice no longer announces a check before its answers
 
-Nothing is stored. No record, format or allowed value changes. The only new state is in memory,
-one object per replica.
+No stored field, format or limit changes, and nothing stored is rewritten.
 
-## AcknowledgementDelay
+| Stored in the version | Text for the voice |
+| --- | --- |
+| Nothing | The new default |
+| An earlier shipped text or an editor's own | That text, as before |
 
-| Field | Start value | Becomes true when |
-| --- | --- | --- |
-| `refused` | false | the service refuses an attempt because of the setting |
-| `accepted` | false | a session that asked for the setting begins, whether the service confirms the time or not |
-
-Neither goes back to false until the replica restarts. `refused` wins over `accepted`.
-
-| State | First attempt | Second attempt |
-| --- | --- | --- |
-| Nothing known yet | with the setting | without it |
-| Accepted | with the setting | with the setting |
-| Refused | without it | without it |
-
-All calls of the replica run on one event loop, and each field is only ever set to true. So calls
-that start at the same time need no lock.
+`SHIPPED_VOICE_HASHES` gets a seventh entry: the SHA-256 of the new text. The list is part of the
+code and isn't stored with a version.

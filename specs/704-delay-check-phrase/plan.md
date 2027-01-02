@@ -1,132 +1,68 @@
-# Implementation Plan: The voice service no longer asks for "let me check"
+# Implementation Plan: The voice no longer announces a check before its answers
 
-**Branch**: `copilot/fix-redundant-check-voice-prompts` | **Date**: 2027-01-01 | **Spec**: [#704](spec.md)
+**Branch**: `copilot/fix-redundant-check-voice-prompts` | **Date**: 2027-01-02 | **Spec**: [#704](spec.md)
 
 ## Summary
 
-A voice start asks the service to wait 0.8 seconds before its automatic acknowledgement. What
-the service answers decides only whether later attempts ask again. A small shared object
-remembers this while the replica runs, and one new log entry shows a refusal or a missing
-confirmation.
+Two lines of the shipped voice text change, in both copies. Everything that the first design
+added for the setting `acknowledgement_delay_ms` is already removed: `code/` and `docs/` equal
+`main`.
 
-Rationale: The setting belongs in the request that starts a voice session, and the second attempt of issue 696 already gives a start that the service refuses another chance. Leaving the setting out there, until the service has accepted it once, also protects calls from a refusal that the runtime doesn't recognize. No other way needs fewer attempts or less new code.
+Rationale: The voice text caused the announcement, and two recorded rounds in int show that a stricter text stops it. It needs no setting, no new code and no change in the connection, and it was tried with real calls before this plan.
 
-Checks: The regression in quickstart.md fails before the fix and passes after it, each of the five answers of the service has a test in which the call begins, the existing tests of voice starts pass, and the repository check, the docs check and Project checks pass.
+Checks: The regression in quickstart.md fails before the change and passes after it. The tests for equal copies, shipped texts, size and voice starts pass, and the repository check, the docs check and Project checks pass.
 
 Evidence: {"track": "standard", "reason": "intentChanged, interface", "required": ["spec", "ledger", "scope", "expected outcome", "requirement link", "acceptance scenarios", "plan", "rationale", "checks", "research", "data model", "quickstart", "contract", "compatibility", "tasks", "reproducer and linked fix", "failed reproduction", "passing regression", "current scope"]}
 
 ## Technical Context
 
-Python 3.15, FastAPI and asyncio in `code/backend`; pytest, ruff and mypy through `ci.py`. No
-new dependency, environment setting, stored field, or message to the browser or console.
+Python 3.15 in `code/backend` (FastAPI) and `code/management` (Reflex), as today. No new
+dependency, setting, message, stored field or service.
 
 ## Design
 
-**What is asked for (FR-001, FR-003, FR-004).** The delegation part of the start becomes
-`{"type": "client", "acknowledgement_delay_ms": 800}`. `AcknowledgementDelay` in `gpt_live.py`
-holds two facts, `refused` and `accepted`. Each attempt decides when it is built:
+1. **The text.** In `VOICE_INSTRUCTIONS`, the two lines of
+   [contracts/voice-text.md](contracts/voice-text.md) replace the present ones at the same place.
+   Both copies stay byte for byte the same. The text grows from 2,186 to exactly 2,400 bytes.
+2. **Earlier texts.** The present text becomes the fixture `2027-01-02.txt`, and the hash of the
+   new text is added at the end of `SHIPPED_VOICE_HASHES`. Without the hash, the runtime would
+   take the new text for an editor's own and leave out the language of the call.
+3. **The limit.** The test that compares with the replaced text becomes a fixed limit of 2,400
+   bytes. No bytes are left, so the next addition must shorten something else.
+4. **The test of the wording** compares both new lines and checks that the old ones are gone.
+5. **The document.** The paragraph *Answers* in `docs/configuration-guide.md` says: one to four
+   words, silence until the result, no announcement. It keeps the note about *Restore default*.
 
-| Attempt | Asks for the setting |
-| --- | --- |
-| First | unless it was refused |
-| Second | only if it was accepted and never refused |
-
-`ConversationRuntime` creates this object once and gives it to each `GptLiveAdapter`, because
-there is one adapter per call. Real and simulated callers share it (FR-010). Without it, an
-adapter makes its own. `GptLiveProtocol` leaves the setting out unless it is asked to send it, so
-the script for the voice samples sends the same request as today.
-
-**When a refusal counts as caused by the setting (FR-003, FR-004).** Only an `error` event in
-answer to an attempt with the setting is examined. The first matching row decides:
-
-| The error | Counts as |
-| --- | --- |
-| `param` or `message` contains `acknowledgement_delay_ms` | the setting |
-| `param` names another part than the session or its delegation | another reason |
-| `code` is on a short fixed list with its own cause: model not deployed or not found, too many requests, quota, refused sign-in, fault of the service | another reason |
-| `type` or `code` says that the request is invalid, or that something in it is unknown, unsupported or unexpected | the setting |
-| anything else | another reason |
-
-Codes are compared without regard to capitals and underscores, because Azure uses both forms.
-An error that names the setting gets a second attempt even with a code for a refused sign-in,
-because the sign-in isn't what was refused.
-
-**A start that the service accepts (FR-006).** The delegation in the answer is compared as today,
-but without `acknowledgement_delay_ms`, whose value may be anything or missing. All other checks
-stay. A valid answer to an attempt with the setting sets `accepted`.
-
-**Where it is recorded (FR-003, FR-007).** `_send` sets `refused` or `accepted` directly after the
-service's answer. So it also counts for a start that gets no second attempt, and for a call that
-starts at the same time and is still in its pause.
-
-**The log (FR-007).** `test.live.acknowledgement_delay` has the fixed code `refused` or
-`unconfirmed`. The [contract](contracts/acknowledgement-delay.md) has its fields and the request.
-The entries `test.live.second_attempt` and `test.live.failure` stay as they are. The runbook also
-covers a refusal that the runtime doesn't recognize: a second attempt for every call, or calls that
-fail until the replica is restarted if the service had accepted the setting before.
-
-**What doesn't change (FR-002, FR-008, FR-009).** The quiet note, the voice text, the remarks, the
-number and timing of attempts, the stored records and the hash of the voice binding.
-
-**Tests.** A new file, `tests/integration/test_acknowledgement_delay.py`, has one table for the
-answers of the service. It reuses the fixtures of issue 696. Two existing tests change, because
-each expects the old request:
-
-- `test_a_call_begins_after_one_refusal_and_ends_as_normal` expects two equal requests. The
-  second one now lacks the setting.
-- `test_gpt_live_connection_confirms_intent_and_exact_started_binding_before_audio` expects a
-  delegation with only a type.
-
-**Limits that stay.** In each of these cases a call can still fail. The [research](research.md)
-says why they are not solved here.
-
-- An answer that is invalid for another reason than the setting's value, for example with an
-  extra field that nobody expects, ends the start as today.
-- If the service never answers, the start ends after ten seconds, as today.
-- The exceptions in FR-005.
+The old words appear nowhere else. All tests were searched, also `tests/load` and
+`tests/contract/test_gpt_live.py`; they use the constant, not the words.
 
 ## Constitution Check
 
 Checked before and after the design; no violations.
 
-- **II**: address, identity, encryption and the check of the voice, instructions and model stay
-  the same. The service's text is read in memory to recognize a refusal and is never logged.
-- **III**: the page about the voice session, the configuration guide and the monitoring runbook
-  change with the code. No boundary or flow changes, so there is no diagram.
-- **VI**: no more attempts than today. If the service refuses the setting, the first call after a
-  restart begins about a second later.
-- **VII**: the entry follows the shared log format, and a test checks that no text of the
-  service gets in.
-- **IX**: the regression is committed and seen to fail before the fix.
-- **X**: standard track. The change is small and reversible, with no change of trust,
-  permissions or sensitive data.
-- **XI, XIII, XIV**: approval comes before any test or code in this branch. Separate agents
-  review the change, and a person merges it.
-- **XVI**: no switch and no environment setting, because the existing switch is enough to compare.
-- **XVIII**: no prompt, instruction, tool or routing changes, but callers hear the voice speak at
-  other times. So the recorded run with the usual 20 callers in `int` (SC-004 and SC-005) is
-  due before a release beyond `int`. Nothing is due before the merge.
+- **II, IV, VI, VII**: no new data, permission, service, wait or log entry.
+- **III**: the document changes in the same commit.
+- **IX**: the work begins with a test that is seen to fail.
+- **X**: Standard track, because the intent of issue 674 changes.
+- **XI, XIII, XIV**: a person approves before the text changes; others review and merge.
+- **XVI**: no new function or constant.
+- **XVIII**: the recorded rounds in issue 704 are the evaluation of this text (20 of 20 callers
+  reached their goal). SC-003 repeats it after the deployment, before a release beyond `int`.
 - The other principles aren't affected.
 
 ## Project Structure
 
 ```text
-code/backend/src/caller_runtime/
-├── adapters/gpt_live.py     # the setting, what a refusal means, what each attempt asks for
-├── composition.py           # creates the shared object once
-└── observability.py         # the new log entry
-code/backend/tests/
-├── integration/test_acknowledgement_delay.py   # new
-├── integration/test_live_second_attempt.py     # one expectation changes
-├── unit/test_admission.py                      # one expectation changes
-└── unit/test_observability.py                  # the new log entry
-docs/
-├── conversation-endpoints.md     # what the quiet note cancels, and the setting
-├── configuration-guide.md        # what the switch off means now
-└── runbooks/monitoring.md        # explains the entry
+code/backend/src/caller_runtime/services/modality_defaults.py     # text and hash
+code/management/management_app/services/default_prompts.py        # the same text
+code/management/tests/unit/test_default_voice_rules.py            # regression
+code/backend/tests/contract/test_modality_defaults.py             # limit
+code/backend/tests/fixtures/shipped_voice_texts/2027-01-02.txt    # replaced text
+docs/configuration-guide.md                                       # paragraph Answers
 ```
 
 ## Rollback
 
-Revert the change or deploy the version before it. Nothing is stored, so nothing needs to be
-restored.
+Revert the two lines in both copies, but keep the new text recognized as shipped: a version that
+stored it keeps it until *Restore default* and publishing, and without its hash it would count as
+an editor's own text.
