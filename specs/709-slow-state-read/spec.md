@@ -64,6 +64,9 @@ All three answers: @marvinbuss in [this comment](https://github.com/PerfectThyme
   the sign-in service as the cause (Q2, FR-001, FR-003, FR-007).
 - Q: Should the 5 seconds count from the first check that gets no answer? → A: Yes, from the
   start of the first check that is slow or fails (Q3, FR-002).
+- Q: Which cause does the log name when the connection to the store breaks or its answer can't
+  be read? → A: Refused by the store, because every failed read that wasn't slow counts as
+  refused (agent decision Q4).
 
 ## Words used here
 
@@ -72,6 +75,8 @@ All three answers: @marvinbuss in [this comment](https://github.com/PerfectThyme
   workload, that is, of the management app that opened the connection.
 - **Disturbance**: the time from the start of the first check that is slow or fails until the
   next one that succeeds.
+- **Slow** or **refused by the store**: a read was slow if no answer came within its limit. Every
+  other failed read counts as refused: an error, a broken connection or an unreadable answer.
 - **Confirmed refusal**: the check got an answer, and it says that the call must end.
 
 ## User Scenarios & Testing
