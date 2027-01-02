@@ -40,6 +40,7 @@ CATALOG = "reviewedCapabilityCatalog"
 FAILED = "The console can't do this right now. Try again."
 # One sentence for everything that can go wrong during a try.
 NO_RESULT = "The tool gave no result. Check what you entered, or try again in a moment."
+NO_OBJECT = "The inputs aren't a JSON object. Correct them, then try again."
 MARKS = {"reads": "Only reads", "changes": "Changes data", "unknown": "Not stated"}
 REASONS = {
     "changes_data": "Can't be chosen. The server says that this tool changes or deletes data.",
@@ -47,7 +48,7 @@ REASONS = {
     "invalid_inputs": "Can't be chosen. Its names or inputs are invalid or too complex.",
 }
 KINDS = {"string": "text", "integer": "whole number", "boolean": "true or false"}
-# The one field for inputs that aren't a plain list of names.
+# The one field for inputs that can be more than a plain list of names.
 WHOLE = "whole"
 
 
@@ -63,7 +64,7 @@ def _text(offer: Document) -> str:
 
 def _inputs(schema: Document) -> list[dict[str, str]]:
     properties, required = schema.get("properties"), schema.get("required")
-    if not isinstance(properties, dict) and schema.keys() & {"$ref", "allOf", "anyOf", "oneOf"}:
+    if schema.keys() & {"$ref", "allOf", "anyOf", "oneOf"}:
         # A plain copy, because the state's proxies can't be written as JSON.
         text = json.dumps(copy.deepcopy(schema), ensure_ascii=False)
         names = {"name": "All inputs", "kind": "JSON object, required", "description": shown(text)}
@@ -86,15 +87,16 @@ def _inputs(schema: Document) -> list[dict[str, str]]:
     return found
 
 
-def _entered(schema: Document, form: dict[str, Any]) -> Document:
+def _entered(schema: Document, form: dict[str, Any]) -> Document | None:
     """Text stays text; other kinds are read as JSON, and the server's schema decides the rest."""
     inputs: Document = {}
     for field in _inputs(schema):
         value = str(form.get(field["field"], ""))
         if field["field"] == WHOLE:
             with suppress(ValueError):
-                inputs = json.loads(value)
-            return inputs if isinstance(inputs, dict) else {}
+                whole = json.loads(value)
+                return whole if isinstance(whole, dict) else None
+            return None
         if not value:
             continue
         inputs[field["name"]] = value
@@ -308,11 +310,15 @@ class McpServersState(Editor):
             tool = next((tool for tool in self._offers if tool["name"] == self.open_offer), None)
             if self.trying or tool is None:
                 return None
+            inputs = _entered(tool["inputSchema"], form)
+            if inputs is None:
+                self.tried = {"problem": NO_OBJECT}
+                return None
             self.trying, self.tried, number = True, {}, self._server_request
             body = {
                 "address": self.server_address,
                 "tool": tool["name"],
-                "inputs": _entered(tool["inputSchema"], form),
+                "inputs": inputs,
                 "confirmed": "confirmed" in form,
             }
         answer, problem = await self._ask("try", body)

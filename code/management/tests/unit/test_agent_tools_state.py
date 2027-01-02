@@ -99,6 +99,34 @@ def test_the_list_of_servers_shows_only_the_latest_check(monkeypatch, capability
     assert state.server_rows[0]["tools"] == "Allowed tools: 1"
 
 
+def test_inputs_that_are_no_json_object_are_never_sent():
+    from management_app.state.mcp_servers import NO_OBJECT, WHOLE, McpServersState
+
+    tool = {"name": "search", "inputSchema": {"$ref": "#/$defs/all", "$defs": {"all": {}}}}
+    reader = Reader(
+        _offers=[tool],
+        open_offer="search",
+        trying=False,
+        tried={},
+        _server_request=1,
+        server_address="https://docs.example.invalid/mcp",
+        asked=[],
+    )
+
+    async def ask(_path, body):
+        reader.asked.append(body["inputs"])
+        return {"result": "Found", "durationMs": 100}, ""
+
+    reader._ask = ask
+    attempt = McpServersState.try_tool.fn
+    assert asyncio.run(attempt(reader, {WHOLE: '{"query": "x",}'})) is None
+    assert reader.asked == [] and not reader.trying
+    assert reader.tried == {"problem": NO_OBJECT}
+    # An empty object is what the editor entered, and the focus goes to its result.
+    assert asyncio.run(attempt(reader, {WHOLE: "{}"})) is not None
+    assert reader.asked == [{}] and reader.tried["result"] == "Found"
+
+
 def test_what_an_editor_connects_to_during_a_check_is_newer():
     from management_app.models.capabilities import server_identifier
     from management_app.state.mcp_servers import McpServersState

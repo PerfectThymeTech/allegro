@@ -563,11 +563,17 @@ def test_inputs_that_are_no_plain_list_of_names_can_be_entered_as_json():
     assert field["needed"] == "yes" and "query" in field["description"]
     entered = _entered(schema, {field["field"]: '{"query": "storage"}'})
     assert entered == {"query": "storage"} and fits(schema, entered)
-    for text in ("", "storage", "[1]"):
-        assert _entered(schema, {field["field"]: text}) == {}
+    for text in ("", "storage", "[1]", '{"query": "storage",}'):
+        assert _entered(schema, {field["field"]: text}) is None
+    assert _entered(schema, {field["field"]: "{}"}) == {}
+    # Also if only a part of the inputs stands in the plain list.
+    mixed = schema | {"properties": {"limit": {"type": "integer"}}}
+    (field,) = _inputs(mixed)
+    entered = _entered(mixed, {field["field"]: '{"query": "storage", "limit": 1}'})
+    assert entered == {"query": "storage", "limit": 1} and fits(mixed, entered)
     # A plain list keeps one field for each name, and a tool without inputs has none.
-    assert [field["name"] for field in _inputs(query | {"anyOf": [query]})] == ["query"]
-    assert _inputs({"type": "object"}) == []
+    assert [field["name"] for field in _inputs(query)] == ["query"]
+    assert _inputs({"type": "object"}) == [] and _entered({"type": "object"}, {}) == {}
 
 
 def test_the_list_of_changes_shows_characters_that_nobody_can_see(capability_graph):
