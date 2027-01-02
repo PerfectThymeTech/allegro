@@ -78,7 +78,7 @@ log end with `_pretended`. A permit for a caller from outside can't have it.
 **Settings (FR-016).** `CALLER_LIVE_OTHER_DEPLOYMENT` and `CALLER_LIVE_OTHER_MODEL` name the other
 voice model. Terraform fills them from the two voice models that an environment already describes.
 
-Flow: In Test Lab, a tester picks the version, the voice and the pretended failure, then starts. A line in the running test names the failure, and the end shows "The conversation ended because no model was available." On Overview, the notice opens the Status page.
+Flow: In Test Lab, a tester picks the version, the voice and the pretended failure, then starts. A line in the running test names the failure, and the end shows "The conversation ended because no model was available." On Overview, the button of the notice leads to the card "Service health" on the same page, because everyone who sees the notice can open it.
 
 Layout: The list "Pretend a failure" stands after the voice and looks like the lists next to it. The notice is the first entry of the existing card for things that need attention. Both wrap at 320 px like their neighbors.
 

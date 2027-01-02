@@ -12,6 +12,8 @@ misses. Nothing of it is in the branch.
   of a call after two requests.
 - **Backend unit tests**: 1,914 of 1,915 pass. The other one expects that a failed request stays
   open, which this feature changes.
+- **A mistake in the trial**: the button of the notice led to a page that doesn't exist. The plan now names
+  the card "Service health" on Overview.
 - **Not shown**: the integration, contract and management tests didn't run to their end. There are
   failures among them, and not all are examined. Terraform wasn't formatted or validated, no browser
   test ran, and nothing was tried in `int`.

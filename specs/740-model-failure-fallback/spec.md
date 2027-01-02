@@ -47,6 +47,10 @@ Acceptance scenarios: User Story 1 covers the voice model, User Story 2 the text
 - Feature 696: no third attempt and no other voice model. Its rule that a call which has begun
   isn't started again stays until PerfectThymeTech/allegro#758.
 - Feature 605: if a request to the fast model fails, the main model doesn't step in. Now it does.
+- A call without a working voice or text model ends with an error, and so does one whose voice
+  connection breaks. Now it ends in an orderly way with the reason "service not available".
+- A failed request of a conversation stays open, so that the next one isn't sent to a model. Now it is
+  closed at once.
 
 **Differences from the issue**, decided in the clarifications:
 
@@ -78,6 +82,7 @@ Acceptance scenarios: User Story 1 covers the voice model, User Story 2 the text
 - Q: Is a broken model left out completely? → A: No, it only loses the first place. It is still tried last, so a conversation never ends while one model might work (agent decision Q17)
 - Q: Does a running conversation change its first text model? → A: A call keeps the one it started with, and its start already picks the one that passed the check. In a text conversation each message picks anew, because each is a start of its own (agent decision Q18)
 - Q: Does a call that ends because of the text models get a spoken goodbye? → A: No. Nothing could write it, and the platform speaks to the caller (agent decision Q19)
+- Q: Which existing tests may change? → A: Also those that expect an error at an end without a model, or a failed request that stays open. Both rules follow from FR-007, FR-010 and FR-011 and are now listed under *Earlier rules that this feature changes* (agent decision Q21)
 
 ## User Scenarios & Testing
 
