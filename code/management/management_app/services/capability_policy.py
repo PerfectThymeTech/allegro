@@ -10,10 +10,10 @@ errors.
 import ipaddress
 import json
 import math
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
-from urllib.parse import urlsplit
 
 from jsonschema import Draft202012Validator
 
@@ -28,35 +28,48 @@ class CapabilityInputRejected(PermissionError):
     """Input violates an approved schema; values must not be reflected in errors."""
 
 
-def public_destination(value: str) -> str:
+# Python counts these as global, but they're inner Azure, relay or special-purpose addresses.
+SPECIAL_NETWORKS = tuple(
+    ipaddress.IPv4Network(network)
+    for network in (
+        "168.63.129.16/32",
+        "192.0.0.0/24",
+        "192.31.196.0/24",
+        "192.52.193.0/24",
+        "192.88.99.0/24",
+        "192.175.48.0/24",
+    )
+)
+# One spelling for each host: small ASCII labels, and a last label that can't be a number.
+HOST = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]")
+
+
+def public_address(value: str) -> bool:
+    """Say whether a looked-up address is public IPv4; every IPv6 form is refused."""
     try:
-        parts = urlsplit(value)
-        host = parts.hostname
-        if (
-            parts.scheme != "https"
-            or not host
-            or parts.username is not None
-            or parts.password is not None
-            or parts.fragment
-            or parts.query
-            or parts.port not in {None, 443}
-            or "\\" in value
-            or any(ord(character) < 33 for character in value)
-        ):
-            raise ValueError("unsafe_destination")
-        try:
-            address = ipaddress.ip_address(host)
-        except ValueError:
-            normalized = host.lower().rstrip(".")
-            if "." not in normalized or normalized.endswith((".localhost", ".local", ".internal")):
-                raise ValueError("unsafe_destination") from None
-            host.encode("idna")
-        else:
-            if not address.is_global:
-                raise ValueError("unsafe_destination")
-        return value
-    except TypeError, ValueError, UnicodeError:
-        raise ValueError("invalid_capability_destination") from None
+        address = ipaddress.IPv4Address(value)
+    except ValueError:
+        return False
+    return (
+        address.is_global
+        and not address.is_multicast
+        and not any(address in network for network in SPECIAL_NETWORKS)
+    )
+
+
+def public_destination(value: str) -> str:
+    """Return the address unchanged if it is the one spelling of a public HTTPS address."""
+    host, _, path = value.removeprefix("https://").partition("/")
+    if (
+        not value.startswith("https://")
+        or len(host) > 253
+        or not HOST.fullmatch(host)
+        or host.endswith((".localhost", ".local", ".internal"))
+        or any(character in "?#\\" or not "!" <= character <= "~" for character in path)
+        or any(part.lower().replace("%2e", ".") in {".", ".."} for part in path.split("/"))
+    ):
+        raise ValueError("invalid_capability_destination")
+    return value
 
 
 @dataclass(frozen=True, slots=True)

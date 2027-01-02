@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -62,3 +62,5 @@ as a person's answer or approval.
 - 2027-01-02 — analyze passed after 2 passes; waiting for approval
 - 2027-01-02 — approval question Q10 posted with the result of the independent review; the answered clarify list stays in the history of this branch
 - 2027-01-02 — approved for implementation by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/725#issuecomment-8303137617, with Q5 to Q9 and no mockup; 930 lines are fine and the comparison side by side stays; stop and ask above about 1,050 new lines; T011 checks the last nine corrections in the built code with an agent that did not write it
+- 2027-01-02 — scope comparison before T001: issue 723, its comment, the approved design and the full diff are unchanged; only this feature directory differs from main
+- 2027-01-02 — T001 done: 72 of 98 new tests and the new Terraform case failed before the change for the named reason; now 194 console tests, 248 Terraform tests and the quick check pass, and the new tests passed 10 times in a row; 58 new lines more than removed

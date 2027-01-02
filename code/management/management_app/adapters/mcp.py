@@ -4,7 +4,8 @@ The tool list is paged (at most 4 pages of 256) and the reviewed action must mat
 advertised tool; an unlisted, duplicated or paginated-away action fails with
 `reviewed_mcp_action_unavailable`. What a server advertises never grants authority: the call runs
 only after the capability policy authorized it. Server log output is discarded and results are
-decoded under the same size and shape limits as plain public reads.
+decoded under the same size and shape limits as plain public reads. A refused request, also one in
+the background, fails the call when the client closes.
 """
 
 import asyncio
@@ -21,6 +22,8 @@ from management_app.services.configuration_validation import encoded
 
 
 class McpTransport(PublicReadTransport):
+    body_limit = 512 * 1024
+
     async def execute(
         self, selected: AuthorizedCapability, *, request_id: str, deadline: float
     ) -> dict[str, Any]:
@@ -41,11 +44,9 @@ class McpTransport(PublicReadTransport):
                         reader,
                         writer,
                     ):
-                        remaining = deadline - asyncio.get_running_loop().time()
                         async with ClientSession(
                             reader,
                             writer,
-                            read_timeout_seconds=max(0.001, remaining),
                             logging_callback=discard_server_log,
                         ) as session:
                             await session.initialize()
@@ -85,4 +86,7 @@ class McpTransport(PublicReadTransport):
         except TimeoutError:
             raise
         except Exception:
+            # The library can report our deadline as an error of its own.
+            if asyncio.get_running_loop().time() >= deadline:
+                raise TimeoutError("capability_deadline_exceeded") from None
             raise RuntimeError("capability_transport_unavailable") from None
