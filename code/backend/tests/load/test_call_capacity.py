@@ -413,6 +413,33 @@ def test_a_refused_call_and_one_that_ends_too_early_are_named():
     }
 
 
+def test_sound_that_still_waits_at_the_end_counts_with_its_delay_so_far(monkeypatch):
+    made = []
+
+    class Models(peers.Models):
+        def __init__(self, *arguments):
+            super().__init__(*arguments)
+            made.append(self)
+
+    monkeypatch.setattr(peers, "Models", Models)
+
+    async def behave(_number, socket):
+        holding = asyncio.create_task(hold(socket))
+        (models,) = made
+        while models.window.start == float("inf"):
+            await asyncio.sleep(0.01)
+        # The voice spoke once, and nothing of either side ever arrived.
+        call = peers.Call(models, None, 0)
+        call.sent.append(models.window.start)
+        models.open.add(call)
+        await holding
+
+    step = measured(behave, 1)
+    assert step["lost"] == {} and step["broken"] == ["sound in", "sound out", "added time"]
+    assert step["sound_out_ms"][0] >= 500
+    assert step["sound_in_ms"][0] >= 200 and step["sound_in_ms"][2] >= 450
+
+
 def test_a_runtime_that_stops_answering_ends_the_step_after_its_limits(monkeypatch):
     monkeypatch.setattr(capacity, "START_SECONDS", 1)
     monkeypatch.setattr(capacity, "STOP_SECONDS", 0.5)
