@@ -56,7 +56,8 @@ call-handling feature, so the environment states no capacity target (Constitutio
 
 A voice session is one WebSocket owned by one backend instance. Admission is checked before the
 upgrade completes; every later step (audio, delegation, context) passes an admission gate that
-refuses a fenced, expired or stale-generation session before any dispatch. Frames, queues and
+refuses a fenced, expired or stale-generation session before any dispatch. A slow or failed check is
+repeated for up to 5 seconds before it ends the call; a confirmed refusal ends it at once. Frames, queues and
 credits are bounded in both directions. Timeouts end the session instead of waiting. Closing is
 ordered: output is fenced first, the Live session closes and returns its closure receipt, owned
 work is disposed, and only then does independent verification release the slot.
@@ -106,7 +107,9 @@ Since feature 008 a failed test frees its slot within 30 s of the failure, witho
 | GPT-Live connection lost or failing | ≤ 15 s (ping) or at once (read error) | close (1) | ≤ 25 s |
 | End not confirmed by GPT-Live | 5 s after `session.close` | close (1) | ≤ 10 s |
 | Model call fails | at once | close (1) | ≤ 10 s |
-| State storage briefly unavailable | at once | close (1); if the fence or release write fails, the sweep (2) once the store is back | ≤ 25 s after the store is back |
+| State storage or the sign-in service gives no answer for less than 5 s | not a failure: the call goes on (`test.check` `recovered`) | — | — |
+| No check succeeds for 5 s: state storage or the sign-in service | 5 to 6 s after the first bad check | close (1); if the fence or release write fails, the sweep (2) once the store is back | ≤ 25 s after the store is back |
+| A write to the state storage that the call needs fails | at once, or when the time limit of the write is over | close (1); if the fence or release write fails, the sweep (2) once the store is back | ≤ 25 s after the store is back |
 | Browser connection lost | at once (close) or ≤ 10 s (silence) | close (1) | ≤ 20 s |
 | Restart or deployment | SIGTERM | shutdown close (1); otherwise heartbeat (3) | ≤ 10 s; ≤ 25 s after the last heartbeat |
 | Failure during cleanup | at once | sweep (2) | ≤ 25 s |
@@ -143,7 +146,8 @@ heartbeat is older than 20 s has its `active` slots fenced and released by the s
 |-----------|----------|-----------------|
 | Instance restarts mid-session | The session and its volatile context are gone. The new replica's sweep fences and releases the old replica's slots 20 s after its last heartbeat (`test.slot` `by` `sweep_owner`, `failure` `restart`) | None. Never delete the item, force-clear a slot or replay work. |
 | A slot is still held after a failed test (`manager_busy`, shown as "Another test is active or an earlier test is still being cleaned up", more than 30 s after the failure) | Should not happen since feature 008: the close or the sweep releases every failed test's slot within 30 s. The [slow slot release](monitoring.md#slow-slot-release) alert or a `test.admission.failure` with `error_code` `manager_busy` shows it | Treat it as a defect and report it with the `test.slot`, `test.cleanup` and `test.live.failure` events of the session. With the owner's approval, run `python -m caller_runtime.recovery` inside the runtime container to preview, then `--apply`. It applies the sweep rules (fenced 20 s ago, owner not seen for 20 s) plus the old rule (fenced and expired at least 5 minutes ago), settles open model or Live attempts with a `released-unconfirmed-` reference and releases with `released_unconfirmed` evidence. It never deletes the authority item, never touches a slot whose owner is alive and that is not fenced, and running it twice changes nothing. |
-| Authority store unavailable or conflicting | Starts fail with `authority_unavailable` or `authority_conflict`; nothing is assumed released | Restore the store; do not bypass admission |
+| Authority store unavailable or conflicting | Starts fail with `authority_unavailable` or `authority_conflict`. Running calls go on for up to 5 seconds without a successful check and then end with `authority_unavailable`; nothing is assumed released | Find the cause in [`test.check`](monitoring.md#repeated-checks) and restore the store; do not bypass admission |
+| Sign-in service gives no answer | Running voice calls and simulated callers go on for up to 5 seconds without a successful check and then end with `authority_unavailable` | `test.check` says `sign_in_unavailable`: check the sign-in service and the network path to it |
 | History store unavailable | `/readyz` returns 503 `history_store_unavailable`; text requests fail with `history_unavailable` and answer nothing without context | Restore the store; voice is unaffected |
 | Model, Live or management gateway unavailable | The turn or session fails with a fixed public code and cleanup runs | Check the dependency and identity; do not retry an uncertain business action |
 | Configuration refresh fails | Existing sessions keep their pinned revision; new starts revalidate the current publication inside the admission deadline | See [configuration updates](configuration-updates.md) |

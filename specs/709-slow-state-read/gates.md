@@ -11,11 +11,12 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2027-01-02
+phase: converge
 ---
 
 # Gate ledger: 709-slow-state-read
@@ -97,3 +98,7 @@ as a person's answer or approval.
 - 2027-01-02 — resumed: T003. Scope comparison: the text of the issue, the approved spec, plan and contracts and the whole diff against main are unchanged in scope since the approval, so no gate reopens. main has nothing that this branch needs.
 - 2027-01-02 — T003: the limits are proven by 45 new unit cases and 8 call cases, without a change of the product code. The call cases passed 20 whole runs and the case of a released slot 100 more, all with 20 runs at the same time. Failures on the way came from the test helper, which changed an outdated copy of the stored document under load. Of eight faults put into a copy of the code on purpose the unit cases found seven. The whole file for admission and the quick check passed.
 - 2027-01-02 — T003: the eighth fault was the rule that lets work keep its own reason when it ends the call itself. Neither the older tests nor a new case with a failure of the model noticed it, so this rule isn't proven by a test. The new case itself shows the same error with and without a disturbance.
+- 2027-01-02 — T004 done: the log entry test.check names the cause of each disturbance and how it ended. The 18 call cases for it passed in 10 parallel runs, all 28 cases of the limits file, 189 of test_admission.py and 36 of test_observability.py passed, and so did the quick check. The alert for dependency failures does not count the new entry. The command for the documents follows with T005. The search for stand-ins found one load test, test_staggered_two_replica_pressure with overload, whose stand-in of a call does not know the new check yet; it is repaired next.
+- 2027-01-02 — regression {"requirement":"specs/002-multimodal-agent-management/contracts/conversation.md#service-boundary-and-admission","test":"code/backend/tests/integration/test_slow_state_read.py::test_one_bad_check_leaves_the_whole_answer","revision":"snapshot:6243f7ed1243583ab2c9c9e39408f74bf3346f33f32a773fe73a996212a06b88","expected":"A slow or failed read of the stored state doesn't end a running call. The call ends only when no check has succeeded for 5 seconds, or at once after a confirmed refusal, and the log names the cause.","actual":"A slow or failed read of the stored state doesn't end a running call. The call ends only when no check has succeeded for 5 seconds, or at once after a confirmed refusal, and the log names the cause.","result":"pass"}
+- 2027-01-02 — T005 done: the architecture, the scaling runbook and the conversation endpoints describe the new rule, and the command for the documents passed. docs/security.md does not mention the check or its end, so it stays as it is. The load test test_staggered_two_replica_pressure failed since T002 because its stand-in of a text call lacked the new call; it has it now, its assertions are unchanged, and both overload cases pass. The tick and the ledger line of T004 are in this commit, because the push of T004 ran before they were written.
+- 2027-01-02 — paused before converge pass 1: session time budget. Converge needs the full run of Project checks on this commit.

@@ -36,13 +36,13 @@ ledger, not here. "Quick check" means
 
 **Independent test**: The tests of T004.
 
-- [ ] T004 [US3] Write `test.check` (FR-007, FR-008, FR-009) from `code/backend/src/caller_runtime/services/admission.py`, `code/backend/src/caller_runtime/composition.py` and `code/backend/src/caller_runtime/observability.py` as in contracts/check-event.md, and explain it in `docs/runbooks/monitoring.md`
+- [X] T004 [US3] Write `test.check` (FR-007, FR-008, FR-009) from `code/backend/src/caller_runtime/services/admission.py`, `code/backend/src/caller_runtime/composition.py` and `code/backend/src/caller_runtime/observability.py` as in contracts/check-event.md, and explain it in `docs/runbooks/monitoring.md`
   Write the tests first, in `code/backend/tests/integration/test_slow_state_read.py` and `code/backend/tests/unit/test_observability.py`: each call of T001, T002 and T003 with a bad check that used up its limit or failed has exactly one line with the right outcome, reason, cause and duration, and the correlation ID of its other entries; the cause is the last one if they alternate; no answer from the sign-in service has its own cause; a call that is stopped during a disturbance has one line `stopped`, also with its own ID and also if it stops before the repeat has taken its first step; two calls that share one failed read have one line each, with their own ID and trace; no line for a start or a check within its limit; no text of the store in any entry; and an unknown cause is refused.
   Check: both test files and the quick check pass, and `uv run --project code/tools --locked python code/tools/scripts/verify_docs.py` passes; it needs Chromium from `ci.py frontend`, otherwise Project checks runs it.
 
 ## Phase 4: The maintained documents
 
-- [ ] T005 Describe the new rule (FR-010) in `docs/architecture.md`, `docs/runbooks/scaling.md` and, where they mention the check or its end, `docs/conversation-endpoints.md` and `docs/security.md`
+- [X] T005 Describe the new rule (FR-010) in `docs/architecture.md`, `docs/runbooks/scaling.md` and, where they mention the check or its end, `docs/conversation-endpoints.md` and `docs/security.md`
   State the 5 seconds, that a confirmed refusal ends the call at once, and that the sign-in service counts too. In the runbook for scaling, correct the row about a store that is briefly unavailable and the row about a store that isn't available, and link `test.check` in `docs/runbooks/monitoring.md`. Don't edit the directories of other features.
   Check: no page in `docs/` says that one check without an answer ends a running call or that its end comes within one second, and the command for the documents of T004 passes.
 
