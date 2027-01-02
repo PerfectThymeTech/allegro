@@ -224,9 +224,9 @@ class McpServersState(Editor):
             async with self:
                 if number != self._checks:
                     return
-                self._now[server_identifier(address)] = answer.get(
-                    "tools", agent_tools.OFF if blocked else "Not reachable"
-                )
+                found = answer.get("tools", agent_tools.OFF if blocked else "Not reachable")
+                # What an editor has connected to meanwhile is newer.
+                self._now.setdefault(server_identifier(address), found)
 
     @rx.event
     def change_address(self) -> None:

@@ -82,6 +82,11 @@ BROKEN = {
     "the same tool twice": lambda g: _connection(g)["reviewedCapabilityCatalog"].append(
         copy.deepcopy(_action(g))
     ),
+    "no tool": lambda g: (
+        _connection(g).update(reviewedCapabilityCatalog=[]),
+        g.update(tools=[]),
+        g["agents"][3].update(capabilityAssignments=[]),
+    ),
 }
 
 
@@ -107,6 +112,16 @@ def test_an_address_that_is_not_public_is_refused_in_a_draft(
     from management_app.services.issue_wording import SENTENCES
 
     assert "public" in SENTENCES["public_address"]
+
+
+def test_a_tool_of_the_program_list_cannot_say_that_an_editor_allowed_it(
+    validator, capability_graph, console_graph
+):
+    """The runtime would take it for a tool from the console."""
+    assert issues(validator, capability_graph) == []
+    _action(capability_graph)["allowed"] = copy.deepcopy(_action(console_graph)["allowed"])
+    found = issues(validator, capability_graph)
+    assert "capability_review" in {item["rule_id"] for item in found}
 
 
 def test_one_server_has_at_most_128_tools(validator, configuration_graph):

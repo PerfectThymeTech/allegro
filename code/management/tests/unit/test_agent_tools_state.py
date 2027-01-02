@@ -99,6 +99,22 @@ def test_the_list_of_servers_shows_only_the_latest_check(monkeypatch, capability
     assert state.server_rows[0]["tools"] == "Allowed tools: 1"
 
 
+def test_what_an_editor_connects_to_during_a_check_is_newer():
+    from management_app.models.capabilities import server_identifier
+    from management_app.state.mcp_servers import McpServersState
+
+    address = "https://docs.example.invalid/mcp"
+    reader = Reader(_checks=0, server_rows=[{"address": address}])
+
+    async def ask(_path, _body):
+        reader._now[server_identifier(address)] = ["newer"]
+        return {"tools": ["older"]}, ""
+
+    reader._ask = ask
+    asyncio.run(McpServersState.check_servers.fn(reader))
+    assert reader._now == {server_identifier(address): ["newer"]}
+
+
 def test_a_saved_tool_that_cannot_be_allowed_again_is_named(capability_graph):
     from management_app.models.capabilities import ApprovedCapabilities
     from management_app.state.editor_draft import EditorDraft

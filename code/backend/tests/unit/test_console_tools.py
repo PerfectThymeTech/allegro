@@ -11,7 +11,12 @@ from caller_runtime.adapters.capability_client import (
     ConversationCapabilityClient,
 )
 from caller_runtime.domain.judging import _failed
-from caller_runtime.services.conversation import OUTSIDE_RESULT, OUTSIDE_TOOL, REFUSED
+from caller_runtime.services.conversation import (
+    OUTSIDE_REST,
+    OUTSIDE_RESULT,
+    OUTSIDE_TOOL,
+    REFUSED,
+)
 from tests.doubles import LOOKUP
 from tests.integration.test_voice_delegation_context import delegate, say, voice
 from tests.unit.test_admission import admission_case as admission_case
@@ -175,7 +180,9 @@ async def test_the_rest_of_a_long_description_goes_with_the_inputs(call, own):
     assert await call.ask(CALL)
     tool = call.tool()
     assert len(tool["description"]) == 1024
-    whole = tool["description"] + tool["parameters"]["description"]
+    rest = tool["parameters"]["description"]
+    assert rest.startswith(OUTSIDE_REST)
+    whole = tool["description"] + rest.removeprefix(OUTSIDE_REST)
     assert whole == OUTSIDE_TOOL + "public-lookup: " + LONG + own
 
 

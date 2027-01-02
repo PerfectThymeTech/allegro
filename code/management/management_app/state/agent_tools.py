@@ -71,8 +71,7 @@ class AgentToolsState(McpServersState):
             # A plain copy: the models refuse the state's proxies.
             copy.deepcopy(self._draft.graph),
             self.selected_agent_id,
-            # With the setting off, the runtime refuses each tool of such a server.
-            reviewed=self._draft.reviewed if self.mcp_servers else self._draft.listed,
+            reviewed=self._draft.reviewed,
             destinations=self._destinations,
             blocks=blocks,
             servers=self.server_states(),

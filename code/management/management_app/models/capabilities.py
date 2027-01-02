@@ -230,7 +230,7 @@ def console_server_issue(connection: MCPConnection) -> str | None:
         connection.credential_ref is None
         and connection.connection_id == server_identifier(address)
         and connection.approved_endpoint_ref == connection.connection_id
-        and len(catalog) <= SERVER_TOOL_LIMIT
+        and 0 < len(catalog) <= SERVER_TOOL_LIMIT
         and all(
             item.allowed is not None
             and item.output_allowlist == list(RESULT_FIELDS)

@@ -292,6 +292,16 @@ def test_the_rows_follow_the_selection(editor):
     assert editor.agent_tool_rows == []
 
 
+def test_with_the_setting_off_a_tool_of_a_console_server_is_off(editor):
+    from tests.conftest import with_console_server
+
+    editor._draft.graph = with_console_server(editor._draft.graph)
+    editor._blocked = {"toolIds": [], "connectionIds": [], "assignments": []}
+    editor.states_agent, editor._destinations = "agent-alpha", [REF]
+    assert not editor.mcp_servers
+    assert [row["state"] for row in editor.agent_tool_rows] == ["Reviewed", "Off"]
+
+
 def test_removing_a_tool_that_left_the_catalog_only_changes_this_agent(editor, allowed):
     from management_app.models.capabilities import ApprovedCapabilities
 
