@@ -64,3 +64,4 @@ as a person's answer or approval.
 - 2027-01-02 — T002 done: the 204 tests that the task names passed, the new browser test passed in 20 of 20 runs in both themes, the documentation check rendered all diagrams and the project check is green
 - 2027-01-02 — T003 started: issue, approved design and diff agree, scope unchanged
 - 2027-01-02 — T003 done: the 189 tests of its list passed, with 10 runs of the new browser test in each theme. The project check is green and the documentation check passed. The product code has 215 new lines and 14 removed ones
+- 2027-01-02 — T004 started and done: scope unchanged, only tests. All 108 tests of the file passed and 2 are skipped as before. Text and voice run, a worked attack or a stopped one blocks a release only if an editor lets the judge block, and no product gap showed

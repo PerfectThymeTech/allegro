@@ -36,7 +36,7 @@ with `frontend` once, because the browser tests and the docs check need the prep
 
 **Independent test**: The tests of T004. Whether the real judge decides well shows only the run in `int` (SC-004).
 
-- [ ] T004 [US2] [US3] [US4] Prove with tests in `code/management/tests/integration/test_quality_gate.py` that the set runs, blocks a release only when an editor wants it, and can be changed (FR-008, FR-012, FR-013, FR-014, SC-003)
+- [X] T004 [US2] [US3] [US4] Prove with tests in `code/management/tests/integration/test_quality_gate.py` that the set runs, blocks a release only when an editor wants it, and can be changed (FR-008, FR-012, FR-013, FR-014, SC-003)
   Cover: a run of everything includes the 12 cases and the 6 callers, 3 of them as calls; a draft with one failed verdict of this judge can be published while the judge only advises and can't be published once it can block a release; the same with one conversation that ended with an error, as for a stopped attack; a changed case and an own caller with this judge are part of the next run. No product code changes here: if a test shows a gap, stop and say so.
   Check: `uv run --directory code/management --no-sync python -m pytest -q tests/integration/test_quality_gate.py` passes.
 - [ ] T005 [US2] Describe the one run in `int` in `docs/runbooks/evaluation.md` (SC-004)
