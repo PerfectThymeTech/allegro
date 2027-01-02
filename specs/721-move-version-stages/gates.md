@@ -1,7 +1,7 @@
 ---
 feature: 721-move-version-stages
 issue: 721
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -62,3 +62,6 @@ as a person's answer or approval.
 - 2027-01-02 — scope comparison: the issue is unchanged, main has nothing new, and the answers add no new impact. The spec changed in FR-008, FR-013 and SC-007, so all design gates were opened again
 - 2027-01-02 — clarify scan 3: the whole spec was read again with the answers Q11 to Q15, no open clarify question
 - 2027-01-02 — agent decision Q19 (K5, MEDIUM): the quickstart also wants nothing missing in the check after a publish, as Q14 says — only one sentence was behind the contract
+- 2027-01-02 — analyze pass 3 on d818c45c, by two separate agents and me: nothing CRITICAL, four HIGH findings. Spec and plan disagree about two runs for one target (K1), a stage without stored drafts has no stated outcome (K2), switching on misses the reviewed fingerprint (K3), and the contract wants a file also for the export (K4). One MEDIUM finding is fixed as Q19
+- 2027-01-02 — approval not recorded: marvinbuss approved in https://github.com/PerfectThymeTech/allegro/pull/773#issuecomment-8312221750 on the condition that the fresh check finds nothing above MEDIUM, and it found four HIGH ones
+- 2027-01-02 — analyze pass 3: 4 finding(s) posted as questions, grouped into Q16 to Q18
