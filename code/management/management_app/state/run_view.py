@@ -106,6 +106,16 @@ def beside(summary: RunSummary) -> list[str]:
     return [text for text in parts if text]
 
 
+def started_twice(latest: Latest) -> list[str]:
+    """One line with the calls that had a second start, because the caller's side broke first."""
+    names = [
+        name
+        for name, item in zip(caller_names(latest), latest.run.items, strict=True)
+        if isinstance(item, CallerItem) and item.started_twice and item.started_at
+    ]
+    return [f"Started twice: {', '.join(names)}"] if names else []
+
+
 def judge_rows(summary: RunSummary) -> list[dict[str, Any]]:
     rows = []
     for judge in summary.judges:

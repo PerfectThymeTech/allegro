@@ -49,6 +49,7 @@ from management_app.state.run_view import (
     change,
     many,
     progress,
+    started_twice,
     verdict_of,
 )
 from management_app.state.test_revision import limited_sentence
@@ -189,7 +190,7 @@ def _numbers(seen: QualityOverview) -> dict[str, Any]:
             "response": _response(latest),
             "below": f"{len(summary.below)} of {len(summary.gates)}",
             "ended": latest.run.ended_at.isoformat(),
-            "beside": " · ".join(beside(summary)),
+            "beside": " · ".join(beside(summary) + started_twice(latest)),
         }
         | _lines(seen)
         | _live_numbers(seen, latest)

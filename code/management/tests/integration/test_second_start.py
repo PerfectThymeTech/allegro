@@ -8,9 +8,21 @@ import asyncio
 import pytest
 from websockets.exceptions import ConnectionClosedError
 
-from management_app.services.run_reading import conversation_of
+from management_app.services.quality_runs import QualityOverview
+from management_app.services.run_reading import conversation_of, latest_of
+from management_app.services.run_target import Target
+from management_app.state import caller_runs
+from management_app.state import quality as quality_page
+from tests.evaluation_double import JUDGE
 from tests.integration.test_evaluation_runs import EDITOR, play
-from tests.integration.test_voice_calls import Calls, lost, quality, recording_of, with_recordings
+from tests.integration.test_voice_calls import (
+    Calls,
+    Judged,
+    lost,
+    quality,
+    recording_of,
+    with_recordings,
+)
 
 
 async def heard(calls, side):
@@ -129,3 +141,40 @@ def test_a_greeting_during_the_end_of_the_first_call_changes_nothing_and_only_th
         assert [one.text for one in shown.messages] == ["Hello", "Thanks"]
 
     play(scenario)
+
+
+@pytest.mark.parametrize(
+    ("moments", "line"),
+    [
+        ([], ""),
+        ([lost("allegro")], "1 error"),
+        ([lost("caller")], "Started twice: Lost card"),
+        ([lost("caller")] * 2, "1 error · Started twice: Lost card"),
+        ([lost("caller")] * 4, "2 errors · Started twice: Lost card, New card"),
+        ([lost_and_cancelled], "2 cancelled"),
+    ],
+)
+def test_the_result_names_the_calls_that_were_started_twice_on_both_pages(moments, line):
+    async def scenario():
+        calls = Judged([("goal_reached", "Thanks")] * 2)
+        calls.losing(*moments)
+        judges = [await calls.add_judge(1, JUDGE | {"gate": True})]
+        for digit, name in ((40, "Lost card"), (41, "New card")):
+            await calls.add_voice(digit=digit, name=name, judges=judges)
+        await quality(calls, voices=0)
+        async with calls.working(), calls.scoring():
+            await calls.judged()
+        latest = await latest_of(calls.service, (await calls.store.run(1))[0], None)
+        assert caller_runs._shown(latest)["beside"] == line
+        shown = quality_page._numbers(overview(latest))
+        assert shown.get("beside") == (None if "cancelled" in line else line)
+        # A call with one start is stored as before, so an older run reads the same.
+        marked = ["startedTwice" in item for item in calls.run()["items"]]
+        assert sum(marked) == line.count("card") + ("cancelled" in line)
+
+    play(scenario)
+
+
+def overview(latest):
+    live = Target("live", "made-up", 1)
+    return QualityOverview(live, None, live, None, None, None, latest, False, [])

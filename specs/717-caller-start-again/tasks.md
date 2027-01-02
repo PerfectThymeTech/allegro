@@ -28,7 +28,7 @@ other failure is repeated.
 
 **Independent test**: The test of T003.
 
-- [ ] T003 [US3] Name the calls in the result (FR-007, FR-008) in `code/management/management_app/state/run_view.py`, `code/management/management_app/state/quality.py` and `code/management/management_app/state/caller_runs.py`, and describe the line in `docs/management-frontend.md`
+- [X] T003 [US3] Name the calls in the result (FR-007, FR-008) in `code/management/management_app/state/run_view.py`, `code/management/management_app/state/quality.py` and `code/management/management_app/state/caller_runs.py`, and describe the line in `docs/management-frontend.md`
   Write the test first, in `code/management/tests/integration/test_voice_calls.py`: both pages show "Started twice: " with the names, also of a passed call and of one that is an error, separated by a comma if there are more; a run without a second start, and one stored before this feature, show the text of today.
   Check: that test file, `uv run --directory code/management --no-sync python -m pytest -q tests/unit/test_quality_state.py` and the quick check pass.
 
