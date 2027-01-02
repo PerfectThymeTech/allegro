@@ -1,13 +1,13 @@
 ---
 feature: 722-prompt-review
 issue: 722
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -60,3 +60,6 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q8 (F7, MEDIUM): the contract names the real body of a refusal, as for the judges — the existing client reads it
 - 2027-01-02 — plan created or updated
 - 2027-01-02 — tasks created or updated
+- 2027-01-02 — analyze pass 2 on commit 7baeb4f5: 4 findings, F8 HIGH, F9 to F11 MEDIUM, no CRITICAL. The independent review agent read the new version in full, and each finding was checked in the code. F1, F3, F5 and F7 are resolved
+- 2027-01-02 — analyze F8, F9 and F10 are left over from F2, F4 and F6, which came back after their fixes, and F11 is about the limit of lines that marvinbuss set. So no agent decision is allowed, and a person decides
+- 2027-01-02 — analyze pass 2: 4 finding(s) posted as questions Q11 to Q14, list P722B. The answers to P722A are in https://github.com/PerfectThymeTech/allegro/pull/724#issuecomment-8302775144
