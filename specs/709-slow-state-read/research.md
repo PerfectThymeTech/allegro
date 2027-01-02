@@ -5,90 +5,57 @@
 - `watch` checks once per second with a limit of 0.9 seconds, `check_media` with 1 second. Both
   turn every slow or failed read into the end of the call.
 - `check_work` has the whole time of the agent, but a failed read ends the work and the call.
-- `gpt_live.py` replaces the reason, so the cause can't be seen in the log.
-- The run of 2 January can't tell whether its read was slow or refused. That is the gap that
-  User Story 3 closes.
+- If the sign-in service gives no answer, the error is the same as for a wrong identity.
+- The run of 2 January can't tell whether its read was slow or refused.
 
-## Trial of the design
+## Trial of the smaller design
 
 The results come from a scratch copy outside the repository, with real endpoints and stand-ins
-for the store, the voice service and the model. Nothing was measured in `int`.
+for the store, the sign-in service, the voice service and the model. The real store wasn't part of it.
 
-| Case | Today | With the planned change |
-| --- | --- | --- |
-| Voice call, one slow or failed check, 20 pieces of sound | ends with an error | all 20 arrive, no piece waits 0.5 seconds, one line `recovered` with the right cause and the ID of the call |
-| Simulated caller, the same | ends with an error | the same as the voice call |
-| Text, one slow or failed read at each of the first six reads after the start | error or empty answer | complete answer |
-| No successful check | ends after 1.0 seconds (slow) or at once (failed) | ends after 5.0 seconds, one line `unavailable` with the cause, slot freed |
-| One slow check, then another owner, time over, wrong identity or a stop | not tried | ends with the next answer, about 1.6 seconds after the bad check began |
-| Sign-in service away for a short time | not tried | goes on after 0.5 seconds |
-| Sign-in service away for longer | not tried | ends after 5.0 seconds with `sign_in_unavailable` |
-| Causes that alternate | not tried | the last one is named |
-| A text in the error of the store | not logged | not logged |
+| Case | Result |
+| --- | --- |
+| One slow or failed check, voice call and simulated caller, 20 pieces of sound | all arrive |
+| No answer for 3 seconds, sound every 0.02 and every 0.1 seconds | all pieces arrive (300 and 60); one is at most 0.31 seconds late; one line `recovered` with the right cause |
+| No answer for 30 seconds, with sound | ends 4.0 to 4.4 seconds after the first bad check began as `authority_unavailable`, one line `ended` |
+| The same without sound | ends 4.5 to 4.9 seconds after the first bad check began, that is 5 to 6 seconds after the last good one |
+| Released, fenced or changed identity after a slow check | ends about 0.5 seconds after the store answers again, each with its own reason |
+| Time of the call over while the store is slow | ends 0.2 to 1.0 seconds later |
+| The caller hangs up during a disturbance | one line `ended` |
+| Sign-in service silent once | goes on, one line `recovered` with `sign_in_unavailable` |
+| Text conversation, one bad read at each of the first three reads | complete answer |
+| Two own writes whose answers arrive in the wrong order | the newer state stays |
 
-- **Counter-proof.** The 18 trial tests of the first four rows pass with the change and fail with
-  today's code.
-- **Existing tests.** The tests of admission and the log passed (192) except one that expects the
-  old end after about a second. In a longer run, a second one failed: its outage of 4 seconds no
-  longer ends the call. With an outage of 9 seconds it passes unchanged. The plan names both.
-- **Found while analyzing the design.** Ten existing tests in
-  `tests/contract/test_voice_endpoint.py` failed with the first version: a stopped call waited for
-  a shared read, and the end got another reason. They pass since a stopped call is refused before
-  any read. Small trials also confirmed the end of a repeat by another check and the line of a
-  repeat that is cancelled at once.
-- **Overlapping reads and writes.** A simulation of the rule in D8, not of the code, ran 60,000
-  random sequences of reads, own writes, lost answers and releases for two calls. No call fell back
-  to an older state or got a wrong refusal. Without the own writes, without the read that confirms
-  a lost answer, or if overlapping reads were kept, calls did fall back. A second simulation
-  compared the reads with today's rule. Without using a read from during a write again, a healthy
-  call read more often than today. With it, no sequence did, and no call fell back (Q14).
-- **A silent model in a text conversation.** With the first version of the plan, if the store fails while the model writes nothing, the
-  call stays open until the model answers or the agent's time is over: 20 seconds in the trial,
-  which kept the model silent for that long. If the work stops with the repeat, it ends after 5.0
-  seconds, or 0.26 seconds after the bad check if the call is stopped, and the browser gets the
-  reason. The plan now does this (Q11).
-
-**Not tried**: that a tool and a model request use a fresh state without a read, and that
-`authority_unavailable` stays the reason while an agent works. Both came after the trial; in it,
-each of these checks made its own read. T002 and T003 test them.
-
-**Not covered**: the real store and sign-in service, two calls that share one failed read, a call
-that ends during a disturbance and the line it writes, and most of the backend tests. The
-tasks add tests for the shared read and the ending call, and CI runs all tests.
+**Existing tests.** Of 204 tests in `test_admission.py`, `test_observability.py` and
+`test_slot_release_failures.py`, 200 passed. The plan names the other four and why their setup changes.
+BIGRESULT
 
 ## Decisions
 
-**D1: One repeat for each call, shared by its parts.** Rejected: each part repeats its own check.
-There would be several starts of the 5 seconds, several lines for one disturbance, and more load on
-a store that is already slow.
+**D1: Sound doesn't ask again for half a second after a failed read.** This is an addition to
+@marvinbuss's text. Without it, each piece of sound waited 0.3 seconds for a slow store. In the trial, only
+41 of 300 pieces arrived, and the call ended after 3 seconds with `capacity_unavailable`.
 
-**D2: Sound waits at most 0.1 seconds for a read.** Rejected: waiting for the whole check. The
-caller would hear a gap of up to 0.9 seconds. Rejected: never waiting. Each refusal would then be
-noticed only after the next piece of sound.
+**D2: The line also says when the call ended for another reason during a disturbance.** With sound
+running, its check can reach the 5 seconds first and end the call. `watch` is then stopped, and
+without this line the log wouldn't name the cause.
 
-**D3: A tool or a model request begins with a fresh state, otherwise it waits.** This is
-@marvinbuss's [choice](https://github.com/PerfectThymeTech/allegro/pull/710#issuecomment-8295871524),
-because the time to the answer is a target of its own
-([#596](https://github.com/PerfectThymeTech/allegro/issues/596)). Rejected: a read before each of
-them, as first planned. It costs time in every healthy call, and recording the attempt reads the
-store again anyway. Rejected: beginning with an older state or during a repeat. They could then act
-for a call that was withdrawn.
+**D3: A state that overlapped an own write isn't kept.** `main` has this rule for reads. For writes
+it is new, because their state is now kept as well. In the trial without it, the state from before a
+call was ready came back and refused its sound. With it, both overlapping writes may go unkept. The
+next check then reads the store, as today.
 
-**D4: The repeat covers the identity too.** Otherwise a successful read would end the disturbance
-while the sign-in service is still away, and the 5 seconds would never be over.
+**D4: No answer from the sign-in service is its own error.** Otherwise it would count as a wrong
+identity and end the call at once.
 
-**D5: The pause of 0.25 seconds.** A store that refuses at once would otherwise be asked without a
-break. It still allows about 20 attempts in 5 seconds.
+**D5: Three corrections from the independent check.** A call that the runtime had stopped still waited
+for a read, and without a confirmed state it got the wrong reason. A repeat in the work of an agent got the whole time
+of the work, so it could last longer than 5 seconds. And a call that was stopped or fenced
+during its first bad check had no line in the log. All are fixed in the trial, each with a test.
 
-**D6: Only raising the limit to 5 seconds.** Rejected: a read that hangs would use up all the time,
+**D6: The first, larger design was built and replaced.** Its parts shared one repeat for each call, and it had
+rules for overlapping reads. It needed almost 500 new lines in `admission.py`. It stays in the history at
+[`3b516733`](https://github.com/PerfectThymeTech/allegro/commit/3b516733203ec031bd037e772949c012b684c311).
+
+**D7: Rejected: only raising the limit to 5 seconds.** A read that hangs would use up all the time,
 although the next one may succeed at once, and a failed read would still end the call.
-
-**D7: A given-up call stays given up.** Rejected: saving it if the store answers again before the
-end is stored. Its parts would then disagree about whether the call goes on.
-
-**D8: The order of reads doesn't matter, only own writes do (Q13).** The code allows this:
-`verify_transition` never undoes a fence or changes the owner, and only the sweep and the manual
-recovery write to slots of others, to fence and release them. Rejected: the first version, in which
-the read that began last counted for everything. It ignored a late answer that said that the slot
-was released. Rejected: letting each check use only its own answer. An answer from before an
-interruption could then let parts of the interrupted answer through.

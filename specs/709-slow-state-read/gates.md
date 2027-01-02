@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
-analyze_passes: 3
+analyze_passes: 4
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -105,3 +105,7 @@ as a person's answer or approval.
 - 2027-01-02 — resumed: marvinbuss stopped the work before converge and replaced the design with a smaller one in https://github.com/PerfectThymeTech/allegro/pull/710#issuecomment-8298159838
 - 2027-01-02 — design reset: his five points change approved requirements. Q11, Q12 and Q13, agent decisions Q6 and Q14 and the check before a tool no longer apply, and the 5 seconds count from the last success. So clarify and every later gate are reopened, and the approval of 1b4c4f5c no longer counts
 - 2027-01-02 — as he asked, all code, tests and documents outside this directory are back at the state of main. The former solution stays in the history at 3b516733
+- 2027-01-02 — clarify passed after the smaller design: marvinbuss decided its five points in https://github.com/PerfectThymeTech/allegro/pull/710#issuecomment-8298159838, and a fresh scan found no remaining questions. Q1, Q2 and Q4 still count. Q3, Q5, Q6, Q8, Q9 and Q11 to Q15 and the rule for a fresh state are replaced or dropped. Of Q7 and Q10 the one log line and the tests for voice and the simulated caller stay
+- 2027-01-02 — plan, tasks, contracts, data model, research and quickstart are rewritten for the smaller design. T001 to T005 are new tasks with reused numbers and not started. Earlier entries about them, their reproduction and their regression belong to the former design at 3b516733
+- 2027-01-02 — analyze pass 4 with an independent check of the documents and the trial: nothing CRITICAL. F14 HIGH, a repeat in the work of an agent could last longer than 5 seconds. F15 HIGH, a call that the runtime had stopped still waited for a read. F16 MEDIUM, the first disturbance could end without its log line. All three were faults of the trial against what marvinbuss had decided, so there was no choice to ask about. They are fixed in the trial with tests
+- 2027-01-02 — analyze pass 4, agent decisions: F17 MEDIUM, the contract now names the read in perform. F18 MEDIUM, T003 now names the limits of sound and output. F19 MEDIUM, found by the agent itself, a write that overlapped another own write is not kept, because otherwise a late answer brought back an older state

@@ -23,6 +23,5 @@ services.
    uv run --project code/tools --locked python code/tools/scripts/verify_docs.py
    ```
 
-After the next deployment to `int`, search the log for `test.check`. `recovered` shows calls that
-were saved, `unavailable` calls that ended, and `cause` shows why. The fields are in the
-[contract](contracts/check-event.md).
+After the next deployment to `int`, search the log for `test.check`: the
+[contract](contracts/check-event.md) explains its fields.

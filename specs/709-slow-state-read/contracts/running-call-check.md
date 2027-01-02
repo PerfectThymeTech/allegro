@@ -1,51 +1,23 @@
 # Contract: the check of a running call
 
-This is the rule that the code, the tests and the documents follow. A call is running once it has
-begun (`ready_at` is set) until it ends.
-
-| Limit | Value |
+| Value | |
 | --- | --- |
-| One check, including the identity | 0.9 seconds, as today |
-| Longest time without a successful check | 5 seconds from the start of the first bad check |
-| Pause between two checks of a repeat | 0.25 seconds |
-| Age up to which a state may be used again without a new read | less than 0.5 seconds, as today, counted from the start of its read or write |
-| Wait of sound for a new read | 0.1 seconds |
+| Time for one check once per second, with the identity | 0.9 seconds, as today |
+| Pause after one that was slow or got no answer | 0.25 seconds |
+| Longest time since the last successful check | 5 seconds, counted from its start |
+| Age up to which a confirmed state is used without a new read | less than 0.5 seconds, as today |
+| Wait of sound and other output for the store | 0.3 seconds while a confirmed state is less than 5 seconds old, otherwise 1 second as today |
 
-| Result of a check | Running call |
-| --- | --- |
-| Confirmed by any part of the call, with the identity where it is checked | goes on, and a repeat ends |
-| No answer within the limit, any failed read, or no answer from the sign-in service | goes on with the last confirmed state; the check is repeated |
-| Slot released, fenced or with another owner; identity changed, wrong or expired | ends at once |
-| Stopped or time over, known to the runtime itself | ends at once, without the store |
-| 5 seconds without a confirmed check | ends as `authority_unavailable` |
+| Who checks | The read is slow or fails | Confirmed refusal |
+| --- | --- | --- |
+| Once per second (`watch`) | tries again; ends the call as `authority_unavailable` when its last success is 5 seconds ago. No answer from the sign-in service counts the same | ends the call at once |
+| Sound and other output (`check_media`, `check_output`) | the last confirmed state counts while it is less than 5 seconds old, and for half a second without a new read | ends the call at once |
+| Work of an agent (`check_work`, the read of its slot in `perform`) | a failed read is repeated every 0.25 seconds, for 5 seconds at most and never longer than the work's own time. Recording an attempt stays as today | ends the work at once |
+| Start, write, release | as today | as today |
 
-| Part of the call | No repeat, state is fresh | No repeat, state is older | During a repeat |
-| --- | --- | --- | --- |
-| Sound and text that is ready | goes out, no read | waits at most 0.1 seconds for a shared read | goes out without waiting |
-| The check before a tool or a request to the model | begins, no read | waits for a check that succeeds | waits for a check that succeeds, until the agent's time is over at the latest |
-| A text conversation that waits for the model | waits, no check, as today | the same | waits, but ends with the repeat if the call was given up, refused or stopped |
-| The check once per second | reads | reads | waits for the repeat |
-| A write to the store | as today | as today | as today: it has its own limit, and a failure can end the call |
+- **The last confirmed state** is one per replica: the newest successful read or own write, with its
+  time. As today, a read that overlapped an own write isn't kept.
+- **What the runtime itself knows** counts first: a call that it has stopped is refused before any
+  read, and the end of the time is checked against the last confirmed state.
 
-A check that succeeds is enough for the part that waited for it, also if it took longer than 0.5
-seconds. A healthy call reads the store no more often than before this rule. The repeat belongs to one call:
-a repeat of another call doesn't make this one wait.
-
-Before a call is running, a check that is slow or fails ends the start, as today.
-
-For a call, the order of reads doesn't matter, because only the runtime's own writes change a
-running slot without ending its call:
-
-| A successful read says | What counts |
-| --- | --- |
-| The call may go on | any such read |
-| Released, fenced or with another owner | any such read that began while the call was running |
-| Values that change, such as `generation`, the agent and the idle time | this read, or the state of an own write that has finished since the read began |
-
-The state kept for reuse is the one whose read or write began last. A read that overlapped an own
-write isn't kept. If the answer of a write is lost, the read that confirms the write takes its
-place. While an own write is under way, or after one has failed until the next successful read, the
-kept state isn't fresh. A read that began during an own write may still be used again, up to the
-same age, until the next own write begins or ends, as today.
-
-Compatibility: Messages to the browser and the console keep their form, and no code or reason is new. A call that ends because no check succeeded now always gives `upstream_unavailable` with the reason `authority_unavailable`, also while an agent works; until now it could also give another existing reason, such as `model_unavailable`, `runtime_unavailable` or `internal_error`. Calls that ended after one bad check now go on, and a call without any successful check ends after about 5 seconds instead of about one.
+Compatibility: Messages to the browser and the console keep their form, codes and reasons. Calls that ended after one bad check now go on, and a call without any successful check ends after about 5 seconds instead of about one.
