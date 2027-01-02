@@ -423,6 +423,24 @@ def test_only_an_editor_imports_also_when_the_role_ends_meanwhile(draft_api, mon
     assert answer.status_code in (401, 403) and not imports(sink)
 
 
+def test_a_role_that_ends_during_the_comparison_shows_nothing_of_live(draft_api, monkeypatch):
+    client, access, _sink = draft_api
+    auth = headers(access)
+    text = settings_of(file_of(client, auth, live_id(client, auth)), idleTimeoutSeconds=45)
+
+    import management_app.services.drafts as drafts
+
+    original = drafts.compare_items
+
+    def revoke_then_compare(*graphs):
+        access.authority.revoke(access.authority.owners[0])
+        return original(*graphs)
+
+    monkeypatch.setattr(drafts, "compare_items", revoke_then_compare)
+    answer = check(client, auth, text)
+    assert answer.status_code in (401, 403) and "changes" not in answer.json()
+
+
 def test_an_import_command_has_exactly_its_fields(draft_api):
     client, access, sink = draft_api
     auth = headers(access)

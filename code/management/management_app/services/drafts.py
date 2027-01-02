@@ -223,10 +223,10 @@ class DraftService:
         view = await self.repository.load(scope)
         live, etag = view.live
         graph, shown, _ = await asyncio.to_thread(self._imported, command["file"], live)
-        self.access.recheck(scope)
         body = self.response(replace(view, base=live, base_etag=etag, graph=graph, stamps={}))
         shown |= {key: body[key] for key in ("version", "operation", "liveEtag")}
         changes = await asyncio.to_thread(lambda: [_join(*c) for c in compare_items(live, graph)])
+        self.access.recheck(scope)
         return shown | {"changes": changes, "draft": view.created is not None}, False
 
     async def _deliver(self, scope: DraftScope, operation: str) -> bool:

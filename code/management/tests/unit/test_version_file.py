@@ -553,7 +553,7 @@ def test_a_server_that_is_not_approved_takes_its_tools_with_it(full, offered):
     assert not any(agent["capabilityAssignments"] for agent in graph["agents"])
     assert differs == []
     assert missing == [
-        'The MCP server "Reviewed connection" isn\'t approved here.',
+        'The MCP server "Reviewed connection" isn\'t approved here. Used by agent-alpha.',
         'The tool "Public lookup" isn\'t approved here. Used by agent-alpha.',
     ]
 
@@ -628,7 +628,8 @@ def test_a_later_field_of_a_server_leaves_only_that_server_out(full, offered):
     assert unknown == {"connection-one"} and read_file["changed"] is False
     graph, missing, _differs = fitted(read_file, unknown, full, offered)
     assert graph["tools"] == graph["mcpConnections"] == []
-    assert missing[0] == 'The MCP server "Reviewed connection" isn\'t approved here.'
+    line = 'The MCP server "Reviewed connection" isn\'t approved here. Used by agent-alpha.'
+    assert missing[0] == line
 
 
 def test_what_else_breaks_a_rule_stays_for_the_publish_check(full, offered):

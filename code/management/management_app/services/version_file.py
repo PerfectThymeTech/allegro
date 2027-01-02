@@ -289,7 +289,9 @@ def fitted(
     # The name and the remaining actions of each server and tool that stays.
     servers: dict[str, tuple[str, list[str]]] = {}
     tools: dict[str, tuple[str, list[str]]] = {}
-    gone: dict[str, str] = {}
+    # A server that is missing, and a tool that is missing with its server.
+    absent: dict[str, str] = {}
+    gone: dict[str, list[str]] = {}
 
     def fits(collection: str, row: Document, what: str) -> bool:
         identifier = row[COLLECTIONS[collection][1]]
@@ -316,7 +318,7 @@ def fitted(
         catalog, offered = row["reviewedCapabilityCatalog"], catalogs.get(identifier, [])
         row["reviewedCapabilityCatalog"] = [item for item in catalog if item in offered]
         if identifier in later or not fits("mcpConnections", row, what):
-            missing[what] = []
+            missing[what], absent[identifier] = [], what
             content["mcpConnections"].remove(row)
             continue
         names = [item["actionName"] for item in row["reviewedCapabilityCatalog"]]
@@ -329,7 +331,7 @@ def fitted(
         if (server is None or server in servers) and fits("tools", row, what):
             tools[identifier] = servers.get(server) or (row["name"], reviewed.actions(identifier))
         else:
-            missing[what], gone[identifier] = [], what
+            missing[what], gone[identifier] = [], [what, *filter(None, [absent.get(server)])]
             content["tools"].remove(row)
     for agent in content["agents"]:
         uses, agent["capabilityAssignments"] = agent["capabilityAssignments"], []
@@ -339,8 +341,8 @@ def fitted(
             name, allowed = tools.get(tool, ("", [] if tool in gone else wanted))
             for action in wanted:
                 if action not in allowed:
-                    what = gone.get(tool, f'action "{action}" of "{name}"')
-                    missing.setdefault(what, []).append(agent["name"])
+                    for what in gone.get(tool, [f'action "{action}" of "{name}"']):
+                        missing.setdefault(what, []).append(agent["name"])
             if kept := [action for action in wanted if action in allowed]:
                 agent["capabilityAssignments"].append(use | {"permittedActionNames": kept})
     sentences = [

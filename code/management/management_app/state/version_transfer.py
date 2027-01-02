@@ -156,6 +156,8 @@ class VersionTransferState(rx.State):
             # The server knows the voices of this environment only after its status was read.
             await review._get("/v1/status")
         response = await review._put("/draft/v1/import", {"file": text})
+        drafts, services = await review._host()
+        drafts._current(services)
         if response.status_code != 200:
             return _refusal(response)
         body = response.json()

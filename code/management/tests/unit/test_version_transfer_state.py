@@ -264,6 +264,21 @@ def test_closing_a_comparison_opened_from_the_import_shows_a_version_or_the_draf
     assert draft or page.releases.revision["id"] == shown
 
 
+def test_a_role_that_ends_during_the_check_shows_nothing(page):
+    def refuse(sid, token):
+        raise PermissionError
+
+    def answer():
+        page.authorize = refuse
+        yield from (200, CHECKED)
+
+    asyncio.run(page.transfer.open_import())
+    page.put = answer()
+    piece(page, TEXT.encode())
+    assert page.commands == [{"file": TEXT}]
+    assert page.transfer.phase == "refused" and forgotten(page) and page.releases.note == ""
+
+
 def test_a_role_that_ends_during_an_upload_keeps_no_content(page):
     asyncio.run(page.transfer.open_import())
 
