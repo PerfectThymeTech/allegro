@@ -11,7 +11,7 @@ ledger, not here.
 
 **Independent test**: The regression of T001.
 
-- [ ] T001 [US1] Reproduce `delegation-handling` (FR-001, FR-002) with `code/backend/tests/integration/test_voice_transcript_gap.py::test_a_short_silence_before_the_handover_is_no_gap`; expected failure: in both cases the agent gets "The order number is twelve. [rest not transcribed]" instead of the plain words; fix task T002
+- [X] T001 [US1] Reproduce `delegation-handling` (FR-001, FR-002) with `code/backend/tests/integration/test_voice_transcript_gap.py::test_a_short_silence_before_the_handover_is_no_gap`; expected failure: in both cases the agent gets "The order number is twelve. [rest not transcribed]" instead of the plain words; fix task T002
   The new file uses the helpers of `test_voice_delegation_context.py`. The last word ends 0.7 seconds before the handover. One case has no configured wait, as in `int`, the other 2 seconds. Each expects the plain words; the second also expects that the runtime doesn't wait (SC-001).
   Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/integration/test_voice_transcript_gap.py`. Both cases fail because of the mark.
 

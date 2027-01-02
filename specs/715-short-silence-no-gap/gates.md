@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -55,3 +55,4 @@ as a person's answer or approval.
 - 2027-01-02 — approval requested in Q3 for the design at 5f73d35e
 - 2027-01-02 — approved for implementation by marvinbuss (Q3: A, design 5f73d35e, with the four assumptions and the agent decisions Q1 and Q2): https://github.com/PerfectThymeTech/allegro/pull/716#issuecomment-8298000989
 - 2027-01-02 — scope compared before T001: issue 715, the contract of feature 007, the approval comment, the design approved at 5f73d35e and the diff, which holds only the feature artifacts; unchanged. The comment adds one working direction: a red or cancelled Project checks of the draft means nothing before all tasks are ticked
+- 2027-01-02 — reproduction {"requirement":"specs/007-shared-conversation-history/contracts/voice-live.md#delegation-handling","test":"code/backend/tests/integration/test_voice_transcript_gap.py::test_a_short_silence_before_the_handover_is_no_gap","revision":"snapshot:ddb496ca283f679c90ec0a0ab2501d1360f6b4c32d4349186dac3ed446089980","expected":"The caller's words count as cut off only if the last transcribed word ends more than 1.5 seconds before the handover. A complete request reaches the agent without the mark and without waiting.","actual":"With a last word 0.7 seconds before the handover, the agent got the words with the mark for a missing rest, with no configured wait and with a wait of 2 seconds","result":"fail"}
