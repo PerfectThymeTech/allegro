@@ -355,6 +355,14 @@ notifications are discarded. No arbitrary MCP server is attached directly to an 
 - For 422, check the approved input/constraint schema. Do not log submitted arguments.
 - For 503/504, report uncertainty. Do not retry with a renewed deadline or bypass management using
   a cached grant/direct client. An unavailable authority denies new actions.
+- After a failed call the conversation goes on, and the agent says that it got no answer (see
+  [When a call gives no result](../conversation-endpoints.md#tools-of-servers-from-the-console)):
+  - **A tool that only reads:** the runtime closes the attempt as `no-answer-<id>`, and the next call is a
+    new attempt with its own request ID and deadline. If the store can't close it, the next call isn't
+    sent, and the runtime tries again to close it.
+  - **A tool that changes something:** the attempt stays open. Every later tool call of this conversation is
+    refused with `capability_outcome_unknown` before anything is sent. Find out at the tool itself whether
+    the change was made. A new conversation can use tools again. Today no such tool is allowed.
 - For unexpected redirects, DNS answers, oversized bodies, missing reviewed MCP tools or malformed
   results, deny and investigate the approved endpoint out of band using safe metadata.
 - For stale runtime epoch, drop the result. Never redirect it to another call or a replacement agent.

@@ -34,7 +34,7 @@ ledger, not here.
 
 **Independent test**: The docs check passes.
 
-- [ ] T003 [US1] [US2] [US3] Describe the rule and the time limits (FR-010) in `docs/conversation-endpoints.md` and `docs/runbooks/capabilities.md`
+- [X] T003 [US1] [US2] [US3] Describe the rule and the time limits (FR-010) in `docs/conversation-endpoints.md` and `docs/runbooks/capabilities.md`
   Change what the plan lists under Documents, and every other sentence in `docs/` that says a failed tool ends the turn.
   Check: in a new environment, `uv run --project code/tools --locked python code/tools/scripts/ci.py frontend` prepares the browser. `uv run --project code/tools --locked python code/tools/scripts/verify_docs.py` passes.
 

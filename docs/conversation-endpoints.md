@@ -868,7 +868,7 @@ with `settings_not_supported`, so a voice test wouldn't start.
 
 An editor can add an MCP server in the console and allow its tools (feature 723, from version 2.7.0
 of the configuration). The runtime knows such a tool by the `description` that its action has in the
-snapshot. All other tools behave as before.
+snapshot. All other tools get their description and results as before.
 
 **What the agent gets.** The name, the description and the inputs that the editor allowed, by text
 and by voice. They come from the published version, never from the server at the time of the call.
@@ -878,13 +878,24 @@ goes into the description of its inputs. Nothing is cut.
 **Text from outside is data.** The description and each result start with a fixed sentence that says
 so. The instructions that a server sends about itself never reach an agent.
 
-**When a call gives no result:**
+**When a call gives no result,** the conversation goes on, for every kind of tool (feature 764). The
+agent gets a fixed text, never words of the tool or the error, and answers:
 
-| What happened | What follows |
-|---------------|--------------|
-| The console refuses the call, for example because the tool has changed or is blocked | The agent hears that there is no result and that it should say so. The turn goes on |
-| The inputs don't fit the tool | The same |
-| A time limit, or an unknown outcome | The turn ends with an error, as for every other tool |
+| What happened | What the agent hears |
+|---------------|----------------------|
+| The tool takes too long, answers with an error, can't be reached or sends a result that can't be used | The tool gave no answer. The agent says so, goes on with everything else and can offer to try again |
+| The inputs can't be used | The same |
+| The call is refused, for example because the tool has changed or is blocked | The call isn't allowed, without a reason. The agent says that it can't do this here |
+| It isn't clear whether a tool that changes something has worked | That it isn't clear. The agent says so and calls no tool again in this conversation |
+
+- **A tool that only reads** can be called again in the same conversation. Within one answer, the same
+  call with the same inputs is made at most twice if it fails.
+- **A tool that changes something** is never called again while its outcome is unknown. Until the
+  conversation ends, the runtime then refuses every other tool too. Today no such tool is allowed.
+- **Time and steps.** One call takes at most 10 seconds and all calls of one answer at most 15, and
+  5 seconds always stay free for the answer. In its last steps and seconds an agent gets no tools.
+- **What still ends the turn:** the time limit of the whole answer, a stop, an interruption, the end of
+  the session, and a call of a tool that the agent doesn't have in this step.
 
 **Limits.** A result has at most 16,000 characters or 48 KiB. The runtime counts each byte of a
 request as one token and refuses a request above `max_input_tokens` with `model_context_limit`. An
@@ -911,8 +922,8 @@ and it is neither logged nor stored.
 **Asking.** `{"settings": {"toolStatus": true}}`, in each text request. A client that doesn't ask
 gets no such event and the same answer. A voice session accepts the setting and sends no event.
 
-**Order.** `ended` always follows a `started` with the same `toolId`. If a tool fails and that ends
-the turn, `ended` comes before the `error`. If the turn itself ends during a tool, for example at its
+**Order.** `ended` always follows a `started` with the same `toolId`. If a tool fails, `ended` comes
+too, and then the answer: a failed tool doesn't end the turn. If the turn itself ends during a tool, for example at its
 time limit, no `ended` follows: take the end of the turn as the end of the tool. Today one tool runs
 after the other, but a client should accept several at the same time.
 
@@ -1467,7 +1478,9 @@ delegations and the history size are reported by `test.handover`, `test.delegati
 Working agents in both modalities, the greeting and condensing ask the text deployment for the
 reasoning effort `CALLER_REASONING_EFFORT` (default `low`; `minimal`, `low` or `medium`). A
 speech delegation has 30 seconds of work budget, a text turn 20 seconds for all its model rounds
-(handovers included), and admission 10 seconds. The management relay waits
+(handovers included), and admission 10 seconds. Of this budget, one tool call gets at most 10 seconds
+and all tool calls of one answer at most 15, and the last 5 seconds are kept for the answer
+([when a call gives no result](#tools-of-servers-from-the-console)). The management relay waits
 at most 35 seconds for a whole text turn.
 
 ## Provider constraints

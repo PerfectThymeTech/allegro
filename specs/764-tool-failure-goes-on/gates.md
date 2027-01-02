@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -63,3 +63,8 @@ as a person's answer or approval.
 - 2027-01-02 — regression {"requirement":"docs/conversation-endpoints.md#tools-of-servers-from-the-console","test":"code/backend/tests/unit/test_tool_failure.py::test_a_failed_tool_never_ends_the_conversation","revision":"snapshot:42ff91d901d5c049fdf57db58d4861e74138576031ae40719638898f9c2255f1","expected":"A tool call that fails or takes too long never ends the conversation. The agent is told that there is no result, answers in time and goes on. A tool that only reads can be called again in the same conversation.","actual":"In all six cases, by text and by voice, the agent got the fixed text, answered and went on, and the next question with the same tool got its result.","result":"pass"}
 - 2027-01-02 — T002 checked: the files for console tools, conversation, tool status and wait feedback pass with 263 tests, the console and regression files ten times in a row, the two named voice tests pass alone, and the repository check passes. New product lines: 69 in conversation, 56 in the capability client and 20 in delegation, together 145 of 250
 - 2027-01-02 — T002 adds two details within the design: the client itself remembers an unclear change, because a result that is stored just after the time limit would no longer block the next call; and a call that is refused because an earlier outcome is unknown doesn't count as a failure of the same call. Pull request 757 is not merged, so no case for it was added
+- 2027-01-02 — two more existing tests change in scope, which the list in the plan missed: in the conversation file the test of pinned publications now expects an answer after a refused call, as FR-001 and the answer to Q2 ask, and in the file for the way back of a handover an agent has no tools in steps 7 and 8, as the plan says under Steps. No requirement, design or task changed, so no gate reopens
+- 2027-01-02 — T003 checked: the docs check passes with 181 diagrams. Besides the two named documents, one sentence each in the monitoring runbook and the testing guide changed
+- 2027-01-02 — all backend test files that deal with tools, steps or agent work were run on this code: 2412 tests, of which the 5 cases named above failed at first and pass after their change. The repository check passes again
+- 2027-01-02 — scope compared after the implementation: issue 764, spec and plan are as approved, only checkboxes changed in the tasks, and the full diff touches the three product files, their tests and the documents. Same impacts, standard track
+- 2027-01-02 — implementation complete: 3 of 3 tasks, 145 of 250 new product lines

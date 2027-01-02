@@ -160,8 +160,8 @@ ContainerAppConsoleLogs_CL
 `p90_first_remark` at about 6 seconds is normal when GPT-Live often says something itself first.
 Clearly higher values mean remarks are held back by speech (long caller turns or long GPT-Live
 sentences) or the runtime is overloaded. Many `budget` ends point at slow agents or
-tools (compare `test.latency` `work_seconds`); many `failed` ends at the model or the
-capabilities (compare `test.work.failure`).
+tools (compare `test.latency` `work_seconds`); many `failed` ends at the model
+(compare `test.work.failure`). A failed tool alone doesn't end the work.
 
 ### Turn timing
 

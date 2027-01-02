@@ -78,9 +78,9 @@ replace required CI, security checks, independent review or human acceptance.
   `uv run --directory code/management --no-sync python -m pytest -q tests/integration/test_quality_gate.py tests/unit/test_notifications.py`
 
 - **[Status of a tool](../code/backend/tests/integration/test_tool_status.py)** — a text client that asks
-  learns when a tool starts and ends: a slow tool, one that fails, two in a row, one after a handover,
-  and a client that leaves meanwhile. Without the setting nothing changes, and a voice call sends no
-  such event.
+  learns when a tool starts and ends: a slow tool, one that fails before the answer, two in a row, one
+  after a handover, and a client that leaves meanwhile. Without the setting nothing changes, and a
+  voice call sends no such event.
 
 - **[Review of a prompt](../code/management/tests/unit/test_prompt_suggestions.py)** — when a review
   shows, and a table for each rule of **Apply** and **Undo**. CI has no model, so a maintainer
