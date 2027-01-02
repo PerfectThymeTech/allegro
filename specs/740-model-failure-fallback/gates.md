@@ -13,8 +13,8 @@ approval: approved
 approved_by: marvinbuss
 implement: done
 converge: in-progress
-converge_passes: 1
-converge_gap_passes: 1
+converge_passes: 2
+converge_gap_passes: 2
 updated: 2027-01-02
 ---
 
@@ -116,3 +116,5 @@ as a person's answer or approval.
 - 2027-01-02 — scope on resume: unchanged. Issue 740, the newest comment, the approved documents and the full diff were compared; no work is added
 - 2027-01-02 — converge pass 1 compared d18e779a with the approved design: no fault in the behavior, 4 gaps in the tests, next repair. T003: no test has a late answer of the first model; FR-007: every test replaces the 6 seconds; FR-010: no test states the words of the fixed sentence; US3 AC1: the test of a voice that never answers skips the outer time limit. T003 and T004 are open again, scope unchanged
 - 2027-01-02 — T003 and T004 done again, tests only: a late answer with words of its own is dropped, the first words have 6 seconds, the fixed sentence is checked word by word, and a voice that never answers runs into the real time limit. Each new check failed when the behavior was broken on purpose and passed after the code was restored. The fixture now allows 1 second instead of 0.2, because the first request of a new process could take longer. 358 tests of the named files, 522 of the voice endpoint, 64 contract tests and the quick check pass
+- 2027-01-02 — converge pass 2 compared e56bb611 with the approved design: no fault in the behavior, 1 gap, next repair. The native checks of run 53322203407 failed: test_browser_tests in the management, which runs the real runtime, still expects that a failed text request keeps its slot. research.md closes it at once since T003. My corrections before this one covered only backend tests. T003 is open again, scope unchanged
+- 2027-01-02 — T003 done again, tests only: the management test now expects that a call without a working model ends before it is ready with service_unavailable, that its request holds no slot, and that the same tester can start again at once. It uses the real runtime and the real relay. Its file passes three times with 142 tests. No other management, journey or tools test still expects the old behavior

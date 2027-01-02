@@ -191,24 +191,25 @@ def test_owned_manager_relay_enforces_stable_actor_and_five_occupied_slots(edito
                         headers={"Authorization": "Bearer synthetic-browser-workload"},
                     )
                     assert fault.status_code == 200
-                    unknown = await begin(actors[0])
-                    with pytest.raises(ConnectionClosed):
-                        await asyncio.wait_for(unknown.recv(), 5)
-                    uncertain = (await client.get(host["runtime"] + "/_test/runtime-status")).json()
-                    assert uncertain["occupied"] == 1
-                    assert uncertain["modelRequests"] == counts["modelRequests"] + 1
+                    failed = await begin(actors[0])
+                    with pytest.raises(ConnectionClosed) as failure:
+                        await asyncio.wait_for(failed.recv(), 5)
+                    # No model works, so the call ends before it is ready (feature 740).
+                    assert failure.value.rcvd.code == 1000
+                    assert failure.value.rcvd.reason == "service_unavailable"
+                    # The failed request was closed at once, so it holds no slot.
+                    unanswered = (
+                        await client.get(host["runtime"] + "/_test/runtime-status")
+                    ).json()
+                    assert unanswered["occupied"] == 0
+                    assert unanswered["modelRequests"] == counts["modelRequests"] + 1
                     fault = await client.post(
                         host["runtime"] + "/_test/unknown-prepare/off",
                         headers={"Authorization": "Bearer synthetic-browser-workload"},
                     )
                     assert fault.status_code == 200
-                    blocked = await begin(actors[0])
-                    with pytest.raises(ConnectionClosed) as failure:
-                        await asyncio.wait_for(blocked.recv(), 5)
-                    assert failure.value.rcvd.code == 1013
-                    retained = (await client.get(host["runtime"] + "/_test/runtime-status")).json()
-                    assert retained["occupied"] == 1
-                    assert retained["modelRequests"] == uncertain["modelRequests"]
+                    again = await begin(actors[0])
+                    assert json.loads(await asyncio.wait_for(again.recv(), 5))["type"] == "ready"
             finally:
                 await asyncio.gather(*(socket.close() for socket in sockets))
 
