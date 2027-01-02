@@ -307,6 +307,7 @@ MISSING = SAME | {"stops": ["A voice"]}
         ((None, {}), (200, SAME), 0, "The version is live in PRD"),
         ((503, {}), (200, SAME), 0, "The version is live in PRD"),
         ((409, {}), (200, FOUND), 1, "Start the workflow again. The version isn't live in PRD."),
+        ((409, {}), (200, SAME), 1, "The version is live in PRD, but not through this run."),
         ((200, FOUND), (200, FOUND), 1, "can't be confirmed. The version isn't live in PRD."),
         ((200, FOUND), (200, MISSING), 1, "is missing in PRD. The version is live in PRD."),
         ((200, FOUND), (503, {}), 1, "The publish in PRD can't be confirmed. Start a check only"),

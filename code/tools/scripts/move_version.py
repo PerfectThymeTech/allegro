@@ -119,6 +119,9 @@ def publish(source: str, target: str, version: str, show: list[str]) -> None:
     if found["changes"]:
         refused.live = f"The version isn't live in {name}."
         raise refused
+    if str(refused) == REFUSED[409].format(name):
+        refused.live = f"The version is live in {name}, but not through this run."
+        raise refused
     live = f"The version is live in {name}"
     if found["stops"]:
         raise Stopped(f"Something that it uses is missing in {name}.", found["stops"], f"{live}.")

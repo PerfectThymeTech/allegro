@@ -64,6 +64,9 @@ class VersionMove:
         command = {key: draft[key] for key in command} | {"action": "publish"}
         # Publishing takes the version of a reviewed draft, here of exactly the imported one.
         view = await drafts.repository.load(access.scope)
+        if view.origin is None or view.origin.run != drafts.run:
+            # Another run has replaced it in this moment.
+            raise DraftConflict
         drafts.repository.check_version(view, draft["version"])
         command["version"] = drafts.repository.review_version(view, int(drafts.repository.clock()))
         command["draftId"] = view.draft_id

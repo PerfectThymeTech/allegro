@@ -7,6 +7,7 @@ import re
 import runpy
 import threading
 import time
+from dataclasses import replace
 from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -27,6 +28,7 @@ from management_app.security import COOKIE, MOVE_PATHS, Principal
 from management_app.services.configuration_publication import runtime_projection
 from management_app.services.configuration_validation import ConversationLimits
 from management_app.services.draft_recovery import SystemClock
+from management_app.services.drafts import DraftService
 from management_app.services.quality_gate import QualityGate
 from management_app.services.release_approval import ApprovalPolicy
 from management_app.services.revision_changes import compare
@@ -464,6 +466,28 @@ def test_a_draft_left_by_a_failed_publish_is_replaced_and_a_persons_stays(stages
     moved(target, "publish", role=PUBLISH, **checked(target, newest))
     assert live(target)["conversationSettings"]["idleTimeoutSeconds"] == 50
     assert target.client.get(PATH, headers=target.auth).json()["graph"] == persons
+
+
+def test_a_run_never_publishes_what_another_run_has_stored_in_the_same_moment(stages, monkeypatch):
+    source, target = stages
+    mine, other = (moved(source, "export", number=number)["file"] for number in (2, 3))
+    shown, before = moved(target, "check", file=mine), copy.deepcopy(live(target))
+    deliver, overtaken = DraftService._deliver, []
+
+    async def meanwhile(self, scope, operation):
+        done = await deliver(self, scope, operation)
+        if not overtaken:
+            overtaken.append(True)
+            second = replace(self, run=self.run + "8")
+            found, _ = await second.import_file(scope, {"file": other})
+            fields = {key: found[key] for key in ("version", "operation", "liveEtag", "result")}
+            await second.import_file(scope, fields | {"file": other, "replace": found["draft"]})
+        return done
+
+    monkeypatch.setattr(DraftService, "_deliver", meanwhile)
+    approved = {key: shown[key] for key in ("result", "liveEtag")}
+    answer = call(target, "publish", role=PUBLISH, file=mine, **approved)
+    assert answer.status_code == 409 and overtaken and live(target) == before
 
 
 def test_only_a_version_from_the_workflow_has_a_run(stages):

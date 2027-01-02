@@ -38,48 +38,52 @@ class MoveRequest(BaseModel):
 def create_router(move: VersionMove, identity: IdentityService) -> APIRouter:
     router = APIRouter()
 
-    @router.post("/v1/move/export")
-    @router.post("/v1/move/check")
-    @router.post("/v1/move/publish")
-    async def step(request: Request) -> JSONResponse:
-        correlation = sanitize_correlation_id(request.headers.get("X-Correlation-ID"))
-        name = request.url.path.rpartition("/")[2]
-        role = PUBLISH_ROLE if name == "publish" else CHECK_ROLE
-        deadline = asyncio.get_running_loop().time() + 10
-        try:
-            async with asyncio.timeout_at(deadline):
-                principal = await identity.verifier.verify_move(request, role=role)
-                body = MoveRequest.model_validate(await read_graph(request, IMPORT_LIMIT))
-                if name == "export":
-                    answer = await move.export(principal, body.run, body.number)
-                elif body.file is None:
-                    raise ValueError("file_required")
-                elif name == "check":
-                    answer = await move.check(principal, body.run, body.file)
-                else:
-                    answer = await move.publish(
-                        principal, body.run, body.file, result=body.result, etag=body.live_etag
-                    )
-                response = JSONResponse(answer)
-        except HTTPException as error:
-            if error.status_code in (401, 403) and move.drafts.log is not None:
-                await record_denial(move.drafts.log, correlation, None, deadline)
-            known = error.status_code in ERROR_CODES
-            response = problem(error.status_code if known else 503, correlation)
-        except DraftConflict:
-            response = problem(409, correlation)
-        except ConfigurationRejected as rejected:
-            codes = {issue["code"] for issue in rejected.issues}
-            large = bool(codes & {"configuration_too_large", "publication_too_large"})
-            response = problem(413 if large else 422, correlation, rejected.issues)
-            if not large and not codes & {"file_damaged", "file_newer"}:
-                body = json.loads(bytes(response.body)) | {"sentences": sentences(rejected.issues)}
-                response = JSONResponse(body, 422, media_type=response.media_type)
-        except ValueError:
-            response = problem(422, correlation)
-        except Exception:
-            response = problem(503, correlation)
-        response.headers["Cache-Control"] = "private, no-store"
-        return response
+    def add(name: str, role: str) -> None:
+        """One step with its role. Neither is ever read from the address of a request."""
 
+        @router.post(f"/v1/move/{name}")
+        async def step(request: Request) -> JSONResponse:
+            correlation = sanitize_correlation_id(request.headers.get("X-Correlation-ID"))
+            deadline = asyncio.get_running_loop().time() + 10
+            try:
+                async with asyncio.timeout_at(deadline):
+                    principal = await identity.verifier.verify_move(request, role=role)
+                    body = MoveRequest.model_validate(await read_graph(request, IMPORT_LIMIT))
+                    if name == "export":
+                        answer = await move.export(principal, body.run, body.number)
+                    elif body.file is None:
+                        raise ValueError("file_required")
+                    elif name == "check":
+                        answer = await move.check(principal, body.run, body.file)
+                    else:
+                        answer = await move.publish(
+                            principal, body.run, body.file, result=body.result, etag=body.live_etag
+                        )
+                    response = JSONResponse(answer)
+            except HTTPException as error:
+                if error.status_code in (401, 403) and move.drafts.log is not None:
+                    await record_denial(move.drafts.log, correlation, None, deadline)
+                known = error.status_code in ERROR_CODES
+                response = problem(error.status_code if known else 503, correlation)
+            except DraftConflict:
+                response = problem(409, correlation)
+            except ConfigurationRejected as rejected:
+                codes = {issue["code"] for issue in rejected.issues}
+                large = bool(codes & {"configuration_too_large", "publication_too_large"})
+                response = problem(413 if large else 422, correlation, rejected.issues)
+                if not large and not codes & {"file_damaged", "file_newer"}:
+                    body = json.loads(bytes(response.body)) | {
+                        "sentences": sentences(rejected.issues)
+                    }
+                    response = JSONResponse(body, 422, media_type=response.media_type)
+            except ValueError:
+                response = problem(422, correlation)
+            except Exception:
+                response = problem(503, correlation)
+            response.headers["Cache-Control"] = "private, no-store"
+            return response
+
+    add("export", CHECK_ROLE)
+    add("check", CHECK_ROLE)
+    add("publish", PUBLISH_ROLE)
     return router
