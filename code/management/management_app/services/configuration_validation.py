@@ -572,10 +572,11 @@ class ConfigurationValidator:
             path = f"tools[{index}]"
             if not reviewed.permits_tool(tool):
                 reject(path, rule="capability_review")
+            # Only of a tool that fits: any other one could make the check take very long.
+            elif invalid_schema(tool.input_schema):
+                reject(path + ".inputSchema", rule="input_schema")
             if tool.approved_destination_ref not in {*self.destinations, *servers}:
                 reject(path + ".approvedDestinationRef", rule="approved_destination")
             if tool.mcp_connection_id is not None and tool.mcp_connection_id not in connections:
                 reject(path + ".mcpConnectionId", rule="connection_reference")
-            if invalid_schema(tool.input_schema):
-                reject(path + ".inputSchema", rule="input_schema")
         return errors

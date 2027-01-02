@@ -158,6 +158,13 @@ def shown(text: str) -> str:
     )
 
 
+def hides_names(tool: str, input_schema: Mapping[str, Any]) -> bool:
+    """Whether the name of a tool or of one of its inputs has a character that nobody can see."""
+    properties = input_schema.get("properties")
+    names = "".join((tool, *(properties if isinstance(properties, dict) else ())))
+    return shown(names) != names
+
+
 def same_offer(first: object, second: object) -> bool:
     """Whether both are equal. For Python alone, `True` is 1 and `False` is 0."""
     if isinstance(first, dict) and isinstance(second, dict):
@@ -236,6 +243,7 @@ def console_server_issue(connection: MCPConnection) -> str | None:
         and all(
             item.allowed is not None
             and item.output_allowlist == list(RESULT_FIELDS)
+            and not hides_names(item.action_name, item.input_schema)
             and len(json.dumps(item.input_schema, ensure_ascii=False).encode()) <= TOOL_INPUT_LIMIT
             for item in catalog
         )

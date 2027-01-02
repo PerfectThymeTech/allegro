@@ -318,6 +318,8 @@ def test_the_editor_who_imports_a_server_from_the_console_allows_its_tools(
     publish_draft(colleague)
     checked = check(client, auth, text).json()
     assert checked["missing"] == checked["blockers"] == [] and checked["changedByHand"] is False
+    assert access.authority.owners[0].actor_id in str(checked["changes"])
+    assert "2000-01-01" not in str(checked["changes"])
     assert confirm(client, auth, text, checked).status_code == 200
     (server,) = client.get(DRAFT, headers=auth).json()["graph"]["mcpConnections"]
     record = server["reviewedCapabilityCatalog"][0]["allowed"]

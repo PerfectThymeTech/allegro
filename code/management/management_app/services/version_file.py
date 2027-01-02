@@ -239,6 +239,8 @@ def read(data: bytes) -> tuple[Document, set[str]]:
         # The model needs these values. One that the file has already is a duplicate.
         console = from_console(content)
         for server in console_servers(content):
+            if server["address"] is None:
+                raise ValueError("invalid_address")
             for action in server["reviewedCapabilityCatalog"]:
                 action["allowed"] = unique([*action["allowed"].items(), *NOBODY.items()])
         for collection, fields in VALUES.items():
@@ -387,5 +389,16 @@ def fitted(
     ]
     sentences += fit_voices(content, live, validator)
     stamp_allowed(content, [live], *NOBODY.values())
+    for connection in console_servers(content):
+        unstated = [
+            action["actionName"]
+            for action in connection["reviewedCapabilityCatalog"]
+            if NOBODY.items() <= action["allowed"].items() and "readOnly" not in action["allowed"]
+        ]
+        if unstated:
+            sentences.append(
+                f'The MCP server "{connection["name"]}" doesn\'t say whether these tools '
+                f"only read: {', '.join(unstated)}. Check that before you use this version."
+            )
     graph = content | REST | {"schemaVersion": live["schemaVersion"]}
     return reconcile(live, graph, live)[0], sentences, differs

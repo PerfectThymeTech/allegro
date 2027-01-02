@@ -5,6 +5,7 @@ import hashlib
 import json
 import re
 import subprocess
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -691,6 +692,7 @@ def test_a_server_that_was_changed_by_hand_follows_the_rules_of_this_environment
         assert refusal(sealed(change(file, server | {name: value}))) == "file_damaged"
     action = server["reviewedCapabilityCatalog"][0]
     forged = action | {"allowed": action["allowed"] | {"allowedBy": "somebody"}}
+    assert refusal(sealed(change(file, server | {"address": None}))) == "file_damaged"
     for broken in (forged, {key: action[key] for key in action if key != "allowed"}):
         catalog = [broken, *server["reviewedCapabilityCatalog"][1:]]
         found = refusal(sealed(change(file, server | {"reviewedCapabilityCatalog": catalog})))
@@ -700,6 +702,31 @@ def test_a_server_that_was_changed_by_hand_follows_the_rules_of_this_environment
         graph, _missing, _differs = fitted(*read(other), without(full), offered)
         issues = offered.validate(graph, previous_revision=without(full), publishing=True)
         assert "public_address" in {issue["rule_id"] for issue in issues}
+
+
+def test_a_server_that_does_not_say_that_its_tools_only_read_is_named(full, offered):
+    offered.console_servers = True
+    docs = with_docs(full)
+    del docs["mcpConnections"][-1]["reviewedCapabilityCatalog"][1]["allowed"]["readOnly"]
+    _graph, missing, _differs = fit(docs, without(full), offered)
+    assert missing == [
+        'The MCP server "Synthetic docs" doesn\'t say whether these tools only read: fetch. '
+        "Check that before you use this version."
+    ]
+    # An editor here has confirmed it already.
+    assert fit(docs, docs, offered)[1] == []
+
+
+def test_inputs_of_a_prepared_tool_can_not_make_the_check_slow(full, offered):
+    offered.console_servers = True
+    file = parsed(with_docs(full))
+    tool = next(tool for tool in file["configuration"]["tools"] if tool["name"] == "search")
+    tool["inputSchema"] = {"type": [{"k": number} for number in range(4000)]}
+    graph, _missing, _differs = fitted(*read(sealed(file)), without(full), offered)
+    started = time.perf_counter()
+    issues = offered.validate(graph, previous_revision=without(full), publishing=True)
+    assert "capability_review" in {issue["rule_id"] for issue in issues}
+    assert time.perf_counter() - started < 1
 
 
 def change(file, server):
