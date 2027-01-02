@@ -47,10 +47,11 @@ class EarlierTimes:
 
     run: int
     answers: RunAnswers | None
+    at_once: int = 1
 
 
-def _times(run: int, figures: RunFigures | None) -> EarlierTimes:
-    return EarlierTimes(run, figures.answers if figures else None)
+def _times(run: RunDetails, figures: RunFigures | None) -> EarlierTimes:
+    return EarlierTimes(run.number, figures.answers if figures else None, run.calls_at_once or 1)
 
 
 def live_times(comparison: Comparison | None) -> EarlierTimes | None:
@@ -58,7 +59,7 @@ def live_times(comparison: Comparison | None) -> EarlierTimes | None:
     if comparison is None or comparison.live is None:
         return None
     latest = comparison.live.latest
-    return _times(latest.run.number, latest.figures)
+    return _times(latest.run, latest.figures)
 
 
 async def earlier_times(runs: EvaluationRuns, shown: Latest) -> EarlierTimes | None:
@@ -71,7 +72,7 @@ async def earlier_times(runs: EvaluationRuns, shown: Latest) -> EarlierTimes | N
             run = await runs.store.earlier_revision_run(shown.run.revision_id, shown.run.number)
     except Exception:
         return None
-    return _times(run.number, run.figures) if run else None
+    return _times(run, run.figures) if run else None
 
 
 def _tested(item: RunItem | CallerItem) -> tuple[str | int, ...]:

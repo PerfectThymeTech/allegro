@@ -80,6 +80,15 @@ def test_an_editor_runs_everything_with_the_keyboard_and_a_tester_reads_the_resu
         expect(dialog).to_contain_text("2 calls, at most 12 min.")
         expect(dialog).to_contain_text("1 caller with both channels")
         expect(dialog).to_contain_text("No verdict for Worried Anna: the run can pass")
+        at_once = dialog.get_by_role("group", name="Calls at the same time", exact=True)
+        one, two = (at_once.get_by_role("button", name=name, exact=True) for name in "12")
+        expect(one).to_have_attribute("aria-pressed", "true")
+        expect(two).to_have_attribute("aria-pressed", "false")
+        reach(page, two).press("Enter")
+        expect(two).to_have_attribute("aria-pressed", "true")
+        expect(one).to_have_attribute("aria-pressed", "false")
+        expect(dialog).to_contain_text("3 conversations, up to about 7 min")
+        expect(dialog).to_contain_text("2 calls, at most 6 min.")
         record = dialog.get_by_role("checkbox", name="Record the calls", exact=True)
         expect(record).to_have_accessible_description("The recordings are deleted after 30 days.")
         expect(record).not_to_be_checked()
@@ -100,7 +109,8 @@ def test_an_editor_runs_everything_with_the_keyboard_and_a_tester_reads_the_resu
         expect(says).to_contain_text("Draft R14 is not run")
 
         reach(page, button("Run all on Draft R14")).press("Enter")
-        # The choice was for that run only.
+        # Both choices were for that run only.
+        expect(one).to_have_attribute("aria-pressed", "true")
         expect(record).not_to_be_checked()
         reach(page, record).press("Space")
         expect(record).to_be_checked()

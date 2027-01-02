@@ -19,6 +19,7 @@ import pytest
 from starlette.websockets import WebSocketDisconnect
 
 from caller_runtime.api import caller_voice
+from caller_runtime.api.connection import SIMULATED_CALLERS
 from caller_runtime.services import judging
 from tests.contract.test_permit_vector import CONTRACT, PERMITS
 from tests.contract.test_recording_media import window
@@ -92,12 +93,12 @@ def replies(endpoint):
     return planned, requests
 
 
-def start(endpoint, number=1, caller=None, permit=None):
+def start(endpoint, number=1, caller=None, permit=None, actor=CONTRACT["CALLER_IDENTITIES"][0]):
     caller = json.dumps(CALLER) if caller is None else caller
     claims = CONTRACT["ANSWERING_SIDE"] | {
         "callerSha256": hashlib.sha256(caller.encode()).hexdigest()
     }
-    signed = endpoint.message(number, "evaluation-voice-caller", permit=claims | (permit or {}))
+    signed = endpoint.message(number, actor, permit=claims | (permit or {}))
     return {"type": "start", "permit": signed["permit"], "caller": caller}
 
 
@@ -506,6 +507,71 @@ def test_each_permit_works_only_on_its_own_path(endpoint):
         errors, code = refusal(socket)
     assert code == 4401 and errors[0]["reason"] == "permit_invalid"
     assert not endpoint.provider_sockets
+
+
+def test_the_callers_side_has_exactly_the_two_identities_of_the_contract():
+    assert SIMULATED_CALLERS == CONTRACT["CALLER_IDENTITIES"]
+
+
+def test_both_identities_speak_at_the_same_time_but_each_only_once(endpoint):
+    first, second = CONTRACT["CALLER_IDENTITIES"]
+    with connect(endpoint) as one, connect(endpoint) as two:
+        sessions = [
+            opened(endpoint, one, actor=first),
+            opened(endpoint, two, number=2, actor=second),
+        ]
+        assert sessions[0]["sessionId"] != sessions[1]["sessionId"]
+        for number, actor in enumerate((first, second), start=3):
+            with connect(endpoint) as again:
+                again.send_json(start(endpoint, number, actor=actor))
+                assert refusal(again)[1] == 4503
+        for socket, ready in zip((one, two), sessions, strict=True):
+            send(socket, ready, 1, "stop")
+            until(socket, "ended")
+    released(endpoint)
+    assert len(endpoint.provider_sockets) == 2
+
+
+@pytest.mark.parametrize(
+    "actor",
+    [
+        "evaluation-1",
+        "evaluation-voice-caller-1",
+        "evaluation-voice-caller-3",
+        "evaluation-voice-caller-22",
+        "evaluation-voice-caller-2 ",
+        "Evaluation-voice-caller-2",
+        "00000000-0000-4000-8000-000000000041",
+    ],
+)
+def test_no_other_identity_may_speak_as_a_simulated_caller(endpoint, actor):
+    with connect(endpoint) as socket:
+        socket.send_json(start(endpoint, actor=actor))
+        errors, code = refusal(socket)
+    assert (code, errors[0]["reason"]) == (4401, "permit_invalid")
+    assert not endpoint.provider_sockets
+
+
+@pytest.mark.parametrize("actor", CONTRACT["CALLER_IDENTITIES"])
+def test_an_identity_of_the_callers_side_opens_nothing_else(endpoint, actor):
+    other = start(endpoint, 1, actor=actor) | {"caller": json.dumps(CALLER | {"mood": "Calm"})}
+    plain = start(endpoint, 2, actor=actor) | {
+        "permit": endpoint.message(3, actor, permit=CONTRACT["ANSWERING_SIDE"])["permit"]
+    }
+    for message in (other, plain):
+        with connect(endpoint) as socket:
+            socket.send_json(message)
+            errors, code = refusal(socket)
+        assert (code, errors[0]["reason"]) == (4401, "permit_invalid")
+    # The address for conversations of people refuses it with and without the hash of a caller.
+    for number, claims in enumerate(
+        (CONTRACT["CALLER_SIDE"], CONTRACT["ANSWERING_SIDE"], {"mode": "speech"}), start=4
+    ):
+        with endpoint.connect() as socket:
+            socket.send_json(endpoint.message(number, actor, permit=claims))
+            errors, code = refusal(socket)
+        assert (code, errors[0]["reason"]) == (4401, "permit_invalid")
+    assert not endpoint.provider_sockets and not authority_slots(endpoint)
 
 
 def test_a_start_is_refused_before_a_voice_session_opens(endpoint):

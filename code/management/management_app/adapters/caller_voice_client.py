@@ -41,7 +41,6 @@ from management_app.services.evaluation_talk import Ended, Waits
 
 CALLER_PATH: Final = "/v1/evaluation/caller-voice"
 CALLER_SUBPROTOCOL: Final = "caller.simulated.v1"
-CALLER_ACTOR: Final = "evaluation-voice-caller"
 # 20 ms of PCM 16 bit, 24 kHz, mono.
 STEP_BYTES: Final = 960
 # The voice model sends sound for the whole call, silence included: its peaks are up to 34 then, and

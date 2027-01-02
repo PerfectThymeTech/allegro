@@ -23,7 +23,7 @@ from caller_runtime.api.connection import (
     parse_settings,
     public_error,
     public_error_for,
-    verify_permit,
+    verify_conversation_permit,
 )
 from caller_runtime.domain.conversation import Identifier, Metadata, StartPermit
 from caller_runtime.services.text_conversation import TurnRecording, TurnResult
@@ -151,7 +151,7 @@ def create_router(
                 if not request.headers.get("content-type", "").startswith("application/json"):
                     raise PermissionError("invalid_control")
                 payload = parse_request(await read_body(request))
-                permit = await verify_permit(permits, payload.permit)
+                permit = await verify_conversation_permit(permits, payload.permit)
                 if permit.request_id != payload.request_id:
                     raise PermissionError("invalid_test_permit")
                 if permit.mode != "text":

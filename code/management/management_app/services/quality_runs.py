@@ -1,6 +1,7 @@
 """Run every case and caller against the person's own draft or the live version, for one page."""
 
 import asyncio
+import heapq
 from dataclasses import dataclass, field, replace
 from functools import partial
 from typing import Literal
@@ -52,13 +53,15 @@ class Parts:
     estimate: Estimate
     # The names of current datasets that can't be read. With one of them no run can start.
     unread: list[str] = field(default_factory=list)
-    # The callers that a run calls, one after the other.
+    # The callers that a run calls, in this order.
     voices: list[PlannedCaller] = field(default_factory=list)
 
-    @property
-    def call_minutes(self) -> int:
-        """What the calls take at most: the sum of the callers' own limits."""
-        return sum(caller.seconds for caller in self.voices) // 60
+    def call_seconds(self, at_once: int) -> int:
+        """What the calls take at most: each one follows the call that ends first."""
+        ends = [0] * at_once
+        for caller in self.voices:
+            heapq.heapreplace(ends, ends[0] + caller.seconds)
+        return max(ends)
 
     @property
     def unjudged(self) -> list[str]:
@@ -201,11 +204,18 @@ class QualityRuns:
         return await self._runs.recordable()
 
     async def start(
-        self, actor: Actor, target: Target, total: int, *, record: bool = False
+        self,
+        actor: Actor,
+        target: Target,
+        total: int,
+        *,
+        record: bool = False,
+        at_once: int = 1,
     ) -> RunDetails:
         """Queue all of it, unless the target or the total isn't the one that the editor saw.
 
-        With `record` its calls are recorded, as long as that is possible.
+        It holds up to `at_once` calls at the same time. With `record` they are recorded, as long
+        as that is possible.
         """
         self._runs.require_editor(actor)
         parts = await self._parts()
@@ -224,7 +234,7 @@ class QualityRuns:
         if busy is not None:
             raise EvaluationRefused("conflict")
         return await self._targets.start(
-            actor, target, snapshot, partial(self._queue, actor, parts, record)
+            actor, target, snapshot, partial(self._queue, actor, parts, record, at_once)
         )
 
     async def cancel(self, actor: Actor, number: int) -> RunDetails:
@@ -276,6 +286,7 @@ class QualityRuns:
             estimate=replace(
                 texts,
                 conversations=texts.conversations + len(voices),
+                # With one call after the other.
                 seconds=texts.seconds + sum(caller.seconds for caller in voices),
             ),
             unread=unread,
@@ -293,6 +304,7 @@ class QualityRuns:
         actor: Actor,
         parts: Parts,
         record: bool,
+        at_once: int,
         revision: LiveRevision,
         draft: RunDraft | None,
     ) -> RunDetails:
@@ -306,4 +318,5 @@ class QualityRuns:
             revision=revision,
             draft=draft,
             record=record,
+            at_once=at_once,
         )
