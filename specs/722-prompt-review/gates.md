@@ -1,9 +1,9 @@
 ---
 feature: 722-prompt-review
 issue: 722
-awaiting: agent
+awaiting: human
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2027-01-02 — agent decision (visual): cards below the prompt as the issue describes, and an applied text is marked in the field and named on its card, because colour alone is not accessible
+- 2027-01-02 — clarify round 1: asked Q1 to Q3 as list P722A about a secret in the prompt, changing and undoing a suggestion, and what counts as important
