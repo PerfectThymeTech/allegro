@@ -85,6 +85,12 @@ def test_who_can_see_a_text_test_names_the_summary_everywhere():
         ) in text
 
 
+def test_the_note_of_a_voice_test_names_the_summary():
+    from management_app.state.test_session import VOICE_KEPT
+
+    assert "If summaries are on, editors can see a short summary for 30 days." in VOICE_KEPT
+
+
 def test_lab_guards_the_entire_workspace_and_keeps_the_composer_before_the_tabs():
     from management_app.pages.test_console import TEXT_RETENTION_NOTICE
     from management_app.pages.test_lab import lab_content

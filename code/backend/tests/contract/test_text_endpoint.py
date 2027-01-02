@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 
 from caller_runtime.adapters.foundry_judge import Tokens
 from caller_runtime.services import conversation_summary
+from caller_runtime.services.conversation import ConversationExecutor
 from tests.doubles import LOOKUP, ContainerDouble, answer_lookup, parse_sse
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
 from tests.record_doubles import RecordStore
@@ -945,3 +946,24 @@ def test_only_the_setting_asks_for_a_summary_after_the_end(endpoint, monkeypatch
     assert record["endReason"] == "idle" and len(asked) == asks
     assert record.get("summary") == (SUMMARY if asks else None)
     assert all("Synthetic question" in document for document in asked)
+
+
+@pytest.mark.parametrize("endpoint", [recorded(True)], indirect=True)
+def test_a_text_conversation_keeps_no_copy_of_its_words_for_the_summary(endpoint, monkeypatch):
+    """Its summary reads the stored one, also when a turn forgets its words before its end."""
+    answer, purge, kept = ConversationExecutor.process_next, ConversationExecutor._purge, []
+
+    async def loses_its_slot(self, **options):
+        await answer(self, **options)
+        assert self.history.entries and self.policy.observer.summarize
+        self.fence()
+        raise RuntimeError("synthetic")
+
+    def purged(self):
+        purge(self)
+        kept.append(self._last_words)
+
+    monkeypatch.setattr(ConversationExecutor, "process_next", loses_its_slot)
+    monkeypatch.setattr(ConversationExecutor, "_purge", purged)
+    assert parse_sse(endpoint.post(1).text)[-1][0] == "error"
+    assert kept and not any(kept)
