@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: pending
-analyze_passes: 2
+analyze_passes: 4
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -74,3 +74,6 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q18 (N6, LOW): changing a key gets its own time limits and a started change goes on without the page — otherwise a replaced key could stay enabled
 - 2027-01-02 — agent decision Q19 (N7, LOW): if the setting stays off, keys that were in use are made invalid at the customer — the log limits end with the setting
 - 2027-01-02 — plan and tasks updated after the third look, still 14 tasks; 663 new lines of product code estimated, limit 650
+- 2027-01-02 — analyze pass 4 on commit 76e77249: 3 findings; A1 and A2 stay with the maintainer; C1 is fixed as an agent decision
+- 2027-01-02 — agent decision Q20 (C1, LOW): T005 and T007 name the section Time, and a slow change is tested on the page — otherwise no task covered the longer wait of the page
+- 2027-01-02 — tasks updated after analyze pass 4, still 14
