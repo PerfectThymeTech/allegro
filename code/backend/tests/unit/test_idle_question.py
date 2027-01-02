@@ -6,6 +6,7 @@ import pytest
 
 from caller_runtime.services.idle_question import (
     CALLER_MOMENT_PHRASES,
+    KEPT_PIECES,
     QUESTION,
     IdleQuestion,
     asks_for_a_moment,
@@ -419,4 +420,15 @@ def test_a_handover_of_the_callers_words_keeps_the_moment():
     call.question.request()
     assert call.silence(20, listening=False) == []
     call.allegro("Your order is on its way.", start_ms=20000)
+    assert call.silence(200) == [("ask", 60), ("goodbye", 87)]
+
+
+def test_a_long_call_keeps_only_the_newest_words_and_still_decides_by_the_last_turn():
+    call = Call(30)
+    for turn in range(KEPT_PIECES):
+        call.caller("Go on.", start_ms=turn * 1000, end_ms=turn * 1000 + 300)
+        call.allegro("Well.", start_ms=turn * 1000 + 500)
+    call.caller("One moment.", start_ms=KEPT_PIECES * 1000, end_ms=KEPT_PIECES * 1000 + 500)
+    kept = [len(pieces) for pieces in (call.question._heard, call.question._spoke)]
+    assert kept == [KEPT_PIECES, KEPT_PIECES]
     assert call.silence(200) == [("ask", 60), ("goodbye", 87)]

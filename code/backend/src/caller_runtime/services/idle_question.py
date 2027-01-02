@@ -9,6 +9,7 @@ says in the conversation's language: no caller or model text reaches it.
 """
 
 import re
+from collections import deque
 from datetime import datetime, timedelta
 from typing import Final, Literal
 
@@ -20,6 +21,8 @@ QUESTION_SEND_SECONDS: Final = 1.0
 MOMENT: Final = timedelta(seconds=60)
 # A pause of the caller that separates two words, also when the transcript has no space there.
 WORD_PAUSE_MS: Final = 300
+# Pieces kept of each side, at least 20 seconds of steady speech. In a long call, older ones go.
+KEPT_PIECES: Final = 100
 # Allegro's words when the caller asked for a moment.
 MOMENT_PHRASES: Final = (
     "take your time",
@@ -127,9 +130,9 @@ class IdleQuestion:
         self._generation: int | None = None
         # The caller's words in the order they arrived. Each piece has its begin, which is the
         # connection's number and the start on its clock, and its end on that clock.
-        self._heard: list[tuple[tuple[int, float], float, str]] = []
+        self._heard: deque[tuple[tuple[int, float], float, str]] = deque(maxlen=KEPT_PIECES)
         # When Allegro began each piece.
-        self._spoke: list[tuple[int, float]] = []
+        self._spoke: deque[tuple[int, float]] = deque(maxlen=KEPT_PIECES)
         self._quiet_since: datetime | None = None
         self._waiting = False
 

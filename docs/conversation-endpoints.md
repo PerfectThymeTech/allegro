@@ -753,10 +753,11 @@ the idle limit.
 
 A new turn of the caller without such a phrase ends the moment. Words that the caller begins after
 Allegro began to speak are a new turn, also when Allegro interrupted them. Allegro's answers and
-requests handed to the agents don't end it. The caller's last turn follows the order in which both
-spoke, whichever transcript arrives first. Its pieces are joined as they are, with a space only after
-a pause of at least 0.3 seconds. The caller's words that arrive late don't undo what Allegro said
-after them. The runtime forgets the words at the end of the call.
+requests handed to the agents don't end it. What counts is the order in which both spoke, regardless
+of the order in which the transcripts arrive. The pieces are joined as they are, with a space only
+after a pause of at least 0.3 seconds. The caller's words that arrive late don't undo what Allegro
+said after them. The runtime keeps only the newest words of both and forgets them at the end of the
+call.
 
 With a limit of 30 seconds, a silent call therefore ends after about a minute, or after about 90
 seconds if the caller asked for a moment, and keeps its place among the parallel calls until then.
