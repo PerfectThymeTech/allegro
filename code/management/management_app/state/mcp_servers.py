@@ -7,7 +7,6 @@ problem is one of the fixed sentences here.
 import asyncio
 import copy
 import json
-import re
 from contextlib import suppress
 from typing import Any, cast
 from urllib.parse import urlsplit
@@ -15,7 +14,7 @@ from urllib.parse import urlsplit
 import reflex as rx
 from reflex.event import EventSpec
 
-from management_app.models.capabilities import allowed_offer, same_offer, server_identifier
+from management_app.models.capabilities import allowed_offer, same_offer, server_identifier, shown
 from management_app.services import agent_tools
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
 from management_app.state.editor_draft import Document
@@ -47,20 +46,7 @@ REASONS = {
     "too_large": "Can't be chosen. Its description or inputs are too long.",
     "invalid_inputs": "Can't be chosen. Its inputs are no valid JSON Schema or too complex.",
 }
-# Shown as a code, because an editor can't see them but a model reads them.
-UNSEEN = re.compile(
-    "[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\ufe00-\ufe0f\uffa0\U000e0000-\U000e0fff]"
-)
 KINDS = {"string": "text", "integer": "whole number", "boolean": "true or false"}
-
-
-def _shown(text: str) -> str:
-    return "".join(
-        char
-        if char == "\n" or (char.isprintable() and not UNSEEN.match(char))
-        else f"\\u{{{ord(char):x}}}"
-        for char in text
-    )
 
 
 def _text(offer: Document) -> str:
@@ -69,7 +55,8 @@ def _text(offer: Document) -> str:
     schema = json.dumps(
         copy.deepcopy(offer["inputSchema"]), indent=2, sort_keys=True, ensure_ascii=False
     )
-    return _shown("\n\n".join((MARKS[offer["mark"]], offer["description"], schema)))
+    description = offer["description"].replace("\\", "\\\\")
+    return shown("\n\n".join((MARKS[offer["mark"]], description, schema)))
 
 
 def _inputs(schema: Document) -> list[dict[str, str]]:
@@ -86,7 +73,7 @@ def _inputs(schema: Document) -> list[dict[str, str]]:
                 "needed": "yes" if needed else "",
                 "name": name,
                 "kind": KINDS.get(kind, kind) + (", required" if needed else ""),
-                "description": _shown(str(field.get("description", ""))),
+                "description": shown(str(field.get("description", ""))),
             }
         )
     return found
@@ -145,7 +132,7 @@ class McpServersState(Editor):
                 else "",
                 "now": _text(tool) if tool["name"] == self.open_offer else "",
                 # Only for the open tool, because all of them can be half a megabyte.
-                "description": _shown(tool["description"])
+                "description": shown(tool["description"])
                 if tool["name"] == self.open_offer
                 else "",
                 "inputs": _inputs(tool["inputSchema"]) if tool["name"] == self.open_offer else [],
@@ -186,7 +173,7 @@ class McpServersState(Editor):
 
     @rx.var(cache=False)
     def gone_tools(self) -> str:
-        offered = {tool["name"] for tool in self._offers}
+        offered = {tool["name"] for tool in self._offers if "problem" not in tool}
         names = [item["actionName"] for item in self._saved().get(CATALOG, [])]
         return ", ".join(name for name in names if self.connected and name not in offered)
 

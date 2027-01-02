@@ -97,3 +97,20 @@ def test_the_list_of_servers_shows_only_the_latest_check(monkeypatch, capability
     assert [row["state"] for row in state.server_rows] == ["Changed", "Off", "Not reachable"]
     assert [row["host"] for row in state.server_rows][0] == "one.example.invalid"
     assert state.server_rows[0]["tools"] == "Allowed tools: 1"
+
+
+def test_a_saved_tool_that_cannot_be_allowed_again_is_named(capability_graph):
+    from management_app.models.capabilities import ApprovedCapabilities
+    from management_app.state.editor_draft import EditorDraft
+    from management_app.state.mcp_servers import McpServersState
+    from tests.conftest import with_console_server
+
+    address = "https://docs.example.invalid/mcp"
+    graph = with_console_server(capability_graph, address, gone="A", writes="B", stays="C")
+    root = rx.State(_reflex_internal_init=True)
+    state = root.get_substate(McpServersState.get_full_name().split("."))
+    state._draft = EditorDraft(graph, '"etag"', listed=ApprovedCapabilities(), v2=True)
+    state.authorized = state.mcp_servers = state.connected = True
+    state.server_address = address
+    state._offers = [{"name": "writes", "problem": "changes_data"}, {"name": "stays"}]
+    assert state.gone_tools == "gone, writes"

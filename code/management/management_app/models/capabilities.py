@@ -143,6 +143,21 @@ def allowed_offer(action: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+# Shown as a code, because an editor can't see them but a model reads them.
+UNSEEN = re.compile(
+    "[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\ufe00-\ufe0f\uffa0\U000e0000-\U000e0fff]"
+)
+
+
+def shown(text: str) -> str:
+    return "".join(
+        char
+        if char == "\n" or (char.isprintable() and not UNSEEN.match(char))
+        else f"\\u{{{ord(char):x}}}"
+        for char in text
+    )
+
+
 def same_offer(first: object, second: object) -> bool:
     """Whether both are equal. For Python alone, `True` is 1 and `False` is 0."""
     if isinstance(first, dict) and isinstance(second, dict):

@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from reflex.istate.data import SessionData
 from reflex_base.registry import RegistrationContext
 
+from management_app.models.capabilities import shown
 from management_app.services import agent_tools, graph_view
 from management_app.services.agent_tools import CHECKING
 from management_app.services.configuration_validation import ACTION_LIMIT, TOOL_LIMIT
@@ -119,7 +120,7 @@ class AgentToolsState(McpServersState):
                 {
                     "id": identifier,
                     "name": tool["name"],
-                    "description": tool["description"],
+                    "description": shown(tool["description"]),
                     "refusal": refusal,
                 }
             )

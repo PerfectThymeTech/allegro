@@ -342,7 +342,7 @@ def mcp_servers() -> rx.Component:
                     ),
                     rx.cond(
                         Servers.gone_tools,
-                        rx.text("The server no longer offers: " + Servers.gone_tools, size="2"),
+                        rx.text("No longer offered or allowed: " + Servers.gone_tools, size="2"),
                     ),
                     row_group(
                         "Tools of this server",

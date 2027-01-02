@@ -36,6 +36,7 @@ from management_app.models.capabilities import (
     TOOL_DESCRIPTION_LIMIT,
     TOOL_INPUT_LIMIT,
     same_offer,
+    shown,
 )
 from management_app.services.capability_gateway import McpProblem
 from management_app.services.capability_policy import AuthorizedCapability, editor_request
@@ -71,10 +72,11 @@ def offered(tool: Tool) -> dict[str, Any]:
         tool.name != (tool.name.strip() or None)
         or slow_schema(tool.input_schema)
         or invalid_schema(tool.input_schema)
+        or shown(names := "".join((tool.name, *tool.input_schema.get("properties", {})))) != names
     ):
         problem = "invalid_inputs"
-    shown = {"name": tool.name, "description": description, "inputSchema": tool.input_schema}
-    return shown | {"mark": mark} | ({"problem": problem} if problem else {})
+    offer = {"name": tool.name, "description": description, "inputSchema": tool.input_schema}
+    return offer | {"mark": mark} | ({"problem": problem} if problem else {})
 
 
 def list_problem(tools: list[Tool] | None) -> str | None:

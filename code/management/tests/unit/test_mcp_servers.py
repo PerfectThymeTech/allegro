@@ -542,6 +542,21 @@ def test_characters_that_an_editor_cannot_see_are_shown_as_codes():
     schema = {"type": "object", "properties": {"q": {"description": hidden}}}
     assert shown in _text({"mark": "reads", "description": hidden, "inputSchema": {}})
     assert _inputs(schema)[0]["description"] == shown
+    texts = [
+        _text({"mark": "reads", "description": text, "inputSchema": {}})
+        for text in ("\u200b", "\\u{200b}", "\u2800", " ")
+    ]
+    assert len(set(texts)) == 4 and "\\u{2800}" in texts[2]
+
+
+def test_the_list_of_changes_shows_characters_that_nobody_can_see(capability_graph):
+    from management_app.services.revision_changes import compare
+    from tests.conftest import with_console_server
+
+    before = with_console_server(capability_graph, lookup="Finds.")
+    after = with_console_server(capability_graph, lookup="Finds.\U000e0061")
+    found = json.dumps(compare(before, after), ensure_ascii=False)
+    assert "Finds.\\\\u{e0061}" in found and "\U000e0061" not in found
 
 
 def test_usual_inputs_with_references_and_lists_can_be_chosen():
@@ -621,6 +636,12 @@ def test_reading_many_tools_ends_in_time_and_lets_others_go_on(monkeypatch):
             "invalid_inputs",
         ),
         ({"name": " lookup"}, "unknown", "invalid_inputs"),
+        ({"name": "look\u200bup"}, "unknown", "invalid_inputs"),
+        (
+            {"inputSchema": {"type": "object", "properties": {"q\U000e0061": {}}}},
+            "unknown",
+            "invalid_inputs",
+        ),
         ({"inputSchema": {"type": "object", "properties": SLOW["a name"]}}, "unknown", None),
         *(({"inputSchema": SLOW[key]}, "unknown", "invalid_inputs") for key in list(SLOW)[1:]),
     ],

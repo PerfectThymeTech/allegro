@@ -21,6 +21,7 @@ from management_app.models.capabilities import (
     ApprovedCapabilities,
     allowed_offer,
     public_destination,
+    same_offer,
     server_identifier,
 )
 from management_app.models.configuration import ConfigurationGraph
@@ -198,7 +199,7 @@ class CapabilityPolicy:
                 if selected is not None and (
                     selected.destination != candidate.destination
                     or selected.connection_id != candidate.connection_id
-                    or selected.allowed != candidate.allowed
+                    or not same_offer(selected.allowed, candidate.allowed)
                 ):
                     raise ValueError("denied")
                 selected = (

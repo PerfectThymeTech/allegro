@@ -390,7 +390,7 @@ def test_a_tool_that_is_gone_is_named_and_a_server_stays_listed_if_the_setting_i
     listed = dialog.get_by_role("list", name="MCP servers", exact=True)
     expect(listed.get_by_text("Changed", exact=True)).to_be_visible()
     listed.get_by_role("button", name="Tools of Synthetic docs").click()
-    expect(dialog.get_by_text("The server no longer offers: old", exact=True)).to_be_visible()
+    expect(dialog.get_by_text("No longer offered or allowed: old", exact=True)).to_be_visible()
 
     servers(servers_host, "off")
     context, other = signed_in(browser, servers_host, user=EDITOR, target="/studio")

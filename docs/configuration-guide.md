@@ -212,7 +212,8 @@ To allow a changed tool again, choose **Tools** next to the server. Open the too
 can't see are shown as a code such as `\u{200b}`. A changed tool stays chosen, and the page names each
 one. Clear the ones you don't want any more, which takes them from every agent. Then choose
 **Allow again**, confirm that the tools only read, and publish. Until then, the published version
-still refuses the tool. A tool that is gone is named, and saving removes it from every agent.
+still refuses the tool. A tool that is gone or can't be chosen any more is named, and saving removes
+it from every agent.
 
 When the setting is off, a version that already has such a server can still be published unchanged or
 with fewer tools. A new or changed server is refused. The servers stay in the list as **Off**, and
