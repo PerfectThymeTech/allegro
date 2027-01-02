@@ -2,16 +2,16 @@
 feature: 704-delay-check-phrase
 issue: 704
 awaiting: agent
-clarify: pending
+clarify: passed
 clarify_rounds: 2
-plan: pending
-tasks: pending
-analyze: pending
-analyze_passes: 3
+plan: done
+tasks: done
+analyze: passed
+analyze_passes: 4
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 2
 converge_gap_passes: 0
@@ -96,3 +96,6 @@ as a person's answer or approval.
 - 2027-01-02 — converged after 2 pass(es); Project checks pending
 - 2027-01-02 — design changed by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/706#issuecomment-8297522331: the second line now says until the application sends text, because the remarks during a longer wait are still spoken. Spec, plan, contract and quickstart follow, T007 and T008 are new, and all gates from clarify on are reopened
 - 2027-01-02 — scope comparison: compared the updated issue 704, the comment, the design approved before and the full diff. Only the second line of the text, its hash and its description change. The first line, the limit of 2,400 bytes, the fixture and all other requirements stay, and the impacts are the same
+- 2027-01-02 — clarify passed without a new round, as marvinbuss decided in the comment that gives the exact line; the changed documents raise no question
+- 2027-01-02 — analyze passed after 4 pass(es); the changed documents, the contract and both new tasks agree with the comment and with each other, no findings
+- 2027-01-02 — approved for implementation by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/706#issuecomment-8297522331, which gives the new second line word for word and says that the change is approved and needs no new round
