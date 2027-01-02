@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 1
 converge_gap_passes: 1
@@ -104,3 +104,7 @@ as a person's answer or approval.
 - 2027-01-02 — resumed converge: the maintainer left the row in docs/stored-data.md out of this pull request, it follows in a change of its own. Issue, approved design and product code are unchanged
 - 2027-01-02 — merged main with feature 720, because docs/security.md was in conflict: both rows of this feature stay and the new row of main is added. The runtime and the console files of this feature are unchanged by it
 - 2027-01-02 — converge pass 1 compared the product code of commit 1c23f570 with the design and broke 24 statements of it one at a time. The code matches the design, scope is unchanged. Three statements had no test that fails: a judge who takes the last place during the capacity read (FR-009), the waiting time before the 30 seconds and the guessed end after a restart (FR-001), a role lost before a later page of the list (FR-007). Next: repair with T013 to T015, tests only
+- 2027-01-02 — T013 to T015 done: each of the four new tests failed when its statement was broken once and passes on the unchanged product code; the two runtime files passed ten times in a row and the quick check passed
+- 2027-01-02 — implementation complete
+- 2027-01-02 — converge pass 2 begun on commit 53c5f57f, product code unchanged since T012. Passed there: 849 runtime tests of this feature, 52 voice tests of the summary, 458 console tests; the quick check passed on the same content before the commits. The two voice files hold 626 tests and were not run completely here; ten of them take as long as on main, so the feature does not slow the shutdown. Still to run after the merge of main: the end-to-end tests, the documentation check and the browser tests of this feature
+- 2027-01-02 — paused in converge after pass 1: session time budget; pass 2 is not recorded yet
