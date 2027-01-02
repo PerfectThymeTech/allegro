@@ -5,6 +5,11 @@ from typing import Any, cast
 
 import reflex as rx
 
+from management_app.components.attack_set import (
+    attacks_button,
+    attacks_subtitle,
+    attacks_warning,
+)
 from management_app.components.caller_editor import caller_editor
 from management_app.components.caller_runs import caller_runs, latest_result
 from management_app.components.caller_try import caller_try
@@ -199,22 +204,24 @@ def _questions() -> rx.Component:
 
 
 def callers_content() -> rx.Component:
+    # It stays while the list loads, because a button can have the focus.
+    changeable = CallersState.can_edit & (
+        (CallersState.status == "ready") | (CallersState.status == "loading")
+    )
     return cast(
         rx.Component,
         rx.el.div(
             page_header(
                 "Simulated callers",
-                subtitle="Agents that call or write to Allegro like a customer.",
+                subtitle=attacks_subtitle(
+                    "Agents that call or write to Allegro like a customer.", changeable
+                ),
                 actions=(
+                    attacks_button(CallersState, changeable),
                     cast(
                         rx.Component,
                         rx.cond(
-                            # It stays while the list loads, because it can have the focus.
-                            CallersState.can_edit
-                            & (
-                                (CallersState.status == "ready")
-                                | (CallersState.status == "loading")
-                            ),
+                            changeable,
                             button(
                                 "New caller",
                                 icon="i-plus",
@@ -225,6 +232,7 @@ def callers_content() -> rx.Component:
                     ),
                 ),
             ),
+            attacks_warning(CallersState),
             page_content(
                 loading=cast(rx.Var[bool], CallersState.status == "loading"),
                 error=cast(rx.Var[str], CallersState.error),

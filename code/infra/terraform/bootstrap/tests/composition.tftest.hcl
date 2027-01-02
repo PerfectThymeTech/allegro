@@ -56,3 +56,19 @@ run "subnet_smaller_than_27_names_the_setting" {
 
   expect_failures = [var.bootstrap]
 }
+
+run "public_address_space_names_the_setting" {
+  command = plan
+
+  variables {
+    bootstrap = {
+      resource_group_name          = "rg-caller-int-network"
+      vnet_name                    = "vnet-caller-int"
+      address_space                = "20.60.0.0/22"
+      container_apps_subnet_cidr   = "20.60.0.0/26"
+      private_endpoint_subnet_cidr = "20.60.1.0/26"
+    }
+  }
+
+  expect_failures = [var.bootstrap]
+}

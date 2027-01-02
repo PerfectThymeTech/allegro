@@ -10,12 +10,13 @@ from fastapi import FastAPI
 from reflex.istate.data import SessionData
 from reflex_base.registry import RegistrationContext
 
+from management_app.models.capabilities import shown
 from management_app.services import agent_tools, graph_view
+from management_app.services.agent_tools import CHECKING
 from management_app.services.configuration_validation import ACTION_LIMIT, TOOL_LIMIT
-from management_app.state.configuration_editor import ConfigurationEditorState as Editor
 from management_app.state.editor_draft import Document, EditorServices
+from management_app.state.mcp_servers import McpServersState
 
-CHECKING = "Checking"
 ADD_BUTTON = "agent-tools-add"
 ADD_FILTER = "agent-tools-filter"
 PENDING = "agent-tools-pending"
@@ -34,7 +35,7 @@ async def _read(session: SessionData, agent_id: str) -> tuple[Document, list[str
     return response.json(), sorted(services.destinations)
 
 
-class AgentToolsState(Editor):
+class AgentToolsState(McpServersState):
     states_agent: str = ""
     states_loading: bool = False
     states_failed: bool = False
@@ -73,6 +74,7 @@ class AgentToolsState(Editor):
             reviewed=self._draft.reviewed,
             destinations=self._destinations,
             blocks=blocks,
+            servers=self.server_states(),
         )
         given = {item["toolId"]: item for item in self._assignments()}
         for row in rows:
@@ -117,7 +119,7 @@ class AgentToolsState(Editor):
                 {
                     "id": identifier,
                     "name": tool["name"],
-                    "description": tool["description"],
+                    "description": shown(tool["description"]),
                     "refusal": refusal,
                 }
             )

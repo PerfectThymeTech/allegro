@@ -157,6 +157,8 @@ class _ReviewedCapability(_Strict):
     outputAllowlist: list[Name] = Field(min_length=1)
     effect: Literal["read_only"]
     classification: Literal["public"]
+    # Schema 2.7.0: the text that an editor allowed for a tool from the console.
+    description: str | None = Field(default=None, max_length=4096)
 
 
 class _Tool(_Strict):
@@ -209,7 +211,7 @@ class _ConversationSettings(_Strict):
 class _Revision(_Strict):
     id: Identifier
     organizationId: Literal["default"]
-    schemaVersion: Literal["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0", "2.6.0"]
+    schemaVersion: Literal["2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0", "2.6.0", "2.7.0"]
     revisionNumber: int = Field(ge=1)
     createdAt: datetime
     createdBy: Identifier

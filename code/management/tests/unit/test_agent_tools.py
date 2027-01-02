@@ -2,6 +2,7 @@
 
 import copy
 import itertools
+import time
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -261,7 +262,7 @@ def editor(capability_graph):
     root = rx.State(_reflex_internal_init=True)
     state = root.get_substate(AgentToolsState.get_full_name().split("."))
     reviewed = ApprovedCapabilities.from_reviewed(graph)
-    draft = EditorDraft(graph, '"etag"', reviewed=reviewed, v2=True)
+    draft = EditorDraft(graph, '"etag"', listed=reviewed, v2=True)
     state._draft, state.authorized, state.selected_agent_id = draft, True, "agent-alpha"
     return state
 
@@ -291,10 +292,20 @@ def test_the_rows_follow_the_selection(editor):
     assert editor.agent_tool_rows == []
 
 
+def test_with_the_setting_off_a_tool_of_a_console_server_is_off(editor):
+    from tests.conftest import with_console_server
+
+    editor._draft.graph = with_console_server(editor._draft.graph)
+    editor._blocked = {"toolIds": [], "connectionIds": [], "assignments": []}
+    editor.states_agent, editor._destinations = "agent-alpha", [REF]
+    assert not editor.mcp_servers
+    assert [row["state"] for row in editor.agent_tool_rows] == ["Reviewed", "Off"]
+
+
 def test_removing_a_tool_that_left_the_catalog_only_changes_this_agent(editor, allowed):
     from management_app.models.capabilities import ApprovedCapabilities
 
-    editor._draft.reviewed = ApprovedCapabilities()
+    editor._draft.listed = ApprovedCapabilities()
     change(editor, "remove_tool", "tool-public")
     assert editor._draft.graph["agents"][3]["capabilityAssignments"] == []
     assert [tool["toolId"] for tool in editor._draft.graph["tools"]] == ["tool-public"]
@@ -335,7 +346,7 @@ def catalog(graph, **tools):
 def test_an_added_tool_is_on_and_a_configured_one_that_is_off_stays_off(
     editor, allowed, capability_graph
 ):
-    graph, editor._draft.reviewed = catalog(capability_graph, solo="extra")
+    graph, editor._draft.listed = catalog(capability_graph, solo="extra")
     editor._draft.graph["mcpConnections"].append(graph["mcpConnections"][1])
     change(editor, "toggle_adding")
     change(editor, "choose_tool", "solo")
@@ -416,7 +427,7 @@ def test_no_action_is_added_while_the_tool_or_its_connection_is_off(editor, allo
 
 
 def test_a_tool_that_cannot_be_added_says_why_and_is_refused(editor, allowed, capability_graph):
-    _, editor._draft.reviewed = catalog(capability_graph, solo="extra", other="connection-one")
+    _, editor._draft.listed = catalog(capability_graph, solo="extra", other="connection-one")
     change(editor, "toggle_adding")
     assert {item["id"]: item["refusal"] for item in editor.offered_tools} == {
         "solo": "Add the connection The extra first.",
@@ -506,3 +517,63 @@ def test_without_the_editor_role_nothing_changes(editor, monkeypatch, event, arg
     with pytest.raises(PermissionError):
         change(editor, event, *arguments)
     assert editor._draft.graph == before
+
+
+@pytest.mark.parametrize(
+    ("known", "on", "enabled", "state"),
+    [
+        ("Changed", False, True, "Off"),
+        ("Changed", True, False, "Off"),
+        ("Not reachable", True, False, "Off"),
+        ("Off", True, True, "Off"),
+        ("Not reachable", True, True, "Not reachable"),
+        ("Changed", True, True, "Changed"),
+        ("OK", True, True, "OK"),
+        (None, True, True, "Checking"),
+    ],
+)
+def test_a_server_has_the_first_state_that_applies_and_its_tools_show_it(
+    capability_graph, known, on, enabled, state
+):
+    from management_app.models.capabilities import ApprovedCapabilities, allowed_offer
+    from management_app.services import agent_tools
+    from management_app.state.editor_draft import EditorDraft
+    from tests.conftest import with_console_server
+
+    graph = with_console_server(capability_graph)
+    server = graph["mcpConnections"][-1]
+    server["enabled"] = enabled
+    offer = allowed_offer(server["reviewedCapabilityCatalog"][0])
+    offers = {"OK": [offer], "Changed": [offer | {"description": "New"}]}
+    found = {server["connectionId"]: offers.get(known, known)} if known else {}
+    states = agent_tools.server_states(graph, found, on)
+    # A server from the list in the program has no such state.
+    assert states == dict.fromkeys((server["connectionId"], graph["tools"][-1]["toolId"]), state)
+
+    listed = ApprovedCapabilities.from_reviewed(capability_graph)
+    shown = agent_tools.rows(
+        graph,
+        "agent-alpha",
+        reviewed=EditorDraft(graph, "", listed=listed, v2=True).reviewed,
+        destinations=frozenset({REF}),
+        blocks=blocks(),
+        servers=states,
+    )
+    assert [row["state"] for row in shown] == ["Reviewed", "Reviewed" if state == "OK" else state]
+
+
+def test_the_rows_of_many_large_tools_are_read_quickly(capability_graph):
+    from management_app.models.capabilities import ApprovedCapabilities
+    from tests.conftest import with_console_server
+
+    names = {f"t{n}": "Reads" for n in range(100)}
+    graph = with_console_server(capability_graph, **names)
+    server = graph["mcpConnections"][-1]
+    fields = {f"field_{n}": {"type": "string", "description": "x" * 40} for n in range(40)}
+    for action in server["reviewedCapabilityCatalog"]:
+        action["inputSchema"] = {"type": "object", "properties": fields}
+    reviewed = ApprovedCapabilities().including(graph)
+    started = time.perf_counter()
+    found = rows(graph, reviewed, blocks())
+    assert [row["state"] for row in found if row["name"] in names] == ["Reviewed"] * 100
+    assert time.perf_counter() - started < 2

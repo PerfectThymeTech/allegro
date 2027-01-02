@@ -178,6 +178,8 @@ variable "app_environment" {
       }))
       # true: only a draft that passed its quality run can be published (docs/runbooks/platform.md).
       quality_gate_required = optional(bool, false)
+      # true: editors can add public MCP servers that only read (docs/configuration-guide.md).
+      mcp_servers_enabled = optional(bool, false)
       # Optional runtime tuning of feature 007; an unset value keeps the runtime default.
       tuning = optional(object({
         transcription_wait_seconds = optional(number)

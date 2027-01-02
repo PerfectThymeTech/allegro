@@ -59,6 +59,19 @@ def test_row_without_a_publication_record_never_shows_the_account(configuration_
     assert revision_row(first, "revision-13")["title"] == "First revision"
 
 
+@pytest.mark.parametrize(
+    ("changed", "text"), [(False, "From INT, R28"), (True, "From INT, R28, changed")]
+)
+def test_an_imported_version_says_where_it_came_from(configuration_graph, changed, text):
+    revision = stamped(configuration_graph)
+    revision["publication"]["origin"] = {
+        "environment": "INT",
+        "revisionNumber": 28,
+        "changed": changed,
+    }
+    assert revision_row(revision, "revision-13")["origin"] == text
+
+
 @pytest.mark.parametrize("number", [1, 12])
 def test_the_first_line_of_a_release_note_is_the_title(configuration_graph, number):
     revision = stamped(configuration_graph, "agent-alpha", number=number)

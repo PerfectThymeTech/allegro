@@ -2,8 +2,9 @@
 
 `publication` runs the validator, numbers the new revision after the previous one and returns the
 documents to commit together; any validation issue raises `ConfigurationRejected` with metadata-only
-issues. `runtime_projection` drops layout and credential references and adds a policy hash, so the
-backend receives only what it needs and can check it. No I/O happens here.
+issues. `runtime_projection` drops layout, credential references, addresses and who allowed a
+tool, and adds a policy hash, so the backend receives only what it needs and can check it. No I/O
+happens here.
 """
 
 import copy
@@ -17,6 +18,7 @@ from management_app.models.configuration import (
     EMPTY_LAYOUT,
     HANDOVER_SCHEMA_VERSION,
     INTRODUCTION_SCHEMA_VERSION,
+    MCP_SCHEMA_VERSION,
     MODALITY_SCHEMA_VERSION,
     MODEL_SCHEMA_VERSION,
     NOTE_LIMIT,
@@ -25,6 +27,8 @@ from management_app.models.configuration import (
     ConfigurationGraph,
     ConfigurationRevision,
     PublicationRecord,
+    VersionOrigin,
+    uses_console_servers,
     uses_handover_fields,
     uses_introduction,
     uses_modality_fields,
@@ -82,7 +86,12 @@ def runtime_projection(snapshot: Document) -> Document:
         if key in GRAPH_FIELDS and key != "layout"
     }
     for connection in policy["mcpConnections"]:
-        connection.pop("credentialRef")
+        connection.pop("credentialRef", None)
+        connection.pop("address", None)
+        for action in connection["reviewedCapabilityCatalog"]:
+            allowed = action.pop("allowed", None)
+            if allowed is not None:
+                action["description"] = allowed["description"]
     policy["conversationSettings"] = default_prompts.resolve_settings(
         policy.get("conversationSettings")
     )
@@ -127,6 +136,7 @@ def publication(
     authority: Document | None,
     actor_name: str = "",
     note: str = "",
+    origin: VersionOrigin | None = None,
 ) -> tuple[Document, Document, Document]:
     note = plain_note(note)
     errors = _note_issues(validator, note) + validator.validate(
@@ -141,7 +151,9 @@ def publication(
     # Positions live in the browser now; a revision keeps only the empty layout. Only a revision
     # that carries a field of a later version is written as this version, so earlier releases can
     # still read the rest.
-    if uses_voice_fields(graph):
+    if uses_console_servers(graph):
+        version = MCP_SCHEMA_VERSION
+    elif uses_voice_fields(graph):
         version = VOICE_SCHEMA_VERSION
     elif uses_model_fields(graph):
         version = MODEL_SCHEMA_VERSION
@@ -178,6 +190,7 @@ def publication(
                         ),
                     }
                     | ({"releaseNote": note} if note else {})
+                    | ({"origin": origin.model_dump(by_alias=True)} if origin else {})
                 )
             ),
         }
