@@ -2,15 +2,15 @@
 feature: 721-move-version-stages
 issue: 721
 awaiting: agent
-clarify: pending
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
-analyze_passes: 3
+plan: done
+tasks: done
+analyze: passed
+analyze_passes: 4
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -71,3 +71,5 @@ as a person's answer or approval.
 - 2027-01-02 — analyze pass 4 on 7bf05f87, by a separate agent: nothing CRITICAL, two HIGH findings, both gaps between the documents. The spec promises an order for the publishes that no document says how to get, and GitHub keeps at most 100 waiting (I1). No task names the field DraftOrigin.run clearly (C1)
 - 2027-01-02 — decided in advance by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/773#issuecomment-8312513669, Q20 (I1, HIGH): the publish job waits in the queue of GitHub with the setting queue max, as in azure.yml, and the spec names the limit of 100 and that the order is the one in which they begin to wait. I checked it in the documentation of GitHub. Access, data and lines stay the same
 - 2027-01-02 — decided in advance by marvinbuss in the same comment, Q21 (C1, HIGH): T003 names both fields for the run with their files, and an import by an editor leaves them out. The design stays the same
+- 2027-01-02 — analyze passed after 4 pass(es): the separate agent confirmed on b44a79bb that both corrections hold and that nothing above MEDIUM is left
+- 2027-01-02 — approval by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/773#issuecomment-8312513669 for the spec, the plan and the tasks at b44a79bb, the commit with the corrections of Q16 to Q18 and the two gaps that the comment lets me close. It includes the two accesses as the independent review describes them with finding F5, option B for the quality check, at most 580 lines, and the reviews of the owner for security and privacy deferred to 297 with marvinbuss as owner of both. Agent decisions in it: Q6 to Q10 and Q19
