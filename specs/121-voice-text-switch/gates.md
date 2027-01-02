@@ -7,7 +7,7 @@ clarify_rounds: 4
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 5
+analyze_passes: 6
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -92,3 +92,6 @@ as a person's answer or approval.
 - 2027-01-02 — analyze pass 5, a fresh pass by the independent agent and my own: nothing CRITICAL or HIGH, one MEDIUM and one LOW finding
 - 2027-01-02 — agent decision Q27 (F23, MEDIUM): the two success criteria that are checked by hand stay outside the numbered tasks, with their pass criteria named — a task that can only be ticked after the merge would keep the feature from ever being finished
 - 2027-01-02 — agent decision Q28 (F24, LOW): the quickstart says separately what the runtime and the page do when a person leaves while the call is being saved — the old line promised that no id arrives
+- 2027-01-02 — analyze pass 6: the independent agent found nothing; my own check found one MEDIUM point, F25, because the evaluation runs exist by now and the plan did not say why they are not used
+- 2027-01-02 — agent decision Q29 (F25, MEDIUM): written conversations with pass criteria, done by hand in int before the release, are the evaluation of the agent behavior — the evaluation runs know only one channel for each conversation, and the issue leaves out simulated callers that switch
+- 2027-01-02 — tasks checked against the changed plan: nothing to change, because no product code, test or line count is affected

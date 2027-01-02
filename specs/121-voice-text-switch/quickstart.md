@@ -23,8 +23,14 @@ once, then `<ci> check` after each task.
 
 ## By hand in `int`
 
+These conversations are the evaluation of the agent's behavior (constitution XVIII). Note the result of each
+one and link it in the pull request before the release.
+
 1. Talk to an agent after a handover, and say an order number. Choose **Switch to text** and ask
    "Which number did I give you?". The same agent answers with the number, without a greeting.
-2. Switch while the agent is speaking. Typing is possible within 2 seconds (9 of 10 tries).
-3. Open **Conversations**. The entry of the call leads to the text and back.
-4. Make a call without a switch. Its entry looks as before, and the text history has no new document.
+2. Ask a question and switch while the agent is speaking. Typing is possible within 2 seconds (9 of 10
+   tries), and the agent still knows the question.
+3. Let the agent use a tool, switch after its answer, and ask about the result. The agent knows it and
+   doesn't use the tool again on its own.
+4. Open **Conversations**. The entry of the call leads to the text and back.
+5. Make a call without a switch. Its entry looks as before, and the text history has no new document.

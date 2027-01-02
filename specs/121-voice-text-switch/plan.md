@@ -151,9 +151,12 @@ Before design: no violation. After design: no violation.
 - Security and owner (II): the person comes from the session, never from the request. The independent
   review found nothing CRITICAL or HIGH; each of its points is answered in [research](research.md).
 - Due before approval: this review, done. Due before the merge: the same review on the real code. Due
-  before the release: the manual check of the agent's behavior in Test Lab (XVIII). It needs the feature
-  in `int`, which is there only after the merge. The maintainer does it and links the result in the pull
-  request.
+  before the release: the check of the agent's behavior (XVIII). No instruction, tool or routing changes,
+  but an agent reads a call in text, with a note about what is still open. The evaluation runs can't
+  check this: each of their conversations has one channel, and the issue leaves out simulated callers
+  that switch. So the conversations with their pass criteria in the [quickstart](quickstart.md#by-hand-in-int)
+  are the evaluation, done by hand in Test Lab. They need the feature in `int`, which is there only after
+  the merge. The maintainer does them and links the result in the pull request. If one fails, there is no release.
 - Documentation with its diagram changes with the code (III). Python and Reflex only (V).
 - Each wait has a limit (4 seconds for a switch), and the call goes on while the store works (VI). No words in logs (VII).
 - No new Azure resource (I, VIII), no new dependency (XV), the two services keep their borders (IV).
