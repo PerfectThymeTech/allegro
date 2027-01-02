@@ -272,6 +272,19 @@ ContainerAppConsoleLogs_CL
 A run can hold two calls at the same time, so entries of both can have the same second. Don't tell the
 calls apart by their time. `runtime.load` counts all conversations of the runtime, not those of one run.
 
+### Missing log lines
+
+The runtime writes its log in a thread, so a blocked output of the container never holds up a
+conversation. Up to 4,096 lines wait in their order. If more come, the new ones are dropped, and one
+line says how many are missing:
+
+```json
+{"event": "log.dropped", "severity": "WARNING", "outcome": "failure", "count": "12"}
+```
+
+It stands where the lines are missing. At a normal end, the runtime writes the waiting lines for at
+most two seconds. Alarms that read the log can miss what was dropped.
+
 ## Frontend and Status Events
 
 The management frontend and the status checks add these events (feature 005). Apart from the numbers in
