@@ -1659,6 +1659,19 @@ the live version. The management app calls it, and only when its evaluation sett
 opens the other side as a usual voice session with `origin: "simulated_caller"`, and connects the
 two. So a call takes two of the five conversation slots.
 
+The `actorId` of this permit is one of two fixed technical identities, and each has one session at a
+time:
+
+| `actorId` | Used by |
+| --- | --- |
+| `evaluation-voice-caller` | Single tries and the first call of a run |
+| `evaluation-voice-caller-2` | The second call of a run that holds two at the same time |
+
+Any other identity is refused as `unauthorized` with the reason `permit_invalid`. In the same way, the
+addresses for voice and text conversations refuse these two identities. A runtime of an older version
+doesn't know the second one and refuses it here, so update both apps before you start a run with two
+calls.
+
 ```mermaid
 sequenceDiagram
     participant M as Management console
@@ -1735,7 +1748,8 @@ sequenceDiagram
   sent in that time, the app gets only the close with 1000. After its own `stop`, the app reads nothing
   more, so nothing changes for it. At the time limit, it takes the call for a broken one
   (`conversation_broke`) and doesn't keep a part that wasn't finished.
-- **Busy.** A full runtime and a running caller both give `capacity_unavailable`.
+- **Busy.** A full runtime and a running session of the same identity both give
+  `capacity_unavailable`.
 - Nothing is stored. The log event `evaluation.caller_voice` has the result, the duration and the
   number of `turns`, never any words. `second_attempts` counts the turns that needed the second attempt,
   and `silent_turns` those that stayed without sound. `longest_start_seconds` is the longest time from

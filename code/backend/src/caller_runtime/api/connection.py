@@ -47,6 +47,8 @@ CLOSE_CODE = {
 AUTHENTICATION_REASONS = frozenset(
     {"permit_invalid", "permit_expired", "permit_replayed", "session_expired"}
 )
+# Only these technical callers have the caller's side of a simulated call, and nothing else.
+SIMULATED_CALLERS = ("evaluation-voice-caller", "evaluation-voice-caller-2")
 
 
 class WorkloadIdentity(Protocol):
@@ -65,6 +67,14 @@ async def verify_permit(permits: PermitVerifier, raw: str) -> StartPermit:
         return await permits.verify(raw)
     except PermissionError:
         raise PermissionError("invalid_test_permit") from None
+
+
+async def verify_conversation_permit(permits: PermitVerifier, raw: str) -> StartPermit:
+    """Verify a permit for a conversation with an agent, which no simulated caller may open."""
+    permit = await verify_permit(permits, raw)
+    if permit.actor_id in SIMULATED_CALLERS or permit.caller_sha256 is not None:
+        raise PermissionError("invalid_test_permit")
+    return permit
 
 
 @dataclass(frozen=True, slots=True)

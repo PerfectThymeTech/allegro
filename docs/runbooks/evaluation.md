@@ -108,6 +108,20 @@ The runtime gets nothing. Use made-up data only.
 **Not applicable** with "This call is older than this check, so its times weren't kept." means that the
 call was made before the console measured the times. Such calls don't count.
 
+## Compare runs with one and two calls at the same time
+
+Don't start a run with 2 until both apps are updated: an older runtime refuses the second call.
+
+1. On **Quality**, start the callers, for example 20, with **Calls at the same time** 1, and note when
+   the run ends. Nothing else should test at that time.
+2. Start the same run with 2. Meanwhile, open a test conversation in the Lab: it must start.
+3. Compare how long both runs took and their times to an answer. Two calls load the runtime more, so
+   slower answers don't have to come from the version. Each result names its number.
+4. Search the log for [`runtime.load`](monitoring.md#load-of-the-runtime) in the time of each run. With
+   1 there are two conversations during the calls, with 2 there are four, and five with the one in the
+   Lab.
+5. Compare `processor_percent`, `memory_mib` and `longest_delay_seconds` of both runs.
+
 ## Choose limits for the time to the answer
 
 1. Leave the limits as advice at first. Then a run says whether it keeps them, but no release is blocked.
@@ -172,6 +186,12 @@ that ended with it (reason `caller_silent`), and the runs with such calls.
 An image from before the
 [second start of a call](https://github.com/PerfectThymeTech/allegro/issues/717) can't read the runs in
 which a call was started twice (`startedTwice`). It reads all other runs as before.
+
+An image from before
+[several calls at the same time](https://github.com/PerfectThymeTech/allegro/issues/749) can't read any
+run of the **Quality** page with voice calls that a newer image started (`callsAtOnce`), also when it held
+one call at a time. So if something is wrong with two calls, first choose 1 in the dialog. Then prefer a
+small fix, or a revert that keeps the field, to an older image.
 
 Until you deploy the newer image again, this has three effects:
 
