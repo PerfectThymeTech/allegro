@@ -1,8 +1,9 @@
 # Text history runbook
 
 The backend stores text conversations so a follow-up turn can continue where the last one ended,
-on any backend instance. This is the only conversation content the platform persists. Voice
-sessions store nothing; audio, transcripts and provider bodies stay volatile. The endpoint
+on any backend instance. This is the only conversation content the platform persists, apart from test recordings. A voice
+session stores nothing unless a person in Test Lab [goes on by text](#words-of-a-call); audio and
+provider bodies always stay volatile. The endpoint
 behavior is in [conversation endpoints](../conversation-endpoints.md) and the threat assessment
 is in [security](../security.md#stored-text-conversation-history).
 
@@ -19,6 +20,8 @@ One item per conversation in the Cosmos container `text-conversations`, as histo
 | `activeAgentId`, `activeCommunityId` | The agent position to resume at, revalidated against the pinned revision |
 | `pendingDestination` | The community a transfer through Routing is heading to, or `null`. The same value as `activeCommunityId` means that the agent wasn't sure: Routing chooses among the communities that this agent could have named |
 | `savedOrder`, `goodbyeOrder` | Optional opaque order of the last recorded admission saved and the first successful goodbye. Missing on older items. Neither field is an acknowledgment of record storage. |
+| `continuedFrom` | Only after a call: the id of the call that went on by text |
+| `policyHash` | Only after a call: a fingerprint of the revision or draft of the call. A turn with another one fails with `conversation_not_found` |
 | `createdAt`, `updatedAt` | UTC timestamps |
 | `ttl` | At most 2,592,000 seconds (30 days, the default of the runtime); 86,400 seconds (1 day) in every deployed environment. Written on every update so expiry counts from the last turn |
 
@@ -26,6 +29,23 @@ Every agent that later continues the conversation sees all entries, including th
 of other agents and communities (feature 007). Prompts, layers, tool definitions, reasoning items,
 tokens and provider bodies are never stored. The whole document is at most 512 KiB. The container
 default expiry is `-1` so only items that carry their own `ttl` expire.
+
+## Words of a call
+
+When a person chooses **Switch to text** during a call, the backend stores the history of this call
+as a new text conversation:
+
+- **What:** the words of both speakers as text until the end of the call, also a sentence that was
+  still unfinished, and the results of tools. Never audio.
+- **From when:** from the moment the person presses the button. The words stay stored if the
+  switch fails or if the call ends during it. Each try writes its own copy, and the
+  page never gets the id of a failed one.
+- **How long:** exactly as long as a text conversation, counted from the last turn. A failed try
+  has no turn, so its time counts from the try. In every deployed environment that is 1 day.
+  Backups can still hold the words until their retention ends, 7 days by default.
+- **Who can go on:** only the person who talked, with the same revision or the unchanged draft.
+
+A call without a switch stores nothing here.
 
 ## Conversations stored before version 2
 
