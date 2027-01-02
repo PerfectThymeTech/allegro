@@ -3,7 +3,7 @@
 ## The trial
 
 A scratch version of the command ran outside the repository, with the code of this branch plus the
-parameter for the limit. Each step had 40 seconds of measurement, the runtime half a processor and
+parameter for the limit. Each step had 40 seconds of measurement (100 calls: 20 seconds), the runtime half a processor and
 1 GB. Computer: AMD EPYC 9V74, 4 processors, 15 GB.
 
 | Calls | Processor | Memory | Sound in late (half / 90 % / 99 %) | Sound out late | Added time | Reads, writes, repeated per second | Lost calls |
@@ -12,9 +12,12 @@ parameter for the limit. Each step had 40 seconds of measurement, the runtime ha
 | 10 | 0.27 | 201 MB | 76 / 106 / 166 ms | 0 / 13 / 126 ms | 292 / 1,165 / 1,476 ms | 27 / 6 / 0.4 | 0 |
 | 20 | 0.47 | 207 MB | 1,338 / 2,244 / 2,536 ms | 68 / 823 / 1,361 ms | 686 / 1,593 / 1,963 ms | 52 / 11 / 1.6 | 1 |
 | 50 | 0.31 | 217 MB | 13,124 / 15,292 / 16,377 ms | 0 / 67 / 1,200 ms | no answer arrived | 32 / 6 / 0.3 | 40 |
+| 100 | 0.35 | 238 MB | 186 / 676 / 758 ms | 0 / 28 / 157 ms | 1,081 / 1,279 / 1,305 ms | 38 / 8 / 0.7 | 88 |
 
 Of the 40 lost calls at 50, 16 were refused (`runtime_unavailable`) and 24 ended early
 (`model_unavailable`, `work_busy`). Ten calls were left, so the processor did less than at 20.
+At 100, only 12 were left, and the sound was less late than at 20. So a step with lost calls must never
+look better than a smaller one. Its 100 starts took 141 seconds.
 
 These numbers show that the method works. They aren't the result: the steps were too short, and some
 handovers fell outside of the measured time. What they suggest: **the processor runs out first, and

@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -59,3 +59,6 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q10 (F4, LOW): T004 also tests the exit codes, the allowed number of calls and one person per call — the contract and an edge case had no check
 - 2027-01-02 — agent decision Q11 (F5, LOW): the comparison is checked with two short runs — the full run comes only in T007
 - 2027-01-02 — plan and tasks updated with the fixes of analyze pass 1
+- 2027-01-02 — analyze pass 2 on commit 767a6703: 1 medium finding, settled by an agent decision; the fixes of pass 1 hold
+- 2027-01-02 — agent decision Q12 (F6, MEDIUM): a missing answer counts as slower than the limit, sound that still waits counts with its delay so far, and steps with lost calls are marked — in a trial with 100 calls, 88 were lost and the rest looked faster than 20 calls
+- 2027-01-02 — plan and tasks updated with the fix of analyze pass 2

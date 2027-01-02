@@ -31,7 +31,9 @@ Below it stand one sentence with the highest number of calls that was carried an
 the computer with its limits, the version of the code and the times of the stand-ins.
 
 **Limits for `carried`** (FR-008): no lost call; sound in and sound out at most 100 ms late for 99 %;
-added time at most 500 ms for 90 %. A step is `not reliable` instead if the callers or the stand-ins
+added time at most 500 ms for 90 %. A request without an answer counts as slower than 500 ms, and a
+piece of sound that still waits at the end counts with its delay so far. The values of a step with
+lost calls belong to fewer calls, so the table marks them. A step is `not reliable` instead if the callers or the stand-ins
 were themselves more than 20 ms late (99 %). One copy carries the highest step that is carried
 together with every smaller one.
 

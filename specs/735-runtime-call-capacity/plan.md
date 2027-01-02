@@ -43,11 +43,13 @@ The [contract](contracts/command.md) has the options, the table and the limits.
    the other, two minutes of measurement, stop, and the end of every program, also after an error or
    Ctrl+C. Each piece of sound carries the time at which it was due, so its delay can be read at the
    other end. Requests stop with the measured time; the command waits up to 10 seconds more for the
-   answers to them, so that none is missing by chance. Waiting for the runtime's permission to send (`audio.credit`) counts as late. Starting
-   the calls of a step has a limit of four minutes and stopping it one of 30 seconds; after that the
+   answers to them, so that none is missing by chance. Waiting for the runtime's permission to send
+   (`audio.credit`) counts as late. Starting the calls of a step has a limit of four minutes and stopping it one of 30 seconds; after that the
    command ends what is left and goes on.
 4. **Figures** (`report.py`). Percentiles, added time, verdict, table and comparison as plain
-   functions, so that fast unit tests can cover them.
+   functions, so that fast unit tests can cover them. What never arrives must not make a step look
+   good: a request without an answer counts as slower than the limit, and a piece of sound that still
+   waits at the end counts with its delay so far.
 5. **Half a processor and 1 GB.** `systemd-run --user --scope` limits the runtime only. If a test of
    that command fails, the step runs without limits and the result says so.
 6. **The limit of five as a parameter.** `ConversationRuntime(max_calls=5)` passes the number to the
@@ -99,7 +101,7 @@ processor time, and the collisions of writes come from there.
 | --- | --- |
 | The answer after a handover waits for one second of silence, on purpose. It would look like slowness | Exactly one of the twelve answers per call has a handover, so it stays out of the 90 % value. The documentation explains the 99 % value |
 | The callers or stand-ins are the slow part | Both measure their own delay. Above 20 ms (99 %), the step is marked as not reliable |
-| Starting 100 calls takes long and exceeds 15 minutes | In the trial about 1.1 s per call. A step has a limit of four minutes for starting; then it goes on with the calls that are ready and counts the others as not started |
+| Starting 100 calls takes long and exceeds 15 minutes | In the trial, 100 calls took 141 seconds, so a full run takes about 13 minutes. A step has a limit of four minutes for starting; then it goes on with the calls that are ready and counts the others as not started |
 | The stand-in for the database accepts something the real one refuses | It covers only the requests that the runtime sends, and answers every other one with an error |
 
 ## Tests

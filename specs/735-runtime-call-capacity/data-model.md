@@ -20,7 +20,7 @@ Nothing stored by the product changes. The command writes one file for each run.
 | --- | --- |
 | `calls`, `held` | calls of the step; calls that were held to the end |
 | `processors`, `memory_mb` | of the runtime only |
-| `sound_in_ms`, `sound_out_ms`, `added_ms` | half, 90 % and 99 %; `null` without a value |
+| `sound_in_ms`, `sound_out_ms`, `added_ms` | half, 90 % and 99 %; `null` without a value, or if that share falls on requests without an answer |
 | `answers`, `unanswered` | answers that arrived; requests without an answer |
 | `reads`, `writes`, `repeated_writes` | per second |
 | `lost` | number of calls for each reason |
