@@ -92,6 +92,16 @@ replace required CI, security checks, independent review or human acceptance.
 
   `uv run --directory code/backend --no-sync python -m pytest -q tests/integration/test_tool_status.py`
 
+- **[Calls that one copy can carry](../code/backend/tests/load/test_call_capacity.py)** — a short
+  version of the measurement with five calls for 15 seconds, against stand-ins for the models and the
+  database. It fails if a call is refused or ends too early, never because a number got worse. Run it
+  after a change to the start, sound or end of a call:
+  `uv run --directory code/backend --no-sync python -m pytest -q tests/load/test_call_capacity.py`.
+  The full measurement with up to 100 calls never runs in CI. Start it with
+  `uv run --directory code/backend --no-sync python -m tests.load.capacity`, on a computer that does
+  nothing else. It saves each run in `code/.local/capacity`; `--compare <file>` shows an earlier run
+  next to the new one.
+
 - **[Recording fault handling](../code/backend/tests/integration/test_recording_failures.py)** —
   The backend tests inject faults into synthetic calls and check audio and cleanup.
   No live provider or Azure account is needed.

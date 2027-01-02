@@ -50,10 +50,13 @@ class _CleanupRecord:
 
 
 class CleanupObservations:
-    def __init__(self, *, owner_id: str, utc_now: Callable[[], datetime]) -> None:
+    def __init__(
+        self, *, owner_id: str, utc_now: Callable[[], datetime], max_calls: int = 5
+    ) -> None:
         if not owner_id or utc_now is None:
             raise ValueError("trusted_cleanup_owner_required")
         self._owner_id, self._utc_now = owner_id, utc_now
+        self._max_calls = max_calls
         self._records: dict[str, _CleanupRecord] = {}
 
     def register(self, slot: TestSlot, *, disposed: Callable[[], Awaitable[bool]]) -> None:
@@ -61,7 +64,7 @@ class CleanupObservations:
             raise PermissionError("foreign_cleanup_owner")
         if slot.session_id in self._records:
             raise PermissionError("cleanup_owner_already_registered")
-        if len(self._records) >= 5:
+        if len(self._records) >= self._max_calls:
             raise PermissionError("cleanup_observation_capacity")
         self._records[slot.session_id] = _CleanupRecord(slot.model_copy(deep=True), disposed)
 

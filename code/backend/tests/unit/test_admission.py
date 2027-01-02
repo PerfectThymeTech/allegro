@@ -4,6 +4,7 @@ import asyncio
 import copy
 import json
 from datetime import timedelta
+from functools import partial
 from unittest.mock import ANY, AsyncMock, Mock
 
 import pytest
@@ -4176,6 +4177,53 @@ def test_limits_stay_one_slot_per_manager_and_five_slots(admission_case):
             await repository.read(deadline=asyncio.get_running_loop().time() + 1)
         ).authority
         assert len(authority.slots) == 5 and set(authority.owners) == {service.owner_id}
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("raised", [None, 2])
+def test_no_setting_of_an_environment_changes_the_number_of_calls(
+    monkeypatch, admission_case, runtime_revision_v2, raised
+):
+    import httpx
+
+    from caller_runtime import live
+    from caller_runtime.observability import Telemetry
+    from caller_runtime.services.admission import AdmissionError
+    from tests.integration.test_live_composition import Cosmos, Credential, environment, load
+
+    service, repository, container, clock, permit, cache = admission_case
+    monkeypatch.setattr(Cosmos, "get_container_client", lambda self, name: container)
+    for name in ("MAX_CALLS", "CALLER_MAX_CALLS"):
+        monkeypatch.setenv(name, "100")
+    if raised:
+        # Only code can choose another number, as the measurement in tests/load/capacity does.
+        made = partial(live.LiveConversationRuntime, max_calls=raised)
+        monkeypatch.setattr(live, "LiveConversationRuntime", made)
+    settings = load(monkeypatch, environment() | {"CALLER_AVAILABLE_LIVE_SESSIONS": "100"})
+    revision = httpx.Response(200, json=runtime_revision_v2(), headers={"etag": '"current"'})
+    runtime = live.build_live_runtime(
+        settings,
+        credential_factory=Credential,
+        cosmos_factory=Cosmos,
+        configuration_transport=httpx.MockTransport(lambda request: revision),
+        utc_now=clock.utc_now,
+        monotonic=clock.monotonic,
+    ).runtime
+
+    async def scenario():
+        telemetry = Telemetry("caller-runtime", "live")
+        async with runtime.running(telemetry):
+            admission, observations = runtime.admission, runtime.observations
+            for number in range(1, (raised or 5) + 1):
+                slot = await admission.reserve(permit(number, actor=f"manager-{number}"))
+                observations.register(slot, disposed=AsyncMock())
+            with pytest.raises(AdmissionError, match="capacity_unavailable"):
+                await admission.reserve(permit(9, actor="manager-9"))
+            another = slot.model_copy(update={"session_id": "another-call"})
+            with pytest.raises(PermissionError, match="cleanup_observation_capacity"):
+                observations.register(another, disposed=AsyncMock())
+        telemetry.close()
 
     asyncio.run(scenario())
 

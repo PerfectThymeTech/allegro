@@ -732,6 +732,146 @@ as the partition count grows. Check throttling, memory, model session quota and 
 cap under load.
 Recording adds no model requests or telephony allocation. Prices and deployed headroom are pending.
 
+## Calls that one copy can carry (feature 735)
+
+One command measures how many voice calls one copy of the runtime can carry, and what breaks first.
+It needs no Azure. It starts the real runtime, with stand-ins for the voice model, the text model and
+the database on the same computer, and holds each number of calls for two minutes. Every call has sound
+in both directions, one request to the agents every ten seconds and one handover.
+
+The command raises the limit of five calls for its own runtime only. In every environment the limit
+stays at five, and no setting can change it.
+
+Run it from the repository root, on a computer that does nothing else:
+
+```bash
+uv run --directory code/backend --no-sync python -m tests.load.capacity --calls 5 10 20 50 100
+```
+
+Each run is saved in `code/.local/capacity`. `--compare <file>` shows an earlier run next to the new
+one. The runtime gets half a processor and 1 GB, like one copy in Azure. To measure another size, change
+`PROCESSORS, MEMORY_MB` in [the command](../code/backend/tests/load/capacity/__main__.py) for that run,
+and don't commit the change.
+
+A number of calls is carried if all of this is true:
+
+- No call is refused or ends too early, and each one has its handover.
+- 99 % of the pieces of sound are at most 0.1 seconds late, in each direction.
+- The runtime adds at most 0.5 seconds to 90 % of the answers. This is the time from a request until
+  its answer, without the time in which a model works.
+
+### With the repair of the slow database, 2 January 2027
+
+**One copy carries 10 calls.** With 20, all calls hold, but the processor is used up, and the sound of the
+callers comes up to 0.3 seconds late. So the processor is the next limit.
+
+| Calls (held) | Processor | Sound in (ms) | Sound out (ms) | Added time (ms) | Reads / writes / repeated per second |
+| --- | --- | --- | --- | --- | --- |
+| 5 (5) | 0.15 | 1 / 1 / 2 | 1 / 2 / 2 | 109 / 159 / 1,990 | 6.6 / 2.3 / 0.0 |
+| 10 (10) | 0.29 | 1 / 1 / 4 | 1 / 2 / 4 | 113 / 148 / 1,654 | 12.6 / 4.4 / 0.0 |
+| 20 (20) | 0.48 | 19 / 279 / 330 | 15 / 59 / 99 | 226 / 1,934 / 3,037 | 24.5 / 8.7 / 0.0 |
+
+Half a processor and 1 GB, two minutes each, one run, with the code of
+[#768](https://github.com/PerfectThymeTech/allegro/pull/768). The results below are from before this repair. They
+show why it was needed.
+### Results before it with half a processor and 1 GB, 2 January 2027
+
+**One copy carries 5 calls. With 10, the sound of the callers comes too late first, and with 20 no call
+lasts until the end.** The processor isn't used up at that point.
+
+| Calls (held) | Processor | Memory (MB) | Sound in (ms) | Sound out (ms) | Added time (ms) | Reads / writes / repeated per second | Lost calls | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 5 (5) | 0.16 | 210 | 1 / 1 / 27 | 1 / 2 / 12 | 276 / 346 / 2,264 | 13.4 / 2.8 / 0.1 | 0 | carried |
+| 10 (10) | 0.30 | 216 | 1 / 22 / 102 | 1 / 3 / 67 | 290 / 401 / 1,830 | 26.9 / 5.8 / 0.5 | 0 | sound in |
+| 20 (0) | 0.06 \* | 228 \* | 141 / 1,764 / 3,748 \* | 130 / 491 / 4,160 \* | none / none / none \* | 11.6 / 6.1 / 4.5 \* | 20 ended: work_busy | lost calls, sound in, sound out, added time |
+| 50 (0) | 0.08 \* | 277 \* | 582 / 2,465 / 4,326 \* | none \* | none / none / none \* | 11.7 / 6.8 / 5.4 \* | 12 ended: authority_unavailable, 4 ended: model_unavailable, 34 ended: work_busy | lost calls, sound in, sound out, added time |
+| 100 (0) | 0.08 \* | 269 \* | 914 / 2,226 / 7,096 \* | 929 / 2,242 / 5,422 \* | none / none / none \* | 13.4 / 8.4 / 6.9 \* | 15 ended: authority_unavailable, 21 ended: model_unavailable, 3 ended: runtime_unavailable, 2 ended: session_terminal, 58 ended: work_busy, 1 refused: runtime_unavailable | lost calls, sound in, sound out, added time |
+
+\* Only from the calls that were left, so it can look too good.
+
+- **Times** are half / 90 % / 99 % of all values. *Sound in* comes from the caller, *sound out* goes to
+  the caller. *None* means that the answer or the sound never arrived.
+- **With 10 calls** no call was lost. The sound of the callers was 102 ms late at 99 %, just above the
+  limit of 100 ms.
+- **`work_busy`** is the reason that a caller sees when too much of their sound waits in the runtime. A
+  call ends when 64 pieces wait (`control_queue_full` in the log).
+- **With 50 and 100 calls** some calls ended for other reasons too. Only the reasons are counted here;
+  their causes haven't been looked into one by one.
+- **Steps with lost calls can look faster** than smaller steps, for example in the processor, because a
+  call that has ended needs nothing more.
+- **99 % of the added time** includes the answer after a handover. The runtime waits for one second of
+  silence there, on purpose.
+
+**Where the numbers come from:** commit `fd652217`, on a computer with an AMD EPYC 7763, 4 processors,
+16 GB and Linux 7.0. Only the runtime was limited. The stand-ins answer as slowly as the services did in
+`int`:
+
+| What | Time | Source |
+| --- | --- | --- |
+| Read of the database | 20 ms | A note in the tests, not a measurement |
+| Write to the database | 30 ms, one in a hundred 140 ms | Measured in `int`, 30 December to 2 January |
+| Answer of an agent | 1.6 s | Measured in `int`, [#674](https://github.com/PerfectThymeTech/allegro/issues/674) |
+| Routing agent, for a handover | 1.3 s, for one call in ten 2.5 s | [Shared history and handovers](#shared-history-and-handovers-feature-007): 2.9 s and 4.1 s, less the answer |
+| Greeting | 1 s | Measured in `int`: sound after 2.4 s, less the first words |
+| First words of the voice | 1.4 s | Measured in `int`, [#587](https://github.com/PerfectThymeTech/allegro/issues/587) |
+
+### Results before it with two processors and 1 GB, 2 January 2027
+
+**A larger copy hardly carries more.** With two processors, 10 calls are carried, but only just, and with
+20 again no call lasts until the end.
+
+| Calls (held) | Processor | Memory (MB) | Sound in (ms) | Sound out (ms) | Added time (ms) | Reads / writes / repeated per second | Lost calls | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 5 (5) | 0.17 | 210 | 1 / 2 / 24 | 1 / 2 / 14 | 277 / 336 / 2,286 | 13.4 / 2.8 / 0.1 | 0 | carried |
+| 10 (10) | 0.31 | 216 | 1 / 12 / 83 | 1 / 3 / 74 | 284 / 396 / 1,811 | 26.6 / 5.7 / 0.4 | 0 | carried |
+| 20 (0) | 0.06 \* | 228 \* | 37 / 1,810 / 3,953 \* | 38 / 304 / 3,555 \* | none / none / none \* | 11.8 / 6.3 / 4.7 \* | 1 ended: model_unavailable, 19 ended: work_busy | lost calls, sound in, sound out, added time |
+| 50 (0) | 0.12 \* | 286 \* | 994 / 3,080 / 3,293 \* | 6 / 3,520 / 3,520 \* | none / none / none \* | 15.3 / 9.9 / 8.4 \* | 5 ended: authority_unavailable, 45 ended: work_busy | lost calls, sound in, sound out, added time |
+| 100 (0) | 0.07 \* | 269 \* | 1,790 / 4,486 / 4,490 \* | 8 / 10 / 10 \* | none / none / none \* | 12.6 / 2.1 / 1.0 \* | 13 ended: authority_unavailable, 48 ended: work_busy, 38 refused: authority_unavailable, 1 refused: runtime_unavailable | lost calls, sound in, added time |
+
+\* Only from the calls that were left, so it can look too good.
+
+- **The second processor wasn't needed.** With 10 calls, the runtime used 0.31 processors, against 0.30
+  in the first table. That is far less than one whole processor, so this run can't show whether the
+  runtime would use a second one.
+- **The 10 calls are a close result.** The sound of the callers was 83 ms late at 99 %, against 102 ms
+  with half a processor, and the limit is 100 ms. Each size was measured once, so the difference can be
+  chance. Count on 5 calls.
+- **From 20 calls on** the values depend on when each call ends, so don't compare them between the
+  tables.
+
+This run used the same computer and the same commit, `fd652217`. The only change was the number of
+processors for the runtime.
+
+### What to change first
+
+1. **The sound must not wait for the database** ([#762](https://github.com/PerfectThymeTech/allegro/issues/762)).
+   Each piece of sound checks the record that all calls share, and every write of any call in this copy
+   makes the runtime read it again first. With 10 calls, 99 % of the callers' sound was up to 102 ms
+   late. With 20, it was up to 3.7 s late, and all 20 calls ended with `work_busy`. The same issue covers
+   calls that end when the database is slow: in a run of 30 seconds with a database that was 100 ms
+   slower, 2 of 5 calls ended.
+2. **Each call needs a record of its own** ([#767](https://github.com/PerfectThymeTech/allegro/issues/767)).
+   Calls that write the shared record at the same time refuse each other's writes, and each refused write
+   is repeated. That was 4 % of all writes with 5 calls, 9 % with 10 and 74 % with 20. A trial in which
+   the sound no longer waited still lost all 20 calls, mostly through these conflicts.
+3. **Then measure the processor again.** It wasn't the limit here: with two processors, all 20 calls
+   were lost too. But it could be the next one: 5 calls used 0.16 processors and 10 used 0.30, so about
+   0.03 for each call. If that stays the same, half a
+   processor is used up at about 16 calls. This is an estimate, not a measurement.
+
+The run with the slower database and the trial are short runs from the same day on another computer. To
+repeat the first one, run the command above with `--calls 5 --seconds 30 --slower-database 0.1`.
+
+### What these results can't show
+
+- The models and the database are stand-ins. The results don't prove what Azure or the real models can
+  carry.
+- The connections to the stand-ins aren't encrypted, so the processor time for that is missing.
+- A processor in Azure can be faster or slower than the one of this computer.
+- A simulated caller keeps its sound while it waits for the runtime. The runtime accepts sound only at
+  the speed of speech, so a caller who was delayed once stays late. A real browser drops the sound that
+  it may not send, so there it is missing instead of late.
+
 ## Load of the Runtime
 
 A simulated call takes two of the five places. A run with two calls at the same time takes four, so one
