@@ -227,7 +227,10 @@ def test_a_check_compares_with_live_and_stores_nothing(draft_api):
     assert body["draft"] is False and body["changedByHand"] is False
     other = check(client, auth, older).json()
     (change,) = other["changes"]
+    # The list of a draft: one change per item, with the lines that the page shows.
     assert change["key"] == "Channel:conversationSettings:idleTimeoutSeconds"
+    lines = [(line["kind"], line["text"]) for line in change["lines"]]
+    assert lines == [("removed", "45 s"), ("added", "Default")]
     assert (other["note"], other["revisionNumber"]) == ("", 1)
     hand = check(client, auth, live.replace('Seconds": 45', 'Seconds": 46')).json()
     assert hand["changedByHand"] is True and len(hand["changes"]) == 1

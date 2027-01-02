@@ -16,22 +16,19 @@ from management_app.state.version_transfer import NOT_INCLUDED, VersionTransferS
 from management_app.theme import var
 
 
+def _actions(*buttons: rx.Component) -> rx.Component:
+    gap = f"{var('v-8')} {var('sp-8')}"
+    return cast(rx.Component, rx.el.div(*buttons, display="flex", flex_wrap="wrap", gap=gap))
+
+
 def version_actions(load: rx.Component) -> rx.Component:
-    return cast(
-        rx.Component,
-        rx.el.div(
-            button(
-                "Export",
-                on_click=cast(Any, VersionTransferState.export),
-                size="sm",
-                busy=cast(rx.Var[bool], VersionTransferState.exporting),
-            ),
-            load,
-            display="flex",
-            flex_wrap="wrap",
-            gap=f"{var('v-8')} {var('sp-8')}",
-        ),
+    export = button(
+        "Export",
+        on_click=cast(Any, VersionTransferState.export),
+        size="sm",
+        busy=cast(rx.Var[bool], VersionTransferState.exporting),
     )
+    return _actions(export, load)
 
 
 def export_notes() -> rx.Component:
@@ -56,12 +53,18 @@ def import_button() -> rx.Component:
     )
 
 
+def or_import(card: rx.Component, other: rx.Component) -> rx.Component:
+    importing = cast(Any, VersionTransferState.importing) & (ReleasesState.selected == "")
+    return cast(rx.Component, rx.cond(importing, card, other))
+
+
 def import_file() -> rx.Component:
     """The file field and the sentence about the chosen file."""
     state = VersionTransferState
     field = _ImportFile.create(
         control_id=transfer.FILE,
         accept=".json",
+        auto_focus=True,
         limit=FILE_LIMIT,
         piece_size=PIECE_BYTES,
         on_chosen=rx.Var("(() => {})"),
@@ -73,11 +76,10 @@ def import_file() -> rx.Component:
         rx.el.div(
             _labelled("File of an exported version (at most 2 MB)", transfer.FILE, field),
             rx.el.div(
-                rx.match(
-                    state.phase,
-                    ("checking", "Checking the file\u2026"),
-                    ("refused", inline_notice("danger", cast(Any, state.sentence))),
-                    state.sentence,
+                rx.cond(
+                    state.phase == "refused",
+                    inline_notice("danger", cast(Any, state.sentence)),
+                    rx.fragment(state.sentence),
                 ),
                 id=transfer.RESULT,
                 role="status",
@@ -87,8 +89,7 @@ def import_file() -> rx.Component:
             display="grid",
             gap=f"{var('v-10')} {var('sp-10')}",
             margin_bottom=var("v-14"),
-            on_mount=state.drop_file,
-            on_unmount=state.drop_file,
+            on_unmount=state.leave_import,
         ),
     )
 
@@ -100,12 +101,9 @@ def import_end() -> rx.Component:
         rx.Component,
         rx.el.div(
             _findings("import-here", "Missing or different in this environment", here, rx.el.li),
-            rx.el.div(
+            _actions(
                 load_button("Use as my draft", "this file", usable, VersionTransferState.use),
                 button("Cancel", on_click=cast(Any, VersionTransferState.cancel_import), size="sm"),
-                display="flex",
-                flex_wrap="wrap",
-                gap=f"{var('v-8')} {var('sp-8')}",
             ),
             display="grid",
             gap=f"{var('v-14')} {var('sp-14')}",

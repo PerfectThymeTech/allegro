@@ -86,8 +86,6 @@ class VersionTransferState(rx.State):
     _next: tuple[int, int] | None = None
     # The command that makes the checked file the draft, if it changes something, and its version.
     _checked: tuple[Document, str] | None = None
-    # The version that the page showed before, for Cancel.
-    _before: str = ""
 
     async def _drop(self, phase: str = "", sentence: str = "") -> None:
         """Forget the file and its result."""
@@ -99,23 +97,23 @@ class VersionTransferState(rx.State):
             releases._show([], "")
 
     @rx.event
-    async def open_import(self) -> Any:
+    async def open_import(self) -> None:
         releases = await self.get_state(ReleasesState)
-        self._before = releases.selected or self._before
         self.importing, releases.selected, releases.comparing = True, "", False
         await self._drop()
-        return rx.set_focus(FILE)
 
     @rx.event
-    async def drop_file(self) -> None:
-        """The card was opened, or left for another version, draft or page."""
+    async def leave_import(self) -> None:
+        """The card is gone: another version, draft or page was opened."""
         await self._drop()
+        self.importing = False
 
     @rx.event
     async def cancel_import(self) -> Any:
         await self._drop()
-        before, self._before, self.importing = self._before, "", False
-        return [*([ReleasesState.select(before)] if before else []), rx.set_focus(IMPORT)]
+        self.importing = False
+        newest = (await self.get_state(ReleasesState)).revisions[0]["id"]
+        return [ReleasesState.select(newest), rx.set_focus(IMPORT)]
 
     @rx.event
     async def refuse_file(self, too_large: bool) -> Any:
@@ -131,7 +129,7 @@ class VersionTransferState(rx.State):
         if not self.importing or (position and (file, position) != self._next):
             return
         if not position:
-            await self._drop("checking")
+            await self._drop("checking", "Checking the file\u2026")
         try:
             review = await self.get_state(DraftReviewState)
             drafts, services = await review._host()

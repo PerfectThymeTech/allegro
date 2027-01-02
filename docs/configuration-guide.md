@@ -1349,6 +1349,52 @@ flowchart TD
     Publish -->|Result unknown| Recover[Read what is live, never publish again automatically]
 ```
 
+#### Move a version to another environment
+
+1. Where the version is published, open it on **Releases** and choose **Export**.
+2. In the other environment, open **Releases**, choose **Import version** and select the
+   file. Nothing is stored yet. The page says where the file is from and lists the changes
+   compared with live. Then it lists what is missing or different in this environment, for
+   example a voice that isn't offered or a tool that isn't approved here. Addresses and
+   sign-ins of tools and the models always come from this environment.
+3. Choose **Use as my draft**. If you already have a draft, confirm that it is replaced.
+   Test, review and publish it like every draft. The note of the file is suggested as the
+   release note.
+
+The published revision then shows its origin, for example "From INT, R28", or "From INT, R28,
+changed" if its content differs from that revision.
+
+The page refuses a damaged file, one that is too large or from a newer console, and one
+that a publish wouldn't accept here, and says why in one sentence. A file that was changed by
+hand gets a warning. If nothing would change, there is nothing to load.
+
+```mermaid
+flowchart TD
+    Version[Published version] --> Export[Export]
+    Export --> Allowed{Editor, no secrets, audit record stored?}
+    Allowed -->|No| NoFile[No file, the page says why]
+    Allowed -->|Yes| File[File]
+    File --> Choose[Import version in another environment]
+    Choose --> Check{Valid here?}
+    Check -->|Damaged, too large, newer or not publishable| Refused[One sentence says why]
+    Check -->|Yes| Result[Changes compared with live, and what is missing or different here]
+    Result -->|Nothing would change, or Cancel| Same[Nothing is stored]
+    Result -->|Use as my draft| Exists{Draft exists?}
+    Exists -->|Yes| Replace{Replace it?}
+    Replace -->|Cancel| Result
+    Replace -->|Confirm| Again{Same result when checked again?}
+    Exists -->|No| Again
+    Again -->|No| Retry[Nothing is stored, check again]
+    Again -->|Yes| Draft[My draft, live is unchanged]
+    Draft --> Publish[Test, review and publish as usual]
+    Publish --> Origin[New revision shows its origin]
+```
+
+Before an environment other than `int` or other people use this, the points in
+[#297](https://github.com/PerfectThymeTech/allegro/issues/297) must be done.
+
+#### Approval of a draft
+
 Where [approval is required](#approval-before-publishing), a second person approves the
 draft between the check and the publish:
 

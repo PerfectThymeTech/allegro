@@ -28,7 +28,7 @@ function callerBase64(part) {
         reader.readAsDataURL(part);
     });
 }
-function CallerImportFile({controlId, accept, limit, pieceSize, disabled, ...on}) {
+function CallerImportFile({controlId, accept, autoFocus, limit, pieceSize, disabled, ...on}) {
     const {onChosen, onPiece, onRefused} = on;
     const current = useRef(0);
     useEffect(() => () => { current.current = 0; }, []);
@@ -50,7 +50,7 @@ function CallerImportFile({controlId, accept, limit, pieceSize, disabled, ...on}
         }
     }
     return createElement("input", {
-        id: controlId, type: "file", accept, disabled,
+        id: controlId, type: "file", accept, autoFocus, disabled,
         className: "allegro-control allegro-editor allegro-input",
         // Without a value, the same file counts as changed when it is chosen again.
         onClick(event) { event.currentTarget.value = ""; },
@@ -69,6 +69,7 @@ class _ImportFile(rx.Component):
     tag = "CallerImportFile"
     control_id: rx.Var[str]
     accept: rx.Var[str]
+    auto_focus: rx.Var[bool]
     limit: rx.Var[int]
     piece_size: rx.Var[int]
     disabled: rx.Var[bool]

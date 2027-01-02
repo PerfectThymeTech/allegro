@@ -3,6 +3,8 @@
 An editor can export a published version on **Releases** in the
 [v2 console](configuration-guide.md#view-and-compare-revisions-console-v2). The file is made
 to be kept in Git and to be read, checked and compared without the console.
+[Move a version to another environment](configuration-guide.md#move-a-version-to-another-environment)
+shows the way of a file through both consoles.
 
 ## The file
 

@@ -207,12 +207,8 @@ def read(data: bytes) -> tuple[Document, set[str]]:
         VersionFile.model_validate(file)
         changed = file.pop("checksum") != digest(file)
         note = joined(file["releaseNote"]) if "releaseNote" in file else ""
-        if (
-            (not note and "releaseNote" in file)
-            or note != plain_note(note)
-            or len(note) > NOTE_LIMIT
-            or UNSTORABLE.search(note)
-        ):
+        plain = note == plain_note(note) and not UNSTORABLE.search(note)
+        if not plain or len(note) > NOTE_LIMIT or (not note and "releaseNote" in file):
             raise ValueError("invalid_note")
         if any(file["configuration"][collection] == {} for collection in COLLECTIONS):
             raise ValueError("invalid_collection")

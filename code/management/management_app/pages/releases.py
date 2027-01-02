@@ -304,14 +304,11 @@ def releases_content(*, personal: bool = False) -> rx.Component:
         drafts, actions = (draft_rows(),), (transfer.import_button(),)
         action = transfer.version_actions(load_revision())
         revision = _detail(revision_result(), transfer.export_notes(), action=action)
-        importing = cast(Any, transfer.VersionTransferState.importing) & (
-            ReleasesState.selected == ""
-        )
         file = _detail(transfer.import_file(), end=transfer.import_end())
         details = rx.cond(
             draft_open(),
             release_card(draft_card()),
-            rx.cond(ReleasesState.comparing, _comparison(), rx.cond(importing, file, revision)),
+            rx.cond(ReleasesState.comparing, _comparison(), transfer.or_import(file, revision)),
         )
     return cast(
         rx.Component,

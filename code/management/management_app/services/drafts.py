@@ -33,6 +33,7 @@ from management_app.services.configuration_validation import (
     unconfirmed_platform_changes,
 )
 from management_app.services.draft_changes import COLLECTIONS, compare, reconcile
+from management_app.services.draft_review import _join
 from management_app.services.graph_view import unreachable
 from management_app.services.issue_wording import named, sentences
 from management_app.services.notifications import (
@@ -51,6 +52,7 @@ from management_app.services.release_approval import (
     ended_operation,
     status,
 )
+from management_app.services.revision_changes import compare_items
 from management_app.services.test_revisions import checked_graph
 from management_app.services.version_file import (
     FILE_LIMIT,
@@ -223,9 +225,9 @@ class DraftService:
         graph, shown, _ = await asyncio.to_thread(self._imported, command["file"], live)
         self.access.recheck(scope)
         body = self.response(replace(view, base=live, base_etag=etag, graph=graph, stamps={}))
-        needed = ("changes", "version", "operation", "liveEtag")
-        shown |= {key: body[key] for key in needed} | {"draft": view.created is not None}
-        return shown, False
+        shown |= {key: body[key] for key in ("version", "operation", "liveEtag")}
+        changes = await asyncio.to_thread(lambda: [_join(*c) for c in compare_items(live, graph)])
+        return shown | {"changes": changes, "draft": view.created is not None}, False
 
     async def _deliver(self, scope: DraftScope, operation: str) -> bool:
         correlation = None
