@@ -1,13 +1,13 @@
 ---
 feature: 747-prepare-more-stages
 issue: 747
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 4
+analyze: passed
+analyze_passes: 5
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -64,3 +64,5 @@ as a person's answer or approval.
 - 2027-01-02 — marvinbuss confirmed in the same answer: agent decision Q8, and that one identity can not be named for two stages
 - 2027-01-02 — the plan changed for Q6 and Q7, so tasks were reopened: T003 tests the delivery script in a sharing stage, T006 starts with the reviews of issue 769
 - 2027-01-02 — analyze pass 4, with an independent review agent: F5 and F7 are closed, 3 new findings. F10 MEDIUM: no task checked the limit of 200 lines. F11 HIGH by the rule of the harness: tasks did not name every field of the data model that has a rule, though the contract already covered each. F12 LOW: the proof for wrong values and for the way back was only implied. Each had one possible fix without a choice and is closed
+- 2027-01-02 — analyze pass 5, with an independent review agent: clean. Its 2 remarks are no gaps: T003 already has the check of a sharing stage in check_environment.py, and a destroy is a plan with one more option that takes the same path as the plans that T003 tests
+- 2027-01-02 — analyze passed after 5 passes, no accepted risk; waiting for approval with question Q9. The lists M747A and M747B are answered
