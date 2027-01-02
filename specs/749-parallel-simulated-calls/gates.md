@@ -1,7 +1,7 @@
 ---
 feature: 749-parallel-simulated-calls
 issue: 749
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -11,8 +11,8 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2027-01-02
@@ -72,3 +72,6 @@ as a person's answer or approval.
 - 2027-01-02 — T003 done: the docs check passes with all diagrams, after the browser was prepared in this new environment. The tests and the quick check had passed in the session before. Scope compared: the issue, the approval and the approved design are unchanged, and the task changes only the dialog and its documentation.
 - 2027-01-02 — T005 done: the result says how many calls were held at the same time, and times of runs with different numbers stand there with their number and without a difference. The tests came first and failed. Then the 381 tests of the touched management files, the browser tests of Quality and of the times, the docs check with all 177 diagrams and the quick check passed. The stored number is read from the details of a run instead of its summary; that is only another place than planned. Scope compared with the issue, the approval and the design: unchanged.
 - 2027-01-02 — T004 done: while conversations run, the runtime writes one line every 30 seconds with their number, processor time, memory and the longest delay of its event loop. The tests came first and failed, because the module was missing and the event was refused. Now the touched backend test files pass. The tests that depend on time passed 10 times in a row, and before the last change of the tests also 6 times on a busy machine. The docs check and the quick check pass. A wider run of 16 backend files was cut off by my own time limit at 37 percent without a failure, so the full backend suite is left to Project checks. The feature has 279 new lines of product code, and the limit is 320. Scope compared with the issue, the approval and the design: unchanged.
+- 2027-01-02 — implementation complete: all five tasks are built, and the scope compared with the issue, the approval, the design and the whole diff is unchanged.
+- 2027-01-02 — Check of the second technical identity by an agent that did not write the code, as the maintainer asked with Q11. Result: the second identity may do exactly what the first one may. Both pass the same signed permit, hash of the caller and workload identity, each permit works once, and the judge, listening and speech refuse both. But one finding of low severity is open: the addresses for the voice and text conversations of people do not refuse the two technical names themselves. They refuse a voice permit with the hash of a caller, and only the management app makes sure that the names always come with that hash. Using the gap needs the signing key and the workload identity of the management app. It is older than this feature and holds for the first identity too. I read the two places in the code and they are as the agent says.
+- 2027-01-02 — FR-009 is not fully met because of that finding, so converge stops for Q12 before its first pass. No pass is counted. The repair would be a few lines in voice.py and text.py of the runtime with tests, within the limit of 320 lines.
