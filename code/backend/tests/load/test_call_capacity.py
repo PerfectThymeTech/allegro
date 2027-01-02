@@ -8,7 +8,8 @@ import socket
 import subprocess
 import sys
 import time
-from contextlib import contextmanager, suppress
+from contextlib import asynccontextmanager, contextmanager, suppress
+from types import SimpleNamespace
 
 import aiohttp
 import httpx
@@ -110,6 +111,39 @@ def test_one_write_in_a_hundred_is_slow_with_the_same_ones_in_each_run(monkeypat
     assert first == second and first[0] == 0.02
     assert set(first[1:]) == {0.03, 0.14}
     assert 80 <= first.count(0.14) <= 120
+
+
+@pytest.mark.parametrize(
+    ("words", "routing", "expected"),
+    [
+        ("hello", False, 1.0),
+        ("case 1 3", False, 1.6),
+        ("case 1 0 handover", True, 1.3),
+        ("case 1 0 handover", False, 1.6),
+        # One handover in ten takes 4.1 s with its answer instead of 2.9 s.
+        ("case 10 0 handover", True, 2.5),
+    ],
+)
+def test_the_stand_ins_for_the_models_are_as_slow_as_in_int(monkeypatch, words, routing, expected):
+    waited = []
+
+    async def sleep(seconds):
+        waited.append(seconds)
+
+    async def body():
+        tool = {"name": "handover_beta", "description": "Synthetic beta routing"}
+        prompt = "Synthetic routing prompt" if routing else "Synthetic prompt"
+        return json.dumps({"instructions": prompt, "tools": [tool], "input": words})
+
+    monkeypatch.setattr(peers.asyncio, "sleep", sleep)
+    for slower in (0, 0.5):
+        waited.clear()
+        models = peers.Models(peers.Window(), slower)
+        asyncio.run(models.text(SimpleNamespace(text=body)))
+        assert waited == [pytest.approx(expected + slower)]
+        voice = peers.Call(models, None, 0)
+        voice.say(words, 100.0)
+        assert (voice.first, voice.until) == pytest.approx((101.4 + slower, 106.4 + slower))
 
 
 LIMITS = """
@@ -235,6 +269,26 @@ def test_the_command_says_when_it_cannot_limit_the_runtime(capfd, monkeypatch):
     monkeypatch.setattr(capacity.shutil, "which", lambda _name: None)
     assert capacity.limits() == []
     assert "Without limits of the processor" in capfd.readouterr().out
+
+
+def test_only_the_runtime_is_limited_and_only_the_stand_ins_get_slower(monkeypatch):
+    started = {}
+
+    @asynccontextmanager
+    async def program(module, _port, *prefix, **given):
+        started[module] = prefix, given
+        yield SimpleNamespace(pid=os.getpid())
+
+    async def measure(*_arguments):
+        return {}
+
+    monkeypatch.setattr(capacity, "program", program)
+    monkeypatch.setattr(capacity, "measure", measure)
+    slower = {"model": 0.2, "database": 0.1}
+    asyncio.run(capacity.step(7, 1, slower, ["limit"]))
+    assert started["peers"] == ((), slower)
+    prefix, given = started["runtime"]
+    assert prefix == ("limit",) and given["calls"] == 7
 
 
 @pytest.mark.parametrize("calls", ["0", "101"])

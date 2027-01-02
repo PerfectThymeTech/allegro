@@ -73,7 +73,7 @@ T007) already answers the question of the issue. Project checks must be green be
 
 Tests only: the command and the product code stay as they are, so the measured results stay valid.
 
-- [ ] T009 Prove in `code/backend/tests/load/test_call_capacity.py` that the stand-ins for the models are as slow as in `int` and that the slower options reach them per FR-006 (partial)
+- [X] T009 Prove in `code/backend/tests/load/test_call_capacity.py` that the stand-ins for the models are as slow as in `int` and that the slower options reach them per FR-006 (partial)
   Check: the tests pass, and fail in a copy where the stand-ins answer at once or ignore the options. Record the result in the ledger.
 - [ ] T010 Prove in `code/backend/tests/load/test_call_capacity.py` that the runtime gets half a processor and 1 GB where the computer can limit it per FR-007 (partial)
   Check: the tests pass, and fail in a copy without the limits. Record the result in the ledger.
