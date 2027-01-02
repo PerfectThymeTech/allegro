@@ -2,13 +2,15 @@
 feature: 709-slow-state-read
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: S709A
 ---
 
 # Open questions: clarify round 1
 
-Three cases aren't settled by the issue. Everything else in the [spec](spec.md) follows it.
+**Answered:** @marvinbuss chose A for all three in [this comment](https://github.com/PerfectThymeTech/allegro/pull/710#issuecomment-8295132104).
+
+Three cases weren't settled by the issue. Everything else in the [spec](spec.md) follows it.
 
 Presentation ID: **S709A**. Answer with one comment on the pull request, for example
 `@copilot S709A Q1: A, Q2: A, Q3: A`. To accept all recommendations, write

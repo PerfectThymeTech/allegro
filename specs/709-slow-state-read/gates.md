@@ -1,7 +1,7 @@
 ---
 feature: 709-slow-state-read
 issue: 709
-awaiting: human
+awaiting: agent
 clarify: in-progress
 clarify_rounds: 1
 plan: pending
@@ -44,3 +44,4 @@ as a person's answer or approval.
 
 - 2027-01-02 — scope check at specify: issue 709, the contract of feature 002 and the code agree. Impacts are changed intent, the log interface and security. One failed read ends the call today also in an agent's own check, so this became a question
 - 2027-01-02 — clarify round 1: 3 question(s) posted
+- 2027-01-02 — clarify round 1: 3 answered, 0 deferred. marvinbuss chose A for Q1, Q2 and Q3 in https://github.com/PerfectThymeTech/allegro/pull/710#issuecomment-8295132104
