@@ -5,8 +5,8 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
-analyze: pending
+tasks: done
+analyze: in-progress
 analyze_passes: 0
 accepted_risks: 0
 approval: pending
@@ -49,3 +49,4 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision (clarify): an archived judge stays archived, so callers that are still missing are not added and the page says why, because this follows from Q3 and FR-005
 - 2027-01-02 — clarify scan after round 1: no open question left
 - 2027-01-02 — plan created: 219 new product lines counted in a complete trial outside the repository, limit about 250
+- 2027-01-02 — tasks created: 5 tasks in 2 phases; analyze started

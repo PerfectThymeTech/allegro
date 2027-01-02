@@ -98,7 +98,7 @@ Accessible use: The button has a visible label, works with Enter and Space, keep
 
 Diagram: One Mermaid flow from the button through the file, the judge, the dataset and the callers to the run and the release check. It shows that existing and archived entries are skipped.
 
-Diagram index: The flow goes under "Evaluation module" in `docs/architecture.md`, in the commit that adds the buttons. `docs/management-frontend.md` links to it. The repository has no separate index for product diagrams.
+Diagram index: The flow goes under "Evaluation module" in `docs/architecture.md`, in the commit that adds the first button. `docs/management-frontend.md` links to it. The repository has no separate index for product diagrams.
 
 ### Documentation
 
