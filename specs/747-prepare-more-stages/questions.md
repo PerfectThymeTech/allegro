@@ -1,89 +1,84 @@
 ---
 feature: 747-prepare-more-stages
-gate: clarify
-round: 1
-status: answered
-presentation_id: M747A
+gate: analyze
+round: 3
+status: open
+presentation_id: M747B
 ---
 
-# Open questions: clarify round 1
+# Open questions: analyze round 3
 
-Two decisions are yours. Answer both in one comment on the pull request, for example:
-`@copilot M747A Q1: A, Q2: yes`. With `yes` you accept the recommendation.
+The design is ready except for two decisions. Answer both in one comment on the pull request, for example:
+`@copilot M747B Q6: yes, Q7: A, the issue is #800`. With `yes` you accept the recommendation.
 
-The check of your proposal showed that sharing saves very little money:
-
-| What | Costs each stage that has its own |
-| --- | --- |
-| Name zones (private DNS), 10 zones at 0.50 USD | 5 USD a month |
-| Storage for the Terraform state | 0.04 USD a month for each GB, plus the requests. The state is far smaller than 1 GB |
-
-These are list prices from 2027-01-02, for the storage in Sweden Central. So the decision is mainly about
-security and about what fails together. I agree with the other rows of your table: images are shared, and
-everything else is separate.
+Your limits hold: the trial needs **85 new lines** of Terraform without tests, of the 200 allowed, and the plan
+of `int` is the same before and after. The [plan](plan.md#lines-for-each-file) has the lines for each file.
+Nothing is built in the repository yet. After your answers I finish the design and then ask only for your
+approval.
 
 ## Ready
 
-## Q1: Shared state account
+## Q7: Issue for the later reviews
 
-**Question:** Which stages may keep their Terraform state in a shared account, and in whose?
+**Question:** Which issue records the security, access and cost reviews that are due before the first stage shares? (F7, CRITICAL)
 
-**Recommended:** Option A, because production then doesn't depend on a test stage, and nothing has to be moved.
+**Recommended:** Option A, because nobody then has to review a stage that may come much later.
 
-Why it matters: the only account today belongs to `int` and is in its subscription. The state can contain
-secrets, such as the key for the sign-in. Each stage would get its own containers and rights, but whoever
-manages the account of `int` could give themselves access to all of them. If the account fails, no stage in it
-can be deployed. Running stages go on.
-
-| Option | Description |
-| --- | --- |
-| A | Test stages such as `tst` share the account of `int`. Production gets its own |
-| B | All stages share the account of `int`, also production, as in your table |
-| C | `int` keeps its account. All new stages, also production, share a new one in a subscription that belongs to no stage. Somebody has to own this extra subscription |
-
-Covers: [FR-002, FR-006 and FR-007](spec.md#functional-requirements)
-
-## Q2: Shared name zones
-
-**Question:** Which stages may share the private DNS zones of `int`?
-
-**Recommended:** Option A, because 5 USD a month is a small price for keeping test and production apart.
-
-Why it matters: each deployment writes the addresses of its database, Key Vault and models into the zones. For
-that, Azure normally gives it the right to change the whole zone. With shared zones, a mistake in a test stage
-could delete or redirect the names of production, and production would lose its data, secrets and models. Separate
-networks don't prevent this.
+Why it matters: sharing changes which stage can reach what. For that, the constitution (Principle X) asks for a
+review by the owner before the approval. You may put it off, because no stage uses the new values yet. But
+then an issue has to record it, and I found none about creating a stage.
 
 | Option | Description |
 | --- | --- |
-| A | Test stages such as `tst` share the zones of `int`. Production gets its own |
-| B | All stages share the zones of `int`, also production, as in your table. It saves 5 USD a month more than A |
-| C | Every stage gets its own zones. The Terraform code can still use shared ones through values, as the issue asks, but the document advises against it |
+| A | You open an issue and name its number. I can't open issues. Title: *Create the stage tst*. Text: *Before tst shares the state account or the name zones of int, the owner reviews security, access and cost of the design in #747.* |
+| B | You review the design now, and no issue is needed. What to read: [What sharing opens up](plan.md#what-sharing-opens-up), five rows. Write your result in the answer |
 
-Covers: [FR-003, FR-006 and FR-008](spec.md#functional-requirements)
+Covers: [Constitution Check](plan.md#constitution-check)
 
-## Answers
+## Q6: Check of the shared account
 
-@marvinbuss answered in [this comment](https://github.com/PerfectThymeTech/allegro/pull/765#issuecomment-8307830708):
+**Question:** Who checks the settings of the shared state account before a test stage is deployed? (F5, HIGH)
 
-- Q1: A. Test stages share the account of `int`. Production gets its own.
-- Q2: A. Test stages share the zones of `int`. Production gets its own.
-- The three assumptions below are right.
-- The two prices go into the document. At most 200 new lines of Terraform without its tests, and one document
-  with one checklist. If more is needed, the values for the shared state account are left out first.
+**Recommended:** Option A, because the settings belong to `int`, and the test stage gets no right on the account.
 
-## What I assume without asking
+Why it matters: before every plan, the delivery script reads the settings of the state account, for example that
+access with keys and public access to files are off. A test stage has rights only on its two containers, so this step
+would be refused, and the stage couldn't be deployed.
+
+| Option | Description |
+| --- | --- |
+| A | Only `int` checks the account, before each of its own plans. The test stage checks just its two containers. If somebody changes a setting by hand, the next plan of `int` finds it, not that of the test stage. 2 more lines of Python, tried in the trial |
+| B | The test stage also gets the right *Reader* on the account. It can then see the settings, but no data and no keys, and checks them itself. That is one more right for each stage, about 8 more lines of Terraform, and an exception in FR-002 |
+
+Covers: [FR-002](spec.md#functional-requirements)
+
+## What I decided myself
 
 Say so in the same comment if one of these is wrong:
 
-- The example for `tst` is stored where no deployment can select it, and the checks run on it in every pull request.
-- Costs are list prices, not the measured costs of `int`. Durations that nobody has measured are marked as estimates.
-- Console v2, the quality checks and recordings stay allowed only in `int`, because reviews for them are still
-  open, for example [#297](https://github.com/PerfectThymeTech/allegro/issues/297). The page **Releases** needs
-  Console v2. So a version can't be moved to `tst` with it until that is allowed there. The document and the
-  checklist say this.
+- **Q8**: `tst` gets a small role of its own for the name zones, not the built-in one. It can't change or delete names
+  of `int`. It could still remove the link between the zones and the network of `int`. Only creating `tst` can
+  prove that the role is enough.
+- One identity can't be named for two stages, because it would reach the state of both.
 
 ## Presentation record
+
+```json
+{"gate": "analyze", "revision": "commit:4825ca2afdec2640a1592baa61059ef1476395b8", "presentation_id": "M747B", "ready_ids": ["Q6", "Q7"], "prior_ids": ["M747A"], "scan": {"pass": 3, "finding_ids": ["F5", "F7"]}}
+```
+
+# Earlier round: clarify 1, answered
+
+The [full list](https://github.com/PerfectThymeTech/allegro/blob/36e35be6755413dc8f31d94ffac04b399d8197ca/specs/747-prepare-more-stages/questions.md) had these answers of @marvinbuss in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/765#issuecomment-8307830708):
+
+- Q1: A. Test stages share the account of `int`. Production gets its own.
+- Q2: A. Test stages share the zones of `int`. Production gets its own.
+- The three assumptions are right: the example for `tst` can't be deployed and is checked in every pull request,
+  costs are list prices and unmeasured durations are estimates, and Console v2, quality checks and recordings
+  stay allowed only in `int`.
+- The two prices go into the document. At most 200 new lines of Terraform without its tests, and one document
+  with one checklist. If more is needed, the values for the shared state account are left out first.
 
 ```json
 {"gate": "clarify", "revision": "commit:73b6694d520b6bcbf3ae7aebdb8887ee2a9971ab", "presentation_id": "M747A", "ready_ids": ["Q1", "Q2"], "prior_ids": []}

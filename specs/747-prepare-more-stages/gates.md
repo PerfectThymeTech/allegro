@@ -1,13 +1,13 @@
 ---
 feature: 747-prepare-more-stages
 issue: 747
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -56,3 +56,5 @@ as a person's answer or approval.
 - 2027-01-02 — analyze pass 1, with an independent review agent: 7 findings. F1 HIGH: one identity could be named for two stages and would reach the state of both. F2 MEDIUM: a broken state object crashed the validator. F3 MEDIUM: the bring-up runbook describes only a stage with its own account. F4 MEDIUM: the check after the merge left out the state root, and the comparison had no steps. F5 HIGH: a sharing stage may not read the account settings that the delivery script checks. F6 MEDIUM: the right for the zones was larger than needed. F7 CRITICAL: no activation issue for the deferred reviews of Principle X
 - 2027-01-02 — F1 to F4 fixed in plan, contract, data model, tasks and quickstart. The requirements leave one answer for each, so nobody had to choose. Tried in the trial: 85 new lines of Terraform, limit 200, 636 Python tests with one expected change, all three plans of int still identical
 - 2027-01-02 — agent decision Q8 (F6, MEDIUM): an own role that can use the zones and manage links, but not records — it protects the names of int better than the built-in role. Whether it is enough can be proven only when tst is created
+- 2027-01-02 — analyze pass 2, same review agent: the four fixes hold, 2 new findings. F8 MEDIUM: a broken list of writers still crashed the validator. F9 LOW: the plan read as if all checks had passed already. Both had one possible fix and are closed
+- 2027-01-02 — analyze pass 3: only F5 and F7 are left. Every requirement has a task. 2 finding(s) posted as questions Q6 and Q7 with the list M747B
