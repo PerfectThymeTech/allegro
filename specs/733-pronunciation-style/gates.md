@@ -47,3 +47,4 @@ as a person's answer or approval.
 - 2027-01-02 — clarify round 1: 2 question(s) posted
 - 2027-01-02 — scope compared on resume: the issue, main and the agents' rules are unchanged, and the diff has only this feature directory; the reply adds a limit of about 400 new product lines for the plan, which the issue already names
 - 2027-01-02 — clarify round 1: 2 answered by the maintainer marvinbuss, both A, 0 deferred
+- 2027-01-02 — agent decision Q3: every entry counts with the room of a full Latin one, and with its real size if that is more — the number then stays steady while typing, and the list of what the agents can do keeps its full room

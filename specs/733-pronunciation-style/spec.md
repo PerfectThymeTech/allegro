@@ -49,6 +49,7 @@ Answers of @marvinbuss to `P733C1`, all in [this comment](https://github.com/Per
 
 - Q: Which entries does the voice use when a caller changes the language during a call? → A: Q1, option A: those of the language in which the call starts and those without a language, for the whole call. (FR-003)
 - Q: How many entries may the list have at most? → A: Q2, option A: 50, shown for example as "12 of 50 words". If a long voice text of the editor leaves less room, the page shows the smaller number. (FR-011, FR-012)
+- Q: How does the page count the room, when letters need different amounts of it? → A: Q3: every entry counts with the room of a full one in Latin letters, so the number doesn't jump while someone types. An entry in letters that need more room, such as Japanese or Hindi, counts with what it really needs, so fewer than 50 can fit. The list of what the agents can do always keeps its full room. (FR-011, FR-012) (agent decision Q3)
 
 The same comment confirms the three examples for the style (FR-005), the lengths of 40 and 60 characters (FR-001), the order after #723 (FR-015) and that the recordings with the new settings follow the merge (FR-018). It also sets a limit for the plan: at most about 400 new lines of product code without tests, named for each file.
 
@@ -156,7 +157,7 @@ Both settings go through draft, comparison, publish and going back like all othe
 
 **Limits and refusals**
 
-- **FR-011**: The list MUST have at most 50 entries (Q2). The page MUST show how many it has and how many fit, for example "12 of 50 words". If the other instructions of the voice leave less room, it MUST show the smaller number. One entry more than fits MUST NOT be saved.
+- **FR-011**: The list MUST have at most 50 entries (Q2). The page MUST show how many it has and how many fit, for example "12 of 50 words". If the other instructions of the voice leave less room, or entries use letters that need more room, such as Japanese or Hindi, it MUST show the smaller number. Every other entry MUST count as a full one, whatever its length (Q3). One entry more than fits MUST NOT be saved.
 - **FR-012**: The list and the style MUST NOT shorten any other part of the instructions of the voice, and a call MUST NOT fail because of them.
 - **FR-013**: The server MUST refuse an entry or a style that is too long, has a line break or contains a secret. One sentence MUST say why and MUST NOT repeat the secret.
 
