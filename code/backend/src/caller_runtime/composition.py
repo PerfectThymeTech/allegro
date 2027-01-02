@@ -68,7 +68,12 @@ from caller_runtime.domain.voices import DEFAULT_LANGUAGE, call_voice
 from caller_runtime.observability import Telemetry, slot_failure
 from caller_runtime.recovery import Released
 from caller_runtime.services import modality_defaults
-from caller_runtime.services.admission import AdmissionError, RecordSource, TestAdmissionService
+from caller_runtime.services.admission import (
+    AdmissionError,
+    CheckReport,
+    RecordSource,
+    TestAdmissionService,
+)
 from caller_runtime.services.cleanup import CleanupObservations, ResourceCleanupVerifier
 from caller_runtime.services.conversation import ConversationExecutor
 from caller_runtime.services.conversation_policy import ConversationPolicy, SpeechSegments
@@ -521,6 +526,25 @@ class ConversationRuntime:
             except TimeoutError:
                 continue
 
+    def _check_report(self, session_id: str) -> CheckReport | None:
+        """How the log tells the end of this call's disturbance (issue 709)."""
+        controller, telemetry = self._sessions.get(session_id), self._telemetry
+        if controller is None or telemetry is None:
+            return None
+        policy = controller.policy
+
+        def report(reason: str, cause: str, lasted: float) -> None:
+            telemetry.event(
+                "test.check",
+                "failure" if reason == "unavailable" else "success",
+                correlation_id=policy.correlation_id,
+                mode=policy.slot.mode,
+                reason=reason,
+                fields={"cause": cause, "check_seconds": round(lasted, 3)},
+            )
+
+        return report
+
     async def sweep_slots(self) -> list[Released]:
         """Release slots fenced 20 s ago and slots whose owner was not seen for 20 s."""
         admission, telemetry = self.admission, self._telemetry
@@ -904,6 +928,7 @@ class ConversationRuntime:
                         observe=self.observations.observe, utc_now=self._utc_now
                     ),
                     settlement_observer=self.observations,
+                    check_report=self._check_report,
                 )
                 self._telemetry = telemetry
                 for retained in initial_authority.authority.slots:

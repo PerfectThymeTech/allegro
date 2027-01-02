@@ -4714,6 +4714,8 @@ def test_a_bad_check_before_the_call_has_begun_ends_the_start(running, check, an
         budget = running.budget()
         running.clock.advance(9 if check == "work" else 0.5)
         running.next, reads = [answer], running.reads
+        lines = []
+        running.service._check_report = lambda _: lambda *line: lines.append(line)
         with pytest.raises(AdmissionError, match="^authority_unavailable$"):
             if check == "watch":
                 async with running.watched(slot) as watch:
@@ -4724,6 +4726,7 @@ def test_a_bad_check_before_the_call_has_begun_ends_the_start(running, check, an
                 await running.media(slot)
         await asyncio.sleep(0.4)
         assert running.reads == reads + 1
+        assert lines == []
 
     asyncio.run(scenario())
 

@@ -13,10 +13,11 @@ import asyncio
 import math
 import time
 from collections.abc import Awaitable, Callable, Coroutine
+from contextlib import suppress
 from contextvars import Context, ContextVar, copy_context
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any, Final, Protocol, Self, TypeVar
+from typing import Any, Final, Literal, Protocol, Self, TypeVar
 from uuid import uuid4
 
 from pydantic import model_validator
@@ -132,11 +133,20 @@ class _Reading:
         self.task: asyncio.Task[None]
 
 
+# Writes how a disturbance ended: the reason, the last cause and the seconds it lasted.
+CheckEnd = Literal["recovered", "stopped", "unavailable"]
+CheckReport = Callable[[CheckEnd, UnansweredCause, float], None]
+
+
 class _Repeat:
     """The repeated check of one running call, which all its parts share."""
 
-    def __init__(self, began: float, cause: UnansweredCause) -> None:
+    def __init__(
+        self, began: float, cause: UnansweredCause, report: CheckReport | None, context: Context
+    ) -> None:
         self.began, self.cause = began, cause
+        # Another call may end the repeat, so the report keeps the trace of its own call.
+        self.report, self.context = report, context.copy()
         self.over = asyncio.Event()
         self.state: _State | None = None
         self.error: Exception | None = None
@@ -178,6 +188,7 @@ class TestAdmissionService:
         max_clock_skew_seconds: float,
         cleanup_verifier: CleanupReceiptVerifier | None = None,
         settlement_observer: SettlementObserver | None = None,
+        check_report: Callable[[str], CheckReport | None] | None = None,
     ) -> None:
         if (
             repository is None
@@ -202,6 +213,8 @@ class TestAdmissionService:
         self._pins: dict[str, RevisionSnapshot] = {}
         self._cleanup_verifier = cleanup_verifier
         self._settlement_observer = settlement_observer
+        # Asked when a disturbance of this call begins, because the call may be gone at its end.
+        self._check_report = check_report
         self._dispatched: dict[tuple[str, ResourceKind], str] = {}
         # Settlements of attempts that were never sent; a cancel of their caller spares them.
         self._unsent: set[asyncio.Task[None]] = set()
@@ -343,6 +356,14 @@ class TestAdmissionService:
         repeat.over.set()
         if repeat.task is not asyncio.current_task():
             repeat.task.cancel()
+        if repeat.report is not None:
+            reason: CheckEnd = "recovered"
+            if error is not None:
+                reason = "unavailable" if self.given_up(session_id) else "stopped"
+            lasted = max(0.0, asyncio.get_running_loop().time() - repeat.began)
+            # The log must never decide whether a call goes on.
+            with suppress(Exception):
+                repeat.context.run(repeat.report, reason, repeat.cause, lasted)
         open_work = self._open_work.get(session_id)
         if error is not None and open_work is not None and not open_work.done():
             open_work.set_result(error)
@@ -428,7 +449,8 @@ class TestAdmissionService:
         if repeat is not None:
             repeat.cause = cause
             return
-        repeat = self._repeats[session_id] = _Repeat(began, cause)
+        report = self._check_report(session_id) if self._check_report is not None else None
+        repeat = self._repeats[session_id] = _Repeat(began, cause, report, context)
         repeat.task = asyncio.create_task(self._repeated(session_id, repeat), context=context)
         watcher = self._watchers.get(session_id)
         if watcher is not None:

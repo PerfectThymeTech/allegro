@@ -810,6 +810,37 @@ def test_handover_history_and_delegation_events_use_closed_fields(caplog):
         telemetry.close()
 
 
+def test_the_check_event_names_only_fixed_causes(caplog):
+    """Issue 709: `test.check` says why a check was repeated, without text of the store."""
+    telemetry = Telemetry("caller-runtime", "local")
+    try:
+        for cause in ("state_slow", "state_refused", "sign_in_unavailable"):
+            for reason in ("recovered", "stopped", "unavailable"):
+                telemetry.event(
+                    "test.check",
+                    "failure" if reason == "unavailable" else "success",
+                    mode="speech",
+                    reason=reason,
+                    fields={"cause": cause, "check_seconds": 5.0},
+                )
+        assert len(telemetry.events) == 9
+        assert telemetry.events[0]["cause"] == "state_slow"
+        assert telemetry.events[0]["check_seconds"] == "5.0"
+        for fields in (
+            {"cause": "synthetic-private"},
+            {"cause": "state_store"},
+            {"check_seconds": "synthetic-private"},
+            {"message": "synthetic-private"},
+        ):
+            with pytest.raises(ValueError, match="unsafe_test_field"):
+                telemetry.event(
+                    "test.check", "success", mode="text", reason="recovered", fields=fields
+                )
+        assert len(telemetry.events) == 9 and "synthetic-private" not in caplog.text
+    finally:
+        telemetry.close()
+
+
 def test_slot_release_and_unconfirmed_cleanup_events_use_closed_sets(caplog):
     """Feature 008 (FR-029): `test.slot` and the `unconfirmed` cleanup reason, without content."""
     from caller_runtime.observability import SLOT_FAILURES, slot_failure
