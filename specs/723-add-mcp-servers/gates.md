@@ -1,7 +1,7 @@
 ---
 feature: 723-add-mcp-servers
 issue: 723
-awaiting: none
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -11,9 +11,9 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
-converge_passes: 0
+implement: done
+converge: converged
+converge_passes: 1
 converge_gap_passes: 0
 updated: 2027-01-02
 ---
@@ -106,3 +106,5 @@ as a person's answer or approval.
 - 2027-01-02 — T010 done: the dialog lists the servers with their states, the Tools tab says Changed, and an editor compares both versions and allows the tool again. 394 unit, contract and integration tests and the 17 browser tests of the servers pass
 - 2027-01-02 — T011 in progress: the same independent agent checked twice more and found ten more points, 8 to 17, among them three of high severity. All are corrected with tests in this commit. The agent has closed 8 to 12 apart from long numbers, which are point 13; it has not seen the corrections of 13 to 17 yet. Product code is at 1837 new lines and 192 removed, limit 1850
 - 2027-01-02 — T011 done: the independent agent checked all corrections, the last one in the final product code. No critical or high finding is open, one low finding is documented. Product code has 1850 new lines and 193 removed, limit 1850. The quick check passed with 1712 tests before the last small change; 517 tests of the changed files, ruff and mypy pass after it. Project checks is pending because it runs only when all tasks are ticked
+- 2027-01-02 — final-reassessment {"type":"full","changes":"Pass 1 compared the whole diff to the base with every requirement, scenario, success criterion, plan statement, task, principle and test, and found no gap. Spec and plan are unchanged since the approval, and tasks only got ticks. SC-001 and SC-002 need the setting on in int and are checked after the merge, as the plan says. Run on this code: 517 tests of the changed management files, 17 browser tests, 146 tests of the runtime, linter and types. The repository check passed with 1712 tests one small commit earlier, and the documentation check passed. CodeQL gave no result because it skipped the analysis for the size of its database. Eleven older management tests can not pass in this environment and wait for CI. Project checks is pending: every earlier run was stopped while tasks were open","request":{"selection":{"snapshot":{"feature":"723-add-mcp-servers","approval":"commit:3c75419c4033233d1d9855f8c7aba4fee3b58202","head":"commit:0fd18f00ab3c77a3f7acf45183b34739c18d142e","tree":"commit:01657b62654f05a4200cf10b8fb4cf5ceb20e213","base":"commit:1295b41f389558bf33ee2fea91284fdf7471193e","inputs":{"spec":"sha256:e8d026b5f1fcd2dfd3797c6e43091d8888e9471f54491ee16857901389c14764","plan":"sha256:a9ea353d5e435d667ec48eb98086ae67d0d79c1004f465cf2215974d0e767a15","tasks":"sha256:8913f35fffd0ad7884bc703904dc27c367b7938bb1f1c0d72486be0a5d2c4102","constitution":"sha256:491690f56a6658e08c92ac2b1702b9d094d4b358c88e477c4ac7dc51caa3ca9e"}},"sources":{"requirements":["FR-001","FR-002","FR-003","FR-004","FR-005","FR-006","FR-007","FR-008","FR-009","FR-010","FR-011","FR-012","FR-013","FR-014","FR-015","FR-016","FR-017","FR-018","FR-019","FR-020","FR-021"],"acceptance":["US1/AC1","US1/AC2","US1/AC3","US1/AC4","US1/AC5","US2/AC1","US2/AC2","US2/AC3","US2/AC4","US3/AC1","US3/AC2","US3/AC3","US3/AC4","US3/AC5","US4/AC1","US4/AC2","US4/AC3","US4/AC4","US5/AC1","US5/AC2","US5/AC3","US5/AC4"],"success":["SC-001","SC-002","SC-003","SC-004","SC-005","SC-006"],"plan":["plan:public-address","plan:stored-permission","plan:one-gateway","plan:list-and-try","plan:call-comparison","plan:result","plan:runtime","plan:who-and-when","plan:setting-off","plan:limits","plan:dialog","plan:documentation","plan:rollout"],"tasks":["T001","T002","T003","T004","T005","T006","T007","T008","T009","T010","T011"],"constitution":["constitution:I","constitution:II","constitution:III","constitution:IV","constitution:V","constitution:VI","constitution:VII","constitution:VIII","constitution:IX","constitution:X","constitution:XI","constitution:XIII","constitution:XIV","constitution:XV","constitution:XVI","constitution:XVII","constitution:XVIII"],"tests":["test:address","test:schema-limits","test:listing","test:try","test:calls","test:changed","test:roles","test:setting","test:configuration","test:runtime","test:browser","test:old-versions"]},"checks":["Project checks","affected tests","repository check","documentation check"]},"ordinal":1,"open_tasks":[],"gaps":[],"matches":[],"applicable":{"Project checks":{"environment":"merge"}},"results":{"Project checks":{"outcome":"pending"},"affected tests":{"outcome":"success"},"repository check":{"outcome":"success"},"documentation check":{"outcome":"success"}}},"approval":"commit:3c75419c4033233d1d9855f8c7aba4fee3b58202","snapshot":"snapshot:a5db8b4733ae5741d29a7fd3ecad50242e10118cfdef19e083b149844c35cb6e","pass":1}
+- 2027-01-02 — converged after 1 pass(es); Project checks pending
