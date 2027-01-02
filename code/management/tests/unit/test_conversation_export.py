@@ -13,7 +13,7 @@ from management_app.state import conversation_export
 from management_app.state.conversation_export import ConversationExport, ConversationExportState
 from management_app.state.conversations import ConversationsState
 from tests.contract.test_record_client import PAGE, RECORD, client
-from tests.conversation_records import handover, record
+from tests.conversation_records import SUMMARY, handover, record
 from tests.unit.test_conversations_state import PUBLISHED, Tab, tab  # noqa: F401  (fixture)
 from tests.unit.test_overview_state import (  # noqa: F401  (fixture and helpers)
     EDITOR,
@@ -171,6 +171,18 @@ def test_an_export_holds_1_to_1000_conversations(desk, count, incomplete, messag
         assert (state.export_ready, state.export_problem) == ("", message)
 
 
+def test_the_file_holds_the_summary_and_the_audit_record_does_not(desk):
+    desk.list(record(1, 1, summary=SUMMARY), record(2, 2))
+    _, (_, with_summary, without) = saved(desk.run())
+    assert with_summary["summary"] == SUMMARY and "summary" not in without
+    (entry,) = desk.audited
+    assert entry.filter_names == [] and entry.conversation_count == 2
+    assert not any(str(text) in entry.model_dump_json() for text in SUMMARY.values())
+
+    desk.tab.sign_in(TESTER)
+    assert desk.run() is None and len(desk.audited) == 1
+
+
 def test_a_test_on_a_draft_is_exported_with_unknown_names(desk, monkeypatch):
     """It names a frozen copy, for which the repository raises an error."""
     read = desk.tab.read_revision
@@ -205,10 +217,10 @@ def test_an_export_stops_as_soon_as_its_lines_pass_10_mb(desk, count, pages):
 def fail_second_page(desk, monkeypatch):
     read = desk.tab.records.list_records
 
-    async def once(params):
+    async def once(params, **options):
         if "continuationToken" in params:
             raise RuntimeError("record_store_unavailable")
-        return await read(params)
+        return await read(params, **options)
 
     monkeypatch.setattr(desk.tab.records, "list_records", once)
 

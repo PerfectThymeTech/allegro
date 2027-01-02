@@ -81,7 +81,7 @@ once. After each task, count the new lines of product code as in the plan, *Size
 
 **Independent test**: Export conversations whose answers had each forbidden kind of text, and search the file.
 
-- [ ] T010 [US3] Put the summary into the exported file (FR-010) in `code/management/management_app/state/conversation_export.py`
+- [X] T010 [US3] Put the summary into the exported file (FR-010) in `code/management/management_app/state/conversation_export.py`
   First extend `code/management/tests/unit/test_conversation_export.py` with a conversation with and without a summary, a tester who gets no file, and an unchanged audit record; and `code/management/tests/unit/test_conversation_insights.py` with a read that doesn't ask for summaries. Expected failure: the file has no summary.
   Documents: the row about the exported file in `docs/security.md`, which says today that the file never has what was said, and `docs/management-frontend.md`, *Conversations*.
   Check: `<console> tests/unit/test_conversation_export.py tests/unit/test_conversation_insights.py` passes.

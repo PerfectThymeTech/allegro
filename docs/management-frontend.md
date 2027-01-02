@@ -1165,8 +1165,9 @@ matches the filters, not only the rows shown, as one JSON Lines file:
 
 - The first line holds the export time, the environment, the filters, the count and whether
   conversations may be missing. Each further line is one conversation as the runtime returns it, with
-  the names of its agents and communities. It never holds what was said, tool arguments or results,
-  or who called.
+  the names of its agents and communities. It never holds the words of a conversation, tool arguments
+  or results, or who called. If a conversation has a [summary](#conversation-summary), the line holds
+  it too, and a name can be in it.
 - It also holds what the page doesn't show: the origin, the end reason, the codes of failed turns, the
   action names of tools, and the ids of agents, communities, tools and revisions. The id of a text
   conversation is also the id of its stored transcript; an editor can't open the transcript with it.

@@ -188,8 +188,9 @@ class Runtime:
         assert (before, limit) == (self.live["revisionNumber"], 1)
         return [{"id": "revision-12", "revisionNumber": 12}]
 
-    async def list_records(self, params):
+    async def list_records(self, params, *, summaries=False):
         assert not self.reading, "two reads at once"
+        assert not summaries, "the insights need no summary"
         self.reading = True
         self.steps.append(params)
         await self.gate.wait()
