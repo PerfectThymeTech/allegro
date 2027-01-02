@@ -955,6 +955,26 @@ authentication, original lifetime and idle limits. At most one item executes wit
 duplicates never replay or renew budgets. Continuous media uses current authority/session/
 generation/credit checks rather than an artificial ten-second whole-stream timer.
 
+One slow or failed check doesn't end a running call (issue 709). The runtime keeps the last state that the
+store confirmed, with its time:
+
+- **Voice calls and simulated callers** are checked once per second against the stored state and the
+  identity that the sign-in service confirms. A check without an answer is repeated after 0.25 seconds.
+  Only when the last successful check is 5 seconds ago does the call end with `authority_unavailable`.
+  That is far below the 20 seconds after which another replica takes over the slots of a silent one.
+- **Sound and other output** go on with the last confirmed state while it is less than 5 seconds old.
+  They wait at most 0.3 seconds for the store then.
+- **The work of an agent** repeats a failed read for up to 5 seconds, but never longer than its own time.
+- **A confirmed refusal ends the call at once:** the slot was released, fenced or taken over, the call's
+  time is over, or the identity changed. Only a store or a sign-in service without an answer can delay it,
+  for about 6 seconds at most.
+- **A text conversation has no check once per second.** It goes on after a bad check while the last confirmed
+  state is less than 5 seconds old. With an older one it ends, for example after a longer silence of the
+  model.
+- Starts, writes and the release of a slot keep their own limits.
+
+The log entry [`test.check`](runbooks/monitoring.md#repeated-checks) names the cause of each disturbance.
+
 Authority is a separate fixed runtime-owned item, `browser-test-authority-v1`, in the existing
 runtime container: Strong reads, conditional replacement, no automatic initialization/reset,
 five occupied actor slots including uncertain cleanup, stable tenant/actor hashing independent

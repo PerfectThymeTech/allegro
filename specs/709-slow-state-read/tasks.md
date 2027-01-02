@@ -33,7 +33,7 @@ ledger, not here. "Quick check" means
 
 ## Phase 3: The maintained documents
 
-- [ ] T005 Describe the new rule (FR-009) in `docs/architecture.md`, `docs/conversation-endpoints.md`, `docs/runbooks/monitoring.md` and `docs/runbooks/scaling.md`
+- [X] T005 Describe the new rule (FR-009) in `docs/architecture.md`, `docs/conversation-endpoints.md`, `docs/runbooks/monitoring.md` and `docs/runbooks/scaling.md`
   State the 5 seconds, that a confirmed refusal ends the call at once, that the sign-in service counts too, the limits for text conversations, and how to read `test.check`. Don't edit the directories of other features.
   Check: no page in `docs/` says that one check without an answer ends a running call or that its end comes within one second, and `uv run --project code/tools --locked python code/tools/scripts/verify_docs.py` passes; it needs Chromium from `ci.py frontend`, otherwise Project checks runs it.
 

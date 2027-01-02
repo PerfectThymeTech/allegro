@@ -775,7 +775,9 @@ first, the call ends anyway and the goodbye is recorded as not delivered. The go
 transcript is relayed as an assistant `transcript.delta` and is part of the shared history.
 
 A broken GPT-Live connection, a lost browser and a runtime restart skip the goodbye and end
-with `error`.
+with `error`. So does a stored state or a sign-in service that gives no successful check for 5 seconds;
+a single slow or failed check doesn't end the call (see
+[architecture](architecture.md#feature-002-shared-test-runtime)).
 
 ```mermaid
 sequenceDiagram
