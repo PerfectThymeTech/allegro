@@ -13,7 +13,7 @@ Only one direction exists: from voice to text. The [plan](plan.md) names the fil
 | The same, stored, but text never starts | not possible | the document stays until its time is over |
 | Words in the half sentence at the moment of the switch | never stored | part of the document |
 | Backups of the store | have typed words | also have these words, for the time of the backups (7 days by default) |
-| Words after a lost connection | deleted at once | the same |
+| Words after a lost connection that weren't saved | deleted at once | the same |
 | Audio | never in the history | the same |
 | Record in Conversations | no words | no words; the id of the other entry |
 
@@ -39,7 +39,7 @@ owner, a hash of tenant and actor.
 
 Each later text turn writes the whole document again and keeps `continuedFrom` and `policyHash`.
 
-Integrity: The copy is made before anything of the call is deleted, and the document is complete or not written at all. Each press has its own new id. Within one press, a later write replaces the document of this press, so it can't leave two. Nothing is read back: a write without a clear confirmation counts as failed, and its id is never sent. So text can't start with an older copy. The last write is compared with the call, and the call ends in the same step, so nothing can be missing in between. Only the sentence that the agent is just saying can be shorter in the document. The limits of today apply (256 KiB, 2,048 entries, 512 KiB); a conversation above them can't switch. `create` refuses an id that exists, and `replace` needs the etag, so two switches can't both win. An entry with `atMs` is still refused.
+Integrity: The copy is made before anything of the call is deleted, and the document is complete or not written at all. Each press has its own new id. Within one press, a later write replaces the document of this press, so it can't leave two. Nothing is read back: a write without a clear confirmation counts as failed, and its id is never sent. So text can't start with an older copy. The last write is compared with the call, and the call ends in the same step, so nothing can be missing in between. Only the sentence that the agent is just saying can be shorter in the document. The limits of today apply (256 KiB, 2,048 entries, 512 KiB); a conversation above them can't switch. Only one switch of a call runs at a time, so two can't both win. `create` refuses an id that exists, and `replace` needs the etag of the write before. An entry with `atMs` is still refused.
 
 Transition: No migration. Old documents and records load unchanged, because every new field is optional and left out when empty. A record with a link is sent only to a console that asks for it, as with the field for the voice today.
 

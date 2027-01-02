@@ -16,10 +16,11 @@ uses the test endpoint from a person, so the console refuses `switch` there. If 
 ending, for example after **End**, the switch is refused and nothing is stored.
 
 The runtime saves and compares for at most 4 seconds for each `switch`, and each one has a new id. An id
-is sent only on `ended`, never after a failure. If the call ends by itself while it is being saved,
+is sent only on `ended`, never after a failure. Meanwhile the runtime handles every other message as
+today, and another `switch` is ignored. If the call ends by itself or with `stop` while it is being saved,
 `ended` has no id, or the connection closes without `ended`. The page starts text only after `ended`
-with an id, and not if the person chose **End** or left the page meanwhile. In every other case it shows
-the end of today.
+with an id, and not if the person chose **End**, left the page or hid it meanwhile, even if the person is
+back by then. In every other case it shows the end of today.
 
 The id travels on `ended`, because messages that wait in the queue are dropped when a call ends. The
 trial showed this: a separate message before `ended` never arrived.

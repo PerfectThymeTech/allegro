@@ -7,7 +7,7 @@ clarify_rounds: 4
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 3
+analyze_passes: 4
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -80,3 +80,12 @@ as a person's answer or approval.
 - 2027-01-02 — clarify, plan and tasks reopened: the three answers change the spec and the design
 - 2027-01-02 — clarify passed after 4 round(s); fresh scan after the three answers found no remaining questions
 - 2027-01-02 — plan and tasks adapted to Q7, Q8 and Q9: 460 to 485 new lines by estimate, 500 at most; the tasks keep their numbers
+- 2027-01-02 — analyze pass 4, with an independent agent that read the design and the code: nothing CRITICAL or HIGH, five MEDIUM and two LOW findings, each confirmed in the code
+- 2027-01-02 — agent decision Q20 (F16, MEDIUM): words that were accepted but are not in the history yet count as something new — the runtime waits for a moment before it adds them, and they would be lost
+- 2027-01-02 — agent decision Q21 (F17, MEDIUM): the runtime reads on while it saves, and only one switch runs at a time — otherwise End and a lost connection are noticed up to 4 seconds late, and a slow playback can break the call
+- 2027-01-02 — agent decision Q22 (F18, MEDIUM): if the service has begun to end the call while it is being saved, this end wins and no id is sent — this is the answer to Q9
+- 2027-01-02 — agent decision Q23 (F19, MEDIUM): the call ends with the steps of today in their order — the order that the plan had named loses the timing of the last turn
+- 2027-01-02 — agent decision Q24 (F20, MEDIUM): End, leaving the page and hiding it close the try for good — otherwise text could start after the person had left
+- 2027-01-02 — agent decision Q25 (F21, LOW): the manual check in int is due before the release and not before the merge — plan and tasks contradicted each other, and the feature is in int only after the merge
+- 2027-01-02 — agent decision Q26 (F22, LOW): the data model says that only words that were not saved are deleted after a lost connection — the old line contradicted the copy of a try
+- 2027-01-02 — plan and tasks adapted to Q20 to Q26: 470 to 505 new lines by estimate, the limit stays 500

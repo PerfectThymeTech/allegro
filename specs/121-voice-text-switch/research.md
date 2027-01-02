@@ -17,9 +17,9 @@
   again if something is new, for at most 4 seconds for each press (Q7). The call ends in the same step
   as the last comparison.
 - **Rationale**: The agents work on while the store writes, and the last words can arrive late. One
-  press is enough, and text has everything that was understood. 4 seconds are safe for the open call:
-  the runtime ends a call only after 10 seconds without a sign of the browser, and it waits 8 seconds
-  for the playback.
+  press is enough, and text has everything that was understood. The runtime reads on while it saves,
+  because a playback that already waits for some seconds could otherwise reach its limit of 8 seconds,
+  and **End** and a lost connection would be noticed late.
 - **Alternatives considered**: Saving once and refusing when something is new would make the person
   press again. Pausing the agents while saving would change the call for a switch that can still fail.
 

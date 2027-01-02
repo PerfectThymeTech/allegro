@@ -30,8 +30,9 @@ for owner, time and deletion.
 
 The feature was written as real code in a throwaway copy and counted: 410 lines. 50 more are for what
 the trial doesn't have. The answers to Q7 and Q8 change this by an estimate: 10 to 35 lines more for
-the comparison, and 10 fewer because nothing is read back. So the plan is **460 to 485 lines**, and the
-limit is 500. Tests and documents aren't counted. The whole issue would need about 885 by estimate,
+the comparison, and 10 fewer because nothing is read back. The last check of the design adds 10 to 20
+lines, because the runtime reads on while it saves. So the plan is **470 to 505 lines** by estimate, and
+the limit is 500. Tests and documents aren't counted. The whole issue would need about 885 by estimate,
 which is the reason for the smaller scope.
 
 Counted new lines for each file in the trial:
@@ -56,7 +57,8 @@ shows (35), the changed draft on the page (5), the refusal for applications in
 `adapters/test_session_client.py` (5) and the second try of the first text message in
 `services/record_writer.py` (5). The comparison belongs to `services/channel_switch.py` (5 to 20),
 `services/conversation.py` (3 to 8) and `api/voice.py` (2 to 7), and the 10 lines that go away were in
-`services/channel_switch.py`.
+`services/channel_switch.py`. The last check adds lines to `api/voice.py` (6 to 11),
+`services/conversation.py` (2 to 4) and `lab_audio_js.py` (2 to 5).
 
 The limit is for the sum, not for a file. Each task counts the new lines with
 `git diff --numstat origin/main...HEAD -- code/backend/src code/management/management_app`. If the sum
@@ -73,6 +75,11 @@ would go above 500, the work stops and the maintainer is asked.
    document of this press and compares again. If nothing is new, it ends the call in the same step,
    without waiting for anything in between. Every other result is a failed switch: nothing is read back,
    and the id is never sent. As soon as a write was tried, the failure says that the words may be kept.
+   Words that were accepted but aren't in the history yet count as something new, because the runtime
+   renews the time limit for silence before it adds them.
+   Saving is a task of its own, only one for each call at a time. Meanwhile the runtime reads on: played
+   audio, pings, **End** and a lost connection work as today, and the last two stop the saving. Before
+   the last comparison, it checks that the service hasn't begun to end the call itself.
 3. **Go on**: the page starts a text test with the id and the version of the call. The first turn
    loads the conversation with the key of its owner, checks the fingerprint and doesn't greet.
    Every later save keeps the fingerprint and the id of the call, so the check never gets lost.
@@ -97,9 +104,9 @@ would go above 500, the work stops and the maintainer is asked.
 | Start: text in the console (`adapters/text_relay.py`) | With this field, it skips the greeting | The agent that the person talked to goes on |
 | Start: first text turn (`services/text_conversation.py`) | Checks the fingerprint if the conversation has one. Opens its entry although the conversation exists already | Another version must not take over, and the text part needs its entry |
 | Start: page (`live_audio_js.py`, `lab_audio_js.py`) | After a switch, the thread isn't cleared, and the version of the call is used | The thread stays, also if the page has another choice by now |
-| End: reading loop (`api/voice.py`) | `switch` stores and compares first, then ends the call like `stop`. Only the timing of the last turn is sent after the work has ended and before `ended`, not before it | There is no second way to end a call. Sending the timing takes a moment in which something new could slip in after the comparison |
-| End: last message (`api/voice.py`) | `ended` has the id, only after a switch. If the call ends by itself while it is being saved, there is no id | A message of its own is lost at the end (shown by the trial) |
-| End: page (`finish` in `lab_audio_js.py`) | If `ended` has the id and the person didn't choose **End**, it starts text instead of showing the end | This is the switch itself. In every other case the page shows the end of today |
+| End: reading loop (`api/voice.py`) | `switch` starts the saving and the loop reads on. When nothing is new, the call ends with the same steps in the same order as with `stop`, also if the loop is still reading | There is no second way to end a call. Without reading, **End** and a lost connection would be noticed up to 4 seconds late, and a slow playback could break the call. The steps of `stop` only queue messages, so nothing new can slip in after the comparison |
+| End: last message (`api/voice.py`) | `ended` has the id, only after a switch. If the call ends by itself or with **End** while it is being saved, there is no id | A message of its own is lost at the end (shown by the trial) |
+| End: page (`finish` in `lab_audio_js.py`) | If `ended` has the id and the try is still open, it starts text instead of showing the end. **End**, leaving the page and hiding it close the try for good, also if the person comes back before `ended` | This is the switch itself. In every other case the page shows the end of today |
 | Slot | **None** | The place of the call is released as with **End**, before `ended` is sent. Until then, a text turn gets `manager_busy`, so only one channel is open. If cleaning up takes longer (`cleanupStatus` is `pending`), the page says that text can't start yet, and the button tries again with the same id |
 
 Without `conversationId` and `switch`, each of these places runs the code of today.
@@ -143,8 +150,10 @@ Before design: no violation. After design: no violation.
 
 - Security and owner (II): the person comes from the session, never from the request. The independent
   review found nothing CRITICAL or HIGH; each of its points is answered in [research](research.md).
-- Due before approval: this review, done. Due before the merge: the same review on the real code, and
-  the manual check of the agent's behavior in Test Lab (XVIII).
+- Due before approval: this review, done. Due before the merge: the same review on the real code. Due
+  before the release: the manual check of the agent's behavior in Test Lab (XVIII). It needs the feature
+  in `int`, which is there only after the merge. The maintainer does it and links the result in the pull
+  request.
 - Documentation with its diagram changes with the code (III). Python and Reflex only (V).
 - Each wait has a limit (4 seconds for a switch), and the call goes on while the store works (VI). No words in logs (VII).
 - No new Azure resource (I, VIII), no new dependency (XV), the two services keep their borders (IV).
