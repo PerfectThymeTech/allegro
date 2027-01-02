@@ -1759,7 +1759,7 @@ def test_a_cut_off_voice_request_is_partial_after_the_voice_model_spoke(
                         "type": "delegation",
                         "target": "client",
                     },
-                    "offset_ms": 20,
+                    "offset_ms": 2020,
                 }
             )
             await asyncio.wait_for(completed.wait(), 10)

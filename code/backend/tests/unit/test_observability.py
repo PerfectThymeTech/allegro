@@ -761,6 +761,7 @@ def test_handover_history_and_delegation_events_use_closed_fields(caplog):
                 "handled_role": "ordinary",
                 "handed_on": True,
                 "untranscribed": False,
+                "transcript_gap_seconds": 0.7,
             },
         )
         telemetry.event(
@@ -787,6 +788,7 @@ def test_handover_history_and_delegation_events_use_closed_fields(caplog):
         assert events[5]["history_kib"] == "<16" and events[10]["reason_code"] == "condensed"
         delegation = events[12]
         assert delegation["handed_on"] == "true" and delegation["untranscribed"] == "false"
+        assert float(delegation["transcript_gap_seconds"]) == 0.7
         assert events[13]["measurement"] == "handover_seconds" and events[13]["path"] == "direct"
         unsafe = [
             ("test.handover", {"path": "synthetic-private"}),
@@ -795,6 +797,10 @@ def test_handover_history_and_delegation_events_use_closed_fields(caplog):
             ("test.history", {"history_kib": "17"}),
             ("test.delegation", {"handed_on": "yes"}),
             ("test.delegation", {"untranscribed": 1}),
+            ("test.delegation", {"transcript_gap_seconds": -0.1}),
+            ("test.delegation", {"transcript_gap_seconds": 600.1}),
+            ("test.delegation", {"transcript_gap_seconds": True}),
+            ("test.delegation", {"transcript_gap_seconds": "synthetic-private"}),
             ("test.work", {"path": "peer"}),
             ("test.handover", {"transcript": "synthetic-private"}),
         ]

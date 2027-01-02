@@ -258,7 +258,7 @@ conversation, never as instructions:
 | Entry | Model input |
 |-------|-------------|
 | User text | user message |
-| Caller speech | user message `[Caller, spoken] ...` (`[rest not transcribed]` when the transcription wait ended first) |
+| Caller speech | user message `[Caller, spoken] ...` (`[rest not transcribed]` when words were still missing at the end of the transcription wait) |
 | Voice assistant speech | assistant message `[Voice assistant, spoken] ...` |
 | Agent answer, in text also what it wrote before a tool call or handover | assistant message |
 | Voice delegation result | assistant message `[Result given to the voice assistant] ...`, or `[Not delivered] ...` for parts never passed on |
@@ -492,10 +492,13 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
   the caller, because GPT-Live can repeat one. `conversationSettings.quietHandover: false`
   switches it off; a missing value means on.
 - **Transcription wait.** A delegation can arrive before the caller's transcript has caught up.
-  Before its work starts, the runtime waits up to `CALLER_TRANSCRIPTION_WAIT_SECONDS` (default
-  0.5 s, 0 to 2) for the transcript to reach the delegation's offset. If it does not, the work
-  starts with what is there; the caller's turn is marked `[rest not transcribed]` and the
-  delegation as untranscribed.
+  GPT-Live also hands over only after a short silence, and that silence is no gap: words are
+  missing only if the last transcribed word ends more than 1.5 seconds before the delegation's
+  offset. A request without any transcribed word misses words until the transcript reaches the
+  offset. While words are missing, the runtime waits up to `CALLER_TRANSCRIPTION_WAIT_SECONDS`
+  (default 0.5 s, 0 to 2) before the work starts. If they still are, the work starts with what
+  is there; the caller's turn is marked `[rest not transcribed]` and the delegation as
+  untranscribed. A complete request neither waits nor gets the mark.
 - **Spoken parts.** A spoken reply is sent in parts of at most 500 bytes, each after the
   previous part's `.appended` acknowledgement or 2 seconds. Only the rest after a first sentence
   starts without that wait (see below). When the caller speaks (late words of
@@ -587,7 +590,7 @@ sequenceDiagram
     R-->>B: agent.changed (Welcome hands over to Routing)
     L-->>R: input transcript, session.delegation.created
     R->>L: session.thinking.append (quiet update)
-    R->>R: transcription wait (up to 0.5 s)
+    R->>R: transcription wait (up to 0.5 s, only while words are missing)
     R->>A: Routing step with the shared history
     A-->>R: handoff to an entry agent
     R-->>B: agent.changed
