@@ -1,111 +1,135 @@
 ---
 feature: 721-move-version-stages
-gate: clarify
-round: 1
-status: answered
-presentation_id: C721-1
+gate: analyze
+round: 2
+status: open
+presentation_id: A721-1
 ---
 
-# Open questions: clarify round 1
+# Open questions: analyze round 2
 
-Five decisions are needed before the plan. Presentation ID: **C721-1**.
+Answer in one pull request comment. To accept every recommendation:
+`@copilot A721-1 Q11: yes, Q12: yes, Q13: yes, Q14: yes, Q15: yes`. To choose yourself, write for
+example `Q13: B`. Questions you leave out stay open, and a short answer of up to ten words is fine too.
 
-**How to answer:** add one comment to the pull request that starts with `@copilot`.
+Two checks of the design, one of them by a separate agent, found eleven points that are CRITICAL or
+HIGH. I may not decide findings of this severity myself. **This isn't the approval yet.** It comes as a
+question of its own once your answers are in the plan and a fresh check finds nothing more.
 
-- To accept every recommendation: `@copilot C721-1 Q1: yes, Q2: yes, Q3: yes, Q4: yes, Q5: yes`
-- To choose yourself: `@copilot C721-1 Q1: B, Q2: A, Q3: yes`. Questions you leave out stay open.
+The separate agent also rated the new workflow file in this pull request as CRITICAL, because Principle
+XIII wants changes of `.github/` in their own one. I don't count it: `docs/process.md` allows it for a feature
+that is about such a file, and the issue asks for it. Say so if you see it differently.
+
+Read the [spec](https://github.com/PerfectThymeTech/allegro/blob/329e145e98a9c987a57961fa740a97a50b56246c/specs/721-move-version-stages/spec.md), [plan](https://github.com/PerfectThymeTech/allegro/blob/329e145e98a9c987a57961fa740a97a50b56246c/specs/721-move-version-stages/plan.md), [tasks](https://github.com/PerfectThymeTech/allegro/blob/329e145e98a9c987a57961fa740a97a50b56246c/specs/721-move-version-stages/tasks.md),
+[contract](https://github.com/PerfectThymeTech/allegro/blob/329e145e98a9c987a57961fa740a97a50b56246c/specs/721-move-version-stages/contracts/move-version.md) and the [review of the two accesses](https://github.com/PerfectThymeTech/allegro/blob/329e145e98a9c987a57961fa740a97a50b56246c/specs/721-move-version-stages/research.md#independent-review-of-the-two-accesses) at `329e145e`.
+The first round is in the [version before](https://github.com/PerfectThymeTech/allegro/blob/71650891/specs/721-move-version-stages/questions.md).
+
+### Analysis scan
 
 ```json
-{"gate": "clarify", "revision": "commit:8be7be6b70304961e56e93c009ebf8b555d72824", "presentation_id": "C721-1", "ready_ids": ["Q1", "Q2", "Q3", "Q4", "Q5"], "prior_ids": []}
+{"revision": "commit:329e145e98a9c987a57961fa740a97a50b56246c", "pass": 2, "finding_ids": ["C2", "A1", "H6", "H7", "H1", "H2", "H3", "H4", "H5", "H8", "H9"]}
 ```
 
-The questions refer to the [spec](spec.md) at this revision.
+### Presentation
+
+```json
+{"gate": "analyze", "revision": "commit:329e145e98a9c987a57961fa740a97a50b56246c", "presentation_id": "A721-1", "ready_ids": ["Q11", "Q12", "Q13", "Q14", "Q15"], "prior_ids": ["C721-1"]}
+```
 
 ## Ready
 
-## Q1: What the public summary shows
+## Q11: A wrong setting
 
-**Question:** How much of a version may the summary of a run show, although everybody can read it? (FR-004, FR-016)
+**Question:** Should a wrong value of the setting that switches the workflow's access on stop the start of the console? (C2, CRITICAL)
 
-Why it matters: This repository is public, and so are the summaries and logs of its runs. Prompts of a later production stage would be public, too.
+Why it matters: the plan doesn't say what happens, and the constitution wants proof that a wrong setting changes nothing that works today.
 
-**Recommended:** Option A: the approver sees what is affected, and the texts stay behind the sign-in of the console.
-
-| Option | Description |
-| --- | --- |
-| A | Names and kinds of changes, without texts: for example "Agent Billing: prompt changed". Whoever needs the texts imports the file in the console of the target and compares there. |
-| B | Everything, also the old and new texts of prompts. This is the easiest to approve, but everything becomes public. |
-| C | Only numbers, for example "3 agents changed, 1 voice missing". Names of agents and tools stay private, too, but an approval is almost blind. |
-
-Depends on: none. Covers: [FR-004, FR-016](spec.md#functional-requirements).
-Scope, premises and consequences: The repository is public today. A also makes names of agents, tools and voices public. In every option the file itself is never stored in the run.
-
-## Q2: Which quality check counts
-
-**Question:** Which passed quality check in the target allows the workflow to publish, if the target requires one? (FR-009)
-
-Why it matters: Today a result belongs to the draft of one person. The check that an editor starts would therefore never count for the workflow.
-
-**Recommended:** Option A: this is what the issue describes, and it still proves that exactly this content was tested in this stage.
+**Recommended:** Option A: the console's other settings work the same way, and a mistake is noticed at once.
 
 | Option | Description |
 | --- | --- |
-| A | The latest check of exactly the same content in the target counts, whoever started it. An editor imports the file there as a draft, starts the check, and then the workflow is started again. |
-| B | None. If the target requires a check, the workflow always stops, and an editor publishes in the console. |
+| A | Yes. Terraform refuses a wrong value before that. The new revision doesn't start, and the running one should stay. T001 tests the refused start. |
+| B | No. The console starts without the access for the workflow and logs a warning. |
+| Short | Provide a different short answer (10 words) |
 
-Depends on: none. Covers: [FR-009](spec.md#functional-requirements).
-Scope, premises and consequences: Matching by content changes the rule only for the workflow, not for editors. It holds for going back, too: a version without a passed check there needs one first. No stage requires a check today.
+Depends on: none. Covers: [C2, CRITICAL](https://github.com/PerfectThymeTech/allegro/blob/329e145e98a9c987a57961fa740a97a50b56246c/specs/721-move-version-stages/plan.md#design), [FR-013](https://github.com/PerfectThymeTech/allegro/blob/329e145e98a9c987a57961fa740a97a50b56246c/specs/721-move-version-stages/spec.md#functional-requirements).
+Scope, premises and consequences: Only `CALLER_VERSION_MOVE`. Without the setting nothing changes in either option. That the running revision stays is how Container Apps works; no test here proves it.
 
-## Q3: Missing parts
+## Q12: Your review of security and privacy
 
-**Question:** What happens if something that the version uses, such as a voice or a tool, is missing in the target? (FR-005)
+**Question:** Should your own review of security and privacy, which the constitution wants before the approval, be deferred to #297? (A1, CRITICAL)
 
-Why it matters: The import in the console leaves such parts out after an editor has confirmed it. The target would then not get the same version.
+Why it matters: the feature changes who may do what. An agent has reviewed the two accesses, but the plan doesn't name the review that the owner owes.
 
-**Recommended:** Option A: the issue asks for the same version in every stage, and nobody can overlook a missing tool.
-
-| Option | Description |
-| --- | --- |
-| A | The run fails and names what is missing. Somebody adds it in the target and starts the workflow again, or an editor uses the import in the console. |
-| B | The version is published without these parts. The summary names them, and the approval covers them. |
-| C | As A, but the person who starts the workflow can allow missing parts with an extra input. |
-
-Depends on: none. Covers: [FR-005](spec.md#functional-requirements).
-Scope, premises and consequences: A different address or sign-in of a tool isn't missing: the target uses its own, and the summary names the tool.
-
-## Q4: Access before and after the approval
-
-**Question:** Should the workflow have two separate accesses, one that can only export and check and one that can also publish after the approval? (FR-006, FR-012)
-
-Why it matters: GitHub ties a sign-in to an environment. With one access that is protected by the approval, nobody could see the changes before approving.
-
-**Recommended:** Option A: a run without an approval then can't publish, even if the workflow has a mistake.
+**Recommended:** Option A: nothing is switched on by this pull request, and the constitution allows it for such a part.
 
 | Option | Description |
 | --- | --- |
-| A | Two accesses for each stage. The first can only export and check and needs no approval. The second can publish and works only in the GitHub environment with the approval. Both work only from the main branch. |
-| B | One access with one role, without the approval on the sign-in. Only the order of the steps in the workflow makes it wait. |
-| C | One access with the approval on the sign-in. The reviewer approves twice: once to see the changes, and once to publish. |
+| A | Yes, with you as owner. The plan says so, and your later approval confirms it. Due then: an agent's review of the finished code before a stage is switched on in `int`, and a review by another person before other people, real callers or another stage. |
+| B | No. You review the design before the approval and write the result in a comment here. |
+| Short | Provide a different short answer (10 words) |
 
-Depends on: none. Covers: [FR-006, FR-012](spec.md#functional-requirements).
-Scope, premises and consequences: A splits the one narrow role of the issue into two and needs a second GitHub environment for each stage, which an administrator creates once. The access that deploys Azure resources is never used, because it can do far more.
+Depends on: none. Covers: [A1, CRITICAL](https://github.com/PerfectThymeTech/allegro/blob/329e145e98a9c987a57961fa740a97a50b56246c/specs/721-move-version-stages/plan.md#constitution-check), [FR-013](https://github.com/PerfectThymeTech/allegro/blob/329e145e98a9c987a57961fa740a97a50b56246c/specs/721-move-version-stages/spec.md#functional-requirements).
+Scope, premises and consequences: Tests before the merge still show that nothing is on without the setting, also after going back. The reviews of this pull request are never deferred.
 
-## Q5: Confirmations of the console
+## Q13: An unconfirmed detail of GitHub's sign-in
 
-**Question:** Does the approval in GitHub also count for the two confirmations that the console asks for: a change of platform rules, and the approval by a second person? (FR-010)
+**Question:** Is it enough to confirm in the runbook, before a stage is switched on, that GitHub names the workflow file in its sign-in? (H6, HIGH)
 
-Why it matters: An editor must confirm a change of platform rules or voice instructions. A stage can also require that a second person approves in the console.
+Why it matters: the rule that keeps other workflows out needs this detail (`job_workflow_ref`). GitHub documents it only for reusable workflows. Without it every sign-in fails, and the design of the access has to change.
 
-**Recommended:** Option A: a platform rule can move this way, and the stricter rule of a stage is never replaced by a setting in GitHub that the console can't check.
+**Recommended:** Option A: if it is missing, nobody gets in. PyPI compares the same detail for ordinary workflows, which speaks for it.
 
 | Option | Description |
 | --- | --- |
-| A | Only for the platform rules, and the summary names them clearly. If the stage requires a second person in the console, the run stops and says that an editor has to publish there. |
-| B | For both. The GitHub environment must then have a reviewer who isn't the person who started the run. |
-| C | For neither. The run stops in both cases, and an editor publishes in the console. |
+| A | Yes. The runbook has the step already: a job on `main` shows only the three details, never the token. |
+| B | No. Somebody runs such a job on `main` before the approval, in a small pull request of its own. |
+| Short | Provide a different short answer (10 words) |
 
-Depends on: none. Covers: [FR-010](spec.md#functional-requirements).
-Scope, premises and consequences: No stage requires a second person today. In a stage without an approval in GitHub, with A or B the person who starts the run with check only switched off confirms the platform rules.
+Depends on: none. Covers: [H6, HIGH](https://github.com/PerfectThymeTech/allegro/blob/329e145e98a9c987a57961fa740a97a50b56246c/specs/721-move-version-stages/research.md#d2--entra-decides-which-workflow-may-sign-in), also F3 of the review, [FR-012](https://github.com/PerfectThymeTech/allegro/blob/329e145e98a9c987a57961fa740a97a50b56246c/specs/721-move-version-stages/spec.md#functional-requirements).
+Scope, premises and consequences: With A, a wrong assumption is noticed only after the merge, and a stage then can't be switched on until the access is designed again.
+
+## Q14: When a move counts as live
+
+**Question:** Should the last check of a run also fail if something that the version uses is missing in the target by then? (H7, HIGH)
+
+Why it matters: the check leaves missing parts out before it compares. So it could find no change although the target doesn't have everything.
+
+**Recommended:** Option A: a run then never reports success for an incomplete version.
+
+| Option | Description |
+| --- | --- |
+| A | Yes. A run succeeds only if the check finds no change and nothing missing. Contract and T005 say so. |
+| B | No. No change is enough, as the contract says today. |
+| Short | Provide a different short answer (10 words) |
+
+Depends on: none. Covers: [H7, HIGH](https://github.com/PerfectThymeTech/allegro/blob/329e145e98a9c987a57961fa740a97a50b56246c/specs/721-move-version-stages/contracts/move-version.md#workflow), [FR-008](https://github.com/PerfectThymeTech/allegro/blob/329e145e98a9c987a57961fa740a97a50b56246c/specs/721-move-version-stages/spec.md#functional-requirements).
+Scope, premises and consequences: Only the check after a publish. With A, the sentence of the failed run still says whether the version is live.
+
+## Q15: Gaps in the tasks
+
+**Question:** Should I correct these seven gaps in the tasks before the approval? (H1 to H5, H8 and H9, all HIGH)
+
+Why it matters: some tasks would fail the checks at their own push, and some behavior would have no test.
+
+**Recommended:** Option A: after the approval, each change of a task needs a new approval.
+
+| Option | Description |
+| --- | --- |
+| A | Yes, all seven as listed below. The seven tasks and their order stay. |
+| B | Only H1, H2, H3 and H5, which are about files. The tests of H4, H8 and H9 stay out. |
+| Short | Provide a different short answer (10 words) |
+
+- **H1**, T001 and T006: the test that compares the console's settings with Terraform lists the new setting as unknown to Terraform in T001, and as known from T006 on.
+- **H2**, T001 and T002: `composition.py` belongs to T002, because its routes come only there.
+- **H3**, T002 and T003: `run` in `services/drafts.py` belongs to T002, because the check uses it. T003 adds it to the stored version.
+- **H4**, T006: a test shows that the identity script reads `version_move` from the file of the stage. My trial read it from the wrong place.
+- **H5**, T006: the stand-in for Azure in the script's tests, `FakeAz.ps1`, learns to keep roles.
+- **H8**, T005: a test shows that the publish doesn't run after a refused or expired approval.
+- **H9**, T003: a test shows that an older console can read live again after the recovery that the plan describes.
+
+Depends on: none. Covers: [H1 to H5, H8 and H9, HIGH](https://github.com/PerfectThymeTech/allegro/blob/329e145e98a9c987a57961fa740a97a50b56246c/specs/721-move-version-stages/tasks.md), [SC-003, SC-004](https://github.com/PerfectThymeTech/allegro/blob/329e145e98a9c987a57961fa740a97a50b56246c/specs/721-move-version-stages/spec.md#measurable-outcomes).
+Scope, premises and consequences: Only tasks and the quickstart change, no product code. The trial has 499 of 500 lines with the corrections of H4 and Q14 in it.
 
 ## Blocked
 
@@ -113,10 +137,5 @@ None.
 
 ## Settled
 
-None.
-
-## Answers
-
-Q1 to Q5: A, by @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/773#issuecomment-8311412561), with further instructions for Q2,
-Q4, the line count, the runbook and the stages document. They are in the
-[spec](spec.md#clarifications).
+None from this check. Q1 to Q5 are answered in [this comment](https://github.com/PerfectThymeTech/allegro/pull/773#issuecomment-8311412561), and Q6 to Q10
+are agent decisions in the [ledger](gates.md#history).

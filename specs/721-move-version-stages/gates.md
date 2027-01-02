@@ -1,13 +1,13 @@
 ---
 feature: 721-move-version-stages
 issue: 721
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -56,3 +56,5 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q8 (M1, MEDIUM): a run without any change ends successfully without a publish, also if a publish would need something — there is nothing left to publish
 - 2027-01-02 — agent decision Q9 (M2 to M4, MEDIUM): the contract names the shared request body, the answer for a too large file and the sentence for a newer file, and the tests cover the highest version number — the sketch grew by one line to 499
 - 2027-01-02 — agent decision Q10 (M5 and M6, MEDIUM): T006 names its folders, and the plan says why the runbook comes last — the order of the tasks stays
+- 2027-01-02 — analyze pass 2 on 329e145e, a full read of all documents: the two CRITICAL and nine HIGH findings of pass 1 are still there as expected, nothing new, and the corrections of the MEDIUM ones hold
+- 2027-01-02 — analyze pass 2: 11 finding(s) posted as questions, grouped into Q11 to Q15
