@@ -205,7 +205,7 @@ def starting_at(monkeypatch, steps):
 
 @MODES
 @pytest.mark.parametrize("step", [6, 7, 8])
-async def test_a_request_that_nobody_handed_on_keeps_its_tools_in_the_last_steps(
+async def test_a_request_that_nobody_handed_on_has_tools_until_the_last_steps(
     mode,
     step,
     order_lookup,
@@ -225,7 +225,7 @@ async def test_a_request_that_nobody_handed_on_keeps_its_tools_in_the_last_steps
     await ask(session, text_execution_case, "And my invoice?")
     request = streamed(requests)[-1]
     assert bool(handover_tools(request)) is (step == 6)
-    assert set(names(request)) - set(handover_tools(request)) == {LOOKUP}
+    assert set(names(request)) - set(handover_tools(request)) == ({LOOKUP} if step == 6 else set())
     assert note(request).startswith("Answer the caller now") is (step > 6)
     assert "Say what you can't do" not in request["instructions"]
     assert session.controller.history.entries[-1].content == REPLY
