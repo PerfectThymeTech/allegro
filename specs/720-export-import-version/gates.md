@@ -104,3 +104,4 @@ as a person's answer or approval.
 - 2027-01-02 — implementation complete
 - 2027-01-02 — converge pass 1 was begun and not finished, so it isn't counted: no gap found so far in the product diff; the 148 tests of the feature and the quick check pass on the final code. Only editors can open Releases, so its buttons need no check of their own, and the server checks the role for each step. Still open for the pass: the docs check on the final head
 - 2027-01-02 — paused in converge after pass 0: session time budget
+- 2027-01-02 — resumed: converge pass 1. Scope comparison: the issue, its authority, the approved spec, plan, tasks and contract and the full diff agree, and nothing was added since the approval except the limit of 950 lines from Q16. Main merges without conflict and the rules of the agents are unchanged, so it was not merged
