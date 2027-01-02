@@ -4,8 +4,8 @@ issue: 720
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -49,3 +49,5 @@ as a person's answer or approval.
 - 2027-01-02 — clarify round 1: 5 answered by the maintainer marvinbuss, all A, 0 deferred; the list of 297 replaces 298
 - 2027-01-02 — agent decision Q6 (clarify): a version whose file would be larger than 2 MB is not exported and one sentence says so — the limit protects the import, and only an extreme version reaches it
 - 2027-01-02 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2027-01-02 — plan created or updated
+- 2027-01-02 — tasks created or updated
