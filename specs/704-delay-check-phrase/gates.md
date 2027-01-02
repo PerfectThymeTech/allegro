@@ -1,13 +1,13 @@
 ---
 feature: 704-delay-check-phrase
 issue: 704
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -83,3 +83,5 @@ as a person's answer or approval.
 - 2027-01-02 — scope comparison: compared issue 704 as rewritten, the comment of 2 January, the approved first design and the full diff. Nothing of the first design stays except the limit of a third from issue 674. New are the stricter wording, the fixed limit of 2,400 bytes and the replaced text as a fixture
 - 2027-01-02 — clarify passed after 2 round(s); fresh scan found no remaining questions. The scope and the exact text are decided in the comment of 2 January
 - 2027-01-02 — agent decision (visual): no mockup and no diagram. No page or control changes
+- 2027-01-02 — analyze passed after 3 pass(es); no findings, size within the limits. Waiting for approval
+- 2027-01-02 — approval of the new design asked as Q9; waiting for a person
