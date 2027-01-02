@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx2 as httpx
 import pytest
+from referencing.exceptions import Unresolvable
 
 ADDRESS = "https://docs.example.invalid/mcp"
 PUBLIC = "93.184.216.34"
@@ -420,6 +421,68 @@ def tool(name="lookup", **fields):
     return {"name": name, "inputSchema": {"type": "object"}, **fields}
 
 
+TEXT = {"type": "string"}
+CHAIN = {f"d{n}": {"allOf": [{"$ref": f"#/$defs/d{n + 1}"}] * 2} for n in range(18)} | {"d18": {}}
+REFERENCE = "http://inner.example.invalid/schema"
+SLOW = {
+    "a name": {"pattern": TEXT, "$id": TEXT},
+    "pattern": {"type": "object", "properties": {"q": TEXT | {"pattern": "^(a+)+$"}}},
+    "pattern of names": {"type": "object", "patternProperties": {"^(a+)+$": TEXT}},
+    "unevaluated": {"type": "object", "unevaluatedProperties": False},
+    "chain": {"type": "object", "$ref": "#/$defs/d0", "$defs": CHAIN},
+    "loop": {"type": "object", "properties": {"q": {"$ref": "#"}}},
+    "nowhere": {"type": "object", "$ref": "#/$defs/none"},
+    "reference": {"type": "object", "$ref": REFERENCE},
+    "hidden reference": {
+        "type": "object",
+        "$ref": "#/$defs/$defs",
+        "$defs": {
+            "$defs": {
+                "$schema": "http://json-schema.org/draft-04/schema#",
+                "$id": REFERENCE,
+                "allOf": [{"$ref": "#/zz"}],
+                "properties": {"q": {"$ref": "#/zz"}},
+            }
+        },
+    },
+}
+
+
+@pytest.fixture
+def fetched(monkeypatch):
+    """The addresses that the schema library would have opened, without our checks."""
+    opened = []
+
+    def urlopen(request, *args, **kwargs):
+        opened.append(getattr(request, "full_url", request))
+        raise OSError("closed")
+
+    monkeypatch.setattr("urllib.request.urlopen", urlopen)
+    return opened
+
+
+@pytest.mark.parametrize("key", ["reference", "hidden reference"])
+def test_a_schema_never_makes_the_console_open_an_address(attempt, fetched, key):
+    from management_app.services.configuration_validation import fits
+
+    with pytest.raises(Unresolvable):
+        fits(SLOW[key], {"q": "x"})
+    offer = tool(inputSchema=SLOW[key])
+    assert attempt(FakeServer(tools=[offer]), {"q": "x"}) == "mcp_inputs_invalid"
+    assert fetched == []
+
+
+@pytest.mark.parametrize("key", list(SLOW)[1:])
+def test_a_schema_that_could_take_long_cannot_be_published(validator, configuration_graph, key):
+    from tests.conftest import with_console_server
+
+    graph = with_console_server(configuration_graph, ADDRESS)
+    graph["mcpConnections"][-1]["reviewedCapabilityCatalog"][0]["inputSchema"] = SLOW[key]
+    assert "input_schema" in {
+        issue["rule_id"] for issue in validator.validate(graph, publishing=True)
+    }
+
+
 @pytest.mark.parametrize(
     "fields,mark,problem",
     [
@@ -443,6 +506,8 @@ def tool(name="lookup", **fields):
             "invalid_inputs",
         ),
         ({"name": " lookup"}, "unknown", "invalid_inputs"),
+        ({"inputSchema": {"type": "object", "properties": SLOW["a name"]}}, "unknown", None),
+        *(({"inputSchema": SLOW[key]}, "unknown", "invalid_inputs") for key in list(SLOW)[1:]),
     ],
 )
 def test_a_list_says_what_the_server_says_and_why_a_tool_cannot_be_chosen(fields, mark, problem):
@@ -621,6 +686,7 @@ PARTIAL = "Parts of the result that aren't text are missing."
         ({**texts("No such page"), "isError": True}, "No such page", FAILED),
         ({"content": [*texts("one")["content"], PICTURE]}, "one", PARTIAL),
         ({"content": []}, "", None),
+        (texts("\x00\t" * 9_000), " \t" * 8_000, CUT),
     ],
 )
 def test_a_result_becomes_one_text_with_a_note_if_something_is_missing(attempt, result, text, note):
@@ -809,6 +875,14 @@ def test_an_agent_gets_the_result_of_an_allowed_tool(agent_call):
     assert agent_call(long) == {"result": "x" * 16_000, "note": f"{FAILED} {CUT}"}
 
 
+def test_the_rules_of_a_server_for_its_results_are_not_checked(agent_call):
+    """They could take long, and the comparison doesn't contain them."""
+    rules = {"type": "object", "properties": {"q": TEXT | {"pattern": "^(a+)+$"}}}
+    answer = {"content": [], "structuredContent": {"q": "a" * 40 + "!"}}
+    server = FakeServer(tools=[says(outputSchema=rules)], result=answer)
+    assert agent_call(server, seconds=1)["result"] == '{"q": "' + "a" * 40 + '!"}'
+
+
 def test_a_tool_that_did_not_say_that_it_reads_can_be_called(agent_call):
     def unmarked(graph):
         graph = copy.deepcopy(graph)
@@ -900,8 +974,7 @@ def test_a_conversation_from_before_allow_again_is_refused_until_it_ends(agent_c
 def test_inputs_that_do_not_fit_and_a_slow_server_keep_their_own_status(agent_call):
     server = FakeServer(tools=[says()])
     assert agent_call(server, inputs={"query": 3}) == 422 and server.seen == []
-    nowhere = says(inputSchema={"$ref": "#/$defs/missing"})
-    assert agent_call(server, versions=[lambda graph: inputs_of(graph, nowhere)]) == 403
+    assert agent_call(server, versions=[limited_to_nowhere]) == 403
 
     async def silent(_request):
         await asyncio.sleep(30)
@@ -910,9 +983,10 @@ def test_inputs_that_do_not_fit_and_a_slow_server_keep_their_own_status(agent_ca
     assert agent_call(FakeServer(initialize=httpx.Response(500))) == 503
 
 
-def inputs_of(graph, offer):
+def limited_to_nowhere(graph):
     graph = copy.deepcopy(graph)
-    graph["mcpConnections"][0]["reviewedCapabilityCatalog"][0]["inputSchema"] = offer["inputSchema"]
+    grant = graph["agents"][3]["capabilityAssignments"][-1]
+    grant["allowedInputConstraints"] = {"$ref": "#/$defs/missing"}
     return graph
 
 

@@ -14,7 +14,6 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from jsonschema import Draft202012Validator
 from referencing.exceptions import Unresolvable
 
 from management_app.models.capabilities import (
@@ -26,7 +25,12 @@ from management_app.models.capabilities import (
 )
 from management_app.models.configuration import ConfigurationGraph
 from management_app.models.permissions import CapabilityAttempt, PermissionAuthority
-from management_app.services.configuration_validation import GRAPH_FIELDS, encoded, invalid_schema
+from management_app.services.configuration_validation import (
+    GRAPH_FIELDS,
+    encoded,
+    fits,
+    invalid_schema,
+)
 from management_app.services.secret_detection import SecretDetector
 
 
@@ -220,7 +224,7 @@ class CapabilityPolicy:
             for schema in schemas:
                 if invalid_schema(schema):
                     raise ValueError("denied")
-                if not Draft202012Validator(schema).is_valid(request.inputs):
+                if not fits(schema, request.inputs):
                     raise CapabilityInputRejected("invalid_capability_input")
             return selected
         except CapabilityInputRejected:

@@ -186,12 +186,10 @@ def test_a_try_shows_the_result_and_the_time_and_leaves_no_trace(console, logged
             200, text="data: MARKED-RESULT", headers={"content-type": "text/event-stream"}
         ),
         {"content": "MARKED-RESULT"},
-        {"content": [], "structuredContent": {"count": "MARKED-RESULT"}},
     ],
 )
 def test_a_failed_try_shows_and_logs_none_of_the_result(console, logged, answer):
-    schema = {"type": "object", "properties": {"count": {"type": "integer"}}}
-    server = FakeServer(tools=[tool(outputSchema=schema)], **{"tools/call": answer})
+    server = FakeServer(**{"tools/call": answer})
     response = console(server).post(TRY, json=TRIAL | {"inputs": {"query": "MARKED-INPUT"}})
     assert problem(response, 503)["code"] == "mcp_not_reachable"
     assert logged and "MARKED" not in response.text + str(logged)

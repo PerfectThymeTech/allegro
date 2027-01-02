@@ -13,12 +13,12 @@ and try open the connection in the same way; the server's own instructions are n
 import asyncio
 import json
 import logging
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any, cast
 
 import httpx2 as httpx
-from jsonschema import Draft202012Validator
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult, PaginatedRequestParams, RequestParamsMeta, Tool
@@ -38,7 +38,12 @@ from management_app.models.capabilities import (
 )
 from management_app.services.capability_gateway import McpProblem
 from management_app.services.capability_policy import AuthorizedCapability, editor_request
-from management_app.services.configuration_validation import encoded, invalid_schema
+from management_app.services.configuration_validation import (
+    encoded,
+    fits,
+    invalid_schema,
+    slow_schema,
+)
 
 # The inputs of a try, and whether the editor confirmed that the tool only reads.
 type Attempt = tuple[dict[str, Any], bool]
@@ -61,7 +66,11 @@ def offered(tool: Tool) -> dict[str, Any]:
         or len(inputs) > TOOL_INPUT_LIMIT
     ):
         problem = "too_large"
-    elif not tool.name or tool.name != tool.name.strip() or invalid_schema(tool.input_schema):
+    elif (
+        tool.name != (tool.name.strip() or None)
+        or invalid_schema(tool.input_schema)
+        or slow_schema(tool.input_schema)
+    ):
         problem = "invalid_inputs"
     shown = {"name": tool.name, "description": description, "inputSchema": tool.input_schema}
     return shown | {"mark": mark} | ({"problem": problem} if problem else {})
@@ -84,12 +93,8 @@ def try_problem(
         return "mcp_tool_gone"
     if tool["mark"] == "changes":
         return "mcp_tool_changes_data"
-    try:
-        fits = Draft202012Validator(tool["inputSchema"]).is_valid(inputs)
-    except Exception:  # A reference in the schema that leads nowhere or back to itself.
-        fits = False
-    valid = fits and "problem" not in tool and (confirmed or tool["mark"] == "reads")
-    return None if valid else "mcp_inputs_invalid"
+    valid = "problem" not in tool and (confirmed or tool["mark"] == "reads")
+    return None if valid and fits(tool["inputSchema"], inputs) else "mcp_inputs_invalid"
 
 
 def one_text(result: CallToolResult) -> dict[str, str]:
@@ -101,10 +106,17 @@ def one_text(result: CallToolResult) -> dict[str, str]:
         text = json.dumps(result.structured_content, ensure_ascii=False)
     elif len(texts) < len(result.content):
         notes.append("Parts of the result that aren't text are missing.")
+    # JSON needs six bytes for each of these characters, and the limits count one.
+    text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", " ", text)
     cut = text[:RESULT_LENGTH].encode("utf-8", "ignore")[:RESULT_BYTES].decode("utf-8", "ignore")
     if cut != text:
         notes.append("The result was longer. The rest is missing.")
     return {"result": cut} | ({"note": " ".join(notes)} if notes else {})
+
+
+class Session(ClientSession):
+    async def validate_tool_result(self, name: str, result: CallToolResult) -> None:
+        """Nobody allowed the server's schema for results, and a check of it could take long."""
 
 
 class McpTransport(PublicReadTransport):
@@ -133,9 +145,7 @@ class McpTransport(PublicReadTransport):
                 reader,
                 writer,
             ):
-                async with ClientSession(
-                    reader, writer, logging_callback=discard_server_log
-                ) as session:
+                async with Session(reader, writer, logging_callback=discard_server_log) as session:
                     await session.initialize()
                     yield session
 

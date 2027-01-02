@@ -2,10 +2,14 @@
 
 import copy
 import json
+from types import SimpleNamespace
 
 import pytest
 
-from caller_runtime.adapters.capability_client import CapabilityTimeout
+from caller_runtime.adapters.capability_client import (
+    CapabilityTimeout,
+    ConversationCapabilityClient,
+)
 from caller_runtime.domain.judging import _failed
 from caller_runtime.services.conversation import OUTSIDE_RESULT, OUTSIDE_TOOL, REFUSED
 from tests.doubles import LOOKUP
@@ -235,3 +239,28 @@ async def test_a_tool_without_a_description_stays_as_it_was(call):
     assert list(call.tool()["parameters"]["properties"]) == ["inputs"]
     assert call.gateway.inputs == [INPUTS]
     assert call.given() == '{"result":"Gr\\u00f6\\u00dfe"}'
+
+
+async def test_a_schema_never_makes_the_runtime_open_an_address(monkeypatch, runtime_revision_v2):
+    """The library would do so for an unknown reference, without any check."""
+    opened = []
+    monkeypatch.setattr("urllib.request.urlopen", lambda request, **_: opened.append(request))
+    graph = runtime_revision_v2()
+    graph["tools"][0]["inputSchema"] = {
+        "type": "object",
+        "$ref": "http://inner.example.invalid/schema",
+    }
+    agent = next(agent for agent in graph["agents"] if agent["capabilityAssignments"])
+    slot = SimpleNamespace(
+        active_agent_id=agent["agentId"], active_community_id=agent["communityId"]
+    )
+    (grant,) = agent["capabilityAssignments"]
+    with pytest.raises(PermissionError):
+        ConversationCapabilityClient._select(
+            SimpleNamespace(for_runtime=lambda: graph),
+            slot,
+            grant["toolId"],
+            grant["permittedActionNames"][0],
+            {},
+        )
+    assert opened == []

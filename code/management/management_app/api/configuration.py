@@ -176,6 +176,15 @@ def revision_response(
         for agent in revision.get("agents", []):
             for key in AGENT_ADDITIONS + AGENT_HANDOVER_FIELDS + AGENT_MODEL_FIELDS:
                 agent.pop(key, None)
+        # Nor anything about the servers that editors added.
+        added = {row["connectionId"] for row in revision["mcpConnections"] if "address" in row}
+        tools = {row["toolId"] for row in revision["tools"] if row["mcpConnectionId"] in added}
+        for holder, key, field, hidden in (
+            (revision, "mcpConnections", "connectionId", added),
+            (revision, "tools", "toolId", tools),
+            *((agent, "capabilityAssignments", "toolId", tools) for agent in revision["agents"]),
+        ):
+            holder[key] = [row for row in holder[key] if row[field] not in hidden]
     # Advisory only: an unreachable community never blocks publication.
     revision["warnings"] = [
         {"code": "community_unreachable", "communityId": identifier}

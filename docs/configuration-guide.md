@@ -182,6 +182,8 @@ To add a server, choose **Manage tools and connections** > **Add MCP server** in
    is saved.
 2. **Tools**: open a tool to see its description and inputs, and choose **Try it** to read a result.
    Then choose the tools to allow. A tool that changes or deletes data can't be chosen.
+   Nor can one whose inputs could take too long to check, for example with a `pattern` or a
+   description that refers to itself.
 3. **Save**: confirm that the chosen tools only read data, and choose **Save to draft**. The server and
    its tools are then in your draft only. Give the tools to agents in the
    [Tools tab](#tools-tab-console-v2), and publish.

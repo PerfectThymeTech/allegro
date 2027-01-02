@@ -14,6 +14,7 @@ from typing import Any
 
 from jsonschema import Draft202012Validator, SchemaError
 from pydantic import ValidationError
+from referencing import Registry
 
 from management_app.models.capabilities import (
     ApprovedCapabilities,
@@ -102,6 +103,37 @@ def invalid_schema(schema: Mapping[str, object]) -> bool:
         elif isinstance(item, list):
             pending.extend(item)
     return False
+
+
+def fits(schema: Mapping[str, Any], inputs: object) -> bool:
+    """Without a registry of its own, the library gets an unknown reference from the network."""
+    return Draft202012Validator(schema, registry=Registry()).is_valid(inputs)
+
+
+def slow_schema(schema: Mapping[str, Any]) -> bool:
+    """Whether a check of inputs could take long: nothing can interrupt it."""
+    pending: list[Any] = [schema]
+    for _ in range(4000):
+        if not pending:
+            return False
+        item = pending.pop()
+        if isinstance(item, dict):
+            # As the name of an input, each of these has a schema and not a text.
+            slow = {"patternProperties", "unevaluatedItems", "unevaluatedProperties"}
+            texts = (item.get(key) for key in ("pattern", "$id", "$dynamicRef"))
+            if slow & item.keys() or any(isinstance(text, str) for text in texts):
+                return True
+            pending.extend(item.values())
+            if isinstance(reference := item.get("$ref"), str):
+                target: Any = schema
+                for part in reference.split("/")[1:]:
+                    target = target.get(part) if isinstance(target, dict) else None
+                if target is None:
+                    return True
+                pending.append(target)
+        elif isinstance(item, list):
+            pending.extend(item)
+    return True
 
 
 def relationship_rule(
@@ -508,7 +540,9 @@ class ConfigurationValidator:
             if len(actions) != len(set(actions)):
                 reject(path, rule="reviewed_actions")
             for item in connection.reviewed_capability_catalog:
-                if invalid_schema(item.input_schema):
+                if invalid_schema(item.input_schema) or (
+                    connection.address is not None and slow_schema(item.input_schema)
+                ):
                     reject(path + ".reviewedCapabilityCatalog", rule="input_schema")
         for index, tool in enumerate(graph.tools):
             path = f"tools[{index}]"

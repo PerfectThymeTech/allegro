@@ -31,6 +31,7 @@ from agents.exceptions import ModelBehaviorError
 from agents.result import RunResultStreaming
 from agents.run_config import ToolExecutionConfig
 from jsonschema import Draft202012Validator
+from referencing import Registry
 
 from caller_runtime.adapters.capability_client import ConversationCapabilityClient
 from caller_runtime.adapters.foundry_text import (
@@ -1317,7 +1318,8 @@ class ConversationExecutor:
             values = json.loads(arguments, object_pairs_hook=unique_object)
             # The capability client checks the inputs of a console tool, and the agent hears of it.
             if not isinstance(values, dict) or (
-                console is None and not Draft202012Validator(schema).is_valid(values)
+                console is None
+                and not Draft202012Validator(schema, registry=Registry()).is_valid(values)
             ):
                 raise PermissionError("invalid_work_input")
             actions.called = True

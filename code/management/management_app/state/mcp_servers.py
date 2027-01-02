@@ -41,7 +41,7 @@ MARKS = {"reads": "Only reads", "changes": "Changes data", "unknown": "Not state
 REASONS = {
     "changes_data": "Can't be chosen. The server says that this tool changes or deletes data.",
     "too_large": "Can't be chosen. Its description or inputs are too long.",
-    "invalid_inputs": "Can't be chosen. Its inputs aren't a valid JSON Schema.",
+    "invalid_inputs": "Can't be chosen. Its inputs are no valid JSON Schema or too complex.",
 }
 KINDS = {"string": "text", "integer": "whole number", "boolean": "true or false"}
 

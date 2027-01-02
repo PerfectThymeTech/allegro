@@ -104,3 +104,47 @@ then fails.
 
 These last corrections weren't checked a third time. T011 reviews all of it in the built code, before the
 setting is on in `int`.
+
+## Independent review of the built rule
+
+On 2 January 2027, an agent that didn't write the code reviewed the built code at `cf1c862d` (T001 to T009).
+It changed no file of the product and used a simulated network.
+
+**Verdict: sound with required changes.** The address check, the comparison, the roles and the setting work
+as designed. But a description of inputs could make the program open an address without our check. The three
+findings below are corrected, each with a test. Nobody has reviewed these corrections again.
+
+### The last nine corrections of the design
+
+| # | Correction | Result |
+| --- | --- | --- |
+| 1 | List, try and call use the same checked connection | The connection does. References in a description of inputs didn't: finding 1 |
+| 2 | Names that aren't public are refused without a connection, also for each call | As designed |
+| 3 | The address is also checked when saving and publishing, and one spelling is used for lookup and certificate | As designed, by reading. No real certificate was tested |
+| 4 | `?`, `#`, `.` and `..` are refused, also if nothing follows | As designed. Encoded forms such as `%3f` are accepted and sent unchanged |
+| 5 | Another path or name is another server, which a block doesn't cover | As designed |
+| 6 | An error status such as 405 is no refusal | As designed |
+| 7 | Only IPv4, and special ranges are refused | As designed: first, middle and last address of 19 ranges |
+| 8 | The limits fit a real session | As designed: 9 requests with about 262 KB work |
+| 9 | `identity` or no `Content-Encoding` counts as uncompressed | As designed |
+
+### Findings
+
+| # | Severity | Finding | Correction |
+| --- | --- | --- | --- |
+| 1 | High | A description of inputs can contain a reference to an address. The library that checks inputs opened it without our address check, in a try and in the call of an agent. The server couldn't read the answer. | The library gets no way to open an address, in the console and in the runtime. |
+| 2 | Medium | A description of inputs with a costly pattern or references that multiply could keep the whole program busy for seconds or longer, and no time limit ends that. The same was true for the server's description of its results, which no editor sees. | Such a tool can't be chosen, saved or published. The server's description of its results is no longer checked. |
+| 3 | Low | An application with only the tester role got the servers and who allowed their tools with the published version. | It gets nothing about these servers. |
+
+The reviewer also saw that a result with more than about 10,900 control characters was refused instead of cut.
+They are now replaced by spaces.
+
+### What stays open
+
+- A server can still make one check slow: a list of 4,000 entries against 900 rules took 14 seconds. It needs
+  an allowed tool with such rules and an agent or editor that sends such a list. We count this as low.
+- A tool whose inputs use `pattern`, or that refer to themselves, can't be allowed. The tools of Microsoft Learn
+  have to be tried in `int`.
+- Cookies of a server weren't sent back in the experiment. The reviewer thinks that this follows from
+  connecting to the checked address, and no rule of ours ensures it.
+- Not verified: real names and certificates, a real server, the pages in the browser and Terraform.
