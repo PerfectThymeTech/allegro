@@ -77,7 +77,7 @@ the ledger, not here. No test contacts a real server.
 
 ## Phase 6: Polish
 
-- [ ] T011 Get the independent review of the built rule and compare the size with the plan (FR-021)
+- [X] T011 Get the independent review of the built rule and compare the size with the plan (FR-021)
   An agent that didn't write the code reviews the address check, the comparison, the roles and the setting in the built code. Fix what it finds, with a test for each fix. Write the result to the section *Independent review of the built rule* of `specs/723-add-mcp-servers/research.md`. Count the new lines of product code for each file, compare them with the plan, and put both into the pull request.
   Check: the section has a verdict and no open finding of critical or high severity, and `Project checks` passes.
 

@@ -112,7 +112,9 @@ It changed no file of the product and used a simulated network.
 
 **Verdict: sound with required changes.** The address check, the comparison, the roles and the setting work
 as designed. But a description of inputs could make the program open an address without our check. The findings
-below are corrected, each with a test. The same agent then checked the corrections, see *Second check*.
+below are corrected, each with a test. The same agent then checked every round of corrections, and the states and
+**Allow again** (T010) with them: see *Second check* to *Fifth check*. At the end **no critical or high finding
+is open**. One low finding stays open: 22.
 
 ### The last nine corrections of the design
 
@@ -143,7 +145,7 @@ They are now replaced by spaces.
 
 The same agent checked the corrections at `2099c210`. **Findings 1 and 3 are closed**: 54,000 descriptions of
 inputs opened no address. **Finding 2 wasn't**: it found four more ways to keep the program busy. They are
-corrected with tests too, and nobody has reviewed these last corrections.
+corrected with tests too, and the third check looked at them.
 
 | # | Severity | Finding | Correction |
 | --- | --- | --- | --- |
@@ -152,13 +154,61 @@ corrected with tests too, and nobody has reviewed these last corrections.
 | 6 | Medium | Many rules that say that entries must be unique took from seconds to minutes. | At most four are accepted. |
 | 7 | Low | An older kind of reference that refers to itself wasn't seen. | It is refused. |
 
+### Third check
+
+The same agent checked the corrections of 4 to 7 at `b307693c`. **Findings 5 and 7 are closed.** The rules behind
+4 and 6 had more gaps, and it found two new points:
+
+| # | Severity | Finding | Correction |
+| --- | --- | --- | --- |
+| 8 | High | A nested `$schema` of an older draft made the library read a reference in another way than our check. A costly place stayed hidden, and the check never ended. | A `$schema` is refused anywhere but at the top. |
+| 9 | High | `uniqueItems: 1` has the same effect as `true`, but wasn't counted. It could also hide in a place such as `default` that a reference led to. | Every form counts, and a reference may only lead to a definition or an input. |
+| 10 | Medium | A long text cost as little as a short one, but each error copies it: 19 seconds. | Each 100 characters cost one step. |
+| 11 | Medium | Listing many costly tools kept the program busy for about 11 seconds, and the time limit didn't help. | Each tool is checked on its own within the limit, and other work runs in between. The longest block is now 0.1 seconds. |
+| 12 | Low | One tool with 150 nested rules made the whole list fail. | Only this tool can't be chosen. |
+
+### Fourth check
+
+The same agent checked the corrections of 8 to 12 and the finished pages of T010. **Findings 8 to 12 are closed**,
+apart from long numbers, which became finding 13. It found no way without the editor role, no text of a server that
+becomes part of the page, and that **Allow again** saves exactly the list that was shown.
+
+| # | Severity | Finding | Correction |
+| --- | --- | --- | --- |
+| 13 | High | Numbers with thousands of digits kept the program busy for more than 20 seconds. | A whole number above 64 bits is refused. |
+| 14 | Medium | The Tools tab of an agent with 100 large tools blocked the program for 15 seconds. | Each server is read once: 0.1 seconds. |
+| 15 | Medium | Characters that nobody can see could hide a difference in the comparison. | They are shown as a code, such as `\u{200b}`. |
+| 16 | Low | `true` and `1` counted as the same, so such a change wasn't **Changed**. | They differ now. `1` and `1.0` stay the same, because storing may change one into the other. |
+| 17 | Low | Changed tools are already chosen, so **Allow again** also accepts one that the editor never opened. | They stay chosen, because saving without one takes it from every agent. But the page now names each changed tool above the button. |
+
+### Fifth check
+
+The same agent checked the corrections of 13 to 17 at `dc34a10a`. **Findings 13, 14 and 17 are closed.** 15 and 16
+left the small points 18 to 20. It then checked those at `06a8b71c`: **they are closed**, and it found 21 and 22.
+
+| # | Severity | Finding | Correction |
+| --- | --- | --- | --- |
+| 18 | Medium | Characters that nobody can see stayed hidden in the list of changes, in the Tools tab and in names. | They are shown as a code there too. A tool with such a character in its name or in the name of an input can't be chosen. |
+| 19 | Low | The typed text `\u{200b}` looked like the code of the real character, and the blank Braille character wasn't shown. | The typed text has a second backslash, and the Braille character has a code. |
+| 20 | Low | One comparison before a call still treated `true` and `1` as the same. | It uses the same comparison as the rest. |
+| 21 | Medium | When a draft and the live version differ, the editor chooses between two texts, and such characters stayed hidden there. | They are shown as a code. |
+| 22 | Low | Hidden characters in names and fixed values inside a nested input aren't shown as a code when a tool is allowed for the first time. | Not corrected: the list of changes shows the whole description of the inputs before publishing, with codes. |
+
+Finding 21 was checked at `a0b3a7ec`, the last change of the product code, and **is closed**.
+
 ### What stays open
 
-- A server can still make one check slow, but not endless. The slowest case we found took 4 seconds: 4,000
+- A server can still make one check slow, but not endless. The slowest case we found took 6.4 seconds: 4,000
   entries in the input and rules in several levels. It needs an allowed tool with such rules and an agent or
   editor that sends such a list. We count this as low. Only a process of its own could end such a check.
-- A tool whose inputs use `pattern`, refer to themselves or have more than about 1,000 parts can't be allowed.
-  The tools of Microsoft Learn have to be tried in `int`.
+- These descriptions of inputs are refused, so their tools can't be allowed: any `pattern`, an `$id`, more than
+  four rules for unique entries, a list of about 95 or more fixed values that aren't all text, a reference to
+  itself or to anything but a definition or an input, a large definition that is used many times, more than about
+  1,000 parts, and whole numbers above 64 bits. The tools of Microsoft Learn have to be tried in `int`.
+- A number such as `1e400` in a description of inputs probably makes the list of that server fail. Nothing is
+  saved then, and other servers work.
+- When many editors use servers at the same moment, a server that works can be shown as **Not reachable**.
+- The older form for a tool shows a hidden character unchanged, because its text can be edited there.
 - Cookies of a server weren't sent back in the experiment. The reviewer thinks that this follows from
   connecting to the checked address, and no rule of ours ensures it.
 - Not verified: real names and certificates, a real server, the pages in the browser and Terraform. The
@@ -166,32 +216,33 @@ corrected with tests too, and nobody has reviewed these last corrections.
 
 ### Size compared with the plan
 
-New lines of product code, before T010 (the states and **Allow again**):
+New lines of product code with all tasks. Another 193 lines were removed. The limit of Q12 is 1,850.
 
 | File | Plan | Built |
 | --- | ---: | ---: |
-| `models/capabilities.py` | 70 | 184 |
+| `models/capabilities.py` | 70 | 211 |
 | `models/configuration.py` | 10 | 9 |
-| `services/capability_policy.py` | 55 | 65 |
-| `services/capability_gateway.py` | 40 | 88 |
+| `services/capability_policy.py` | 55 | 66 |
+| `services/capability_gateway.py` | 40 | 91 |
 | `adapters/public_tools.py` | 35 | 62 |
-| `adapters/mcp.py` | 85 | 227 |
-| `services/configuration_validation.py` | 30 | 73 |
+| `adapters/mcp.py` | 85 | 236 |
+| `services/configuration_validation.py` | 30 | 88 |
 | `services/configuration_publication.py` | 12 | 14 |
 | `services/drafts.py` and `api/configuration.py` | 25 | 18 |
 | `api/mcp_servers.py` | 75 | 100 |
-| `state/mcp_servers.py` | 165 | 258 |
-| `pages/studio_inspector/mcp_servers.py` | 170 | 280 |
-| `pages/studio_inspector/manage_tools.py` and `pages/tools.py` | 12 | 3 |
-| `state/agent_tools.py`, `state/editor_draft.py` and `state/configuration_editor.py` | 45 | 67 |
-| `services/agent_tools.py` | 25 | 0 |
-| `services/issue_wording.py` and `services/revision_changes.py` | 12 | 4 |
+| `state/mcp_servers.py` | 165 | 339 |
+| `pages/studio_inspector/mcp_servers.py` | 170 | 358 |
+| `pages/studio_inspector/manage_tools.py`, `pages/studio_inspector/tools.py` and `pages/tools.py` | 12 | 7 |
+| `state/agent_tools.py`, `state/editor_draft.py` and `state/configuration_editor.py` | 45 | 75 |
+| `state/release_card.py` | 0 | 3 |
+| `services/agent_tools.py` | 25 | 67 |
+| `services/issue_wording.py` and `services/revision_changes.py` | 12 | 8 |
 | `settings.py`, `live.py` and `composition.py` | 20 | 24 |
 | `container_apps.tf` and `variables.tf` | 5 | 4 |
 | `bootstrap/variables.tf` | 4 | 5 |
 | Runtime: `domain/` | 5 | 5 |
 | Runtime: `services/conversation.py` and `adapters/capability_client.py` | 30 | 58 |
 | `reflex_security.py` | 0 | 2 |
-| **Together** | **930** | **1,550** |
+| **Together** | **930** | **1,850** |
 
 The reasons are in [questions.md](questions.md), Q11 and Q12.
