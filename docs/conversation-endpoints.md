@@ -1607,8 +1607,10 @@ time:
 | `evaluation-voice-caller` | Single tries and the first call of a run |
 | `evaluation-voice-caller-2` | The second call of a run that holds two at the same time |
 
-Any other identity is refused as `unauthorized` with the reason `permit_invalid`. A runtime of an
-older version refuses the second one too, so update both apps before you start a run with two calls.
+Any other identity is refused as `unauthorized` with the reason `permit_invalid`. In the same way, the
+addresses for voice and text conversations refuse these two identities. A runtime of an older version
+doesn't know the second one and refuses it here, so update both apps before you start a run with two
+calls.
 
 ```mermaid
 sequenceDiagram

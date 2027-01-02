@@ -66,3 +66,9 @@ is one commit that can be pushed alone. Until T003, every run still holds one ca
 
 The smallest useful part is T001 to T003. Project checks must be green before merge. The comparison in
 `int` (SC-001, SC-006) is done by the maintainer after the merge, as in [quickstart.md](quickstart.md).
+
+## Phase 5: Convergence
+
+- [X] T006 Refuse both technical identities of simulated callers for the voice and text conversations of people, with one check for both places, per FR-009 (partial)
+  Put the check next to `verify_permit` in `code/backend/src/caller_runtime/api/connection.py`, and use it in `code/backend/src/caller_runtime/api/voice.py` and `code/backend/src/caller_runtime/api/text.py`. In `code/backend/tests/contract/test_caller_voice_endpoint.py` and `code/backend/tests/contract/test_text_endpoint.py`, a permit of each identity without the hash of a caller is refused as `permit_invalid` before anything starts. Before the change, both addresses accept it. Correct `docs/security.md` and `docs/conversation-endpoints.md`. Record the observed results in the ledger.
+  Check: both test files, `code/backend/tests/contract/test_voice_endpoint.py`, the quick check and the docs check pass. Product code stays below 320 new lines.

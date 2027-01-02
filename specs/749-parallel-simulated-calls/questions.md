@@ -2,7 +2,7 @@
 feature: 749-parallel-simulated-calls
 gate: converge
 round: 1
-status: open
+status: answered
 ---
 
 # Open question: the check of the technical identities
@@ -28,6 +28,8 @@ The gap is older than this feature and also holds for the first identity.
 
 Why it matters: converge can't finish while FR-009 isn't fully met.
 
-**How to answer:** comment `@copilot Q12: B` on the pull request.
+**Answer:** B (@marvinbuss, 2027-01-02). The runtime refuses both identities for the voice and text
+conversations of people, with one check for both places if possible. The limit of 320 new lines of
+product code stays.
 
 The answers of the earlier rounds are in the specification, the research and the ledger.

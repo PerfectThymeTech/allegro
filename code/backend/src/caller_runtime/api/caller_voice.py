@@ -24,6 +24,7 @@ from starlette.websockets import WebSocketDisconnect, WebSocketState
 from caller_runtime.api.connection import (
     FIRST_MESSAGE_SECONDS,
     MAX_CONTROL_BYTES,
+    SIMULATED_CALLERS,
     PermitVerifier,
     WorkloadIdentity,
     public_error_for,
@@ -63,8 +64,6 @@ from caller_runtime.services.speech_parts import PART_BYTES, split_reply
 
 PATH = "/v1/evaluation/caller-voice"
 SUBPROTOCOL = "caller.simulated.v1"
-# Only these technical callers have the caller's side. Each holds one such session at a time.
-ACTORS = ("evaluation-voice-caller", "evaluation-voice-caller-2")
 MAX_TURN_BYTES = 64 * 1024
 MAX_MODEL_REQUESTS = 200
 # Connections whose first message isn't verified yet.
@@ -148,7 +147,7 @@ def create_router(
         permit = await verify_permit(permits, start.permit)
         digest = hashlib.sha256(start.caller.encode("utf-8")).hexdigest()
         if (
-            permit.actor_id not in ACTORS
+            permit.actor_id not in SIMULATED_CALLERS
             or permit.caller_sha256 is None
             or not hmac.compare_digest(permit.caller_sha256, digest)
         ):

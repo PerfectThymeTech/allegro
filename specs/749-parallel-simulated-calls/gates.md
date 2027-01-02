@@ -1,7 +1,7 @@
 ---
 feature: 749-parallel-simulated-calls
 issue: 749
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: done
+implement: in-progress
 converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
@@ -75,3 +75,7 @@ as a person's answer or approval.
 - 2027-01-02 — implementation complete: all five tasks are built, and the scope compared with the issue, the approval, the design and the whole diff is unchanged.
 - 2027-01-02 — Check of the second technical identity by an agent that did not write the code, as the maintainer asked with Q11. Result: the second identity may do exactly what the first one may. Both pass the same signed permit, hash of the caller and workload identity, each permit works once, and the judge, listening and speech refuse both. But one finding of low severity is open: the addresses for the voice and text conversations of people do not refuse the two technical names themselves. They refuse a voice permit with the hash of a caller, and only the management app makes sure that the names always come with that hash. Using the gap needs the signing key and the workload identity of the management app. It is older than this feature and holds for the first identity too. I read the two places in the code and they are as the agent says.
 - 2027-01-02 — FR-009 is not fully met because of that finding, so converge stops for Q12 before its first pass. No pass is counted. The repair would be a few lines in voice.py and text.py of the runtime with tests, within the limit of 320 lines.
+- 2027-01-02 — resumed: Q12 answered with B by marvinbuss in a comment on the pull request, as original decision of a person. The runtime refuses both identities for the voice and text conversations of people, with one check for both places if possible, and the limit of 320 lines stays. Compared with the issue, FR-009, the approval and the diff: this is work that FR-009 already asks for, so the scope is unchanged and no gate reopens. It becomes T006. The branch merges with main without conflict, and the rules of the agents are the same, so main is not merged.
+- 2027-01-02 — T006 done: one check beside the check of the permit now serves both addresses for conversations with an agent, voice and text. It refuses both technical identities, with or without the hash of a caller, as permit_invalid. The tests came first: 12 failed, because the voice address answered ready and the text address answered 200. After the change the same selection passed. Of the 942 tests in the five touched backend files, a first run was cut off by my own time limit at about 70 percent without a failure, and a second run of the remaining 322 passed. The quick check with 1712 tests and the docs check with all 177 diagrams pass. The feature has 294 new lines of product code, and the limit is 320.
+- 2027-01-02 — Second check of the identities on the built code, again by an agent that did not write it and only read it: no findings. Only three addresses take a permit for a start. Voice and text refuse both names, and the side of a simulated caller needs one of the two names and the matching hash. Nothing treats the two names differently, and each permit works once. The agent ran no tests, and it notes that the new tests do not check recordings, nor the places for text. The order in the code shows that the refusal comes first.
+- 2027-01-02 — Scope compared again with the issue, the approval, the approved design and the whole diff: unchanged. The contract for the identities says that the other addresses do not change. The answer to Q12 goes beyond this one sentence on purpose, and FR-009 already asks for it, so the approved contract stays as it is.

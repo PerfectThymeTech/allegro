@@ -19,6 +19,7 @@ import pytest
 from starlette.websockets import WebSocketDisconnect
 
 from caller_runtime.api import caller_voice
+from caller_runtime.api.connection import SIMULATED_CALLERS
 from caller_runtime.services import judging
 from tests.contract.test_permit_vector import CONTRACT, PERMITS
 from tests.contract.test_recording_media import window
@@ -509,7 +510,7 @@ def test_each_permit_works_only_on_its_own_path(endpoint):
 
 
 def test_the_callers_side_has_exactly_the_two_identities_of_the_contract():
-    assert caller_voice.ACTORS == CONTRACT["CALLER_IDENTITIES"]
+    assert SIMULATED_CALLERS == CONTRACT["CALLER_IDENTITIES"]
 
 
 def test_both_identities_speak_at_the_same_time_but_each_only_once(endpoint):
@@ -562,11 +563,15 @@ def test_an_identity_of_the_callers_side_opens_nothing_else(endpoint, actor):
             socket.send_json(message)
             errors, code = refusal(socket)
         assert (code, errors[0]["reason"]) == (4401, "permit_invalid")
-    with endpoint.connect() as socket:
-        socket.send_json(endpoint.message(4, actor, permit=CONTRACT["CALLER_SIDE"]))
-        errors, code = refusal(socket)
-    assert (code, errors[0]["reason"]) == (4401, "permit_invalid")
-    assert not endpoint.provider_sockets
+    # The address for conversations of people refuses it with and without the hash of a caller.
+    for number, claims in enumerate(
+        (CONTRACT["CALLER_SIDE"], CONTRACT["ANSWERING_SIDE"], {"mode": "speech"}), start=4
+    ):
+        with endpoint.connect() as socket:
+            socket.send_json(endpoint.message(number, actor, permit=claims))
+            errors, code = refusal(socket)
+        assert (code, errors[0]["reason"]) == (4401, "permit_invalid")
+    assert not endpoint.provider_sockets and not authority_slots(endpoint)
 
 
 def test_a_start_is_refused_before_a_voice_session_opens(endpoint):

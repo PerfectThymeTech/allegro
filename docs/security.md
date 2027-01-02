@@ -749,7 +749,7 @@ two calls at the same time. The second one may do exactly what the first one may
 | --- | --- |
 | Someone else speaks as a simulated caller | The runtime accepts only the workload identity of the management app, with a signed permit for one of the two identities that works once. The list is fixed in the code of both apps. Every other identity is refused. |
 | A permit is used for another caller | It is signed over the hash of the exact description of the caller. Another description is refused. |
-| The permit opens another conversation | The address for conversations of people refuses a permit with this hash. |
+| One of the identities opens the conversation of a person | The addresses for voice and text conversations refuse both identities, and every permit with this hash. |
 | One call takes more than its share | Each identity has one session at a time. |
 | Two calls are mixed up | Both sides of each call have identities, permits and sessions of their own. |
 
