@@ -1,7 +1,7 @@
 ---
 feature: 717-caller-start-again
 issue: 717
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -44,3 +44,4 @@ as a person's answer or approval.
 
 - 2027-01-02 — scope comparison: the spec keeps every point of the issue; the source is FR-009 of feature 513; the intent changes because that rule and FR-006 of feature 126 repeat no broken call
 - 2027-01-02 — agent decision (visual): plain text in the existing result, no new control, and one more branch in the maintained diagram of a run — the page keeps its reading order and a second start is rare; where the text appears is asked in Q1
+- 2027-01-02 — clarify round 1: 2 question(s) posted
