@@ -72,6 +72,7 @@ from caller_runtime.services.admission import AdmissionError, RecordSource, Test
 from caller_runtime.services.cleanup import CleanupObservations, ResourceCleanupVerifier
 from caller_runtime.services.conversation import ConversationExecutor
 from caller_runtime.services.conversation_policy import ConversationPolicy, SpeechSegments
+from caller_runtime.services.conversation_summary import ConversationSummaries
 from caller_runtime.services.delegation_update import static_delegation_block
 from caller_runtime.services.judging import JudgeService
 from caller_runtime.services.record_writer import RecordWriter
@@ -342,6 +343,7 @@ class ConversationRuntime:
         self._sessions: dict[str, ConversationExecutor] = {}
         self.history: TextHistoryRepository | None = None
         self.records: RecordWriter | None = None
+        self.summaries: ConversationSummaries | None = None
         self._history_ok_at: float | None = None
         self._history_probe: asyncio.Task[None] | None = None
         self._release_sweep: asyncio.Task[None] | None = None
@@ -441,16 +443,26 @@ class ConversationRuntime:
             reasoning_effort=self.options.reasoning_effort,
             transport=self._text_transport,
         )
+        summary_model = FoundryJudge(
+            endpoint=self.options.text_endpoint,
+            deployment=self.options.text_fast_deployment or self.options.text_deployment,
+            credential=lambda: self._credential,
+            max_input_tokens=self.options.max_input_tokens,
+            reasoning_effort=self.options.reasoning_effort,
+            transport=self._text_transport,
+        )
+        self._judges = JudgeService(
+            history=lambda: self.history,
+            admission=lambda: self.admission,
+            model=self.caller_model,
+            summary_model=summary_model,
+        )
         router.include_router(
             create_judge_router(
                 workload_identity=self._workload_identity,
                 permits=self._judge_permits,
                 caller_permits=self._caller_permits,
-                service=JudgeService(
-                    history=lambda: self.history,
-                    admission=lambda: self.admission,
-                    model=self.caller_model,
-                ),
+                service=self._judges,
             )
         )
         if self.options.audio_deployment is not None:
@@ -952,6 +964,13 @@ class ConversationRuntime:
                     )
                     self.records.start()
                     self.status.writer = self.records
+                    if self.options.summaries_enabled:
+                        self.summaries = ConversationSummaries(
+                            self._judges,
+                            self._record_store,
+                            utc_now=self._utc_now,
+                            telemetry=telemetry,
+                        )
         except Exception:
             if self._credential is not None:
                 close = getattr(self._credential, "close", None)
@@ -1001,6 +1020,8 @@ class ConversationRuntime:
                 if isinstance(recorder, RecordingPool):
                     with suppress(Exception):
                         await recorder.close()
+                if self.summaries is not None:
+                    await self.summaries.close()
                 if self.records is not None:
                     self.status.writer = None
                     await self.records.close()

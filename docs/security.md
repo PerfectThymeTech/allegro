@@ -816,16 +816,32 @@ executed writes (#170).
   ids of a run and its entry (`runId`, `itemId`), but the console doesn't send them. Treat
   conversation ids and event times as sensitive even without content. There is no owner key, hash
   or "my tests" filter.
-- **Exclusion:** never store audio, transcripts, prompts, model output, tool arguments or
-  results, caller or owner identifiers, phone numbers, IP addresses, tenant or actor ids,
-  permits, tokens or credentials. Do not put them or record ids in metric labels, traces,
-  alerts or logs. Use route templates, fixed reason codes and sanitized correlation context.
+- **Exclusion:** never store audio, transcripts, prompts, model output, tool arguments or results, caller or
+  owner identifiers, phone numbers, IP addresses, tenant or actor ids, permits, tokens or credentials. The
+  short summary below is the only exception. Do not put them or record ids in metric labels, traces, alerts or
+  logs. Use route templates, fixed reason codes and sanitized correlation context.
 - **Access:** only the runtime managed identity has standing data access. Its container-scoped
   role allows account metadata, query/change-feed reads and item read/create/replace, not
   delete. Verify effective grants, including inherited ones. Management can read across
   origins only through the [workload-authenticated API](conversation-endpoints.md#conversation-record-reads).
   Neither a browser nor an operator gets Cosmos access. A compromised runtime could read
   retained metadata; a compromised management workload could query it.
+- **Short summary:** off by default. With `summaries_enabled`, the record also keeps a few short texts that a
+  model wrote about the conversation: the reason, the result, the next step, a question without an answer and the
+  mood. This is the only content about a caller outside of test runs.
+  - **Sent to the model:** what the person and Allegro said, once, to the fast text deployment, without storage at
+    the model service. No tool calls, results or instructions are sent. Independently of this, the model service
+    may keep flagged text for its abuse monitoring, as with agents and judges. This must be settled in
+    [#297](https://github.com/PerfectThymeTech/allegro/issues/297) before real callers.
+  - **Check before storing:** a secret, an e-mail address, a web link or an invisible character drops the whole
+    summary. Each group of digits becomes "…". The check can't recognize a name, an address without digits, a
+    number in words, a spelled-out e-mail address or a sensitive reason such as an illness. Only the instructions
+    forbid these, so a summary can hold personal data.
+  - **Access:** the runtime returns summaries only while the setting is on and the console asks for them, which it
+    does only for editors. Switching off hides stored ones and doesn't delete them.
+  - **Lifetime:** it expires with its record, 30 days for a test and 90 days otherwise by default. So it lives
+    longer than the text of its conversation. Backups, and an exported file outside the system, can keep it longer.
+  - **Logs:** one entry with success, duration and tokens, without an id that leads to the conversation.
 - **Residency and protection:** `conversation-records` shares the environment's private,
   single-region serverless Cosmos account (`environment.location`). Use the SQL private
   endpoint, private DNS, TLS and platform-managed encryption at rest. Public network access

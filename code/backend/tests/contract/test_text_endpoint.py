@@ -15,8 +15,11 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
+from caller_runtime.adapters.foundry_judge import Tokens
+from caller_runtime.services import conversation_summary
 from tests.doubles import LOOKUP, ContainerDouble, answer_lookup, parse_sse
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
+from tests.record_doubles import RecordStore
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
 from tests.unit.test_admission import signed_test_permit as signed_test_permit
@@ -86,6 +89,7 @@ def text_runtime(
         **(
             reviewed_runtime_options
             | {"records_enabled": records is not None}
+            | {"summaries_enabled": getattr(records, "summaries", False)}
             | {"manager_issuer": assertion.issuer, "manager_audience": assertion.audience}
         )
     )
@@ -904,3 +908,40 @@ def test_a_conversation_id_without_text_is_invalid(endpoint):
     assert response.status_code == 400
     assert error_of(response)["code"] == "invalid_request"
     assert len(endpoint.history.records[identifier]["entries"]) == 2
+
+
+SUMMARY = {"reason": "Invoice charged twice", "result": "Refund promised", "mood": "good"}
+
+
+def recorded(summaries):
+    store = RecordStore()
+    store.summaries = summaries
+    return store
+
+
+@pytest.mark.parametrize("endpoint", [recorded(False), recorded(True)], indirect=True)
+def test_only_the_setting_asks_for_a_summary_after_the_end(endpoint, monkeypatch):
+    monkeypatch.setattr(conversation_summary, "POLL_SECONDS", 0.01)
+    records, summaries = endpoint.runtime.records, endpoint.runtime.summaries
+    asks = endpoint.records.summaries
+    assert (summaries is not None) == asks
+    identifier = parse_sse(endpoint.post(1).text)[0][1]["conversationId"]
+    asked = []
+
+    async def answer(instructions, document, answer_format):
+        asked.append(document)
+        return json.dumps(SUMMARY | {"next_step": None, "open_question": None}), Tokens(120, 30)
+
+    monkeypatch.setattr(endpoint.runtime._judges._summary_model, "counted_answer", answer)
+    if asks:
+        [(*_, task)] = summaries._tasks.values()
+    endpoint.client.portal.call(records.flush)
+    endpoint.clock.advance(120)
+    endpoint.client.portal.call(records.sweep)
+    endpoint.client.portal.call(records.flush)
+    if asks:
+        endpoint.client.portal.call(asyncio.wait, [task])
+    record = endpoint.records._container.records[identifier]
+    assert record["endReason"] == "idle" and len(asked) == asks
+    assert record.get("summary") == (SUMMARY if asks else None)
+    assert all("Synthetic question" in document for document in asked)

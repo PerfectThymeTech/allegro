@@ -73,6 +73,13 @@ A management start that fails with `store_unavailable` also logs one `management
 `["management_composition_unavailable", "configuration_store_unavailable", "invalid_snapshot"]`. Anything
 that is not a fixed code (a message or value) is left out.
 
+With [summaries on](conversation-records.md#the-two-values), the runtime also logs one
+`conversation_record.summary` for each attempt to write a short summary: `reason_code` `written` or `failed`, the
+duration in `value` (`latency_ms`), `question_tokens` and `answer_tokens`. It has a correlation id and a trace of
+its own, so nothing in it leads to the conversation, and it never has a cause, because that could quote the
+conversation. A `failed` doesn't count in `caller.dependency.failures`. There is no entry if the person said
+nothing, the conversation went on, or more than 256 conversations already waited.
+
 Library request logs (Azure SDK HTTP lines with headers, `httpx`, the runtime's access log) are kept at warning
 level, so the container logs hold the structured application events and library warnings only.
 

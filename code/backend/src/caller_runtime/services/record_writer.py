@@ -112,6 +112,8 @@ class Observer:
         self.previous = record
         self.acknowledged = 0
         self.unconfirmed_etag: str | None = None
+        # Takes this turn and the time of its end, and only if summaries are on.
+        self.summarize: Callable[[Observer, datetime], None] | None = None
         self._reply_at: datetime | None = None
         self._disconnect_at: datetime | None = None
         self.closed = self.discard = False
@@ -160,6 +162,11 @@ class Observer:
         if kind in ("waiting", "final"):
             self.closed = True
             self.writer.active.discard(self)
+            if self.summarize and not self.discard:
+                idle = self.delta.idle_seconds if kind == "waiting" else 0
+                with suppress(Exception):
+                    self.summarize(self, now + timedelta(seconds=idle))
+            self.summarize = None
 
     def waiting(self, failure: Failure | None = None) -> None:
         self.submit("waiting", failure=failure)

@@ -11,7 +11,7 @@ write the store stops the turn instead of answering without context.
 import asyncio
 import json
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import partial
@@ -31,6 +31,7 @@ from caller_runtime.adapters.text_history_repository import (
 from caller_runtime.api.connection import public_error, public_error_for
 from caller_runtime.domain.conversation import StartPermit, WorkBudget, utc
 from caller_runtime.domain.records import Failure
+from caller_runtime.domain.shared_history import HistoryEntry
 from caller_runtime.domain.text_history import TextConversation, new_conversation_id
 from caller_runtime.observability import Telemetry, slot_failure
 from caller_runtime.services.admission import AdmissionError
@@ -202,6 +203,11 @@ class TextConversationService:
             observer = policy.observe(
                 getattr(self._runtime, "records", None), identifier, new=stored is None
             )
+            summaries = getattr(self._runtime, "summaries", None)
+            if observer and summaries:
+                observer.summarize = partial(
+                    summaries.ended, partial(self._words, owner, identifier)
+                )
             if stored and observer:
                 observer.late = stored.conversation.goodbye_order is not None
                 observer.verified = False
@@ -256,6 +262,10 @@ class TextConversationService:
             # Cleanup must finish even if the client disconnects and cancels this request. The
             # close fences first, so a failed turn's slot is released within 10 s (R7).
             await asyncio.shield(controller.close(failure=failure))
+
+    async def _words(self, owner: str, identifier: str) -> Sequence[HistoryEntry]:
+        loaded = await self._history().load(owner, identifier, deadline=self._deadline())
+        return loaded.conversation.entries if isinstance(loaded, StoredConversation) else ()
 
     async def _open(
         self, permit: StartPermit, *, emit: Emit, recording: TurnRecording

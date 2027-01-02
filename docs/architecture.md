@@ -1156,8 +1156,8 @@ Metadata is off by default, independently of test voice audio. Only `int` may sw
 One value creates the storage, a second one starts and stops recording. See
 [the two values](runbooks/conversation-records.md#the-two-values).
 
-With recording enabled, the runtime keeps one content-free operational record per admitted
-conversation. This is separate from both text history and the in-memory telemetry collector.
+With recording enabled, the runtime keeps one operational record per admitted conversation. It is
+content-free, with one exception: the [short summary](#short-summary-after-a-conversation), if summaries are on. This is separate from both text history and the in-memory telemetry collector.
 The runtime alone accesses `conversation-records` in Cosmos DB. Partitioning by `/id` keeps
 updates and detail reads on one partition; range reads use indexed queries across partitions.
 Management uses the [records API](conversation-endpoints.md#conversation-record-reads), not Cosmos.
@@ -1261,6 +1261,36 @@ rechecks a miss off the caller path. Confirmed expiry, even at a periodic checkp
 retires the observer and counts as missing once for the turn. An
 unconfirmed absence at the deadline counts as a drop. Neither imports history or creates
 a replacement. See [record drops](runbooks/monitoring.md#conversation-record-drops).
+
+### Short summary after a conversation
+
+With `summaries_enabled`, the runtime asks the fast text model once after the end of a conversation and adds its
+short answer to the record. This happens beside the conversation and has 30 seconds. Every way that fails ends in
+"No summary" and changes nothing else.
+
+```mermaid
+flowchart TD
+    accTitle: From the end of a conversation to its summary
+    accDescr: After the end, the runtime waits for the stored end and a free place, asks the model once, checks the answer and stores it. Every other way ends without a summary.
+    ended["The conversation ended: goodbye, or the waiting time is over"] --> stored{"Is the end stored, and has the conversation not gone on?"}
+    stored -- "no" --> none["No summary"]
+    stored -- "yes" --> said{"Did the person say or write something?"}
+    said -- "no" --> none
+    said -- "yes" --> place{"Is a place of the judges free, and could a conversation start too?"}
+    place -- "not within 30 seconds" --> none
+    place -- "yes" --> ask["One request to the fast text model"]
+    ask -- "failed, or too late" --> none
+    ask -- "answer" --> check{"Does the answer pass the check for secrets and personal data?"}
+    check -- "no" --> none
+    check -- "yes, digits replaced" --> write{"Is the record unchanged?"}
+    write -- "no" --> none
+    write -- "yes" --> summary["Summary stored with the record"]
+    restart["Restart of the runtime at any point"] --> none
+```
+
+Only one summary runs at a time, and it uses the limits of the judges, so conversations go first. At most 256
+conversations wait on a replica. What is kept and who can read it is in
+[security](security.md#conversation-records-and-model-last-calls).
 
 ## Observability, Readiness and Local Mode
 

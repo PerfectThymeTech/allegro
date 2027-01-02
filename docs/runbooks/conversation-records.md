@@ -130,6 +130,13 @@ switching on again shows them again. If one has to go, for example because of a 
   enablement, private connectivity, index readiness and read pressure. Try a smaller range
   for large responses. An outage is not zero traffic. For 404 check commit lag and retention.
   `potentiallyIncomplete` indicates lost filter evidence, not a storage error.
+- **"No summary":** this is normal if the person said nothing, the conversation went on, or `summaries_enabled` is
+  off. Otherwise count `conversation_record.summary` with `failed` in the
+  [log](monitoring.md#diagnostic-events). The entry has no cause. Check in this order: a quality run that kept
+  both places of the judges busy, errors or limits of the fast text deployment, `conversation_record.write`
+  failures, and a restart, which leaves no entry. An answer that didn't pass the check also counts as `failed`.
+  With more than 256 conversations waiting on a replica, further ones get no summary and no entry. A summary is
+  never written later.
 - **Stale status:** compare real provider completions with the one-minute write interval per
   model per replica. A restart may lose unflushed observations. A failing store read falls
   back to local state independently per model. Reachability alone does not verify persistence.
