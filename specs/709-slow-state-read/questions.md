@@ -2,14 +2,14 @@
 feature: 709-slow-state-read
 gate: analyze
 round: 1
-status: open
+status: answered
 presentation_id: S709B
 ---
 
 # Open questions: analyze round 1
 
 An independent check of the design found nine points. Seven are settled and corrected in the
-documents. Two are still gaps in the design, and both need your decision. There is no code yet.
+documents. The other two are answered. There is no code yet.
 
 Presentation ID: **S709B**. Answer with one comment on the pull request, for example
 `@copilot S709B Q11: A, Q12: A`. To accept both recommendations, write
@@ -37,6 +37,8 @@ Why it matters: a text conversation only checks the stored state when something 
 | B | Keep the plan. The call ends at its next check or when the agent's time is over, and the spec names this exception. |
 | Short | Your own resolution (10 words or fewer) |
 
+**Answered:** @marvinbuss chose A (the result of a repeat also ends the waiting for the model) in [this comment](https://github.com/PerfectThymeTech/allegro/pull/710#issuecomment-8295871524).
+
 Depends on: none. Covers: [FR-002, FR-003](spec.md#functional-requirements) and [SC-002](spec.md#success-criteria).
 Scope: Text conversations while a check is being repeated. Consequences: With A, the text conversation gets a little more code and two more tests. With B, the spec changes, and a call without a valid slot can stay open for about 20 seconds.
 
@@ -53,6 +55,8 @@ Why it matters: an agent's work and its tools turn every error into a general on
 | A | If the 5 seconds are over, the agent's work also ends with `authority_unavailable`. |
 | B | Keep the plan. Only the connection to the voice model keeps the reason, and the spec names this exception. The new log line still names the cause. |
 | Short | Your own resolution (10 words or fewer) |
+
+**Answered:** @marvinbuss chose A (the agent's work also ends with `authority_unavailable`) in [this comment](https://github.com/PerfectThymeTech/allegro/pull/710#issuecomment-8295871524).
 
 Depends on: none. Covers: [FR-002, FR-005](spec.md#functional-requirements).
 Scope: Voice calls, text conversations and simulated callers that end while an agent works. Consequences: With A, the plan and T002 also name `services/conversation.py`. With B, the spec changes, and some ended calls show a general error.

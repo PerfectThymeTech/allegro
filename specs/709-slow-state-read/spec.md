@@ -53,8 +53,8 @@ should only watch over, not cut off.
 
 ### Session 2027-01-02
 
-All three answers: @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/710#issuecomment-8295132104), to the
-[questions of round 1](questions.md).
+Q1 to Q3: @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/710#issuecomment-8295132104). Q11, Q12 and the rule for a
+fresh state: @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/710#issuecomment-8295871524).
 
 - Q: When an agent's own check fails once while it prepares an answer, should it be repeated
   within the time the agent already has? → A: Yes. The agent gets no extra time, and the call
@@ -70,6 +70,17 @@ All three answers: @marvinbuss in [this comment](https://github.com/PerfectThyme
 - Q: What happens to an answer that the caller interrupts during a disturbance? → A: The same as
   at any other time: the parts that weren't sent yet are dropped. Sound that was already on its
   way is played today too (agent decision Q9).
+- Q: What if the model is silent in a text conversation while a check is repeated? → A: The
+  conversation doesn't wait for the model: it ends after the 5 seconds, or at once after a
+  refusal or a stop (Q11, FR-002, FR-003).
+- Q: Which reason does a call give if the 5 seconds end while an agent is working? → A:
+  `authority_unavailable`, as everywhere. Other failures of an agent keep their message (Q12,
+  FR-002).
+- Q: Do a tool and a request to the model need a new read each time? → A: No, because the time
+  to the answer is a target of its own
+  ([#596](https://github.com/PerfectThymeTech/allegro/issues/596)). A state that the store
+  confirmed less than half a second ago is enough while no check is being repeated (change by
+  @marvinbuss, FR-006).
 
 ## Words used here
 
@@ -159,6 +170,8 @@ read the log.
 - No state has been confirmed yet: nothing can go on with it, so the limits of a start apply.
 - A text conversation was quiet for longer than 5 seconds because the model was thinking, and
   the next check is slow: the 5 seconds begin with this check.
+- The model is silent in a text conversation while a check is being repeated: the conversation
+  still ends after the 5 seconds, or at once after a refusal or a stop.
 - An agent's check fails shortly before the time of the agent is over: the agent's time limit
   ends the work as today, even if the 5 seconds aren't over yet.
 - The store answers again but the sign-in service doesn't, or the other way round: a check
@@ -173,8 +186,8 @@ read the log.
 - **FR-001**: A slow or failed check MUST NOT end a running call. The call goes on with the
   last confirmed state, and the check is tried again right away.
 - **FR-002**: If no check succeeds for 5 seconds, counted from the start of the first check that
-  was slow or failed, the call MUST end as `authority_unavailable`,
-  and its slot MUST be released as today.
+  was slow or failed, the call MUST end as `authority_unavailable`, also while an agent works or
+  the model is silent, and its slot MUST be released as today.
 - **FR-003**: A confirmed refusal MUST end the call at once, also during a disturbance as soon
   as it is known: the slot was released, is fenced or belongs to another owner, the call was
   stopped, its time is over, or the identity of the workload changed, is wrong or has expired.
@@ -184,7 +197,10 @@ read the log.
   check.
 - **FR-006**: Starts, writes and the work of an agent MUST keep their time limits. In a running
   call, an agent's own check that fails MUST be repeated within the time that the agent already
-  has. A tool or a request to the model still begins only after the store has confirmed it.
+  has. A tool or a request to the model MUST begin without a new read if the store confirmed
+  the call less than half a second ago and no check is being repeated. Otherwise it MUST wait
+  for a check that succeeds, which is then enough, however much of its limit it used. A healthy
+  call MUST NOT read the store more often than today.
 - **FR-007**: The log MUST have one line for each disturbance of a call, with its duration and
   its cause (slow, refused by the store, or no answer from the sign-in service).
 - **FR-008**: If a call ends because of a disturbance, the log MUST name the same cause.
@@ -205,6 +221,8 @@ read the log.
   ends with the next answer of the store, without waiting for the 5 seconds.
 - **SC-004**: For each of these tests the log names the right cause, in exactly one line for
   each disturbance.
+- **SC-005**: In an automated test of a healthy call, a tool and a request to the model that find
+  a state less than half a second old cause no read for their check.
 
 ## Assumptions
 

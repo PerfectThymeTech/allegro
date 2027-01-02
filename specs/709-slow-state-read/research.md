@@ -36,11 +36,15 @@ for the store, the voice service and the model. Nothing was measured in `int`.
   a shared read, and the end got another reason. They pass since a stopped call is refused before
   any read. Small trials also confirmed the order of overlapping reads, the end of a repeat by
   another check and the line of a repeat that is cancelled at once.
-- **A silent model in a text conversation.** If the store fails while the model writes nothing, the
+- **A silent model in a text conversation.** With the first version of the plan, if the store fails while the model writes nothing, the
   call stays open until the model answers or the agent's time is over: 20 seconds in the trial,
   which kept the model silent for that long. If the work stops with the repeat, it ends after 5.0
   seconds, or 0.26 seconds after the bad check if the call is stopped, and the browser gets the
-  reason.
+  reason. The plan now does this (Q11).
+
+**Not tried**: that a tool and a model request use a fresh state without a read, and that
+`authority_unavailable` stays the reason while an agent works. Both came after the trial; in it,
+each of these checks made its own read. T002 and T003 test them.
 
 **Not covered**: the real store and sign-in service, two calls that share one failed read, a call
 that ends during a disturbance and the line it writes, and most of the backend tests. The
@@ -56,8 +60,13 @@ a store that is already slow.
 caller would hear a gap of up to 0.9 seconds. Rejected: never waiting. Each refusal would then be
 noticed only after the next piece of sound.
 
-**D3: A tool or a model request waits for a confirmed check.** Rejected: beginning it with the last
-confirmed state. It could then act for a call that was withdrawn, which the spec excludes.
+**D3: A tool or a model request begins with a fresh state, otherwise it waits.** This is
+@marvinbuss's [choice](https://github.com/PerfectThymeTech/allegro/pull/710#issuecomment-8295871524),
+because the time to the answer is a target of its own
+([#596](https://github.com/PerfectThymeTech/allegro/issues/596)). Rejected: a read before each of
+them, as first planned. It costs time in every healthy call, and recording the attempt reads the
+store again anyway. Rejected: beginning with an older state or during a repeat. They could then act
+for a call that was withdrawn.
 
 **D4: The repeat covers the identity too.** Otherwise a successful read would end the disturbance
 while the sign-in service is still away, and the 5 seconds would never be over.

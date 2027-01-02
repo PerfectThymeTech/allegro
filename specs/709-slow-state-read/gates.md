@@ -1,7 +1,7 @@
 ---
 feature: 709-slow-state-read
 issue: 709
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -63,3 +63,9 @@ as a person's answer or approval.
 - 2027-01-02 — clarify passed: a fresh scan of the changed spec left nothing to ask. Plan and tasks follow the change
 - 2027-01-02 — trial: the 42 trial tests pass with the corrected order of reads. In the longer run of existing tests a second test needs a change, because its store outage of 4 seconds no longer ends the call. Plan and T002 name it
 - 2027-01-02 — analyze round 1 published as S709B with Q11 (F3) and Q12 (F4). The decision script matched both open findings. Waiting for a person
+- 2027-01-02 — analyze round 1: 2 answered, 0 deferred. marvinbuss chose A for Q11 and Q12 in https://github.com/PerfectThymeTech/allegro/pull/710#issuecomment-8295871524
+- 2027-01-02 — design change asked for by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/710#issuecomment-8295871524 because of issue 596: the check before a tool and before a model request uses a state that is less than half a second old, if the call has no repeat. Otherwise it waits for a check that succeeds. A healthy call reads the store no more often than today
+- 2027-01-02 — design reset: the spec changed in FR-002, FR-006, one edge case and SC-005, so clarify, plan, tasks and analyze were reopened
+- 2027-01-02 — scope comparison on resume: issue 709 and the first three answers are unchanged, the new rule stays within the scope, and no code has changed. High-risk stays
+- 2027-01-02 — clarify passed: a fresh scan of the changed spec left nothing to ask. Plan, contract, data model, research and tasks follow the two answers and the rule for a fresh state
+- 2027-01-02 — an independent check of this draft found two wrong statements, corrected before the commit. By the wording, a check that took 0.6 seconds was already too old when it succeeded, and the request of marvinbuss says that a confirmed check is enough. The limit of 16 seconds for a silent store did not hold for a quiet text conversation

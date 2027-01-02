@@ -59,10 +59,26 @@ they go on with the last confirmed state and the local limits. During a repeat t
 A call that the runtime itself has stopped is refused before any read, so its end doesn't wait
 for a slow store, and the part that caused the end keeps its reason.
 
-**The work of an agent (FR-006).** Its own check joins the repeat and waits until the agent's
-time is over at the latest. The checks right before a tool and before a request to the model use
-`check_work` instead of `check_output`, because both may begin only after the store has confirmed
-it. This costs one more read there if the state is fresh.
+**The work of an agent (FR-006).** The checks right before a tool and before a request to the
+model use `check_work` instead of `check_output`. In a running call, both follow one rule:
+
+- If the newest state was confirmed by the store less than half a second ago and this call has no
+  repeat, it is enough, as today. There is no read.
+- If it is older, the check joins the shared read, or begins one, and waits for it. A read that
+  succeeds is enough, also if it took longer than half a second: the age only decides whether an
+  earlier state may be used again.
+- During a repeat, it waits for a check that succeeds, until the agent's time is over at the
+  latest.
+
+Unlike sound, these checks never go on with an older state. After them, recording the attempt
+reads and writes the store as today, before anything is sent. The other checks of an agent's work
+behave like output.
+
+**A silent model in a text conversation (FR-002, FR-003).** While a check is being repeated,
+`text_conversation.py` waits for the model and for the end of the repeat at the same time. If the
+repeat gives the call up or finds a refusal, or if the call is stopped, the open work is cancelled
+and the conversation closes with that reason. Without a repeat nothing changes, so a quiet
+conversation isn't checked more often.
 
 **The once-per-second check** keeps its rhythm. It waits for the repeat, but reacts to the end of
 the call at once.
@@ -71,7 +87,10 @@ the call at once.
 turns this into `live_unavailable` or `live_context_unavailable`. The browser then gets
 `upstream_unavailable` with the reason `authority_unavailable`. Today it gets the reason
 `model_unavailable`, or `internal_error` if the context couldn't be added. All of them exist, and
-no message changes its form.
+no message changes its form. An agent's work and its tools also turn every error into a general
+one. If the admission service has given the call up, `process_next` in `conversation.py` therefore
+raises `authority_unavailable` instead of sending `work_unavailable` (Q12). `test.slot` then says
+`state_store`. All other failures of an agent keep their message.
 
 **The log (FR-007, FR-008, FR-009).** When the repeat ends, the admission service reports it to
 the composition, which writes [`test.check`](contracts/check-event.md). The composition looks up
@@ -84,19 +103,21 @@ repeat starts in the trace of its own call.
 
 | Risk | Answer |
 | --- | --- |
-| A call goes on although its right was withdrawn elsewhere | At most about 5 seconds more, and only while the store or the sign-in service gives no answer. The next answer ends it. Tools and model requests wait for a confirmed check. |
-| Another replica takes over the slot while the call goes on | It does so 20 seconds after the last sign of life, which the runtime stores every 10 seconds. If the store stops answering, the call has ended about 16 seconds after the last one at the latest. |
+| A call goes on although its right was withdrawn elsewhere | At most about 5 seconds more, and only while the store or the sign-in service gives no answer. The next answer ends it. A tool or a model request begins with a state that is less than half a second old, as today, or after a check that has just succeeded, and it waits during a repeat. |
+| Another replica takes over the slot while the call goes on | It does so 20 seconds after the last sign of life, which the runtime stores every 10 seconds. If the store stops answering, a voice call or a simulated caller has ended about 16 seconds after the last one at the latest. A text conversation that waits for a silent model has no check in this time, so it can last longer, until the agent's time is over, as today. |
 | Someone causes disturbances to keep a call alive | The 5 seconds can't be extended without a successful check, and a stop or the time limit works without the store. |
 | The repeats add load to a slow store | One repeat for each running call, one read at a time, with a pause. That is at most about 20 reads in 5 seconds for each call. |
 | Private text gets into the log | The line has only fixed codes and a number. A test puts a private text into the store's error. |
 
-**Cost**: one more read of the store for each tool and model request, if the state is fresh.
-Otherwise extra reads only during a disturbance.
+**Cost**: a healthy call reads the store no more often than today, and a tool or a model request
+doesn't wait longer. The check once per second and every write now refresh the state that the
+other checks use, so some of their reads are no longer needed. Extra reads and extra waiting happen
+only during a disturbance.
 
 **Limits that stay**
 
-- A text conversation has no check once per second. Each message checks for itself, so a quiet
-  one notices a refusal at its next check, as today.
+- A text conversation has no check once per second. If no check is being repeated, a quiet one
+  notices a refusal or a slow store only at its next check, as today.
 - A write that fails still ends the call. Writes are out of scope.
 - A read that takes between 0.1 and 0.9 seconds is no disturbance and isn't logged.
 
@@ -118,8 +139,9 @@ The
 
 Checked before and after the design; no violations.
 
-- **II**: a confirmed refusal still ends the call at once, and nothing new begins without a
-  confirmed check. What changes is the time without any answer, from about 1 to 5 seconds.
+- **II**: a confirmed refusal still ends the call at once, and a tool or a model
+  request begins only with a state confirmed less than half a second ago, as today, or after a
+  check that has just succeeded, and never during a repeat. What changes is the time without any answer, from about 1 to 5 seconds.
 - **III**: the architecture page and the runbooks for monitoring and scaling change with the code.
   No boundary or flow between services changes, so there is no diagram.
 - **VI**: the repeat is bounded in time and number, and only reads are repeated.
@@ -141,9 +163,11 @@ code/backend/src/caller_runtime/
 ├── services/admission.py               # the repeat, the last confirmed state, the checks
 ├── adapters/admission_repository.py    # slow or refused, as the cause of a failed read
 ├── adapters/workload_identity.py       # no answer is told apart from a wrong identity
+├── services/conversation.py            # keeps the reason if the call was given up
+├── services/text_conversation.py       # a repeat also ends the waiting for a silent model
 ├── adapters/gpt_live.py                # passes authority_unavailable on
-├── adapters/capability_client.py       # confirmed check before a tool
-├── adapters/foundry_text.py            # confirmed check before a model request
+├── adapters/capability_client.py       # fresh state or confirmed check before a tool
+├── adapters/foundry_text.py            # the same before a model request
 ├── composition.py                      # writes the line with the ID of the call
 └── observability.py                    # the new log entry
 code/backend/tests/
