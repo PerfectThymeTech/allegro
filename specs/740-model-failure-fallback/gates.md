@@ -13,8 +13,8 @@ approval: approved
 approved_by: marvinbuss
 implement: done
 converge: in-progress
-converge_passes: 0
-converge_gap_passes: 0
+converge_passes: 1
+converge_gap_passes: 1
 updated: 2027-01-02
 ---
 
@@ -112,3 +112,7 @@ as a person's answer or approval.
 - 2027-01-02 — implementation complete
 - 2027-01-02 — converge pass 1 was begun and not finished, so it counts as no pass. The product diff of backend, management and infrastructure was read against the requirements without a finding so far; the comparison of every requirement with its tests is still open. 183 management tests that use the changed voice double pass. Of 522 voice endpoint tests, 223 ran and passed before my time limit stopped them; the full suite in CI covers the rest
 - 2027-01-02 — paused in converge after pass 0: session time budget
+- 2027-01-02 — resumed: converge pass 1. T006 was saved and pushed by the platform as commit d18e779, with all six tasks ticked. The maintainer raised the limit to 700 new product lines as a reserve
+- 2027-01-02 — scope on resume: unchanged. Issue 740, the newest comment, the approved documents and the full diff were compared; no work is added
+- 2027-01-02 — converge pass 1 compared d18e779a with the approved design: no fault in the behavior, 4 gaps in the tests, next repair. T003: no test has a late answer of the first model; FR-007: every test replaces the 6 seconds; FR-010: no test states the words of the fixed sentence; US3 AC1: the test of a voice that never answers skips the outer time limit. T003 and T004 are open again, scope unchanged
+- 2027-01-02 — T003 and T004 done again, tests only: a late answer with words of its own is dropped, the first words have 6 seconds, the fixed sentence is checked word by word, and a voice that never answers runs into the real time limit. Each new check failed when the behavior was broken on purpose and passed after the code was restored. The fixture now allows 1 second instead of 0.2, because the first request of a new process could take longer. 358 tests of the named files, 522 of the voice endpoint, 64 contract tests and the quick check pass

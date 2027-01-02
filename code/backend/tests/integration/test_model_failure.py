@@ -244,10 +244,14 @@ def anyio_backend():
     return "asyncio"
 
 
+LATE = "Synthetic late words"
+
+
 @pytest.fixture
 def faults(talk, monkeypatch):
     """What each text model does wrong, and which models were asked, in order."""
-    monkeypatch.setattr(foundry_text, "FIRST_WORDS_SECONDS", 0.2)
+    # Long enough for the first request of a new process, which also loads the client library.
+    monkeypatch.setattr(foundry_text, "FIRST_WORDS_SECONDS", 1.0)
     talk.adapter._health = ModelHealth(talk.controls["telemetry"])
     healthy, wrong, asked = talk.adapter._transport, {}, []
 
@@ -257,6 +261,14 @@ def faults(talk, monkeypatch):
         fault = wrong.get(model)
         if fault == "slow":
             await asyncio.Event().wait()
+        if fault == "late":
+            # Its answer arrives although the runtime has given up on it.
+            with contextlib.suppress(asyncio.CancelledError):
+                await asyncio.Event().wait()
+            monkeypatch.setitem(talk.controls, "reply", LATE)
+            late = await healthy.handle_async_request(request)
+            monkeypatch.setitem(talk.controls, "reply", "Synthetic answer")
+            return late
         if fault is not None:
             return httpx2.Response(fault, json={"error": {"message": PRIVATE}})
         return await healthy.handle_async_request(request)
@@ -285,7 +297,7 @@ def answers(talk):
 @pytest.mark.usefixtures("answers_are_spoken")
 @MODES
 @pytest.mark.parametrize("first, second", [(STRONG, FAST), (FAST, STRONG)])
-@pytest.mark.parametrize("fault", [503, 429, "slow"])
+@pytest.mark.parametrize("fault", [503, 429, "slow", "late"])
 async def test_the_other_text_model_answers_the_same_request_once(
     talk, faults, mode, first, second, fault
 ):
@@ -295,6 +307,10 @@ async def test_the_other_text_model_answers_the_same_request_once(
     assert faults["asked"][:2] == [first, second]
     assert answers(talk) == 1 and "error" not in [message["type"] for message in talk.messages]
     code = "strong_failed" if first == STRONG else "fast_failed"
+    # Only a late answer comes from the first model after all, and nobody gets it.
+    assert talk.requests[0]["model"] == (first if fault == "late" else second)
+    sent = talk.socket.sent if mode == "speech" else []
+    assert LATE not in json.dumps([talk.messages, sent])
     assert set(replaced(talk)) == {code}
     entries = [(entry["model"], entry["outcome"]) for entry in talk.entries()[:2]]
     names = {STRONG: "strong", FAST: "fast"}
@@ -378,6 +394,15 @@ async def test_the_whole_time_counts_if_less_is_left_than_for_the_first_words(
     # There was no answer, so it counts as a failure of the model.
     assert health.avoided("strong", "fast") == "strong"
     await talk.end()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("left, limited, wait", [(10, True, 6), (5, False, 5)])
+async def test_a_model_has_six_seconds_for_its_first_words(left, limited, wait):
+    async with asyncio.timeout(left) as limit:
+        await asyncio.sleep(0)
+        assert foundry_text.FoundryTextAdapter._limit_first_words(limit) is limited
+        assert limit.when() - asyncio.get_running_loop().time() == pytest.approx(wait, abs=0.5)
 
 
 @pytest.mark.anyio
@@ -476,18 +501,19 @@ def test_a_start_without_a_working_text_model_ends_with_service_unavailable(
     wait_for(lambda: not authority_slots(endpoint), timeout=10)
 
 
-def test_a_voice_that_never_answers_ends_with_service_unavailable(endpoint, monkeypatch):
-    from caller_runtime.adapters.gpt_live import GptLiveAdapter
+def test_a_voice_that_never_answers_ends_with_service_unavailable(endpoint, live_case, monkeypatch):
+    async def silent(self, raw):
+        self.sent.append(json.loads(raw))
 
-    async def silent(self, slot, attempt, intent, **options):
-        # What a connection that never answers leaves behind when the time of the start is over.
-        attempt.dispatched = self.no_answer = True
-        raise TimeoutError
-
-    monkeypatch.setattr(GptLiveAdapter, "_send", silent)
+    monkeypatch.setattr(type(live_case[3]), "send", silent)
+    message = endpoint.message(1)
+    # About a second is left of the ten that a start has.
+    endpoint.clock.advance(8)
     with endpoint.connect() as socket:
-        socket.send_json(endpoint.message(1))
+        socket.send_json(message)
         assert ended_at_the_start(socket) == NO_MODEL_AT_THE_START
+    assert len(endpoint.provider_sockets) == 1
+    assert alerts(endpoint) == ["service_unavailable"]
 
 
 @pytest.mark.parametrize("fault", ["sign_in", "configuration"])
@@ -525,12 +551,16 @@ def delegate_words(endpoint, browser, number, text):
     )
 
 
+LAST_WORDS = "I'm sorry, I can't help right now. Please try again later."
+
+
 @pytest.mark.parametrize("spoken", [True, False])
 def test_two_requests_without_an_answer_end_the_call_with_the_fixed_sentence(
     endpoint, no_text_model, monkeypatch, spoken
 ):
     from caller_runtime.services import conversation, session_end
 
+    asked = "End the call now. Say only this, in the language of the conversation: " + LAST_WORDS
     if not spoken:
         # The slot allows 15 s for the goodbye; the voice stays silent for all of it.
         monkeypatch.setattr(session_end, "CLOSE_BY_MARGIN_SECONDS", 14.0)
@@ -543,12 +573,12 @@ def test_two_requests_without_an_answer_end_the_call_with_the_fixed_sentence(
         wait_for(lambda: line in str(provider.sent), timeout=10)
         # One failed request doesn't end the call.
         assert browser.until_ended()[-1]["cleanupStatus"] == "active"
-        assert not said(provider, session_end.NO_MODEL_GOODBYE)
+        assert not said(provider, asked)
         assert authority_slots(endpoint)[0].closing is None
         delegate_words(endpoint, browser, 2, "Synthetic second request")
-        wait_for(lambda: said(provider, session_end.NO_MODEL_GOODBYE), timeout=10)
+        wait_for(lambda: said(provider, asked), timeout=10)
         if spoken:
-            speak(endpoint, "I'm sorry, I can't help right now. Please try again later.")
+            speak(endpoint, LAST_WORDS)
         events = browser.until_ended()
     assert (events[-1]["type"], events[-1]["code"]) == ("ended", "service_unavailable")
     assert "goodbye_requests" not in endpoint.controls
