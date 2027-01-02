@@ -15,7 +15,7 @@ to 3 as additions. It becomes final with the answer.
 
 Rationale: The stored text history, its owner check, its time limit, the start of a text test and the end of a call exist and are reused. The copy is made in the runtime, because only it has the whole history and the browser must not be able to change it. There is no new store, setting, dependency, model call or background job.
 
-Checks: Failing tests come first in each task: pytest for the runtime and the console, Playwright for the page. Ruff, mypy and the repository checks run with `ci.py check`, and the check `Project checks` runs the complete suite. Existing voice and text tests stay unchanged and prove that nothing changes without a switch.
+Checks: Failing tests come first in each task: pytest for the runtime and the console, Playwright for the page. Ruff, mypy and the repository checks run with `ci.py check`, and the check `Project checks` runs the complete suite. Existing voice and text tests stay unchanged and prove that nothing changes without a switch. Two existing console tests of *Conversations* need the new field in their expected values, because of the link between the two entries (shown by the trial).
 
 Evidence: {"track":"high-risk","reason":"intentChanged, interaction, interface, data, security, privacy","required":["spec","ledger","scope","expected outcome","visual decision","acceptance scenarios","plan","rationale","checks","research","data model","quickstart","flow","layout","reading order","accessible use","contract","compatibility","integrity","transition","impact","rollout","success and failure checks","recovery","diagram","diagram index","tasks","current scope"]}
 
@@ -94,6 +94,9 @@ refusal in the console (5).
 | Start and slot, only with part 3 | The start of a call can take a history and skip the greeting. The place is reserved as today, before the history is read | The issue asks for both |
 
 Without `conversationId` and `switch`, each of these places runs the code of today.
+
+Outside these places, the link between the two entries changes one thing for every conversation: the
+console asks for the new field on each read of an entry, and the panel gets it empty.
 
 ## Parts 1 to 3
 

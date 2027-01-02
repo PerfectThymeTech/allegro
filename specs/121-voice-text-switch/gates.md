@@ -51,3 +51,4 @@ as a person's answer or approval.
 - 2027-01-02 — plan drafted in full; a trial copy of the smallest version has 410 new lines of product code, the whole feature needs about 885
 - 2027-01-02 — clarify reopened: the whole feature does not fit into 400 lines, so a person decides the scope before the plan is final
 - 2027-01-02 — clarify round 2: 1 question(s) posted
+- 2027-01-02 — existing tests on the trial copy: 771 of 774 console tests pass and the other 3 need the new link field; the runtime tests were cut off without a failure, so that part is not proven

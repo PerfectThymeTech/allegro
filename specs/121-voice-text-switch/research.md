@@ -41,6 +41,12 @@ code in a throwaway copy, formatted, linted and type-checked. It isn't part of t
 store, a switch gave the right result when the store confirmed, lost its answer, refused and gave no
 clear answer. The page code was only checked for its form, never run in a browser.
 
+Existing tests on the trial copy: of 774 console tests, 771 passed. The 3 failures come from two
+tests of *Conversations* that compare complete values and don't know the field for the link yet. The
+runtime tests for voice, text and records showed no failure, but every run was cut off by its time
+limit, the longest after about two thirds. So the runtime part isn't proven; the complete suite runs
+when the feature is built.
+
 The other parts were only read, not written. Their first estimate came from the same reading that
 gave 360 for the smallest version, which then needed 410. So they are raised by the same ratio.
 
