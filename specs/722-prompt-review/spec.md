@@ -38,7 +38,7 @@ facts that the agent will make up.
 
 Acceptance scenarios: US1 1-10, US2 1-9 and US3 1-3 below are new cases.
 
-Visual decision: cards in the inspector, as the issue describes. **Review prompt** is directly below the prompt field. Below it, in reading order: the summary with **Apply all**, then one card per suggestion with title, reason, old text, new text, **Apply** and **Dismiss**. An applied text is marked in the prompt field and its card says **Applied**, so the change never shows by colour alone. Everything reuses the components and colours of the console and wraps on a narrow screen.
+Visual decision: cards in the inspector, as the issue describes. **Review prompt** is directly below the prompt field. Below it, in reading order: the summary with **Apply all**, then one card per suggestion with **Important** or **Optional**, title, reason, old text, new text that can be changed, **Apply** and **Dismiss**. An applied text is marked in the prompt field and its card says **Applied** and offers **Undo**, so the change never shows by colour alone. Everything reuses the components and colours of the console and wraps on a narrow screen.
 
 Diagram decision: required
 
@@ -252,8 +252,8 @@ An editor checks a prompt that already works well and doesn't want to read inven
 ### Key Entities
 
 - **Review**: one sentence and the suggestions for one agent's draft at one moment. Only on the open page.
-- **Suggestion**: important or optional, title, reason, field, passage, new text, and whether it is open, applied or no longer
-  fits.
+- **Suggestion**: important or optional, title, reason, field, passage, new text with the editor's
+  changes, and whether it is open, applied or no longer fits.
 - **Example prompt**: an agent's texts with the one planted fault, or marked as good.
 
 ## Success Criteria *(mandatory)*

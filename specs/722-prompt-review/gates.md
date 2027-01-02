@@ -2,7 +2,7 @@
 feature: 722-prompt-review
 issue: 722
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
 plan: pending
 tasks: pending
@@ -46,3 +46,4 @@ as a person's answer or approval.
 - 2027-01-02 — clarify round 1: asked Q1 to Q3 as list P722A about a secret in the prompt, changing and undoing a suggestion, and what counts as important
 - 2027-01-02 — clarify round 1: 3 answered, 0 deferred, by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/724#issuecomment-8302775144
 - 2027-01-02 — scope compared on resume: issue, spec and full diff agree, no further impact
+- 2027-01-02 — clarify passed after 1 round; fresh scan found no remaining questions, and the visual decision now names the label, the editable text and Undo
