@@ -2,7 +2,7 @@
 feature: 717-caller-start-again
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P718C1
 ---
 
@@ -68,3 +68,10 @@ without a new control, and the documented diagram of a run gets one more branch.
 - Presentation ID: P718C1
 - Ready: Q1, Q2
 - Prior presentations: none
+
+## Answers
+
+- **Q1**: A, with the line alone: the dialog of the call stays as it is, and the documented diagram
+  gets no new branch. That replaces my own choice of a branch above. Decided by @marvinbuss in
+  [his comment](https://github.com/PerfectThymeTech/allegro/pull/718#issuecomment-8298233635).
+- **Q2**: A, only calls of a run. Decided by @marvinbuss in [the same comment](https://github.com/PerfectThymeTech/allegro/pull/718#issuecomment-8298233635).

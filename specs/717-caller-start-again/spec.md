@@ -12,12 +12,12 @@ of 300 calls ended with `failed`, for different reasons.
 **Expected behavior**: If the simulated caller's side fails before the first word of the
 conversation, the run starts this call once more and judges it normally. A second failure, a
 failure after the first word and a failure of Allegro's side count as an error, as today. The
-result says that the call was started twice, and the log names the cause on the caller's side.
+result of the run names the call as started twice, and the log names the cause on the caller's side.
 
 ```sdd-scope
 {
   "repair": true,
-  "expected": "A call of a run whose simulated caller's side fails before the first word is started once more and judged normally, its result says that it was started twice, and the log names the fixed cause of the failure on the caller's side.",
+  "expected": "A call of a run whose simulated caller's side fails before the first word is started once more and judged normally, the result of the run names it as started twice, and the log names the fixed cause of the failure on the caller's side.",
   "source": {
     "kind": "spec",
     "revision": "commit:33505b27f9cbfc9d961eb845b408fa767e3eb388",
@@ -44,7 +44,7 @@ result says that the call was started twice, and the log names the cause on the 
 
 **Created**: 2027-01-02
 
-**Status**: Draft
+**Status**: Clarified
 
 **Input**: "[Bug]: A test run loses a call when the simulated caller's own connection breaks at the start"
 
@@ -57,9 +57,22 @@ started again.
 
 Acceptance scenarios: a second start before the first word (User Story 1), no second start in any other case (User Story 2), a result that names the second start (User Story 3), and the cause in the log (User Story 4).
 
-Visual decision: no new page, dialog or control. The result of a run keeps its reading order: the verdict and the numbers, then the additional statement as plain text, then the judges and the failures. Where the statement appears is an open question (FR-007).
+Visual decision: one plain line of text in the result of a run, no new page, dialog or control. The reading order stays: the verdict, the numbers with the additional statement, then the judges and the failures. The dialog of a call stays as it is.
 
-Diagram decision: required. The maintained diagram of a run gets the second start.
+Diagram decision: not required
+
+## Clarifications
+
+### Session 2027-01-02
+
+- Q1: Where does the result of a run say that a call was started twice? → A: one line in the result
+  names these calls, for example "Started twice: E2E 01 Quick order question". This line is enough:
+  the dialog of the call stays as it is. ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/718#issuecomment-8298233635); covers FR-007 and SC-003)
+- Q2: Does a single try of a simulated caller get the second start too? → A: no, only calls of a run.
+  The log names the cause for a single try too. ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/718#issuecomment-8298233635); covers FR-011)
+- Limits from the same comment: the change stays small, the documented diagram gets no new branch,
+  and the first start leaves nothing behind that needs a rule of its own. If the plan needs more than
+  about 80 new lines of production code, the agent stops and says why before it asks for approval.
 
 ## User Scenarios & Testing
 
@@ -116,14 +129,14 @@ tell a smooth run from one that needed help.
 
 **Why this priority**: The repair would otherwise hide how often the test itself fails.
 
-**Independent Test**: Read the results of a call that was started twice and of one that wasn't.
+**Independent Test**: Read the result of a run with a call that was started twice, and of one without.
 
 **Acceptance Scenarios**:
 
 1. **Given** a call that was started twice and passed, **When** someone reads the result of the
    run, **Then** it says so, although a passed call isn't in the list of failures.
-2. **Given** a call that was started twice and is an error, **When** someone reads its result,
-   **Then** it says so too.
+2. **Given** a call that was started twice and is an error, **When** someone reads the result of the
+   run, **Then** the same line names it.
 3. **Given** a run without a second start, or one stored before this feature, **When** someone
    reads its result, **Then** it looks as it does today.
 
@@ -152,9 +165,13 @@ reason without guessing.
 - The app restarts after the first start failed: the call never gets more than two starts.
 - Nobody speaks within the time for a start, but no connection breaks: this is no failure of the
   caller's side, and the call is an error as today.
+- The empty conversation of the first start and its recording without words need no rule of their own:
+  they are treated like those of a start that the runtime refused.
 - A call is recorded: the result belongs to the second call and offers only its recording.
-- The caller's side can't even begin because the runtime is full or away: the call waits as
-  today. This isn't a start and isn't counted.
+- The result of a stopped run shows no numbers today. It then shows no line about the second start
+  either.
+- The caller's side can't even begin: if the runtime is full or away, the call waits, and if it
+  refuses the caller, the call is an error. Both are as today, and neither leads to a second start.
 
 ## Requirements
 
@@ -178,8 +195,9 @@ reason without guessing.
 
 **The result**
 
-- **FR-007**: The result MUST say that a call was started twice, whether the call passed, failed
-  or ended as an error. [NEEDS CLARIFICATION: where the result says it]
+- **FR-007**: One line in the result of the run MUST name every call that was started twice, for
+  example "Started twice: E2E 01 Quick order question", whether the call passed, failed or ended as
+  an error. The dialog of a call MUST stay as it is.
 - **FR-008**: The second start MUST NOT change the verdict rules, the thresholds or the numbers
   of the run. Stored runs MUST stay readable and keep their verdict.
 
@@ -192,10 +210,11 @@ reason without guessing.
 
 **Scope**
 
-- **FR-011**: The rule applies to calls of a run. Written conversations and real callers MUST
-  stay as they are. [NEEDS CLARIFICATION: whether a single try of a caller gets a second start too]
-- **FR-012**: The maintained documentation, with its diagram of a run, MUST describe the second
-  start, what the result says and the cause in the log.
+- **FR-011**: The second start applies only to calls of a run. Single tries of a caller, written
+  conversations and the calls of real callers MUST run as they do today. The log names the cause
+  (FR-009) for a single try too.
+- **FR-012**: The maintained documentation MUST describe the second start, the line in the result
+  and the cause in the log. Its diagrams stay as they are.
 
 ### Key Entities
 
@@ -223,8 +242,8 @@ reason without guessing.
   and FR-007 of `specs/513-voice-caller-runs` already forbids a new start once a side has spoken.
 - The second start begins as soon as the first one has ended, without a setting for the number
   of starts.
-- A recording of the first start has no words. It expires with the others and is deleted with
-  the recordings of the run.
+- All calls use the same kind of voice connection. If the log names one more way in which it breaks,
+  the entry can therefore appear for other calls too. Nothing else changes for them.
 - The cause is in the log and not on the page: the page already shows an error without its cause.
 - Out of scope: why the voice connection breaks, the other failures since 30 December, and the
   second attempt at starting a voice ([`specs/696`](../696-voice-start-second-attempt/spec.md)), which stays.
