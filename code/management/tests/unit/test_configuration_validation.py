@@ -492,6 +492,16 @@ def test_recognized_literals_are_rejected_everywhere_without_reflection(
     )
 
 
+@pytest.mark.parametrize("before", ["a" * 60, ".https", "x.-https", "(see https"])
+def test_a_credential_is_found_after_any_scheme(validator, configuration_graph, before) -> None:
+    candidate = str(uuid4())
+    text = before + "://fixture-user:" + candidate + "@example.invalid"
+    configuration_graph["agents"][3]["prompt"] = text
+    errors = validator.validate(configuration_graph)
+    assert_safe(errors, candidate)
+    assert [error["rule_id"] for error in errors] == ["uri_userinfo"]
+
+
 @pytest.mark.parametrize(
     "text",
     [
