@@ -32,7 +32,8 @@ dependency, setting, stored field or message. All product code is in
 
 1. **The newest state wins (FR-002, FR-003).** Every read and every confirmed write offers its state. It
    replaces the known one if its `utcHighWater` is later. If both are equal, a write counts from its end
-   and a read from its start, and the later one wins. The age of a state counts from when the store was
+   and a read from its start, and the later one wins. With an equal time, a written state also only
+   replaces the state that it started from (same ETag); any other one is a later state of another copy (Q4). The age of a state counts from when the store was
    asked. The counter `_writes` is dropped, so a write that is going on no longer makes the state unusable.
 2. **Sound doesn't wait (FR-001, FR-008).** `check_media` and `check_output` use the known state at once
    while it is younger than 5 seconds. If it is older than 0.5 seconds, one read with a limit of 1 second
@@ -42,6 +43,8 @@ dependency, setting, stored field or message. All product code is in
    counts toward the time limit of the change. The first attempt starts from the known state. After a
    confirmed write, the written state counts and isn't read again. After a conflict, the next attempt
    reads the store, as today. If the answer of a write is missing, the store is still asked what happened.
+   The sweep keeps its turn for 10 seconds at most, with one limit for all its steps (Q5). What is left
+   over is released by the next sweep.
 4. **The silence clock (FR-004 to FR-006).** `user_activity` and `renew_idle` check the call with the
    known state, remember the time of the activity and return. Next to them, one write with a limit of
    1 second stores it, at most every 2 seconds for each call. After a failed write, the next activity
@@ -55,7 +58,7 @@ first. A known state can be 5 seconds old and still show calls that another copy
 call would then be refused although there is room.
 
 **Size**: the trial adds 120 lines and removes 121, with the corrections of Q4 and Q5. Comments and blank lines
-count too, by `git diff --numstat`. The limit is 120, so nothing is left for additions.
+count too, by `git diff --numstat`. The limit is 140, which leaves room for findings of the reviews.
 
 ## Risks
 
@@ -63,7 +66,7 @@ count too, by `git diff --numstat`. The limit is 120, so nothing is left for add
 | --- | --- |
 | A call goes on although its right was withdrawn elsewhere | The check once per second of voice calls and simulated callers stays and reads the store. Without an answer it ends the call after 5 seconds, as since feature 709. |
 | A quiet text conversation notices a withdrawal later | Its first check after a pause may use a state of up to 5 seconds (Q1). The read next to it brings the refusal to the next check. Before a model or tool request, the attempt is still stored, and a write fails if the record has changed. |
-| One hanging write holds up the other calls of its copy | It gives the turn back at its own limit, 10 seconds at most. A change that can't wait that long fails as `authority_unavailable`; the start of the closing has only 2 seconds. Today such writes run side by side and collide. |
+| One hanging write holds up the other calls of its copy | It gives the turn back at its own limit, 10 seconds at most, and so does the whole sweep (Q5). A change that can't wait that long fails as `authority_unavailable`; the start of the closing has only 2 seconds. Today such writes run side by side and collide. |
 | The remembered activity is lost when a copy stops | The call ends with its copy anyway. No other copy ends a running call because of its silence clock. |
 | An older answer hides a refusal | Point 1, with a test. |
 

@@ -19,7 +19,7 @@ ledger, not here. "Quick check" means
   Follow *Design* in the plan, points 1 to 3. In `code/backend/tests/unit/test_admission.py` and `code/backend/tests/integration/test_slot_release_failures.py`, change the setup of the existing tests that the plan names, and only that or the waiting it names.
   Check: these three test files, `code/backend/tests/integration/test_slow_state_read.py` and `code/backend/tests/integration/test_slow_state_read_limits.py` (unchanged) and the quick check pass.
 - [ ] T003 [US3] Prove the limits (FR-001 to FR-003, FR-007, FR-009) in `code/backend/tests/unit/test_admission.py`
-  State: an older read that answers after a newer write, and an older write that answers after a newer read, never replace the newer state, also with equal times and with a refusal in the newer one. Sound: only one read runs at a time, a failed one is tried again after half a second, and the known state counts just under 5 seconds and no longer at 5 seconds. Refusal: a slot that is released, fenced, owned elsewhere or stopped ends the call with the check after the read that shows it. Changes: three at once start one after the other and read the store at most once; a conflict with another copy is repeated from a fresh read; waiting for the turn counts toward the limit and ends as `authority_unavailable`; a start that reads first takes a place that another copy has just freed. Correct T002's code if a test finds a fault.
+  State: an older read that answers after a newer write, and an older write that answers after a newer read, never replace the newer state, also with equal times and with a refusal in the newer one; a refusal that another copy has stored with an equal time stays known when an own write answers late. Sound: only one read runs at a time, a failed one is tried again after half a second, and the known state counts just under 5 seconds and no longer at 5 seconds. Refusal: a slot that is released, fenced, owned elsewhere or stopped ends the call with the check after the read that shows it. Changes: three at once start one after the other and read the store at most once; a conflict with another copy is repeated from a fresh read; waiting for the turn counts toward the limit and ends as `authority_unavailable`; a start that reads first takes a place that another copy has just freed; a sweep whose store hangs gives its turn back after its one limit. Correct T002's code if a test finds a fault.
   Check: the test file and the quick check pass.
 
 ## Phase 2: User Story 2 - Not taken for silent (P1)
@@ -36,7 +36,7 @@ ledger, not here. "Quick check" means
 
 - [ ] T005 [US1] Show that five calls hold (FR-001, FR-008, SC-001, SC-006) in `code/backend/tests/integration/test_slower_database.py`
   Hold five calls for 30 seconds with a store that is 0.1 seconds slower. Expect all five to hold, and 99 % of the sound in each direction to be at most 1 second late. If #753 is merged, start its capacity test for this instead of a second one. Then run it once by hand with the command of the quickstart, or the smaller test if #753 isn't merged, and expect at most 200 ms. Record the numbers, the computer and the added lines of product code in the ledger.
-  Check: the test passes, `git diff --numstat origin/main...HEAD -- code/backend/src` shows at most 120 added lines, and the quick check passes.
+  Check: the test passes, `git diff --numstat origin/main...HEAD -- code/backend/src` shows at most 140 added lines, and the quick check passes.
 
 ## Phase 4: The maintained documents
 

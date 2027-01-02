@@ -61,6 +61,9 @@ Diagram decision: not required in this spec. The plan decides about the maintain
 - Q1: May checks for text and around an agent's tool call also use a known state of up to 5 seconds? → A: yes, the same rule everywhere (FR-001, FR-008). Answered by @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/768#issuecomment-8308307179).
 - Q2: Should the call go on if the caller speaks but the silence clock can't be stored until its stored limit has passed? → A: yes, as long as the store still confirms the call. All other limits stay (FR-005). Answered by @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/768#issuecomment-8308307179).
 - Q3: How is the limit of 200 ms checked? → A: CI checks that all five calls hold and 99 % of the sound is at most 1 second late. A recorded run on a named computer shows the 200 ms (SC-001). Answered by @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/768#issuecomment-8308307179).
+- Q4: Should a late answer of this copy's own write count only if nothing else has changed the record since? → A: yes. With an equal time, a written state only replaces the state that it started from (FR-002). Answered by @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/768#issuecomment-8309220651).
+- Q5: Should one limit of 10 seconds count for the whole sweep that releases old slots? → A: yes, for all its steps. What is left over is released by the next sweep (FR-009). Answered by @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/768#issuecomment-8309220651).
+- The limit in SC-006 is 140 lines instead of the 120 of the issue, so that there is room for findings of the reviews. Set by @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/768#issuecomment-8309220651).
 - Both assumptions shown with these questions were confirmed in the same comment: a failed write of the silence clock never ends a call, whatever caused it (FR-006), and the 200 ms count in both directions (SC-001).
 
 ## Words used here
@@ -149,7 +152,8 @@ weaken this protection.
   with at most one such read at a time in a copy. The same MUST hold for the checks of text and the
   checks around an agent's tool call (Q1).
 - **FR-002**: Of two confirmed states, the one with the later stored time MUST count, whether it came
-  from a read or from a write of this copy. An older state MUST NOT replace a newer one.
+  from a read or from a write of this copy. An older state MUST NOT replace a newer one. With equal times, a
+  written state MUST only replace the state that it started from (Q4).
 - **FR-003**: A confirmed refusal MUST end the call as soon as this copy knows it, as in feature 709.
 - **FR-004**: While the caller speaks, the silence clock MUST be written at most every 2 seconds and next
   to the conversation. A failed write MUST NOT end the call, and the next words MUST try again.
@@ -164,7 +168,8 @@ weaken this protection.
   with another copy MUST be repeated as today.
 - **FR-008**: The rules MUST hold for voice calls, simulated callers and text conversations.
 - **FR-009**: The start of a call, a handover, the work of an agent and the end MUST keep their time
-  limits. There MUST be no new setting and no change in the form of the stored record.
+  limits. The sweep that releases old slots MUST have one limit of 10 seconds for all its steps (Q5).
+  There MUST be no new setting and no change in the form of the stored record.
 - **FR-010**: Maintained documents that describe the check, the silence clock or the writes MUST
   describe the new rules. Documents of other features stay as they are.
 
@@ -182,7 +187,7 @@ weaken this protection.
 - **SC-004**: In an automated test, the silence clock fails three times in a row while the caller speaks.
   The call goes on, and it ends as silent only after the usual time from the last words.
 - **SC-005**: The tests of feature 709 stay and pass.
-- **SC-006**: The change adds at most 120 lines of product code.
+- **SC-006**: The change adds at most 140 lines of product code.
 
 ## Assumptions
 

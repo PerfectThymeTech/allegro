@@ -24,8 +24,8 @@ call starts weren't stored. `test_user_speech_renews_idle_although_capture_forwa
 in `tests/contract/test_voice_endpoint.py` found it, and passes unchanged since.
 
 **Independent check**: a separate agent read the design and the trial, without running tests. It found two
-faults. Both are corrected in the trial only, and a test for each fails without its correction. Whether the
-design takes the corrections is asked as Q4 and Q5:
+faults. Both were corrected in the trial, and a test for each failed without its correction. @marvinbuss
+took both corrections into the design (Q4 and Q5):
 
 - A late answer of a write could hide a refusal that another copy stored with the same time. In the trial, a write with an equal time
   only replaces the state that it started from.
@@ -49,6 +49,8 @@ design takes the corrections is asked as Q4 and Q5:
 
 **D1: Equal times.** Two states can carry the same `utcHighWater`. Then the state of a write counts from
 its end and that of a read from its start, so a read that began before the write ended can't undo it.
+A written state only replaces the state that it started from, because another copy can have stored a later
+one with the same time (Q4).
 Raising the stored time by a microsecond was tried and dropped: with a clock that stands still, the next
 check failed as `clock_unavailable`.
 

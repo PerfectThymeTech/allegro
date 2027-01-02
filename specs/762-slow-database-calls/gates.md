@@ -1,7 +1,7 @@
 ---
 feature: 762-slow-database-calls
 issue: 762
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -55,3 +55,6 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q6 (F3 and F4, LOW): name the user story in the heading of phase 3 and the two missing test files in the quickstart — the size check and the plan need them
 - 2027-01-02 — the trial with the corrections for F1 and F2 adds 120 lines; a test for each fails without its correction and passes with it
 - 2027-01-02 — analyze pass 2: 2 finding(s) posted as questions Q4 and Q5; both are HIGH, so a person decides
+- 2027-01-02 — analyze round 2: marvinbuss answered A to Q4 and Q5 in pull request comment 8309220651, raised the limit to 140 added lines and approved spec, plan and tasks with both corrections, if nothing else above MEDIUM comes up
+- 2027-01-02 — resumed; the issue, feature 709 and the facts of the scope are unchanged, the branch holds documents only; gates reopened because the answers change spec, plan and tasks
+- 2027-01-02 — clarify rescan of the changed spec found no open question; the three changes are the words of the person
