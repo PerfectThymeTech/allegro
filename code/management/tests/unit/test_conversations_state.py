@@ -1158,6 +1158,23 @@ def test_the_other_part_opens_without_a_row_in_the_list(tab):
     assert shown(tab) == ("shown", call, f"{2:032x}")
 
 
+def test_the_other_part_stays_open_while_its_row_comes_and_goes(tab):
+    call = record(900, minutes=1, linkedId=f"{901:032x}")
+    text = record(901, minutes=90, channels=["text"], linkedId=f"{900:032x}")
+    first, *_ = listed(tab, call, *(record(n) for n in range(1, 61)), text)
+    assert tab.state.more
+    tab.go((SELECT, first), OTHER)
+    assert shown(tab) == ("shown", "", f"{901:032x}")
+    # A list that was still loading doesn't close what the link opened.
+    tab.go(LOAD)
+    assert shown(tab) == ("shown", "", f"{901:032x}")
+    tab.go(MORE)
+    assert shown(tab) == ("shown", tab.state.rows[-1].key, f"{901:032x}")
+    # A row that the person chose is cleared with its list, as before.
+    tab.go((SELECT, tab.state.rows[-1].key), LOAD)
+    assert shown(tab) == ("none", "", "")
+
+
 def test_a_link_to_a_part_that_is_gone_says_so(tab):
     (call,) = listed(tab, record(2, linkedId=f"{1:032x}"))
     tab.go((SELECT, call), OTHER)

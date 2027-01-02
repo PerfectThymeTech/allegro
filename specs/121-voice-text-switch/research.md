@@ -108,3 +108,36 @@ a switch; logs have no words.
 
 Not checked by the review: how a closed tab ends the connection, crash dumps, and the code itself,
 which doesn't exist yet. Before the merge, the same two questions are reviewed again on the real code.
+
+## Independent review of the real code
+
+The same two questions, how long spoken words are kept and who may go on, were reviewed on the built
+code on 2027-01-02. The agent had no part in the work, read every changed file with the points of the
+first review, changed nothing and ran no tests.
+
+**Result**: No finding is CRITICAL, HIGH or MEDIUM. Nobody can read or go on with the conversation of
+another person. Every point of the first review that applies to this feature is done in the code. Four
+points are LOW. All four are repaired, each with a test first:
+
+| Finding | Level | What changed |
+| --- | --- | --- |
+| A switch that was interrupted because the call ended left no log line (FR-014) | LOW | It is logged as a failure, without words or ids |
+| With a request made by hand, testers could go on with their own **typed** conversation under another published version, because typed conversations store no fingerprint (FR-010) | LOW | The console only accepts the id of a call that it has just switched |
+| The opened other entry could close when a list that was still loading arrived (FR-013) | LOW | It stays open |
+| **Show more** didn't mark the row of the opened entry | LOW | The row is marked |
+
+The same agent then read the four repairs and found no new problem.
+
+The second repair works because the console runs as exactly one replica. If the console restarts between
+the end of the call and the start of the text, going on is refused.
+
+Known and left as it is:
+
+- For a tool that is still running, the text agent is told that it may have finished. Nothing technically
+  stops it from calling the tool again, and the spec asks for no more.
+- If the person switches before the first greeting is understood, text may say a second time that the
+  agent is an AI.
+
+No test covers: a role that is lost while going on, two text turns at the same time in a switched
+conversation, an application that sends an id to go on with, and the time limit of a copy that a failed
+try left.

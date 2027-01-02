@@ -61,7 +61,7 @@ only spoken.
 
 ## Phase 3: Review of the finished code
 
-- [ ] T008 Let an independent review agent check `code/backend/src/caller_runtime/services/channel_switch.py` and every other changed file for two questions: how long spoken words are kept, and who may go on with a conversation (FR-010, FR-011, FR-012, FR-014)
+- [X] T008 Let an independent review agent check `code/backend/src/caller_runtime/services/channel_switch.py` and every other changed file for two questions: how long spoken words are kept, and who may go on with a conversation (FR-010, FR-011, FR-012, FR-014)
   The agent had no part in the work. It gets the points of the first review in `research.md` and checks each one in the code. Repair what is CRITICAL or HIGH, and every point that weakens one of the four requirements, each with a test first. Put the result into `research.md` and the pull request.
   Check: the review names no open CRITICAL or HIGH point, and the tests of T001 to T007 pass.
 

@@ -1370,7 +1370,7 @@ def create_router(
                     return bool(closing or end_requested or session.context_limit or session.ended)
 
                 clock = asyncio.get_running_loop().time
-                began, identifier, kept = clock(), None, False
+                began, identifier, kept, done = clock(), None, False, False
                 try:
                     # Only a person in Test Lab can go on by text, and never while the call ends.
                     if channel_switch is not None and permit.origin is None and not ends():
@@ -1383,6 +1383,7 @@ def create_router(
                     if identifier:
                         await end_call()
                         switched.set_result(identifier)
+                        done = True
                     else:
                         await wire.emit(
                             {
@@ -1391,17 +1392,19 @@ def create_router(
                                 "generation": wire.audio.generation,
                             }
                         )
+                except Exception as error:
+                    if not switched.done():
+                        switched.set_exception(error)
+                finally:
+                    # Also if the call ended during the save: the words may be stored by then.
                     activity.event(
                         "test.switch",
-                        "success" if identifier else "failure",
-                        reason="ready" if identifier else "unavailable",
+                        "success" if done else "failure",
+                        reason="ready" if done else "unavailable",
                         mode="text",
                         measurement="switch_seconds",
                         value=clock() - began,
                     )
-                except Exception as error:
-                    if not switched.done():
-                        switched.set_exception(error)
 
             async def read() -> None:
                 nonlocal switching

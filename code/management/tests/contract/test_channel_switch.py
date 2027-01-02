@@ -3,6 +3,7 @@
 import asyncio
 import json
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from starlette.datastructures import Headers
@@ -21,9 +22,11 @@ __all__ = ["browser_identity", "earlier", "security", "signing_key", "ticket_api
 STORED = "conversation-from-the-call"
 
 
-def call(answers, *, authorization=None, then=()):
+def call(answers, *, authorization=None, then=(), case=None):
     """Run one call in which the page sends `switch` and the runtime gives these answers."""
-    client, browser, runtime, permit, _, sent, shown, *_, envelope = build_active_relay_case()
+    client, browser, runtime, permit, _, sent, shown, *_, envelope = (
+        case or build_active_relay_case()
+    )
     browser.headers = Headers({"authorization": authorization} if authorization else {})
     pages = [{"type": "switch"}, *then]
     asked, refused, stopped = asyncio.Event(), asyncio.Event(), asyncio.Event()
@@ -71,7 +74,7 @@ def call(answers, *, authorization=None, then=()):
 
     runtime.send, runtime.recv = send, recv
     browser.receive, browser.send_text = receive, display
-    run_relay(client, browser, permit)
+    run_relay(client, browser, permit, close=case is None)
     return [json.loads(raw) for raw in sent[1:]], shown, browser.close.await_args.kwargs
 
 
@@ -184,6 +187,21 @@ def test_the_text_test_gets_the_id_of_its_own_ticket(ticket_api, earlier, conver
     today = {"permit", "signed_permit", "validate_current", "deadline"}
     assert set(relayed[0]) == (today | {"conversation_id"} if conversation else today)
     assert relayed[0].get("conversation_id") == conversation
+
+
+@pytest.mark.parametrize("conversation", [STORED, "typed-conversation"])
+def test_text_goes_on_only_with_a_call_that_the_console_switched(conversation):
+    """A typed conversation keeps no version, so a handmade request can't name one (FR-010)."""
+    case = build_active_relay_case()
+    client, permit = case[0], case[3].model_copy(update={"mode": "text"})
+    call([ended(conversationId=STORED)], case=case)
+    client._text = SimpleNamespace(run=AsyncMock())
+    page = SimpleNamespace(headers=Headers(), close=AsyncMock())
+    run_relay(client, page, permit, conversation_id=conversation)
+    assert client._text.run.await_count == (1 if conversation == STORED else 0)
+    assert [item.kwargs["code"] for item in page.close.await_args_list] == (
+        [] if conversation == STORED else [1008]
+    )
 
 
 @pytest.mark.parametrize("conversation", [None, STORED])

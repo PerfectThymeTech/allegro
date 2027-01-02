@@ -1030,7 +1030,7 @@ def test_relay_accepts_documented_bounded_work_error_message_id(active_relay_cas
     assert browser.close.await_args.kwargs["code"] == 1000
 
 
-def run_relay(client, browser, permit):
+def run_relay(client, browser, permit, *, close=True, **options):
     async def scenario():
         try:
             await asyncio.wait_for(
@@ -1042,12 +1042,14 @@ def run_relay(client, browser, permit):
                         expires_at=permit.auth_expires_at.timestamp()
                     ),
                     deadline=asyncio.get_running_loop().time() + 8,
+                    **options,
                 ),
                 3,
             )
         except PermissionError:
             pass
-        await client.close()
+        if close:
+            await client.close()
 
     asyncio.run(scenario())
 

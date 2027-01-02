@@ -200,6 +200,8 @@ def test_text_goes_on_below_the_call(open_lab):
     expect(lab.switch).to_have_text("Switch to text")
     expect(lab.notice).to_contain_text("kept")
     expect(lab.notice).to_contain_text("deleted automatically")
+    expect(lab.notice).to_contain_text("results of its tools")
+    expect(lab.notice).to_contain_text("even if the call then ends")
     assert lab.switch.evaluate("item => item.previousElementSibling.id") == "test-voice-action"
     assert lab.switch.get_attribute("aria-describedby") == "test-switch-notice"
     assert lab.page.evaluate("""() => {

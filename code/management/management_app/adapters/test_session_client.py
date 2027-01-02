@@ -15,6 +15,7 @@ import re
 import secrets
 import ssl
 import struct
+from collections import deque
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 from typing import Any, Protocol, cast
@@ -144,6 +145,8 @@ class TestSessionClient:
         self._active = 0
         self._runners: set[asyncio.Task[Any]] = set()
         self._closed = False
+        # The calls that went on by text last. Nothing else may be named to go on with.
+        self._switched: deque[str] = deque(maxlen=256)
         self._telemetry = telemetry
         self._logger = logging.getLogger("management.test-relay.transport")
         self._logger.disabled = True
@@ -515,6 +518,8 @@ class TestSessionClient:
                     raise PermissionError("invalid_test_control")
                 if kind == "request.status" and value["state"] not in ("started", "ended"):
                     raise PermissionError("invalid_test_control")
+                if kind == "ended" and named in value:
+                    self._switched.append(value[named])
                 if kind not in {"error", "ended"}:
                     current()
                 async with asyncio.timeout(1):
@@ -577,6 +582,8 @@ class TestSessionClient:
             if permit.mode == "text":
                 if self._text is None:
                     raise PermissionError("test_text_unavailable")
+                if conversation_id is not None and conversation_id not in self._switched:
+                    raise PermissionError("conversation_not_found")
                 await self._text.run(
                     browser,
                     permit=permit,

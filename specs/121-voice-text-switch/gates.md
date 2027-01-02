@@ -11,8 +11,8 @@ analyze_passes: 7
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2027-01-02
@@ -112,3 +112,8 @@ as a person's answer or approval.
 - 2027-01-02 — paused after T006: session time budget
 - 2027-01-02 — resumed: T007. The maintainer kept the limit of 600 new lines and confirmed that text may start before the place of the call is confirmed free, see https://github.com/PerfectThymeTech/allegro/pull/729#issuecomment-8308579058. Scope compared before T007: issue, approved design and diff are unchanged.
 - 2027-01-02 — T007 done: in Conversations, the end of the call and the start of the text each have a line with a button that opens the other entry. The new tests failed first because the event behind the button was missing. All 221 tests in the four files of the task pass, the new keyboard test passed in 12 runs with three at a time, and the quick check and the docs check pass. New lines of product code so far: 570 of 600.
+- 2027-01-02 — Scope compared before T008: issue, approved design and diff are unchanged. The review agent found nothing critical, high or medium in T001 to T006, and two low points that touch FR-014 and FR-010. Both get a failing test and a repair.
+- 2027-01-02 — T008 done: the independent review of the real code found nothing critical, high or medium and four low points, all repaired with a test first and read again by the same agent without a new finding. The tests of T001 to T007 pass: 224 in the runtime and 398 in the console. 153 browser tests of Test Lab pass, the changed test of a call that ends during the save passed in 12 runs, three at a time, and the quick check and the docs check pass. 585 of 600 new lines of product code
+- 2027-01-02 — scope compared for the final diff: the issue, the approved design and the answers of the maintainer up to the limit of 600 lines against all changed files. Only voice to text with two entries that name each other is built. Scope and impacts are unchanged, no gate reopens
+- 2027-01-02 — implementation complete
+- 2027-01-02 — paused after T008: session time budget. Next is the first converge pass, which needs the result of the full suite in Project checks

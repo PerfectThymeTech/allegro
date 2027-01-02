@@ -579,7 +579,8 @@ def test_a_switch_ends_the_call_and_the_person_goes_on_by_text(both):
         "switch_seconds",
     )
     assert 0 <= float(event["value"]) < 4
-    assert identifier not in json.dumps(event) and SPOKEN not in json.dumps(event)
+    logged = json.dumps(both.runtime._telemetry.events)
+    assert identifier not in logged and SPOKEN not in logged
 
 
 @pytest.mark.parametrize("command", ["stop", "switch"])
@@ -655,7 +656,9 @@ def test_a_call_that_ends_while_it_is_being_saved_ends_as_today(held, way):
         else:
             socket.close()
         wait_for(lambda: not authority_slots(held))
-    assert [e["outcome"] for e in switch_events(held)] == []
+    # The words may be stored by then, so the logs name the switch that didn't work (FR-014).
+    wait_for(lambda: switch_events(held))
+    assert [e["outcome"] for e in switch_events(held)] == ["failure"]
     assert held.store.records == {}
 
 

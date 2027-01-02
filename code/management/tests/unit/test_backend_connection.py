@@ -270,6 +270,7 @@ def run_text_session(
         http_transport=httpx.MockTransport(dispatch),
         **client_options,
     )
+    client._switched.append(conversation_id)
 
     async def scenario():
         await asyncio.wait_for(
