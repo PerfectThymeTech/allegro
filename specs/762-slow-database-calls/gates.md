@@ -4,7 +4,7 @@ issue: 762
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -46,3 +46,6 @@ as a person's answer or approval.
 - 2027-01-02 — clarify round 1: 3 questions posted
 - 2027-01-02 — clarify round 1: 3 answered, 0 deferred; marvinbuss answered A to all three in pull request comment 8308307179 and confirmed both assumptions
 - 2027-01-02 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2027-01-02 — plan created or updated
+- 2027-01-02 — trial outside the branch adds 118 lines and holds five calls with the slower database; numbers are in research.md
+- 2027-01-02 — agent decision: the start of a call keeps reading first, because a state up to 5 seconds old could refuse a call although there is room; listed for the approval
