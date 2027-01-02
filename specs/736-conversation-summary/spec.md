@@ -85,6 +85,18 @@ Diagram decision: required. The maintained documentation gets one diagram of the
   summary, and a summary that can't be stored isn't tried a second time. The limit is 650 new lines of
   product code; above it, the work stops and a person is asked. ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/751#issuecomment-8306319256); covers FR-004, FR-005, FR-007,
   FR-009, FR-011, FR-012 and FR-014)
+- Q13: Three texts in the Test Lab say that only the owner can see a text test. What do they say now?
+  → A: that editors can see a short summary for 30 days if summaries are on. The sentence above the list
+  of Conversations changes only for editors, because the page of a tester stays as it is (Q1). (agent
+  decision Q13)
+- Q14: How are summaries with a name counted after the switch, and what follows? → A: about 20 made-up
+  conversations with names, streets, spelled-out addresses and illnesses, and no others in `int` until the
+  result is recorded. One hit switches the feature off, and the owner is asked. The owner also accepts
+  the abuse-monitoring status before the switch. (agent decision Q14)
+- Q15: How are the four small points of the second look settled? → A: invisible characters drop the
+  summary; the plan names how long the console, backups and logs keep something; a bad summary is removed
+  before the feature is switched on again; and the spec says that a chosen test recording is separate.
+  (agent decision Q15)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -137,7 +149,7 @@ Known secrets, e-mail addresses, web links and digits never get into a stored su
 
 1. **Given** an answer with a known secret, an e-mail address or a web link, **When** it arrives, **Then** nothing of it is stored, and the page says "No summary".
 2. **Given** an answer with digits, for example "Invoice 4711 charged twice", **When** it is stored, **Then** each group of digits is replaced: "Invoice … charged twice".
-3. **Given** a voice call, **When** its summary is stored or has failed, **Then** its words are stored nowhere.
+3. **Given** a voice call, **When** its summary is stored or has failed, **Then** this feature has stored its words nowhere. A voice recording that a tester chose for a test is separate and stays as today.
 4. **Given** any result of a summary, **When** someone reads the logs, **Then** they hold only success, duration and tokens, and no text of the conversation or the summary.
 5. **Given** a record expires, **When** it is removed, **Then** its summary is removed with it.
 6. **Given** an editor exports conversations, **When** the file is ready, **Then** it has the summary of each conversation that has one.
@@ -172,6 +184,7 @@ Callers notice nothing of the summaries, whatever happens to them.
 - A name, an address without digits, a number in words, an e-mail address that is spelled out ("anna at example dot com") or a sensitive reason such as an illness or a debt: the check can't recognize it. Only the instructions forbid it.
 - An editor tries a judge by hand, or has a caller written, while a summary and another judge hold both places: the console says at once that the runtime is busy, as today, and the editor tries again.
 - A text conversation goes on while its summary is being written: that summary isn't stored.
+- The answer has invisible characters, for example inside an e-mail address: the whole summary is dropped.
 - The summary has characters that look like markup: the page shows them as plain text.
 - Records from before this feature: "No summary". They aren't filled in later.
 - A conversation has content if the person wrote a message or said something that was recognized. A greeting of Allegro alone isn't content.
@@ -184,16 +197,16 @@ Callers notice nothing of the summaries, whatever happens to them.
 - **FR-002**: A summary MUST have the reason (one to five words), the result and the mood at the end (good, neutral, bad or not clear), and MUST have the next step and the unanswered question only if the conversation has them. The reason has at most 60 characters, and every other text is one line of at most 160 characters.
 - **FR-003**: The system MUST make one request to the fast text model for each end of a conversation, with one strict answer format. It MUST NOT ask again after an unusable answer.
 - **FR-004**: The instructions MUST forbid names, numbers, addresses, spelled-out contact data, illnesses, debts and other personal data, and MUST treat the conversation as data.
-- **FR-005**: Before storage, every text of the summary MUST pass a check for secrets and personal data. A known secret (private key, password or key in a connection string, sign-in data or a signature in a link, access token), an e-mail address or a web link MUST drop the whole summary. Each group of digits MUST be replaced by "…" after this check and before storage. Only this is certain; the rest of FR-004 depends on the model.
-- **FR-006**: The words of a voice call MUST be used only for this one request and MUST NOT be stored.
-- **FR-007**: The list MUST have the column "Reason", and the details MUST show the whole summary above the timeline, with a short note that a model wrote it and that it can be wrong. Only editors see them: for everyone else the page MUST stay as it is today, and the server MUST NOT send them a summary.
+- **FR-005**: Before storage, every text of the summary MUST pass a check for secrets and personal data. A known secret (private key, password or key in a connection string, sign-in data or a signature in a link, access token), an e-mail address or a web link MUST drop the whole summary, and so MUST a control character or an invisible one. Each group of digits MUST be replaced by "…" after this check and before storage. Only this is certain; the rest of FR-004 depends on the model.
+- **FR-006**: The words of a voice call MUST be used only for this one request, and this feature MUST NOT store them.
+- **FR-007**: The list MUST have the column "Reason", and the details MUST show the whole summary above the timeline, with a short note that a model wrote it and that it can be wrong. Only editors see them: for everyone else the page MUST stay as it is today, and the server MUST NOT send them a summary. Texts in the Test Lab that say who can see a text test MUST name the summary.
 - **FR-008**: Without a summary, the list and the details MUST say "No summary", and nothing else may change.
 - **FR-009**: Summaries MUST stay within the limits of the judges, MUST give way to conversations and MUST NOT delay or refuse one. Judges and simulated callers go first: a summary MUST start only on a free place, MUST NOT wait in front of them, and only one is written at a time. One that is being written isn't stopped; a judge or simulated caller that finds no free place tries again, as today. Without a free place, the system MUST look again until the 30 seconds are over, and then end without a summary.
 - **FR-010**: A summary MUST be part of the record: it expires or is removed with it, and the export has it.
 - **FR-011**: One setting MUST switch the feature. It is off by default and on in `int`. While it is off, the system MUST NOT ask or write anything for summaries, and MUST NOT send a stored one to the page or into an export.
 - **FR-012**: The logs MUST have only success, duration and tokens of a summary, and nothing that links the entry to its conversation.
 - **FR-013**: Every summary MUST be in English, whatever the language of the conversation.
-- **FR-014**: An independent review agent MUST check privacy before the design is approved and again before the feature is switched on in `int`. Both results are recorded in the pull request and in #297. The second one ends right after the switch, when it counts how many summaries of made-up conversations have a name, because no model writes a summary before.
+- **FR-014**: An independent review agent MUST check privacy before the design is approved and again before the feature is switched on in `int`. Both results are recorded in the pull request and in #297. The second one ends right after the switch, when it counts how many summaries of about 20 made-up conversations have a name or other personal data, because no model writes a summary before. Until then, `int` has no other conversations. One hit switches the feature off, and the owner is asked.
 
 ### Key Entities
 
@@ -216,7 +229,7 @@ Callers notice nothing of the summaries, whatever happens to them.
 - If an environment has no fast text model, the strong one writes the summary, as it does for agents set to "Fast". `int` has a fast one.
 - The console can't delete a record. It expires after 90 days, or after 30 days for test conversations. Before that, only the exceptional deletion in the [runbook](../../docs/runbooks/conversation-records.md#roll-back-or-restore) can remove it, with a written approval. The summary follows that and adds no delete action.
 - The text of a text conversation expires one day after its last message. Its summary stays as long as the record, and so longer than the text.
-- The sentence on Conversations that promises "Events, timings and outcomes only" changes, because it would no longer be true.
+- The sentence on Conversations that promises "Events, timings and outcomes only" changes for editors, because it would no longer be true. For testers it stays true and as it is.
 - The fixed words on the page are in English, as everywhere in the console.
 - The limit is 650 new lines of product code, tests not counted. Above it, the work stops and a person is asked.
 - The setting is switched on in `int` by a small pull request of its own, after the second privacy review.

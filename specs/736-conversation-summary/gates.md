@@ -2,11 +2,11 @@
 feature: 736-conversation-summary
 issue: 736
 awaiting: agent
-clarify: pending
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
+plan: done
+tasks: done
+analyze: in-progress
 analyze_passes: 1
 accepted_risks: 0
 approval: pending
@@ -64,3 +64,9 @@ as a person's answer or approval.
 - 2027-01-02 — the agent decision Q8 is replaced by the answer of marvinbuss in comment 8306319256: a running summary is not stopped, and a judge or a simulated caller without a free place waits and tries again, as today
 - 2027-01-02 — checked in the code: quality runs and their simulated callers try again when the runtime is full, but an editor who tries a judge or writes a caller by hand is told at once to try again. This is today's behavior, and a running summary can now cause it for a few seconds; named in the plan and for the approval
 - 2027-01-02 — Q12 integrated: all eight findings, the two parts left out and the limit of 650 lines are in the spec, plan, tasks and supporting documents. The second review counts names only after the switch, because no model writes a summary before
+- 2027-01-02 — second look of the same review agent at 39fe4391: OK after changes, P1 to P6 resolved, nothing critical or high, two MEDIUM and four LOW points N1 to N6, which marvinbuss asked the agent to settle in comment 8306319256
+- 2027-01-02 — agent decision Q13 (N1, MEDIUM): three texts in the Test Lab say that editors can see a short summary for 30 days if summaries are on, and the sentence on Conversations changes only for editors — the old texts would be untrue, and the page of a tester stays as it is
+- 2027-01-02 — agent decision Q14 (N2, MEDIUM): about 20 made-up conversations after the switch, no others in int until the count is recorded, one hit switches off, and marvinbuss accepts the monitoring status first — the count needs enough cases and a consequence
+- 2027-01-02 — agent decision Q15 (N3 to N6, LOW): invisible characters drop the summary, three tests are added, the times of console, backups and logs are named, a bad summary is removed before switching on again, and a chosen test recording is named as separate — small corrections without a new part
+- 2027-01-02 — clarify rechecked after Q12 to Q15: a fresh full scan found no question
+- 2027-01-02 — plan and tasks updated for Q12 to Q15; estimate 603 of 650 new lines of product code

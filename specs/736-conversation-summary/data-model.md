@@ -12,7 +12,7 @@ Part of a conversation record. Each text is checked before it is stored, see the
 | `openQuestion` | missing if there is none, otherwise as `result` |
 | `mood` | required: `good`, `neutral`, `bad` or `not_clear` |
 
-Every text has at least one letter and no digit. Empty values are never stored.
+Every text has at least one letter, no digit and no control or invisible character. Empty values are never stored.
 
 ## Record
 
