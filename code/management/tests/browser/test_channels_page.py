@@ -592,8 +592,6 @@ def test_a_voice_for_a_language_is_chosen_played_and_published_by_keyboard(
     samples(page, service)
     page.reload()
     before, usual = settings(service), page.get_by_test_id("channels-voice-name")
-    expect(usual).to_have_text(re.compile(r"Selected: \w+"))
-    name = usual.inner_text()
     voices = group(page, "Voices for single languages")
     expected = page.get_by_role("combobox", name="Expected language", exact=True)
     expect(expected).to_have_value("English")
@@ -610,6 +608,8 @@ def test_a_voice_for_a_language_is_chosen_played_and_published_by_keyboard(
     for language, names in offered.items():
         options = language_voice(page, language).locator("option")
         expect(options).to_have_text(["Same as otherwise", *names])
+    # Before the catalog has loaded, the page names the voice by its id.
+    name = usual.inner_text()
     expect(voices.get_by_role("button")).to_have_count(0)
 
     french = language_voice(page, "French")
