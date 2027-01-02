@@ -1,7 +1,7 @@
 ---
 feature: 704-delay-check-phrase
 issue: 704
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 2
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 1
@@ -85,3 +85,5 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision (visual): no mockup and no diagram. No page or control changes
 - 2027-01-02 — analyze passed after 3 pass(es); no findings, size within the limits. Waiting for approval
 - 2027-01-02 — approval of the new design asked as Q9; waiting for a person
+- 2027-01-02 — approved for implementation by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/706#issuecomment-8296094123 for the design of commit f5d79cc3, including the agent decision for no visual. The text stays exactly as in the contract
+- 2027-01-02 — scope comparison before T005: issue 704, the two comments of 2 January, the approved design and the full diff are unchanged, and main has nothing new. The diff to main holds only the files of this feature

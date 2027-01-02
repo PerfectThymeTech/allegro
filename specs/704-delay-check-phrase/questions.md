@@ -2,10 +2,13 @@
 feature: 704-delay-check-phrase
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
 # Approval: analyze round 3
+
+Approved on 2027-01-02 by @marvinbuss in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/706#issuecomment-8296094123).
 
 The third analysis pass found nothing. The design to approve is `f5d79cc`:
 [spec](https://github.com/PerfectThymeTech/allegro/blob/f5d79cc3d2119ed5cb241b0dd29328aa19abff66/specs/704-delay-check-phrase/spec.md), [plan](https://github.com/PerfectThymeTech/allegro/blob/f5d79cc3d2119ed5cb241b0dd29328aa19abff66/specs/704-delay-check-phrase/plan.md) and
