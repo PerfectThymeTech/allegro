@@ -11,7 +11,7 @@ ledger, not here.
 
 **Independent test**: The regression of T001.
 
-- [ ] T001 [US1] Reproduce the lost moment of `FR-004` in feature 584 (here FR-001) with `code/backend/tests/integration/test_caller_asks_moment.py::test_a_caller_who_asks_for_a_moment_gets_60_seconds`; expected failure: the question comes at the idle limit of 30 seconds (`condition_not_reached`) in all three cases; fix task T002
+- [X] T001 [US1] Reproduce the lost moment of `FR-004` in feature 584 (here FR-001) with `code/backend/tests/integration/test_caller_asks_moment.py::test_a_caller_who_asks_for_a_moment_gets_60_seconds`; expected failure: the question comes at the idle limit of 30 seconds (`condition_not_reached`) in all three cases; fix task T002
   The new file uses the running call of `test_voice_session_end.py`, with an idle limit of 30 seconds. The cases are "One moment, I have to look for it." and "Einen Moment, ich muss nachsehen." without an answer, and "One moment." with the answer "Of course.". Each expects no question for 60 seconds, then the question with `moment` true in its log event, then the goodbye (SC-001).
   In the same commit, add `test_a_new_turn_gets_the_normal_limit` (FR-003, SC-002): "One moment.", "Of course.", "It's order twelve." and silence. The question comes at the idle limit with `moment` false. It passes before the fix and guards against a moment that never ends.
   Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/integration/test_caller_asks_moment.py`. The three cases of the first test fail because the question comes too early, and the second test passes.
