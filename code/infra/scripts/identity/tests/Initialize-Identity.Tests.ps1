@@ -297,3 +297,90 @@ Describe 'Initialize-Identity redirect phase' {
         $result.Output | Should -Match 'Step failed: management app address'
     }
 }
+
+Describe 'Initialize-Identity version move' {
+    BeforeEach {
+        $script:Case = New-Case
+        $script:Move = @{ repository = 'PerfectThymeTech/allegro'; subject = 'repo:PerfectThymeTech@98260977/allegro@1430241032' }
+        Add-ManagementIdentity $script:Case
+    }
+    AfterEach { Remove-Item -LiteralPath $script:Case.Root -Recurse -Force -ErrorAction SilentlyContinue }
+
+    BeforeAll {
+        function Add-Move($Case) {
+            $Case.Document.app_environment['version_move'] = $script:Move
+            Save-Document $Case
+            Set-State $Case {
+                param($s)
+                foreach ($access in 'check', 'publish') {
+                    $name = "id-ca-caller-int-management-move-$access"
+                    $s.identities[$name] = @{ name = $name; principalId = "$access-principal"; clientId = "$access-client" }
+                }
+            }
+        }
+    }
+
+    It 'adds no role, assignment or call without the setting' {
+        foreach ($phase in 'registration', 'redirect') { (Invoke-Identity $script:Case @('-Phase', $phase)).ExitCode | Should -Be 0 }
+        (Get-Log $script:Case) -match 'move' | Should -BeNullOrEmpty
+        @((Get-App $script:Case 'caller-int-management').appRoles | ForEach-Object { $_.value }) | Should -Be @('Configuration.Manager', 'Configuration.Tester', 'Runtime.Caller')
+        # Runtime, tester, Graph, two of the group and the management role.
+        (Get-State $script:Case).assignments.Count | Should -Be 6
+    }
+
+    It 'adds two roles for applications and gives one to each identity, once' {
+        foreach ($phase in 'registration', 'redirect') { (Invoke-Identity $script:Case @('-Phase', $phase)).ExitCode | Should -Be 0 }
+        $before = (Get-State $script:Case).assignments.Count
+        Add-Move $script:Case
+        foreach ($phase in 'registration', 'redirect') { (Invoke-Identity $script:Case @('-Phase', $phase)).ExitCode | Should -Be 0 }
+
+        $state = Get-State $script:Case
+        $state.assignments.Count | Should -Be ($before + 2)
+        $app = Get-App $script:Case 'caller-int-management'
+        $app.appRoles.Count | Should -Be 5
+        foreach ($access in 'check', 'publish') {
+            $role = @($app.appRoles | Where-Object { $_.value -ceq "Caller.Version.$((Get-Culture).TextInfo.ToTitleCase($access))" })
+            $role.Count | Should -Be 1
+            @($role[0].allowedMemberTypes) | Should -Be @('Application')
+            $given = @($state.assignments | Where-Object { $_.appRoleId -eq $role[0].id })
+            $given.Count | Should -Be 1
+            $given[0].principalId | Should -Be "$access-principal"
+            $given[0].resourceId | Should -Be $state.servicePrincipals[$app.appId].id
+        }
+
+        Clear-Log $script:Case
+        foreach ($phase in 'registration', 'redirect') {
+            (Invoke-Identity $script:Case @('-Phase', $phase)).Output | Should -Match 'Finished: 0 change'
+        }
+        (Get-Mutations $script:Case).Count | Should -Be 0
+    }
+
+    It 'previews the roles and the assignments and writes nothing' {
+        foreach ($phase in 'registration', 'redirect') { (Invoke-Identity $script:Case @('-Phase', $phase)).ExitCode | Should -Be 0 }
+        Add-Move $script:Case
+        Clear-Log $script:Case
+        (Invoke-Identity $script:Case @('-WhatIf')).Output | Should -Match 'Would define the application roles Caller.Version.Check, Caller.Version.Publish'
+        (Get-Mutations $script:Case).Count | Should -Be 0
+        (Invoke-Identity $script:Case).ExitCode | Should -Be 0
+        Clear-Log $script:Case
+        $preview = Invoke-Identity $script:Case @('-Phase', 'redirect', '-WhatIf')
+        $preview.Output | Should -Match 'Would assign the Caller.Version.Check role to id-ca-caller-int-management-move-check'
+        $preview.Output | Should -Match 'Would assign the Caller.Version.Publish role to id-ca-caller-int-management-move-publish'
+        (Get-Mutations $script:Case).Count | Should -Be 0
+    }
+
+    It 'assigns nothing while <Name>' -ForEach @(
+        @{ Name = 'the roles do not exist'; Register = $false; Change = { } }
+        @{ Name = 'an identity does not exist'; Register = $true; Change = { param($s) $s.identities.Remove('id-ca-caller-int-management-move-check') } }
+    ) {
+        foreach ($phase in 'registration', 'redirect') { (Invoke-Identity $script:Case @('-Phase', $phase)).ExitCode | Should -Be 0 }
+        Add-Move $script:Case
+        if ($Register) { (Invoke-Identity $script:Case).ExitCode | Should -Be 0 }
+        Set-State $script:Case $Change
+        Clear-Log $script:Case
+        $result = Invoke-Identity $script:Case @('-Phase', 'redirect')
+        $result.ExitCode | Should -Be 1
+        $result.Output | Should -Match 'Run the registration phase and deploy the app environment first'
+        (Get-Mutations $script:Case).Count | Should -Be 0
+    }
+}
