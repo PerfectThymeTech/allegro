@@ -2,7 +2,7 @@
 feature: 740-model-failure-fallback
 issue: 740
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
 plan: pending
 tasks: pending
@@ -52,3 +52,4 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q17: a broken model is tried last instead of never — a conversation should not end while one model might work
 - 2027-01-02 — agent decision Q18: a call keeps its first text model, and each message of a text conversation picks anew — this follows the consequences that question 11 named, and each message is a start of its own
 - 2027-01-02 — agent decision Q19: a call that ends because of the text models has no spoken goodbye — nothing could write it, and the platform speaks to the caller
+- 2027-01-02 — clarify passed after 1 round(s); fresh scan found no remaining questions
