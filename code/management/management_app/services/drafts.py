@@ -145,6 +145,8 @@ class DraftService:
     # The code of this environment in exported files, and the log that names each export.
     environment: str = ""
     log: AuditService | None = None
+    # The run of the workflow that acts here. None for an editor.
+    run: str | None = None
 
     def _scan(self, note: str, content: Document) -> None:
         # Whole texts, because a secret can have several lines.
@@ -217,6 +219,7 @@ class DraftService:
             revisionNumber=file["revisionNumber"],
             content=None if file["changed"] else portable_digest(file["configuration"]),
             note=file["releaseNote"] or None,
+            run=self.run,
         )
         return graph, shown | {"result": digest([graph, shown])}, origin
 

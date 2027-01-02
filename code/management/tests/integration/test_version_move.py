@@ -3,27 +3,39 @@
 import asyncio
 import copy
 import json
+import re
 import time
 from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
 from fastapi import FastAPI
+from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
 
+from management_app.adapters.configuration_repository import graph_document
 from management_app.adapters.draft_repository import DraftRepository
 from management_app.api.configuration import CONFIRMATION_HEADER
 from management_app.composition import compose_live_drafts, live_draft_store
 from management_app.security import COOKIE, MOVE_PATHS, Principal
+from management_app.services.configuration_publication import runtime_projection
 from management_app.services.configuration_validation import ConversationLimits
 from management_app.services.draft_recovery import SystemClock
 from management_app.services.quality_gate import QualityGate
 from management_app.services.release_approval import ApprovalPolicy
 from management_app.services.revision_changes import compare
+from management_app.services.version_file import portable
 from tests.conftest import CosmosStandIn
 from tests.contract.test_drafts import command
 from tests.contract.test_drafts import publish as publish_draft
-from tests.contract.test_version_transfer import edited, file_of, live_id, settings_of
+from tests.contract.test_version_transfer import (
+    check,
+    confirm,
+    edited,
+    file_of,
+    live_id,
+    settings_of,
+)
 from tests.integration.test_live_composition import reflex_environment as reflex_environment
 from tests.integration.test_live_composition import runtime_token
 from tests.integration.test_live_drafts import AUDIT_SECONDS, PATH, Sink
@@ -36,6 +48,9 @@ from tests.unit.test_security import signing_key as signing_key
 
 REPOSITORY = "PerfectThymeTech/allegro"
 RULES_TEXT = "A synthetic rule that nobody outside may read"
+# The sign-in of a person and the list of routes. Neither reads the token.
+OPEN_TO_ALL = {"/auth/login", "/auth/callback", "/openapi.json"}
+HEALTH = {"/healthz", "/readyz"}
 RESULT = {
     "number",
     "live",
@@ -97,6 +112,7 @@ def stage(security, signing_key, validator, configuration_graph):
             store=store,
             sink=sink,
             app=app,
+            repository=repository,
             auth={
                 "Cookie": f"{COOKIE}={ticket.cookie}",
                 "Origin": ORIGIN,
@@ -324,5 +340,165 @@ def test_the_whole_console_has_the_routes_only_if_the_setting_is_there(console):
                 )
                 assert answer.status_code == status, answer.text
         assert answer.json().keys() == {"number", "file"}
+
+    asyncio.run(scenario())
+
+
+def checked(console, file):
+    """What a publish needs: the file, and the result and live version of its check."""
+    answer = moved(console, "check", file=file)
+    return {"file": file, "result": answer["result"], "liveEtag": answer["liveEtag"]}
+
+
+def versions(console):
+    return {item.get("revisionNumber") for item in console.store.items.values()} - {None}
+
+
+def test_a_publish_makes_exactly_the_checked_version_live_once(stages):
+    source, target = stages
+    release(source, note="A note\nwith two lines", idleTimeoutSeconds=60)
+    request = checked(target, moved(source, "export")["file"])
+    target.sink.documents.clear()
+    answer = moved(target, "publish", role=PUBLISH, **request)
+    assert answer.keys() == RESULT and answer["result"] == request["result"]
+    assert (answer["number"], answer["live"]) == (4, 1)
+    now = live(target)
+    assert now["revisionNumber"] == 2
+    assert portable(graph_document(now)) == portable(graph_document(live(source)))
+    publication = now["publication"]
+    assert publication["releaseNote"] == "A note\nwith two lines"
+    assert publication["publishedByName"] == "GitHub Actions"
+    assert publication["origin"] == {
+        "environment": "INT",
+        "revisionNumber": 4,
+        "changed": False,
+        "run": "https://github.com/PerfectThymeTech/allegro/actions/runs/77",
+    }
+    assert "actions/runs" not in json.dumps(runtime_projection(now))
+    assert [item["action"] for item in target.sink.documents.values()] == [
+        "configuration.check",
+        "draft.import",
+        "configuration.publish",
+    ]
+    assert call(target, "publish", role=PUBLISH, **request).status_code == 409
+    assert live(target) == now and versions(target) == {1, 2}
+
+
+def test_the_same_steps_go_back_to_the_version_before(stages):
+    console, _ = stages
+    before = moved(console, "export", number=2)["file"]
+    moved(console, "publish", role=PUBLISH, **checked(console, before))
+    now = live(console)
+    assert now["revisionNumber"] == 4 and now["conversationSettings"]["idleTimeoutSeconds"] == 45
+    assert now["publication"]["origin"]["revisionNumber"] == 2
+    # What is live already isn't published again.
+    request = checked(console, moved(console, "export")["file"])
+    assert call(console, "publish", role=PUBLISH, **request).status_code == 422
+    assert live(console) == now
+
+
+def test_a_publish_of_anything_else_than_was_checked_changes_nothing(stages, stage, validator):
+    source, target = stages
+    file = moved(source, "export")["file"]
+    request = checked(target, file)
+    other = checked(target, moved(source, "export", number=2)["file"])
+    quality = stage("TST", quality=True)
+    second = stage("ACC", approval=True)
+
+    def empty_prompt(content):
+        content["configuration"]["agents"][0]["prompt"] = [" "]
+
+    before = {id(item): copy.deepcopy(item.store.items) for item in (target, quality, second)}
+    for stop, body, status in (
+        (target, {"file": file}, 409),
+        (target, request | {"result": None}, 409),
+        (target, request | {"liveEtag": None}, 409),
+        (target, request | {"liveEtag": "another"}, 409),
+        (target, request | {"result": other["result"]}, 409),
+        (target, request | {"file": other["file"]}, 409),
+        (target, {key: request[key] for key in ("result", "liveEtag")}, 422),
+        (target, checked(target, edited(file, empty_prompt)), 422),
+        (quality, checked(quality, file), 422),
+        (second, checked(second, file), 422),
+    ):
+        answer = call(stop, "publish", role=PUBLISH, **body)
+        assert answer.status_code == status, answer.text
+        assert stop.store.items == before[id(stop)]
+    release(target, idleTimeoutSeconds=35)
+    now = live(target)
+    assert call(target, "publish", role=PUBLISH, **request).status_code == 409
+    assert live(target) == now
+
+
+def test_something_missing_isnt_published(stages, validator):
+    source, target = stages
+    validator.conversation_limits = lambda: ConversationLimits({"cedar": "German"}, 1024)
+    file = settings_of(moved(source, "export")["file"], voice="marin")
+    before = copy.deepcopy(target.store.items)
+    assert call(target, "publish", role=PUBLISH, **checked(target, file)).status_code == 422
+    assert target.store.items == before
+
+
+def test_a_draft_left_by_a_failed_publish_is_replaced_and_a_persons_stays(stages, monkeypatch):
+    source, target = stages
+    view = target.client.get(PATH, headers=target.auth).json()
+    own = command(view, conversationSettings={"idleTimeoutSeconds": 30})
+    assert target.client.put(PATH, headers=target.auth, json=own).status_code == 200
+    persons = target.client.get(PATH, headers=target.auth).json()["graph"]
+    newest, older = (moved(source, "export", number=number)["file"] for number in (3, 2))
+
+    async def away(*_arguments, **_fields):
+        raise RuntimeError("synthetic-private-detail")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(DraftRepository, "publish", away)
+        answer = call(target, "publish", role=PUBLISH, **checked(target, older))
+    assert answer.status_code == 503 and "synthetic-private" not in answer.text
+    assert live(target)["revisionNumber"] == 1
+    moved(target, "publish", role=PUBLISH, **checked(target, newest))
+    assert live(target)["conversationSettings"]["idleTimeoutSeconds"] == 50
+    assert target.client.get(PATH, headers=target.auth).json()["graph"] == persons
+
+
+def test_only_a_version_from_the_workflow_has_a_run(stages):
+    source, target = stages
+    file = moved(source, "export")["file"]
+    moved(target, "publish", role=PUBLISH, **checked(target, file))
+    # Publishing in the console once more leaves a version that the release before can read.
+    release(target, idleTimeoutSeconds=40)
+    assert "origin" not in live(target)["publication"]
+    older = moved(source, "export", number=2)["file"]
+    shown = check(target.client, target.auth, older).json()
+    assert confirm(target.client, target.auth, older, shown).status_code == 200
+    review = target.client.get(PATH + "/review", headers=target.auth).json()
+    assert publish_draft(target.client, target.auth, review).status_code == 200
+    origin = {"environment": "INT", "revisionNumber": 2, "changed": False}
+    assert live(target)["publication"]["origin"] == origin
+
+
+def test_each_access_is_refused_on_every_other_route_of_the_console(console):
+    async def scenario():
+        async with console(DRAFTS | VERSION_MOVE) as app:
+            routes = {
+                (method, re.sub(r"{[^}]*}", "x", route.path))
+                for route in iter_route_contexts(app.api.routes)
+                for method in getattr(route, "methods", None) or ()
+                if route.path not in {*MOVE_PATHS, *OPEN_TO_ALL}
+            }
+            assert len(routes) > 20
+            for role in (CHECK, PUBLISH):
+                token = runtime_token(roles=[role], azp=str(uuid4()))
+                for method, path in sorted(routes):
+                    answer = await app.outside.request(
+                        method, path, headers={"Authorization": "Bearer " + token}, json={}
+                    )
+                    allowed = (200,) if path in HEALTH else (401, 403, 404, 405)
+                    assert answer.status_code in allowed, (method, path, answer.status_code)
+                for path in MOVE_PATHS:
+                    answer = await app.outside.post(
+                        path, headers={"Authorization": "Bearer " + token}, json={}
+                    )
+                    own = path.endswith("/publish") == (role == PUBLISH)
+                    assert answer.status_code == (422 if own else 403), (path, role)
 
     asyncio.run(scenario())

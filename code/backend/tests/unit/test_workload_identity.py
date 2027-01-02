@@ -89,6 +89,8 @@ def test_both_audience_forms_and_both_issuers_are_accepted(private_key) -> None:
         {"tid": "00000000-0000-4000-8000-0000000000ff"},
         {"oid": "00000000-0000-4000-8000-0000000000ee"},
         {"roles": ["Other.Role"]},
+        {"roles": ["Caller.Version.Check"]},
+        {"roles": ["Caller.Version.Publish"]},
         {"roles": None},
         {"exp": int(time.time()) - 10},
         {"exp": None},

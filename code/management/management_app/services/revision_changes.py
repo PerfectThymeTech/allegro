@@ -59,12 +59,13 @@ def revision_row(revision: Document, live_id: str) -> Document:
         "title": (publication.get("releaseNote") or "").partition("\n")[0].rstrip()
         or _title(number, revision["agents"], publication.get("agentStamps") or {}),
         "live": revision["id"] == live_id,
-    } | ({"origin": _origin(origin)} if origin else {})
+    } | (_origin(origin) if origin else {})
 
 
-def _origin(origin: Document) -> str:
+def _origin(origin: Document) -> Document:
     changed = ", changed" if origin["changed"] else ""
-    return f"From {origin['environment']}, R{origin['revisionNumber']}{changed}"
+    text = f"From {origin['environment']}, R{origin['revisionNumber']}{changed}"
+    return {"origin": text} | ({"run": origin["run"]} if origin.get("run") else {})
 
 
 def _title(number: int, agents: Iterable[Document], stamps: Document) -> str:

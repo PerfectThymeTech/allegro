@@ -22,7 +22,7 @@ from management_app.services.configuration_publication import ConfigurationRejec
 from management_app.services.issue_wording import sentences
 from management_app.services.version_move import VersionMove
 
-CHECK_ROLE = "Caller.Version.Check"
+CHECK_ROLE, PUBLISH_ROLE = "Caller.Version.Check", "Caller.Version.Publish"
 
 
 class MoveRequest(BaseModel):
@@ -40,19 +40,26 @@ def create_router(move: VersionMove, identity: IdentityService) -> APIRouter:
 
     @router.post("/v1/move/export")
     @router.post("/v1/move/check")
+    @router.post("/v1/move/publish")
     async def step(request: Request) -> JSONResponse:
         correlation = sanitize_correlation_id(request.headers.get("X-Correlation-ID"))
+        name = request.url.path.rpartition("/")[2]
+        role = PUBLISH_ROLE if name == "publish" else CHECK_ROLE
         deadline = asyncio.get_running_loop().time() + 10
         try:
             async with asyncio.timeout_at(deadline):
-                principal = await identity.verifier.verify_move(request, role=CHECK_ROLE)
+                principal = await identity.verifier.verify_move(request, role=role)
                 body = MoveRequest.model_validate(await read_graph(request, IMPORT_LIMIT))
-                if request.url.path.endswith("/export"):
+                if name == "export":
                     answer = await move.export(principal, body.run, body.number)
                 elif body.file is None:
                     raise ValueError("file_required")
-                else:
+                elif name == "check":
                     answer = await move.check(principal, body.run, body.file)
+                else:
+                    answer = await move.publish(
+                        principal, body.run, body.file, result=body.result, etag=body.live_etag
+                    )
                 response = JSONResponse(answer)
         except HTTPException as error:
             if error.status_code in (401, 403) and move.drafts.log is not None:
@@ -63,9 +70,9 @@ def create_router(move: VersionMove, identity: IdentityService) -> APIRouter:
             response = problem(409, correlation)
         except ConfigurationRejected as rejected:
             codes = {issue["code"] for issue in rejected.issues}
-            large = "configuration_too_large" in codes
+            large = bool(codes & {"configuration_too_large", "publication_too_large"})
             response = problem(413 if large else 422, correlation, rejected.issues)
-            if not codes & {"configuration_too_large", "file_damaged", "file_newer"}:
+            if not large and not codes & {"file_damaged", "file_newer"}:
                 body = json.loads(bytes(response.body)) | {"sentences": sentences(rejected.issues)}
                 response = JSONResponse(body, 422, media_type=response.media_type)
         except ValueError:

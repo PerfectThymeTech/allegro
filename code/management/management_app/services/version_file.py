@@ -26,6 +26,7 @@ from management_app.models.configuration import (
     ConfigurationGraph,
     Environment,
     RevisionNumber,
+    RunAddress,
     VersionOrigin,
 )
 from management_app.services.configuration_publication import UNSTORABLE, plain_note
@@ -105,6 +106,8 @@ class DraftOrigin(ConfigurationModel):
     # Absent for a file that was changed by hand, because its content was never published.
     content: Digest | None = Field(default=None, exclude_if=lambda value: value is None)
     note: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    # The run of the workflow that moved the version. Absent for an import by an editor.
+    run: RunAddress | None = Field(default=None, exclude_if=lambda value: value is None)
 
     def version(self, graph: Document) -> VersionOrigin:
         """The origin of a version with this content."""
@@ -112,6 +115,7 @@ class DraftOrigin(ConfigurationModel):
             environment=self.environment,
             revisionNumber=self.revision_number,
             changed=self.content != portable_digest(portable(graph)),
+            run=self.run,
         )
 
 
