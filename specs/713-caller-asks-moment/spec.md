@@ -71,6 +71,9 @@ Acceptance scenarios: User Story 1 has the quiet voice, User Story 2 the caller 
   both belong to one turn, because Allegro didn't speak in between, and the 60 seconds also
   apply to the next silence. This follows the definition in Q1 and its "in doubt, more
   patience" (agent decision Q3).
+- Q: What if Allegro begins to speak before the caller has finished? → A: What the caller begins
+  to say after that is a new turn, as the definition in Q1 says. The moment then lasts only if
+  these words have a listed phrase too, or Allegro's answer has one (agent decision Q6).
 
 Visual decision: none, the feature has no visual output; the existing documentation text and diagram of idle time keep their structure
 
@@ -130,6 +133,8 @@ and measure when the question comes.
 - The caller's words arrive late, after the voice has already answered: they still count, and the
   order in which the words were spoken decides what belongs to a turn.
 - The voice says several things after the request for a moment: the caller's last turn stays the same.
+- Allegro begins to answer while the caller is still speaking: what the caller begins to say after
+  that is a new turn, as the definition says.
 - A phrase is only part of a longer word, such as "Momentaufnahme": it doesn't count.
 - The caller asks in another language or in words that aren't listed, and Allegro's answer has
   no listed phrase either: the question comes at the normal idle limit.

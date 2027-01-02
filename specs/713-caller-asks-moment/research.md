@@ -37,9 +37,8 @@ their own space. Whether the service always does this between two sentences isn'
 second comparison covers both and needs no assumption.
 
 **D5: Spoken forms in the list (agent decision Q4).** The issue gives its phrases as examples. In
-the trial, a list without "ich schau nach" and "ich schau mal nach" missed both, although people
-say them more often than "ich schaue nach". The additions are near variants of the listed phrases,
-and a wrong match only delays the question.
+the trial, a list without "ich schau nach" and "ich schau mal nach" missed both. The additions
+are near variants of the listed phrases, and a wrong match only delays the question.
 
 Rejected: deciding by sentences or pauses, and ending the moment at a handover. The maintainer
 chose the whole last turn instead (Q1, Q2).
