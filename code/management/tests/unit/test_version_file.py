@@ -251,6 +251,7 @@ def test_a_new_field_of_the_configuration_needs_a_new_format():
             "approvedEndpointRef",
             "enabled",
             "credentialRef",
+            "address",
             "reviewedCapabilityCatalog",
         },
         "ReviewedCapability": {
@@ -259,7 +260,9 @@ def test_a_new_field_of_the_configuration_needs_a_new_format():
             "outputAllowlist",
             "effect",
             "classification",
+            "allowed",
         },
+        "AllowedTool": {"description", "readOnly", "allowedBy", "allowedAt"},
         "ConversationSettings": {
             "voice",
             "maxOutputTokens",

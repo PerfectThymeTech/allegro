@@ -23,9 +23,11 @@ from management_app.models.evaluation import (
     new_item_id,
     parse,
 )
+from management_app.services.attack_set import DATASET_ID
 from management_app.services.evaluation import Actor, EvaluationService, FullVersion
 from management_app.services.quality_gate import READ_SECONDS
 from management_app.services.quality_result import DatasetResult, dataset_result
+from management_app.state.attack_set import AttackSet
 from management_app.state.case_form import (
     CASE_FIELDS,
     CHANNELS,
@@ -45,6 +47,7 @@ SOURCES = {"synthetic": "Synthetic", "simulated_callers": "Simulated callers", "
 USES = {"quality_gate": "Quality gate", "judges": "Judges", "exploratory": "Exploratory"}
 NO_ACCESS = "You can't read datasets any more. Sign in again, or ask an administrator for access."
 LIST_FAILED = "Datasets can't be read right now."
+AUDIT_PENDING = " Its audit record is still to be written."
 DATASET_FIELDS = {"name": "name", "source": "source", "intendedUse": "use"}
 
 # The number that the navigation shows: the last one this app instance read.
@@ -75,7 +78,7 @@ def _last_result(found: DatasetResult | None, newest: int) -> str:
 
 
 class DatasetsState(
-    CaseForm, DatasetsAudio, DatasetsCoverage, DatasetsImport, DatasetsSpeech, rx.State
+    AttackSet, CaseForm, DatasetsAudio, DatasetsCoverage, DatasetsImport, DatasetsSpeech, rx.State
 ):
     available: bool = True
     loading: bool = True
@@ -123,7 +126,7 @@ class DatasetsState(
         self.versions, self.versions_error, self.versions_loading = [], "", False
         self._want_latest()
         self.unknown_link = self.loading = self.detail_loading = self.can_create = False
-        self.notice = self.result = self.speech_model = ""
+        self.notice = self.result = self.speech_model = self.attacks_trouble = ""
         self.speech_job, self.speech_cancelling = {}, False
         self._clear_coverage()
         self._close()
@@ -484,7 +487,7 @@ class DatasetsState(
             self._close()
             self.result_id += 1
             self.result = f"Version {starts_from + 1} is saved." + (
-                " Its audit record is still to be written." if audit_pending else ""
+                AUDIT_PENDING if audit_pending else ""
             )
             await self._show_latest(dataset_id)
         elif code == "conflict":
@@ -545,6 +548,13 @@ class DatasetsState(
             self.error = LIST_FAILED
         self._want_latest()
         await self._read_details()
+
+    async def _show_attacks(self, message: str, audit_pending: bool, added: bool) -> Any:
+        """Say what came and open the dataset of the set, or keep the open one."""
+        self.result_id += 1
+        self.result = message + (AUDIT_PENDING if audit_pending else "")
+        await self._show_latest(DATASET_ID if added else self.selected)
+        return [DatasetsState.load_coverage, DatasetsState.load_speech]
 
     def _explain(self, problems: tuple[Problem, ...]) -> None:
         """Put each reason at its field; other cases of the dataset have no field here."""

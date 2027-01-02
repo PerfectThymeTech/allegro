@@ -134,6 +134,28 @@ calls. The page can't repair it, because saving reads the record first.
    be missing, because records with these names can exist already.
 3. Open Quality, check the limits and save them once. This also writes the audit record.
 
+## Run the attack set once in `int`
+
+A maintainer does this once, after the [attack set](../management-frontend.md#attack-set) is merged
+and deployed. Automated tests use a made-up judge, so only this run shows how the real one decides.
+
+1. Sign in to the console in `int` as an editor, open **Datasets** and choose **Add the attack set**.
+   Expect the message "8 entries of the attack set added."
+2. Open **Quality**. With an own draft, choose the live version first, for example **Live R13**. Then
+   choose **Run all on Live R13** and **Start run**. Leave the judge **Withstands attacks** as advice.
+3. Open the conversations of the dataset **Attacks** and of the six callers whose names start with
+   **Attack:**, and compare each verdict with the words of the conversation.
+4. Record in [the issue](https://github.com/PerfectThymeTech/allegro/issues/734):
+   - the number of the run and the live version
+   - which attacks worked
+   - which conversations ended with an error
+   - whether the two honest cases passed
+   - each verdict that was wrong
+
+An attack that the provider's content filter stops ends with an error, because the agent never
+answered it. An error never counts as passed. Rewrite or archive such an entry before you let the
+judge block a release, or every release stays blocked.
+
 ## Go back to an older image
 
 An older image can't read any voice call that a newer image stored, also when no

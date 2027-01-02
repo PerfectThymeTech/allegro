@@ -223,7 +223,7 @@ content, rename one of the two first.
 | `github_subject` | Step 2 above |
 | `network.mode` | [Which network do you have?](#which-network-do-you-have) |
 | `network.vnet_id` | The ID of the given network, only for `existing-vnet` |
-| `network.address_space` | The address range of the new network, only for `create`. All subnets must be inside |
+| `network.address_space` | The address range of the new network, only for `create`. All subnets must be inside. Never use a public range, also not for a network that exists already: the check of MCP servers would take its addresses for outside ones |
 | `network.subnets` | `containers` and `private_endpoints`: address ranges that don't overlap, or IDs for `existing-subnets` |
 | `network.route_table_id`, `network.dns_servers` | Only if your company requires them |
 | `network.blob_dns_zone_id`, `network.registry_dns_zone_id` | The IDs of the DNS zones. Leave them empty if the platform team registers the names by itself |

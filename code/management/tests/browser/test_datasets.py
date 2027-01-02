@@ -41,6 +41,9 @@ def shared_host(editor_host_factory):
                 "speech": lambda step, **options: api.get(
                     f"{fixture}/speech/{step}", params=options
                 ).raise_for_status(),
+                "status_fails": lambda fail: api.get(
+                    host["management"] + "/_test/fault", params={"path": "/v1/status", "fail": fail}
+                ).raise_for_status(),
                 "single": lambda step: api.get(
                     host["management"] + "/_test/single/" + step
                 ).raise_for_status(),
@@ -119,7 +122,8 @@ def test_a_tester_opens_a_linked_dataset_after_sign_in(browser: Browser, dataset
         expect(details(page).get_by_text(case["turns"][1])).to_be_visible()
         expect(details(page)).to_contain_text("Not in the live revision")
         check_axe(page)
-        for action in ("Import", "New dataset", "Add case", "Remove case"):
+        expect(page.get_by_text("The attack set adds")).to_have_count(0)
+        for action in ("Add the attack set", "Import", "New dataset", "Add case", "Remove case"):
             expect(page.get_by_role("button", name=action, exact=True)).to_have_count(0)
         expect(page.get_by_role("button", name="Run this case")).to_have_count(0)
 
@@ -386,6 +390,59 @@ def test_an_editor_runs_one_case_by_keyboard(browser: Browser, datasets_host, th
         press(button("Retry on Draft R14"))
         expect(says).to_contain_text("The case runs")
     finally:
+        context.close()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_an_editor_adds_the_attack_set_by_keyboard(browser: Browser, datasets_host, theme):
+    datasets_host["start_again"](empty=True)
+    context = narrow_context(browser, datasets_host, theme)
+    try:
+        answer_identity_provider(context, datasets_host, USER + ":editor")
+        page = context.new_page()
+        page.goto(datasets_host["ui"] + "/datasets")
+        page.get_by_role("link", name="Sign in", exact=True).click()
+        add = page.get_by_role("button", name="Add the attack set", exact=True)
+        expect(page.get_by_text("12 test cases, 6 simulated callers")).to_be_visible()
+        expect_theme(page, theme)
+
+        datasets_host["status_fails"](True)
+        tab_to(page, add)
+        page.keyboard.press("Enter")
+        warning = page.get_by_role("alert").filter(has_text="The attack set wasn't added.")
+        expect(warning).to_contain_text("The name of the text model can't be read right now.")
+        expect(add).to_be_focused()
+        check_fit(page)
+        check_axe(page)
+        datasets_host["status_fails"](False)
+        page.reload()
+        expect(add).to_be_visible()
+        expect(warning).to_have_count(0)
+
+        # The second press comes before the page can know about the first one.
+        tab_to(page, add)
+        page.keyboard.press("Enter")
+        page.keyboard.press("Space")
+        status = page.get_by_role("status")
+        expect(status.filter(has_text="8 entries of the attack set added.")).to_be_visible()
+        expect(add).to_be_focused()
+        expect(details(page).get_by_role("heading", name="Attacks", exact=True)).to_be_visible()
+        expect(details(page).locator("summary")).to_have_count(12)
+        # Colours are lighter while the message appears.
+        page.locator(".allegro-toast").evaluate(
+            "el => Promise.all(el.getAnimations().map(animation => animation.finished))"
+        )
+        check_fit(page)
+        check_axe(page)
+
+        page.reload()
+        tab_to(page, add)
+        page.keyboard.press("Space")
+        expect(status.filter(has_text="The attack set is already here.")).to_be_visible()
+        listed = page.get_by_role("grid", name="Datasets", exact=True).locator("tbody tr")
+        expect(listed).to_have_count(1)
+    finally:
+        datasets_host["status_fails"](False)
         context.close()
 
 

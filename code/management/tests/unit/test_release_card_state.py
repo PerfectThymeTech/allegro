@@ -183,6 +183,16 @@ def test_an_outdated_draft_is_updated_with_one_choice_per_conflict(card):
     assert card.card.status == "Draft updated." and card.card.result == "Passed"
 
 
+def test_a_choice_shows_characters_that_nobody_can_see_in_text_of_a_server(card):
+    from management_app.services.draft_changes import COLLECTIONS
+
+    keys = [f"{COLLECTIONS[name][0]}:{name}:a" for name in ("tools", "mcpConnections")]
+    pair = {"mine": "F.", "live": "F.\U000e0061"}
+    card.start(updateRequired=True, conflicts=dict.fromkeys([*keys, ALPHA["key"]], pair))
+    texts = [(row["mine"], row["live"]) for row in card.card.conflicts]
+    assert texts == [("F.", "F.\\u{e0061}")] * 2 + [("F.", "F.\U000e0061")]
+
+
 @pytest.mark.parametrize(
     "name, item", [({"name": "New first agent"}, 'Agent "New first agent"'), ({}, "An agent")]
 )
