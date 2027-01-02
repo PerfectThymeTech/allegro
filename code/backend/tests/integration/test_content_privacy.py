@@ -179,10 +179,12 @@ async def test_browser_speech_audio_transcripts_and_provider_bodies_remain_volat
         await controller.accept_transcript(
             await segment.next_event(), generation=1, input_audio_accepted=True
         )
-        assert answer in repr(vars(controller.idle_question))
+        for words in (transcript["delta"], answer):
+            assert words in repr(vars(controller.idle_question))
         assert controller.retained_bytes > 0
         await controller.close()
-        assert answer not in repr(vars(controller.idle_question))
+        for words in (transcript["delta"], answer):
+            assert words not in repr(vars(controller.idle_question))
         captured = (
             json.dumps(telemetry.events)
             + caplog.text
