@@ -141,6 +141,41 @@ async def test_an_end_gets_one_summary_and_keeps_the_rest(kind, monkeypatch):
     assert SAID in document and SAID not in instructions and "secret" not in document
 
 
+async def test_the_30_seconds_start_when_the_waiting_time_is_over(monkeypatch):
+    case, limits = Case(), []
+
+    def timeout(delay):
+        limits.append((case.now(), delay))
+        return asyncio.timeout(delay)
+
+    patched = SimpleNamespace(**vars(asyncio) | {"timeout": timeout})
+    monkeypatch.setattr(conversation_summary, "asyncio", patched)
+    await ended(case, "idle")
+    assert limits == [(case.now(), 30)] and case.row()["summary"] == STORED
+
+
+async def test_the_guessed_end_after_a_restart_gets_no_summary_but_the_real_end_does(monkeypatch):
+    case, late = Case(), []
+    async with worker(case.store) as writer, worker(case.store, "b") as other:
+        turn = case.turn(writer)
+        await writer.flush()
+        case.store.clock.advance(29)
+        with monkeypatch.context() as slow:
+            slow.setattr(writer, "enqueue", late.append)
+            turn.end("stopped")
+        case.store.clock.advance(2)
+        await other.sweep()
+        await other.flush()
+        assert case.row()["endReason"] == "runtime_restart"
+        await asyncio.sleep(0.02)
+        assert not case.asked and "summary" not in case.row()
+        writer.enqueue(*late)
+        await writer.flush()
+        await case.settled()
+    assert case.row()["endReason"] == "stopped" and case.row()["summary"] == STORED
+    assert len(case.asked) == 1
+
+
 async def test_two_notices_of_one_end_lead_to_one_request():
     case = Case()
     async with worker(case.store) as writer:
