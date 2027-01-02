@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 3
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -59,3 +59,12 @@ as a person's answer or approval.
 - 2027-01-02 — plan final for option A of Q5: 410 lines counted in the trial, 50 in reserve, 460 at most
 - 2027-01-02 — tasks created or updated
 - 2027-01-02 — plan extended before analyze: the published schema of the records gets version 1.4.0 with the link, and the recovery names the steps for an older runtime
+- 2027-01-02 — analyze started for the smaller scope
+- 2027-01-02 — analyze pass 1: 9 findings with an independent check of the design against the code: 3 HIGH, 5 MEDIUM, 1 LOW; the HIGH ones go to the maintainer
+- 2027-01-02 — agent decision Q10 (F4, MEDIUM): every later save keeps the fingerprint and the id of the call — otherwise the version check is lost after the first text turn
+- 2027-01-02 — agent decision Q11 (F5, MEDIUM): the writer looks whether the text entry exists — typed words in the history are no proof, because condensing removes them
+- 2027-01-02 — agent decision Q12 (F6, MEDIUM): the first task also creates the service in composition.py — the check for unused modules refuses a module that only tests import
+- 2027-01-02 — agent decision Q13 (F7, MEDIUM): tests for the time limit, a reload and a finished tool are named in the tasks — the spec asks for them
+- 2027-01-02 — agent decision Q14 (F8, MEDIUM): the plan names the contract test of the published schema, which changes too — it was missing in the list of changed tests
+- 2027-01-02 — agent decision Q15 (F9, LOW): the data model says that the number of switches stays 0 on both entries — each entry has one channel
+- 2027-01-02 — tasks adapted to the decisions of analyze pass 1; no task was added or removed

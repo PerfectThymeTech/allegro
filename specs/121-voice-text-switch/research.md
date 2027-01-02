@@ -30,8 +30,9 @@
 
 - **Decision**: The text entry starts with the first message. If this message fails and is sent again,
   the entry that exists is continued.
-- **Rationale**: The stored conversation has no typed words after a failure, so the second try looks
-  like the first. Today the writer refuses to create an entry twice, and the turn would be missing.
+- **Rationale**: Today the writer refuses to create an entry twice, and the turn would be missing. So
+  the writer looks whether the entry exists. The typed words in the history can't tell this, because
+  condensing a long history removes them.
 - **Alternatives considered**: Creating the text entry at the switch would leave an empty conversation
   when nobody writes.
 

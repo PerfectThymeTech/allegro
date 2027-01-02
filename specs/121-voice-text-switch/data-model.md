@@ -36,6 +36,8 @@ owner, a hash of tenant and actor.
 - **policyHash** (new, optional): the fingerprint of the version that the call used. A text turn with
   another fingerprint is refused like an unknown conversation. Left out when empty.
 
+Each later text turn writes the whole document again and keeps `continuedFrom` and `policyHash`.
+
 Integrity: The copy is made before anything of the call is deleted, and the document is complete or not written at all. One call has one text id for every try, so a repeated try can't store a second copy. After an unclear answer of the store, the id is read back once. The limits of today apply (256 KiB, 2,048 entries, 512 KiB); a conversation above them can't switch. `create` refuses an id that exists, and `replace` needs the etag, so two switches can't both win. An entry with `atMs` is still refused.
 
 Transition: No migration. Old documents and records load unchanged, because every new field is optional and left out when empty. A record with a link is sent only to a console that asks for it, as with the field for the voice today.
@@ -45,6 +47,7 @@ Transition: No migration. Old documents and records load unchanged, because ever
 - **linkedId** (new, optional) on both entries: the id of the other one. The entry of the call gets it
   when the call ends with a switch, the text entry when it starts. A text entry exists only after the
   first message; until then, and after it has expired, the id leads to an entry that isn't available.
+- **switchCount** (exists) stays 0 on both entries, because each of them has one channel.
 
 ## States of a switch to text
 

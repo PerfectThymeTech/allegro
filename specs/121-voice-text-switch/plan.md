@@ -15,7 +15,7 @@ of product code.
 
 Rationale: The stored text history, its owner check, its time limit, the start of a text test and the end of a call exist and are reused. The copy is made in the runtime, because only it has the whole history and the browser must not be able to change it. There is no new store, setting, dependency, model call or background job.
 
-Checks: Failing tests come first in each task: pytest for the runtime and the console, Playwright for the page. Ruff, mypy and the repository checks run with `ci.py check`, and the check `Project checks` runs the complete suite. Existing voice and text tests stay unchanged and prove that nothing changes without a switch. Two existing console tests of *Conversations* need the new field in their expected values, because of the link between the two entries (shown by the trial).
+Checks: Failing tests come first in each task: pytest for the runtime and the console, Playwright for the page. Ruff, mypy and the repository checks run with `ci.py check`, and the check `Project checks` runs the complete suite. Existing voice and text tests stay unchanged and prove that nothing changes without a switch. Two existing console tests of *Conversations* need the new field in their expected values, because of the link between the two entries (shown by the trial). The contract test of the published schema gets the new version and its source.
 
 Evidence: {"track":"high-risk","reason":"intentChanged, interaction, interface, data, security, privacy","required":["spec","ledger","scope","expected outcome","visual decision","acceptance scenarios","plan","rationale","checks","research","data model","quickstart","flow","layout","reading order","accessible use","contract","compatibility","integrity","transition","impact","rollout","success and failure checks","recovery","diagram","diagram index","tasks","current scope"]}
 
@@ -66,10 +66,11 @@ would go above 460, the work stops and the maintainer decides.
 2. **Store**: one id for each call, 2 seconds to write and 2 to read back after an unclear answer.
 3. **Go on**: the page starts a text test with the id and the version of the call. The first turn
    loads the conversation with the key of its owner, checks the fingerprint and doesn't greet.
+   Every later save keeps the fingerprint and the id of the call, so the check never gets lost.
 4. **Entries**: both entries get the id of the other one, and the panel opens it. The text entry starts
-   with the first message, which is the case as long as the stored conversation has no typed words
-   (`user_text`). If that message failed and is sent again, the entry may exist already. Then the
-   second try continues it instead of creating it again.
+   with the first message. For a conversation that began as a call (`continuedFrom`), the writer looks
+   whether the entry exists: if not, it creates it, otherwise it continues it. The typed words in the
+   history can't tell this, because condensing a long history removes them.
 5. **Log**: `test.switch` with success or failure and the time.
 6. **Published schema**: `code/contracts/` gets a byte copy of
    [version 1.4.0](contracts/conversation-records.openapi.json) with `linkedId`, as for earlier fields.
