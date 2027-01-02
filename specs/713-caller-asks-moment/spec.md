@@ -172,7 +172,8 @@ and measure when the question comes.
   seconds. This fails before the change.
 - **SC-002**: In the automated tests, the question comes at the normal idle limit after a caller
   asked for a moment, got an answer and went on in a new turn without a listed phrase.
-- **SC-003**: The existing tests of the question, the 60 seconds and the goodbyes pass unchanged.
+- **SC-003**: The existing tests of the question, the 60 seconds and the goodbyes pass with the same
+  expected results.
 
 ## Assumptions
 
