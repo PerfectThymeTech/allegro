@@ -11,8 +11,8 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2027-01-02
@@ -97,3 +97,7 @@ as a person's answer or approval.
 - 2027-01-02 — T011 done, scope unchanged. Eight tests pass ten times in a row. With a temporary change that let a summary wait in the queue of the judges, the two cases with a hanging model failed, so the test proves the rule
 - 2027-01-02 — T012: the scope is unchanged. Two sentences in the security page and one in the code of the console were outdated and are corrected. New lines of product code, plan then real: total 603 and 687, limit 700. Runtime 445 and 504: summary 142 and 195, conversation summary 137 and 134, judging 31 and 30, composition 29 and 28, model adapter 17 and 21, record writer 15 and 7, conversation 15 and 16, text conversation 11 and 11, reading 22 and 22, settings with observability, live and voice 15 and 22, record repository with records 11 and 18. Console 147 and 169: state 31 and 27, record client 28 and 25, panel 36 and 48, page 26 and 32, timeline 21 and 28, export 1 and 1, test lab 4 and 8. Terraform with the environment check 11 and 14
 - 2027-01-02 — T012: a new test in code e2e runs both real applications, the record store of the runtime and the client of the console, for a summary that is asked for, not asked for, and switched off. Three cases pass. Main has no page on stored data yet, so its row for the summary is open until pull request 760 is merged
+- 2027-01-02 — checks after T012 on commit 3eefce23: the quick check and the documentation check with 179 diagrams passed, and the focus test of the details panel passed ten times in a row; two earlier runs of the quick check failed only because files were changed or committed while they ran
+- 2027-01-02 — the page subtitle Content-safe by default stays, because summaries are off by default and it does not say that records never hold content
+- 2027-01-02 — implementation complete
+- 2027-01-02 — paused in converge after pass 0: session time budget; docs/stored-data.md is not on main yet, so its row for the summary is still open
