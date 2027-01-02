@@ -4,7 +4,7 @@ issue: 734
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -48,3 +48,4 @@ as a person's answer or approval.
 - 2027-01-02 — scope on resume: issue, approved design history and the diff compared, scope unchanged; the answer to Q2 sets interface to no
 - 2027-01-02 — agent decision (clarify): an archived judge stays archived, so callers that are still missing are not added and the page says why, because this follows from Q3 and FR-005
 - 2027-01-02 — clarify scan after round 1: no open question left
+- 2027-01-02 — plan created: 219 new product lines counted in a complete trial outside the repository, limit about 250
