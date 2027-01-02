@@ -1,7 +1,7 @@
 ---
 feature: 747-prepare-more-stages
 issue: 747
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2027-01-02 — agent decision (visual): the document gets one picture that shows which resources the stages share, because the relations between stages are easier to see than to read. No page changes
+- 2027-01-02 — clarify round 1: 2 question(s) posted
