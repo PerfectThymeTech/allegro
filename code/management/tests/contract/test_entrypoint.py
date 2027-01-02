@@ -28,7 +28,9 @@ from tests.unit.test_live_settings import (
     DISPLAY,
     EVALUATION,
     INT_SHELL,
+    MCP_SERVERS,
     REQUIRED,
+    TOOL_KEYS,
     complete,
     load,
 )
@@ -446,6 +448,16 @@ def test_only_a_bound_recording_store_changes_the_reviewed_manifest(monkeypatch)
         changed = load(monkeypatch, values | change)
         with pytest.raises(StartupError, match="^fingerprint_mismatch$"):
             changed.require_fingerprint(reviewed_fingerprint(changed.live()))
+
+
+def test_the_vault_for_keys_of_tools_needs_its_own_review(monkeypatch):
+    values = complete() | INT_SHELL | MCP_SERVERS
+    values["CALLER_REVIEWED_FINGERPRINT"] = fingerprint_of(values, registry=V2)
+    clients = Mock()
+    monkeypatch.setattr("management_app.live.AzureClients", clients)
+    with pytest.raises(StartupError, match="^fingerprint_mismatch$"):
+        asyncio.run(build_live_management(load(monkeypatch, values | TOOL_KEYS)))
+    clients.assert_not_called()
 
 
 @pytest.mark.parametrize(

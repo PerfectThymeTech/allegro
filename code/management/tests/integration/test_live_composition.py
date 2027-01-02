@@ -34,8 +34,10 @@ from tests.unit.test_live_settings import (
     EVALUATION,
     GATE,
     INT_SHELL,
+    MCP_SERVERS,
     NOTIFICATIONS,
     REQUIRED,
+    TOOL_KEYS,
     complete,
 )
 from tests.unit.test_test_console import build_active_relay_case, run_relay
@@ -62,7 +64,7 @@ def settings_for(
 ) -> Settings:
     entries = {**values(), **(changes or {})}
     optional = INT_SHELL | EVALUATION | NOTIFICATIONS | DRAFTS | APPROVER | REQUIRED | GATE
-    for name in values() | optional:
+    for name in values() | optional | MCP_SERVERS | TOOL_KEYS:
         monkeypatch.delenv(name, raising=False)
     for name, value in entries.items():
         monkeypatch.setenv(name, value)
@@ -533,6 +535,30 @@ def test_only_a_storage_address_opens_the_audio_clips(monkeypatch):
         asyncio.run(scenario())
     finally:
         Cosmos.shared = None
+
+
+def test_only_the_setting_opens_the_vault_for_keys_and_limits_the_logs(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from management_app.page_registry import V2
+
+    async def start(changes):
+        settings = settings_for(monkeypatch, INT_SHELL | MCP_SERVERS | changes)
+        managed = await compose(settings, registry=V2)
+        async with lifecycle(managed.api, settings):
+            pass
+
+    with (
+        patch("management_app.live.ToolKeyVault", return_value=AsyncMock()) as vault,
+        patch("management_app.composition.keep_keys_out_of_logs") as limit,
+    ):
+        asyncio.run(start({}))
+        vault.assert_not_called()
+        limit.assert_not_called()
+        asyncio.run(start(TOOL_KEYS))
+        assert vault.call_args.args[0] == "https://tools-int.vault.azure.net"
+        limit.assert_called_once_with()
+        vault.return_value.close.assert_awaited_once_with()
 
 
 def test_evaluation_storage_is_opened_only_when_enabled_and_survives_being_switched_off(

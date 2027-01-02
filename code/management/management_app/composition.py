@@ -64,6 +64,7 @@ from management_app.adapters.speech_client import SpeechClient
 from management_app.adapters.test_copies import DraftCopies
 from management_app.adapters.test_session_client import TestSessionClient, WorkloadCredential
 from management_app.adapters.text_relay import ActiveRevision, send_turn
+from management_app.adapters.tool_keys import ToolKeyVault
 from management_app.api.agent_history import create_router as agent_history_router
 from management_app.api.agent_tools import create_router as agent_tools_router
 from management_app.api.caller_audio import create_router as caller_audio_router
@@ -86,7 +87,7 @@ from management_app.clock import SteadyClock
 from management_app.health import create_health_api
 from management_app.metrics import ManagementMetrics
 from management_app.models.capabilities import ApprovedCapabilities
-from management_app.observability import Telemetry
+from management_app.observability import Telemetry, keep_keys_out_of_logs
 from management_app.page_registry import RELEASE, Registry
 from management_app.reflex_security import DraftEventGuard, LiveDraftGuard, ReflexEventGuard
 from management_app.security import (
@@ -458,6 +459,7 @@ class ManagementResources:
     evaluation_runs: EvaluationRunStore | None = field(default=None, repr=False)
     clips: ClipStore | None = field(default=None, repr=False)
     notifications: NotificationStore | None = field(default=None, repr=False)
+    tool_keys: ToolKeyVault | None = field(default=None, repr=False)
     display: Display | None = field(default=None, repr=False)
 
 
@@ -707,6 +709,8 @@ async def compose_management(
                 ),
                 ManagementMetrics(mode=settings.mode),
             )
+            if resolved.tool_keys is not None:
+                keep_keys_out_of_logs()
             stored_drafts = None
             copies = None
             if request.drafts_enabled:
