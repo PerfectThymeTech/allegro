@@ -31,6 +31,6 @@
 
 ## Notes
 
-- Open until clarify round 1 is answered: which stages may share the state account (FR-007) and the
-  name zones (FR-008).
+- Clarify round 1 is answered: only test stages share the state account (FR-007) and the name zones
+  (FR-008) of `int`.
 - Terraform and Azure are named only where the issue itself makes them part of the result.

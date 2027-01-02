@@ -41,6 +41,23 @@ Visual decision: the document gets one picture that shows, from left to right, t
 
 Diagram decision: required
 
+## Clarifications
+
+### Session 2027-01-02
+
+Answers by @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/765#issuecomment-8307830708) to the list M747A:
+
+- Q: Which stages may keep their Terraform state in a shared account, and in whose? → A: Test stages such as `tst` share the account of `int`. Production gets its own (Q1, FR-007).
+- Q: Which stages may share the private DNS zones of `int`? → A: Test stages such as `tst` share the zones of `int`. Production gets its own (Q2, FR-008).
+- The three assumptions of the list are right. The two prices go into the document, because they decide what is worth sharing (FR-001).
+- The limit is firm: at most 200 new lines of Terraform without its tests, and one document with one checklist. If more is needed, the values for the shared state account are left out first. The lines for each file are counted in a trial before the approval (SC-005).
+
+Settled by the agent, for confirmation with the approval:
+
+- Q: How does a stage name the shared zones? → A: With one value, the place where all of them are. So a stage can't name only some of them (agent decision Q3).
+- Q: Who creates the storage areas and the rights for a stage that shares the state account? → A: The owner of the account, through values in its own file. The stage that shares then needs no right to manage the account of `int`, and nothing that exists in `int` gets a new place in the plan (agent decision Q4).
+- Q: May the example name anything real? → A: Only the shared resources of `int`, because every test stage uses exactly these. So the checks can prove that they are right (agent decision Q5).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Know what stages share (Priority: P1)
@@ -69,7 +86,7 @@ A maintainer describes a stage that uses an existing state account and existing 
 
 **Acceptance Scenarios**:
 
-1. **Given** a stage that names a shared state account, **When** it is planned, **Then** it creates no state account and uses storage areas for its state and its plans that no other stage uses.
+1. **Given** a stage that names a shared state account, **When** it is planned, **Then** it creates no state account and uses storage areas for its state and its plans that no other stage uses. The owner of the account creates these areas and the rights on them by naming the stage in its own file.
 2. **Given** a stage that names shared name zones, **When** it is planned, **Then** it creates no zones, links its own network to the shared ones, and its private connections use them.
 3. **Given** a stage without these values, **When** it is planned, **Then** it creates its own state account and zones as today.
 4. **Given** the file of `int`, **When** it is planned after this change, **Then** nothing is added, changed, moved or deleted.
@@ -114,7 +131,8 @@ A maintainer starts a new stage from an example that is known to be valid.
 - A stage that shares is taken down: only its own entries, link and storage areas are affected, never the shared resource.
 - The shared state account can't be reached: running stages go on, but no stage that uses it can be deployed.
 - Shared name zones fail or are changed wrongly: the document says which stages lose the connection to their data, secrets and models.
-- A file names only some of the shared zones: the checks refuse it.
+- A file can't name only some of the shared zones, because one value stands for all of them.
+- A stage gets a private connection for its logs one day: these connections use the same names in every stage, so the last one would redirect the logs of all stages that share the zones. No stage has one today. The document says that such a stage needs its own zones first.
 - Two stages use the same address range: this is allowed, because their networks are never connected.
 - Two stages get the models from the same subscription: they could take quota from each other, so each stage keeps its own subscription.
 
@@ -122,17 +140,17 @@ A maintainer starts a new stage from an example that is known to be valid.
 
 ### Functional Requirements
 
-- **FR-001**: A document MUST say for each resource of a stage whether it is shared, why, what it costs for each stage in a month, and what happens to the other stages if it fails. It MUST check each proposal of the issue against the constitution, the costs and the security of each stage.
-- **FR-002**: The file of a stage MUST accept a shared state account as optional values. The stage then MUST have its own storage areas for state and plans, and rights only on these.
+- **FR-001**: A document MUST say for each resource of a stage whether it is shared, why, what it costs for each stage in a month, and what happens to the other stages if it fails. It MUST state the two prices that decide what is worth sharing: the name zones, and the storage for the state. It MUST check each proposal of the issue against the constitution, the costs and the security of each stage.
+- **FR-002**: The file of a stage MUST accept a shared state account as optional values. The stage then MUST have its own storage areas for state and plans, and rights only on these. The file of the stage that owns the account MUST accept optional values that create these areas and rights for the other stage.
 - **FR-003**: The file of a stage MUST accept a complete set of shared name zones as optional values. The stage then MUST create only the links to its own network.
 - **FR-004**: Without these values, a stage MUST get its own state account and name zones as today.
 - **FR-005**: The plan for `int` MUST show no change, and the file of `int` MUST stay valid as it is.
-- **FR-006**: The checks MUST refuse two stages that use the same place for their state, an incomplete set of shared zones, and sharing that the decisions don't allow for that stage. All other rules about names that only one stage may use MUST stay.
-- **FR-007**: Which stages may share a state account, and whose, MUST follow the answer to Q1 in [questions.md](questions.md).
-- **FR-008**: Which stages may share name zones, and whose, MUST follow the answer to Q2 in [questions.md](questions.md).
+- **FR-006**: The checks MUST refuse two stages that use the same place for their state, shared resources that don't belong to the owner that the stage names, and sharing that the decisions don't allow for that stage. Shared zones MUST always be the complete set. All other rules about names that only one stage may use MUST stay.
+- **FR-007**: Only test stages MAY share a state account, and only the one of `int`. Production MUST have its own.
+- **FR-008**: Only test stages MAY share name zones, and only the ones of `int`. Production MUST have its own.
 - **FR-009**: Network, models, database, storage, secrets, identities and logs MUST stay separate for each stage. Images MUST be the same for every stage.
 - **FR-010**: One checklist MUST give, in order, every step for a new stage with the values, the person responsible, the duration and the proof that it worked. It MUST include the rights that sharing needs and who grants them.
-- **FR-011**: Example files for a stage `tst` MUST pass the same checks as a real stage, on every pull request. They MUST hold no real identifier, and no deployment may be able to select them.
+- **FR-011**: Example files for a stage `tst` MUST pass the same checks as a real stage, on every pull request. They MUST hold no real identifier except those of the shared resources of `int`, and no deployment may be able to select them.
 - **FR-012**: The document MUST say how stages fit together with moving a version (#721), including that features which are allowed only in `int` stay off elsewhere until their open reviews are done.
 
 ### Key Entities
@@ -147,7 +165,7 @@ A maintainer starts a new stage from an example that is known to be valid.
 - **SC-002**: For `int`, the comparison before merge finds no difference in the planned resources. After merge, a maintainer's plan shows 0 additions, 0 changes and 0 deletions.
 - **SC-003**: The example stage is accepted, and each refused combination of FR-006 is refused with a reason.
 - **SC-004**: An independent reader gets through the whole checklist with the example and has no open question.
-- **SC-005**: At most about 200 new lines of Terraform, without tests.
+- **SC-005**: At most 200 new lines of Terraform without its tests, and one new document that contains the one checklist.
 
 ## Out of Scope
 

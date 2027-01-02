@@ -2,7 +2,7 @@
 feature: 747-prepare-more-stages
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: M747A
 ---
 
@@ -61,6 +61,16 @@ networks don't prevent this.
 | C | Every stage gets its own zones. The Terraform code can still use shared ones through values, as the issue asks, but the document advises against it |
 
 Covers: [FR-003, FR-006 and FR-008](spec.md#functional-requirements)
+
+## Answers
+
+@marvinbuss answered in [this comment](https://github.com/PerfectThymeTech/allegro/pull/765#issuecomment-8307830708):
+
+- Q1: A. Test stages share the account of `int`. Production gets its own.
+- Q2: A. Test stages share the zones of `int`. Production gets its own.
+- The three assumptions below are right.
+- The two prices go into the document. At most 200 new lines of Terraform without its tests, and one document
+  with one checklist. If more is needed, the values for the shared state account are left out first.
 
 ## What I assume without asking
 
