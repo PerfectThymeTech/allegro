@@ -1,13 +1,13 @@
 ---
 feature: 764-tool-failure-goes-on
 issue: 764
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
-analyze_passes: 2
+plan: done
+tasks: done
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -70,3 +70,9 @@ as a person's answer or approval.
 - 2027-01-02 — implementation complete: 3 of 3 tasks, 145 of 250 new product lines
 - 2027-01-02 — correction: the implementation isn't complete. The gate check failed after T003, because the spec cites the chapter on tools of servers from the console, whose text must stay the same, while FR-010 and the plan change that chapter
 - 2027-01-02 — design reopened: the spec now cites the line of SC-010 in the list of requirements, tasks T001 and T002 name it, and the plan and T002 name the two existing tests that were missed. No requirement, limit, text or product code changes. After a new approval the two observations are recorded again for the new citation
+- 2027-01-02 — reproduction {"requirement":"docs/acceptance/requirements.md#L60","test":"code/backend/tests/unit/test_tool_failure.py::test_a_failed_tool_never_ends_the_conversation","revision":"commit:94c5cdea2a7a216710b88cbd29475bdda3078497","expected":"A tool call that fails or takes too long never ends the conversation. The agent is told that there is no result, answers in time and goes on. A tool that only reads can be called again in the same conversation.","actual":"In all six cases, by text and by voice, the turn ended with the error work_unavailable and no answer came.","result":"fail"}
+- 2027-01-02 — regression {"requirement":"docs/acceptance/requirements.md#L60","test":"code/backend/tests/unit/test_tool_failure.py::test_a_failed_tool_never_ends_the_conversation","revision":"commit:27f782635d7930c762dcdfe4f55cb29d29948854","expected":"A tool call that fails or takes too long never ends the conversation. The agent is told that there is no result, answers in time and goes on. A tool that only reads can be called again in the same conversation.","actual":"A tool call that fails or takes too long never ends the conversation. The agent is told that there is no result, answers in time and goes on. A tool that only reads can be called again in the same conversation.","result":"pass"}
+- 2027-01-02 — clarify: fresh scan after the changed citation found no questions; the answers to Q1 to Q3 still apply. Plan and tasks keep their design
+- 2027-01-02 — analyze pass 3 on commit 27f78263: no findings. Requirements, limits, texts and product code are unchanged, and every requirement keeps its task and check. In a throwaway clone with a simulated approval, the check through implementation passes
+- 2027-01-02 — the regression was run again for the new citation: 6 of 6 cases fail on the commit of T001 and 6 of 6 pass on the current code
+- 2027-01-02 — analyze passed after 3 passes; waiting for a new approval as Q9
