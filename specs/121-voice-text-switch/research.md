@@ -1,0 +1,77 @@
+# Research: Switch between voice and text
+
+## Decisions
+
+### One document is written at the switch, not during the call
+
+- **Decision**: The runtime copies the history of the call into one text conversation when the person
+  chooses **Switch to text**, and ends the voice only after the store has confirmed it.
+- **Rationale**: Without a switch, nothing is stored, as today (Q2). If the store fails, the call
+  goes on. The existing text history, its time limit, its owner check and its size limits are reused.
+- **Alternatives considered**: Writing after every exchange survives a restart, but stores the words
+  of every call. Sending the words through the browser would let the browser change them.
+
+### The id travels on the message that ends the call
+
+- **Decision**: `ended` gets an optional `conversationId`.
+- **Rationale**: The trial first sent a message of its own. It never arrived, because the runtime
+  drops waiting messages when a call ends. One field is also less code.
+- **Alternatives considered**: Waiting until the queue is empty would change the end of every call.
+
+### The conversation keeps the fingerprint of its version
+
+- **Decision**: The document has `policyHash`. A turn with another fingerprint is refused.
+- **Rationale**: The fingerprint covers only the content of the version. A draft that wasn't changed
+  gives the same one, so the normal way to start a text test works, including its editor check.
+- **Alternatives considered**: Keeping the frozen draft of the call lets a changed draft go on, but
+  lives only 15 minutes, needs its own rules, and could skip the editor check.
+
+### What the voice knows after a switch to voice
+
+- **Decision** (Q1): the latest exchanges word for word, up to a fixed size, as quiet context. The
+  agents know everything.
+- **Rationale**: No model call, no wrong summary. `append_context` exists.
+- **Alternatives considered**: A summary by a model, as in #191.
+
+## Size
+
+The smallest useful version (voice to text, two entries that name each other) was written as real
+code in a throwaway copy, formatted, linted and type-checked. It isn't part of this branch. It has
+**410 new lines**, counted with `git diff --numstat`. With the real runtime and a stand-in for the
+store, a switch gave the right result when the store confirmed, lost its answer, refused and gave no
+clear answer. The page code was only checked for its form, never run in a browser.
+
+The other parts were only read, not written. Their first estimate came from the same reading that
+gave 360 for the smallest version, which then needed 410. So they are raised by the same ratio.
+
+## Independent review of privacy and access
+
+A separate review agent, which had no part in the design, read the drafts and the code on
+2027-01-02. It changed nothing and ran no tests.
+
+**Result**: Nothing in the design lets one person read or go on with the conversation of another.
+The longer keeping and the rule for who may go on are safe **if the points below are changed**.
+No finding is CRITICAL or HIGH. All points for the smallest version are in the design now.
+
+| Finding | Level | Part | What changed |
+| --- | --- | --- | --- |
+| R1: after a lost answer, the words may be stored although the page says they aren't | MEDIUM | smallest | One id for each call, read back once, and otherwise the page says that the words may be kept |
+| R2: the page says today that no transcript is stored | MEDIUM | smallest | A sentence next to the button names words and tool results, and that they are deleted automatically |
+| R3: a tool that is still running is missing in the copy and could run twice | MEDIUM | smallest | The entry for the open request names the tool and says that it may have finished |
+| W1: the stored conversation isn't bound to its version | MEDIUM | smallest, 3 | Fingerprint in the document, checked at every turn |
+| W2: the copy of a draft disappears when the voice ends | MEDIUM | smallest | No copy is needed; an unchanged draft has the same fingerprint |
+| W3: a kept copy could skip the editor check | MEDIUM | smallest | The normal ticket with its check is used |
+| W4: saving and ending can overlap | MEDIUM | smallest | A switch is refused once the end has begun |
+| R5: two documents become untrue | LOW | smallest | `docs/security.md` and `docs/runbooks/text-history.md`, also half sentences and backups |
+| W5: the runtime can't tell an application from a person | LOW | smallest | The console refuses `switch` for applications |
+| R4: a closed tab looks like a lost connection | MEDIUM | 1 | Words are held only after an unexpected loss. How to tell them apart isn't proven |
+| Held words: timer, sixth person, taking and storing, logs | LOW | 1 | Rules in the [data model](data-model.md) |
+| The document is read before the place is reserved | LOW | 3 | It is read after the place is reserved |
+
+Checked and in order: the owner comes from the signed permit and is the partition of the store; an id
+of somebody else reads like an unknown one; tickets work once; one place for each person; two writers
+can't both win; switched and typed conversations have the same time limit; nothing is stored without
+a switch; logs have no words.
+
+Not checked by the review: how a closed tab ends the connection, crash dumps, and the code itself,
+which doesn't exist yet. Before the merge, the same two questions are reviewed again on the real code.

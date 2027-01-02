@@ -46,3 +46,7 @@ as a person's answer or approval.
 - 2027-01-02 — clarify round 1: 4 question(s) posted
 - 2027-01-02 — clarify round 1: 4 answered, 0 deferred, all with option A by marvinbuss in comment 8304865724 of pull request 729
 - 2027-01-02 — scope compared on resume: the issue and the draft are unchanged; the answers only make requirements more exact
+- 2027-01-02 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2027-01-02 — independent review of privacy and access finished: nothing critical or high, the points for the smallest version are in the design, see research.md
+- 2027-01-02 — plan drafted in full; a trial copy of the smallest version has 410 new lines of product code, the whole feature needs about 885
+- 2027-01-02 — clarify reopened: the whole feature does not fit into 400 lines, so a person decides the scope before the plan is final
