@@ -121,7 +121,7 @@ draft after each step.
 
 Independent test: review the five good prompts of the fixed set.
 
-- [ ] T005 [US3] Add the fixed set (FR-007, FR-010, FR-021, FR-022), with `Example.name`, `Example.group`,
+- [X] T005 [US3] Add the fixed set (FR-007, FR-010, FR-021, FR-022), with `Example.name`, `Example.group`,
   `Example.prompt`, `Example.description`, `Example.setup` and `Example.expected` of [data-model.md](data-model.md#example).
   The new `code/management/tests/prompt_review_examples.json` has ten prompts with one fault each, which cover the
   seven groups of FR-007, one of them with the order to call everything fine, and five good ones. The new

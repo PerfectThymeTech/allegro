@@ -208,3 +208,15 @@ def test_an_editor_takes_over_suggestions_with_the_keyboard(host, opened, theme,
     expect(review.button("Apply all")).to_have_count(0)
     expect(inspector(page)).to_contain_text("Questions about fees.")
     review.check()
+
+
+def test_a_good_prompt_gets_only_the_summary(host, opened):
+    fixture_call(host, "/_test/review/fine")
+    review = opened(USERS[5], "light")
+    review.press(review.start)
+    expect(review.status).to_have_text("Review finished: no suggestions.")
+    expect(review.panel).to_contain_text("This prompt is fine.")
+    expect(review.panel.get_by_role("list")).to_have_count(0)
+    expect(review.cards).to_have_count(0)
+    expect(review.button("Apply all")).to_have_count(0)
+    review.check()

@@ -11,7 +11,7 @@ analyze_passes: 4
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -99,3 +99,4 @@ as a person's answer or approval.
 - 2027-01-02 — Q19 changes FR-014, FR-021, FR-022 and SC-001, so every gate from clarify on is reopened. Q11, Q15, Q17, the correction of F13 and the agent decisions Q6 and Q7 fall away, and issue 297 now stands in the plan
 - 2027-01-02 — the changed parts were checked once by an independent agent, as marvinbuss asked. It rated one point high: the scenario for Undo still said at the same place. The rule in the comment of marvinbuss already settles this, so only the wording changed and no question was open. Three medium points fixed: SC-004 after other typing, the anchor sentence for an empty description, and failed reviews and the longest time in the check by hand
 - 2027-01-02 — approval by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/724#issuecomment-8304259814: the comment approves both changes of the design and lets T003 go on without a new approval. Ask again above 750 product lines
+- 2027-01-02 — T004 and T005 done: 128 tests of the four files named in T004 pass, and the 22 tests named in T005 pass. Product code has 750 new lines. The diff of infrastructure and of the configuration schema against main is empty, and existing test files only gained lines, so the merge activates nothing. The browser case for a good prompt already passed before T005, because T003 built that page; the cases for the set failed before, because the file was missing. No model has reviewed the 15 prompts yet
