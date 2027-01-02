@@ -100,3 +100,4 @@ as a person's answer or approval.
 - 2027-01-02 — approved for implementation by @marvinbuss: answer A to Q30 in https://github.com/PerfectThymeTech/allegro/pull/729#issuecomment-8306614377 for the design at cb441ee7, confirming Q20 to Q29 and Q6
 - 2027-01-02 — limit raised by the same comment: 560 new lines of product code instead of the 500 in the plan and the tasks, above that the work stops and the maintainer is asked. The approved text stays as it is, because changing it would reopen the approval
 - 2027-01-02 — scope compared before implementation: the issue, the approved design and the branch are unchanged, and no product code exists yet
+- 2027-01-02 — T001 done: the copy of a call is stored as a text conversation. 32 tests pass, run ten times, and 327 tests of the voice conversation next to it pass. Counted so far: 190 of 560 new lines. Scope compared before T002: unchanged.
