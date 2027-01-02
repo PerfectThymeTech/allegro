@@ -74,3 +74,5 @@ as a person's answer or approval.
 - 2027-01-02 — T004 notes: two small places outside the named files, the list of allowed requests in reflex_security and the wiring in composition. A tool list that breaks the protocol counts as not an MCP server. An error inside an open connection arrives wrapped in a group, so T008 must decide about a changed tool outside of it
 - 2027-01-02 — T004 quick check passed on the finished code
 - 2027-01-02 — size after T004: 596 new lines of product code, 139 removed, so 457 more than before. The plan still expects about 570 for the rest, which would be about 1,170 new lines or 1,020 more than before. Work stops and asks the maintainer when the new lines pass 1,050
+- 2027-01-02 — T003 and T004: the docs check passed. CodeQL was skipped here because its database is too large, so it says nothing about this code; the review in T011 must not rely on it
+- 2027-01-02 — paused after T004: session time budget
