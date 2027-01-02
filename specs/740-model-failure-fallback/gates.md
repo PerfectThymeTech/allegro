@@ -102,3 +102,6 @@ as a person's answer or approval.
 - 2027-01-02 — correction to T003: one test outside its named files still expected the old behavior and failed since then, in test_slot_release_failures. A failed text request is now closed and settled at once, as decided in research.md, so the close finds nothing unconfirmed. The test and docs/runbooks/scaling.md now say so
 - 2027-01-02 — T004 done: the named tests pass in backend and management, also those of the voice endpoint and the slot release, whose cases of a refused start or a broken voice now expect the new end. The new tests passed ten times while the docs check was running. The quick check and the docs check pass. 535 new product lines of 660. Left are about 125 for T005 and T006
 - 2027-01-02 — paused after T004: session time budget
+- 2027-01-02 — resumed: T005
+- 2027-01-02 — scope on resume and before T005: unchanged. The issue, the newest comment, the approved documents and the full diff were compared; T005 adds only the end of a text conversation, its relay, tests and the event in the docs
+- 2027-01-02 — T005 done: a text conversation ends with service unavailable after two messages in a row that no model answered. 452 backend tests and 95 management tests of the changed files, the quick check and the docs check pass. 561 of 660 new lines are used.

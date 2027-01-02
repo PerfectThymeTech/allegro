@@ -193,6 +193,20 @@ data: {"messageId": "m1", "text": ""}
 `text`. A failure after the stream has started is one final `event: error` with
 `data: {"code": "...", "reason": "..."}`, then the stream ends. One request is one turn.
 
+If no text model answered a message, the stream ends with that `error`, and the person can ask again.
+If no model answered the next message either, the conversation ends, and the last event is:
+
+```text
+event: ended
+data: {"code": "service_unavailable"}
+```
+
+An answer starts this count again. Faults of the store, the sign-in or the configuration don't count.
+Each replica of the runtime keeps the count in memory, for at most 1000 conversations. If the two
+messages reach different replicas, or the runtime restarts in between, the second one gets an `error`
+too. Management passes the end on with this code, and Test Lab shows the same sentence as for a call
+(see [No model works](#no-model-works)).
+
 Agents write no status lines, because each one would take a request to the model of its own and
 delay the answer (feature 660). They don't have the tool `report_progress`, in text as in voice, and
 the stream carries no `progress` event. An agent says in its answer what it needs and what failed. If
@@ -853,6 +867,7 @@ take it back and speak to the caller itself.
 | No voice model or no text model works at the start | Nothing | `ended` in the place of `ready`, without `sessionId` and `sequence`, with `cleanupStatus` `pending` |
 | Two requests in a row get no answer from a text model | One fixed sentence in the language of the call, within the time limits of a goodbye | `ended`, like every other server-side end |
 | The voice connection breaks during the call | Nothing | `ended`, like every other server-side end |
+| Two messages in a row of a text conversation get no answer | Not a call | The event `ended` in the place of the second `error` |
 
 One failed request doesn't end the call. Faults of the store, the sign-in or the configuration
 keep their own error codes. The endpoint of the simulated caller also keeps its `error`.

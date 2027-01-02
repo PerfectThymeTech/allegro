@@ -11,6 +11,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from caller_runtime.adapters import foundry_text
 from caller_runtime.services.admission import AdmissionError
+from tests.contract.test_text_endpoint import endpoint as text_endpoint  # noqa: F401
 from tests.contract.test_voice_endpoint import (
     authority_slots,
     greeting_events,
@@ -20,6 +21,7 @@ from tests.contract.test_voice_endpoint import (
     wait_for,
 )
 from tests.contract.test_voice_endpoint import endpoint as endpoint
+from tests.doubles import parse_sse
 from tests.integration.test_conversation import (
     reviewed_runtime_options as one_model_options,  # noqa: F401
 )
@@ -41,6 +43,7 @@ from tests.integration.test_voice_session_end import (
     speak,
     start,
 )
+from tests.record_doubles import RecordStore
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
 from tests.unit.test_admission import live_case as live_case
@@ -589,3 +592,99 @@ async def test_only_requests_in_a_row_that_no_model_answered_count(talk, faults,
     await talk.ask("Synthetic beta request")
     assert talk.controller.no_model
     await talk.end()
+
+
+NO_ANSWER = ("error", {"code": "upstream_unavailable", "reason": "runtime_unavailable"})
+NO_MODEL = ("ended", {"code": "service_unavailable"})
+
+
+@pytest.fixture
+def text_chat(text_endpoint, monkeypatch):  # noqa: F811
+    """One text conversation; each call sends a message and returns the last event."""
+    transport = text_endpoint.runtime._text_transport
+    works = transport.handler
+    numbers = iter(range(2, 1000))
+
+    async def refused(request):
+        return httpx2.Response(503, json={"error": {"message": PRIVATE}})
+
+    def begin(number=1):
+        actor = f"manager-{number}"
+        opened = text_endpoint.post(number * 1000, actor=actor)
+        assert opened.status_code == 200, opened.text
+        identifier = parse_sse(opened.text)[0][1]["conversationId"]
+
+        def ask(answered):
+            monkeypatch.setattr(transport, "handler", works if answered else refused)
+            number_ = number * 1000 + next(numbers)
+            response = text_endpoint.post(number_, actor=actor, conversationId=identifier)
+            assert response.status_code == 200, response.text
+            events = parse_sse(response.text)
+            assert events[0] == ("conversation", {"conversationId": identifier})
+            assert len([kind for kind, _ in events if kind in ("error", "ended")]) <= 1
+            assert PRIVATE not in response.text
+            return events[-1]
+
+        def record():
+            text_endpoint.client.portal.call(text_endpoint.runtime.records.flush)
+            return text_endpoint.records._container.records[identifier]
+
+        ask.record = record
+        return ask
+
+    return begin
+
+
+@pytest.mark.parametrize("text_endpoint", [RecordStore()], indirect=True)
+def test_a_text_conversation_ends_after_two_messages_without_an_answer(text_chat):
+    ask = text_chat()
+    assert ask(False) == NO_ANSWER
+    assert ask.record()["status"] == "active"
+    assert ask(False) == NO_MODEL
+    ended = ask.record()
+    assert (ended["status"], ended["endReason"]) == ("ended", "service_unavailable")
+    # Who writes again anyway gets an answer, or today's error first.
+    assert ask(False) == NO_ANSWER
+    assert ask(True)[0] == "text.completed"
+    assert ask.record()["status"] == "active"
+
+
+def test_an_answer_between_two_failures_starts_the_count_again(text_chat):
+    ask = text_chat()
+    assert [ask(answered)[0] for answered in (False, True, False, False)] == [
+        "error",
+        "text.completed",
+        "error",
+        "ended",
+    ]
+
+
+def test_each_text_conversation_has_its_own_count(text_chat, monkeypatch):
+    from caller_runtime.services import text_conversation
+
+    first, second = text_chat(1), text_chat(2)
+    assert first(False) == second(False) == NO_ANSWER
+    assert first(False) == second(False) == NO_MODEL
+    # Above its limit, the runtime forgets the oldest count.
+    monkeypatch.setattr(text_conversation, "MAX_UNANSWERED", 1)
+    assert first(False) == second(False) == first(False) == NO_ANSWER
+    assert first(False) == NO_MODEL
+
+
+def test_a_fault_of_the_store_doesnt_count_as_a_missing_answer(
+    text_chat,
+    monkeypatch,
+):
+    from caller_runtime.adapters.text_history_repository import TextHistoryRepository
+
+    async def unavailable(self, *args, **options):
+        raise PermissionError("history_unavailable")
+
+    ask = text_chat()
+    for _ in range(2):
+        with monkeypatch.context() as broken:
+            broken.setattr(TextHistoryRepository, "replace", unavailable)
+            assert ask(True) == (
+                "error",
+                {"code": "upstream_unavailable", "reason": "history_unavailable"},
+            )

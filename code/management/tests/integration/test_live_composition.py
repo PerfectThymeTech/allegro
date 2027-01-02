@@ -26,7 +26,7 @@ from management_app.settings import Settings, StartupError
 from tests.conftest import configuration_graph_document
 from tests.contract.test_entrypoint import PROFILES
 from tests.integration.test_configuration_persistence import ContainerDouble
-from tests.unit.test_backend_connection import reply, run_text_session
+from tests.unit.test_backend_connection import reply, run_text_session, sse
 from tests.unit.test_live_settings import (
     APPROVER,
     DISPLAY,
@@ -1264,6 +1264,45 @@ def test_only_console_v2_offers_a_voice_and_names_the_conversation(monkeypatch, 
                 assert (limits is not None) is v2
 
     asyncio.run(scenario())
+
+
+def run_ended(data, v2):
+    """Two messages; the runtime ends the conversation at the first."""
+
+    async def handler(_request):
+        return sse(("conversation", {"conversationId": "conversation-1"}), ("ended", data))
+
+    browser, requests, _tokens = run_text_session(handler, ["First", "Second"], v2=v2)
+    assert len(requests) == 1
+    return browser
+
+
+@pytest.mark.parametrize("v2", [False, True])
+def test_a_text_test_ends_with_the_reason_of_the_runtime(v2):
+    browser = run_ended({"code": "service_unavailable"}, v2)
+
+    last = browser.displayed[-1]
+    assert (last["type"], last["code"]) == ("ended", "service_unavailable")
+    assert last["cleanupStatus"] == "complete"
+    assert [message["type"] for message in browser.displayed].count("ended") == 1
+    assert browser.closed[0] == 1000
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"code": "stopped"},
+        {"code": "service_unavailable", "detail": "private"},
+        {"code": ["service_unavailable"]},
+        {},
+        "service_unavailable",
+    ],
+)
+def test_a_text_test_refuses_any_other_end(data):
+    browser = run_ended(data, True)
+
+    assert "ended" not in [message["type"] for message in browser.displayed]
+    assert browser.closed[0] == 1008
 
 
 def test_only_the_v2_shell_asks_for_turn_timing(monkeypatch):
