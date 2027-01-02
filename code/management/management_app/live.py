@@ -38,6 +38,7 @@ from management_app.adapters.evaluation_store import EvaluationStore
 from management_app.adapters.notification_store import NotificationStore
 from management_app.adapters.recording_audit import RecordingAudit
 from management_app.adapters.recording_store import RecordingStore
+from management_app.adapters.tool_keys import ToolKeyVault
 from management_app.composition import (
     CompositionGrant,
     ManagedApplication,
@@ -228,6 +229,10 @@ def build_resources(
     if live.notification_storage:
         notifications = NotificationStore(clients.container("notifications"))
 
+    tool_keys = None
+    if live.tool_keys_uri:
+        tool_keys = ToolKeyVault(live.tool_keys_uri, clients.credential)
+
     async def close() -> None:
         try:
             if recordings is not None:
@@ -235,10 +240,11 @@ def build_resources(
                 async with asyncio.timeout(2):
                     await recordings.store.close()
         finally:
-            if clips is not None:
-                with suppress(Exception):
-                    async with asyncio.timeout(2):
-                        await clips.close()
+            for store in (clips, tool_keys):
+                if store is not None:
+                    with suppress(Exception):
+                        async with asyncio.timeout(2):
+                            await store.close()
             await clients.close()
             await http.aclose()
 
@@ -265,6 +271,7 @@ def build_resources(
             evaluation_runs=evaluation_runs,
             clips=clips,
             notifications=notifications,
+            tool_keys=tool_keys,
             signing_keys=EntraSigningKeys(policy=request.policy, client=http),
             oidc=MsalCodeFlow(policy=request.policy, application_factory=application),
             reviewed=ApprovedCapabilities(),

@@ -64,6 +64,7 @@ from management_app.adapters.speech_client import SpeechClient
 from management_app.adapters.test_copies import DraftCopies
 from management_app.adapters.test_session_client import TestSessionClient, WorkloadCredential
 from management_app.adapters.text_relay import ActiveRevision, send_turn
+from management_app.adapters.tool_keys import ToolKeyVault
 from management_app.api.agent_history import create_router as agent_history_router
 from management_app.api.agent_tools import create_router as agent_tools_router
 from management_app.api.caller_audio import create_router as caller_audio_router
@@ -86,7 +87,7 @@ from management_app.clock import SteadyClock
 from management_app.health import create_health_api
 from management_app.metrics import ManagementMetrics
 from management_app.models.capabilities import ApprovedCapabilities
-from management_app.observability import Telemetry
+from management_app.observability import Telemetry, keep_keys_out_of_logs
 from management_app.page_registry import RELEASE, Registry
 from management_app.reflex_security import DraftEventGuard, LiveDraftGuard, ReflexEventGuard
 from management_app.security import (
@@ -133,6 +134,7 @@ from management_app.services.release_approval import NO_APPROVAL, ApprovalPolicy
 from management_app.services.session_caller import SessionCaller
 from management_app.services.single_runs import SingleRuns
 from management_app.services.test_revisions import NamedRevisions, RevisionChoices
+from management_app.services.tool_keys import ToolKeys
 from management_app.services.turn_judging import OwnSessions, TurnJudging
 from management_app.settings import Display, Settings
 from management_app.state.conversation_export import ConversationExport
@@ -458,6 +460,7 @@ class ManagementResources:
     evaluation_runs: EvaluationRunStore | None = field(default=None, repr=False)
     clips: ClipStore | None = field(default=None, repr=False)
     notifications: NotificationStore | None = field(default=None, repr=False)
+    tool_keys: ToolKeyVault | None = field(default=None, repr=False)
     display: Display | None = field(default=None, repr=False)
 
 
@@ -707,6 +710,8 @@ async def compose_management(
                 ),
                 ManagementMetrics(mode=settings.mode),
             )
+            if resolved.tool_keys is not None:
+                keep_keys_out_of_logs()
             stored_drafts = None
             copies = None
             if request.drafts_enabled:
@@ -865,7 +870,14 @@ async def compose_management(
                 )
                 api.include_router(voice_samples_router(identity=identity, audit=audit))
                 api.include_router(
-                    mcp_servers_router(gateway=gateway, identity=identity, audit=audit)
+                    mcp_servers_router(
+                        gateway=gateway,
+                        identity=identity,
+                        audit=audit,
+                        keys=ToolKeys(vault=resolved.tool_keys, audit=audit, telemetry=telemetry)
+                        if resolved.tool_keys is not None
+                        else None,
+                    )
                 )
             api.include_router(
                 runtime_router(
@@ -1181,6 +1193,9 @@ async def compose_management(
                         "/v1/evaluation/clips",
                         "/v2/mcp-servers/tools",
                         "/v2/mcp-servers/try",
+                        "/v2/mcp-servers/key",
+                        "/v2/mcp-servers/key/delete",
+                        "/v2/mcp-servers/keys",
                     }
                 )
                 | (frozenset({"/v1/console/tickets"}) if request.tests is not None else frozenset())

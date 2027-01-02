@@ -175,6 +175,16 @@ The start is refused with `settings_invalid` for any other value. In the older c
 nothing. The setting is part of the reviewed fingerprint, so switching it on or off needs a new
 review.
 
+Servers that need a key get a second setting. It is off by default too, and no environment selects it:
+
+| Setting | Value |
+| --- | --- |
+| `CALLER_TOOL_KEYS_URI` | Absent, or the address of the Key Vault that is only for the keys of tools, such as `https://<name>.vault.azure.net`. |
+
+The start is refused with `settings_invalid` for any other address, and without `CALLER_MCP_SERVERS`.
+In the older console it changes nothing. This setting is part of the reviewed fingerprint too. So far it
+only prepares the connection to the vault: the console can't enter or use a key yet.
+
 To add a server, choose **Manage tools and connections** > **Add MCP server** in Agent Studio:
 
 1. **Address**: enter a name and the address, and choose **Connect**. The address must be public, start

@@ -316,6 +316,30 @@ def test_library_request_logs_stay_out_of_the_structured_application_log():
         telemetry.close()
 
 
+def test_limits_for_keys_of_tools_start_only_with_their_own_call(caplog):
+    import logging
+
+    from management_app.observability import KEY_LOGGERS, PAGE_EVENTS_LOGGER, keep_keys_out_of_logs
+
+    libraries = [logging.getLogger(name) for name in KEY_LOGGERS]
+    page = logging.getLogger(PAGE_EVENTS_LOGGER)
+    levels, filters = [library.level for library in libraries], page.filters[:]
+    caplog.set_level(logging.INFO)
+    telemetry = Telemetry("management", "live")
+    try:
+        assert all(library.isEnabledFor(logging.INFO) for library in libraries)
+        keep_keys_out_of_logs()
+        assert not any(library.isEnabledFor(logging.INFO) for library in libraries)
+        assert all(library.isEnabledFor(logging.WARNING) for library in libraries)
+        page.error("Another problem of the page: %s", "kept")
+        assert "Another problem of the page: kept" in caplog.text
+    finally:
+        telemetry.close()
+        page.filters[:] = filters
+        for library, level in zip(libraries, levels, strict=True):
+            library.setLevel(level)
+
+
 UI_SAMPLES = [
     ("ui.page_view", {"page": "status", "outcome": "shown"}),
     ("auth.sign_in", {"outcome": "failure", "reason": "invalid_response"}),

@@ -22,6 +22,38 @@ run "private_rbac_vault_with_purge_protection" {
   }
 }
 
+run "azure_services_keep_their_exception_unless_it_is_removed" {
+  command = plan
+
+  assert {
+    condition     = azurerm_key_vault.this.network_acls[0].bypass == "AzureServices"
+    error_message = "The default must keep the existing vault unchanged."
+  }
+}
+
+run "no_exception_for_azure_services" {
+  command = plan
+
+  variables {
+    network_bypass = "None"
+  }
+
+  assert {
+    condition     = azurerm_key_vault.this.network_acls[0].bypass == "None"
+    error_message = "A vault can refuse Azure services too."
+  }
+}
+
+run "rejects_an_unknown_exception" {
+  command = plan
+
+  variables {
+    network_bypass = "Everybody"
+  }
+
+  expect_failures = [var.network_bypass]
+}
+
 run "readers_get_secret_read_access_only" {
   command = plan
 

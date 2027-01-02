@@ -152,6 +152,8 @@ module "management_app" {
     CALLER_QUALITY_GATE = "required"
     } : {}, var.app_environment.application.mcp_servers_enabled ? {
     CALLER_MCP_SERVERS = "enabled"
+    } : {}, try(local.tool_keys.enabled, false) ? {
+    CALLER_TOOL_KEYS_URI = "https://${local.tool_keys.name}.vault.azure.net"
   } : {})
 
   # Secrets reach the container only as Key Vault references.
@@ -166,5 +168,6 @@ module "management_app" {
     module.recording_endpoint, azurerm_role_assignment.recordings,
     azapi_resource.recording_policy, azurerm_monitor_diagnostic_setting.recordings,
     azurerm_monitor_scheduled_query_rules_alert_v2.recordings,
+    module.tool_keys_endpoint, azurerm_role_assignment.tool_keys, azurerm_monitor_diagnostic_setting.tool_keys,
   ]
 }

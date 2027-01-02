@@ -56,6 +56,9 @@ DIAGNOSTICS = {
 }
 DIAGNOSTIC_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}")
 LIBRARY_LOGGERS = ("azure", "httpx", "httpcore")
+# These two could write a key of a tool into the log: a server's own words, and an event's values.
+KEY_LOGGERS = ("httpx2", "httpcore2")
+PAGE_EVENTS_LOGGER = "reflex_base.event.processor.event_processor"
 TEST_PHASES = frozenset({"starting", "ready", "active", "ending", "terminal", "cleanup_pending"})
 TEST_REASONS = frozenset(
     {
@@ -114,7 +117,7 @@ RECORDING_FAILURES = {
 }
 EVENTS = (
     frozenset({"startup", "shutdown", "request", "probe", "failure", "configuration", "live.read"})
-    | {"notification", "evaluation.clip_cleanup"}
+    | {"notification", "evaluation.clip_cleanup", "tool_key.audit"}
     | TEST_OPERATIONS
     | frozenset(RECORDING_ACTIONS)
 )
@@ -323,6 +326,21 @@ class MemoryExporter(SpanExporter):
             self._spans.clear()
 
 
+def _without_event_values(record: logging.LogRecord) -> bool:
+    if str(record.msg).startswith("Error processing event queue entry"):
+        error = record.exc_info[0] if record.exc_info else None
+        record.msg = f"Error processing event queue entry: {error and error.__name__}"
+        record.args = record.exc_info = record.exc_text = None
+    return True
+
+
+def keep_keys_out_of_logs() -> None:
+    """Start with the keys of tools only, so that the log stays as it is without them."""
+    for library in KEY_LOGGERS:
+        logging.getLogger(library).setLevel(logging.WARNING)
+    logging.getLogger(PAGE_EVENTS_LOGGER).addFilter(_without_event_values)
+
+
 class Telemetry:
     def __init__(
         self,
@@ -453,6 +471,15 @@ class Telemetry:
             safe_fields = _live_fields(outcome, fields or {})
         elif (name, outcome, mode, reason) == ("notification", "failure", None, None):
             safe_fields = _live_fields(outcome, fields or {})
+        elif (name, outcome, mode, reason) == (
+            *("tool_key.audit", "failure", None),
+            "dependency_unavailable",
+        ):
+            safe_fields = {key: str(value) for key, value in (fields or {}).items()}
+            if safe_fields.keys() != {"server_id"} or not re.fullmatch(
+                r"mcp-[0-9a-f]{32}", safe_fields["server_id"]
+            ):
+                raise ValueError("unsafe_key_field")
         elif fields is not None:
             raise ValueError("unsafe_recording_field")
         elif name in TEST_OPERATIONS:

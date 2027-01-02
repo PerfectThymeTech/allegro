@@ -41,6 +41,7 @@ ROLE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 DATABASE = IDENTIFIER
 BLOB_ORIGIN = re.compile(r"https://[a-z0-9]{3,24}\.blob\.core\.windows\.net")
+TOOL_KEYS_URI = re.compile(r"https://[a-z][a-z0-9-]{1,22}[a-z0-9]\.vault\.azure\.net/?")
 KEY_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 SCOPE = re.compile(r"api://[0-9a-fA-F-]{36}/\.default")
 FINGERPRINT = re.compile(r"[0-9a-f]{64}")
@@ -109,6 +110,7 @@ class LiveSettings:
     draft_approval: str | None = None
     quality_gate: str | None = None
     mcp_servers: str | None = None
+    tool_keys_uri: str | None = None
     display: Display | None = field(default=None, repr=False)
 
     @property
@@ -202,6 +204,7 @@ class Settings(BaseSettings):
     draft_approval: str | None = Field(default=None, repr=False)
     quality_gate: str | None = Field(default=None, repr=False)
     mcp_servers: str | None = Field(default=None, repr=False)
+    tool_keys_uri: str | None = Field(default=None, repr=False)
     management_shell: str = Field(default="legacy", repr=False)
     environment_code: str | None = Field(default=None, repr=False)
     environment_name: str | None = Field(default=None, repr=False)
@@ -233,6 +236,10 @@ class Settings(BaseSettings):
             or (
                 evaluation not in {None, "enabled"}
                 and BLOB_ORIGIN.fullmatch(evaluation or "") is None
+            )
+            or (
+                self.tool_keys_uri is not None
+                and (not self.mcp_servers or not TOOL_KEYS_URI.fullmatch(self.tool_keys_uri))
             )
         ):
             raise StartupError("settings_invalid")
@@ -339,6 +346,7 @@ class Settings(BaseSettings):
             draft_approval=self.draft_approval,
             quality_gate=self.quality_gate,
             mcp_servers=self.mcp_servers if selected.v2 else None,
+            tool_keys_uri=(self.tool_keys_uri or "").rstrip("/") or None if selected.v2 else None,
             display=self._display() if selected.v2 else None,
         )
 

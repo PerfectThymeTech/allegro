@@ -87,6 +87,7 @@ flowchart LR
             subgraph PeNet["Private endpoint subnet"]
                 PEC["Cosmos DB"]
                 PEK["Key Vault"]
+                PET["Key Vault for keys of tools, optional"]
                 PEA["Foundry account endpoint"]
             end
         end
@@ -107,6 +108,7 @@ flowchart LR
     MG --> PEC
     RT --> PEK
     MG --> PEK
+    MG -.-> PET
     RT --> PEA
     PEA --> Model
 ```
@@ -312,6 +314,18 @@ Stop on invalid inputs, a fingerprint mismatch or `settings-complete` drift.
 Keep the last working release serving, or restore the previous matching
 frontend/server image, selector, display settings and reviewed fingerprint together. Recheck
 the deployed settings and legacy sign-in routes before resuming.
+
+## Key Vault for keys of tools
+
+`app_environment.tool_keys` is optional, and no environment sets it today. Without it, Terraform plans nothing.
+
+- `name` creates a second Key Vault with a private endpoint, a role for the identity of the console and a log of
+  every access. It must differ from the name of `secret_store`.
+- `enabled` is `false` by default: the vault exists, and the console doesn't know it. With `true`, the console gets
+  `CALLER_TOOL_KEYS_URI`. Only `int` may do that, and only with `application.mcp_servers_enabled`. It changes the
+  [reviewed fingerprint](runbooks/application-live-mode.md#compute-the-management-fingerprint) of the console.
+
+Who can get at the keys is in [platform security](runbooks/platform-security.md#the-key-vault-for-keys-of-tools).
 
 ## Test recording binding
 

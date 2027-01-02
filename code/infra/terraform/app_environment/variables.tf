@@ -70,6 +70,12 @@ variable "app_environment" {
       enabled      = optional(bool, false)
     }))
 
+    # The vault for the keys of tools (#739); absent creates nothing.
+    tool_keys = optional(object({
+      name    = string
+      enabled = optional(bool, false)
+    }))
+
     container_apps = object({
       environment_name = string
       runtime = object({
@@ -324,6 +330,15 @@ variable "app_environment" {
       (!var.app_environment.recordings.enabled || var.environment.name == "int")
     )
     error_message = "Recordings require a dedicated Azure storage account name. Only int may enable test recording."
+  }
+
+  validation {
+    condition = var.app_environment.tool_keys == null ? true : (
+      can(regex("^[a-z][a-z0-9-]{1,22}[a-z0-9]$", var.app_environment.tool_keys.name)) &&
+      var.app_environment.tool_keys.name != var.app_environment.secret_store.name &&
+      (!var.app_environment.tool_keys.enabled || (var.environment.name == "int" && var.app_environment.application.mcp_servers_enabled))
+    )
+    error_message = "Keys of tools need a Key Vault of their own. Only int may enable them, with mcp_servers_enabled."
   }
 
   validation {

@@ -4,6 +4,7 @@ import asyncio
 import copy
 import json
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 
 import pytest
 from azure.cosmos.exceptions import CosmosResourceExistsError
@@ -556,3 +557,39 @@ def test_audit_failure_does_not_revert_committed_revision_and_can_be_recovered(
         )
 
     asyncio.run(scenario())
+
+
+def test_only_changes_of_a_key_name_a_server_and_only_a_replacement_what_changes():
+    from pydantic import ValidationError
+
+    from management_app.services.audit import AuditRecord
+
+    def record(action, **fields):
+        return AuditRecord(
+            id="audit-1",
+            timestamp=datetime.now(UTC),
+            action=action,
+            outcome="success",
+            actor_ref="editor-1",
+            revision_id=None,
+            correlation_id="synthetic",
+            reason_code="key_change_done",
+            **fields,
+        )
+
+    server = {"server_id": "mcp-" + "0" * 32}
+    what = {"changed_fields": ["secret"]}
+    plain = record("tool-key.enter", **server).model_dump(by_alias=True)
+    assert plain["serverId"] == server["server_id"] and "changedFields" not in plain
+    assert record("tool-key.replace", **server, **what).changed_fields == ["secret"]
+    assert "serverId" not in record("authorization.check").model_dump(by_alias=True)
+    for action, fields in (
+        ("tool-key.enter", {}),
+        ("tool-key.enter", server | what),
+        ("tool-key.replace", server),
+        ("tool-key.delete", {"server_id": "https://crm.example.invalid"}),
+        ("authorization.check", server),
+        ("authorization.check", what),
+    ):
+        with pytest.raises(ValidationError):
+            record(action, **fields)

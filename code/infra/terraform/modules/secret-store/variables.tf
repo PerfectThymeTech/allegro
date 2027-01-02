@@ -29,6 +29,17 @@ variable "soft_delete_days" {
   }
 }
 
+variable "network_bypass" {
+  description = "Who may pass the network rule: AzureServices or None."
+  type        = string
+  default     = "AzureServices"
+
+  validation {
+    condition     = contains(["AzureServices", "None"], var.network_bypass)
+    error_message = "The exception must be AzureServices or None."
+  }
+}
+
 variable "reader_principal_ids" {
   description = "Principals that may read secret values (Key Vault Secrets User), by name."
   type        = map(string)

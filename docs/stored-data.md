@@ -51,6 +51,7 @@ Recording works only in tests. The program refuses it for every other conversati
 | Name of the author of a draft | 30 days after the last change | Editors |
 | Who changed, published or exported something | 30 days | Nobody in the console. Operators with access to the database |
 | Who played or deleted a recording | 1 day | Nobody in the console. Operators with access to the database |
+| Who entered the key of a tool, and when. Off in every environment | As long as the key, and 30 days after it was deleted | Editors |
 | Notifications | 30 days | The roles that they are meant for |
 | Which notifications somebody has read | 30 days | Only this person |
 
@@ -77,6 +78,7 @@ Each environment chooses this for its models with the value `sku`. The table sho
 | Azure Cosmos DB | Chats, records, versions, drafts, runs, and who did what | In the region of the environment |
 | Azure Blob Storage | Recordings and the sound of test cases | In the region of the environment |
 | Azure Key Vault | Keys and the secret for the sign-in, no data about people | In the region of the environment |
+| A second Azure Key Vault, off in every environment | Keys for the systems that tools ask, with the name of the person who entered them | In the region of the environment |
 | Azure Log Analytics | The logs | In the region of the environment |
 
 The models don't learn from the data. Microsoft checks automatically for misuse. If something is

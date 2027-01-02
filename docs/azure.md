@@ -349,6 +349,10 @@ the health check and the storage in `infra/app/main.tf`. Your check ends with ex
 0 if the app works. If the `Dockerfile` is in another folder, enter it as `APP` at the top of
 `.github/workflows/azure.yml`.
 
+**Allegro's own environments** are in `code/infra/terraform`, see [environments](environments.md). They can have a second
+Key Vault that is only for the keys of tools. It is off everywhere, has only a private connection, and only the
+identity of the console may use it, see [who can get at it](runbooks/platform-security.md#the-key-vault-for-keys-of-tools).
+
 **Use another Azure service in the app:** add it in `infra/app`. If previews should be
 able to create it, also add its role to the list in `infra/base/previews.tf`. That is a
 decision about security, so a person should read it.

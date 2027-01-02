@@ -44,6 +44,9 @@ class AuditRecord(ConfigurationModel):
         "test.revision",
         "conversations.export",
         "configuration.export",
+        "tool-key.enter",
+        "tool-key.replace",
+        "tool-key.delete",
     ]
     outcome: Literal["success", "denied", "error"]
     actor_ref: Identifier
@@ -62,6 +65,8 @@ class AuditRecord(ConfigurationModel):
         "test_content_rejected",
         "conversations_exported",
         "version_exported",
+        "key_change_started",
+        "key_change_done",
     ]
     # Only on exports; other records stay without them. Names of filters, never their values.
     filter_names: (
@@ -74,6 +79,14 @@ class AuditRecord(ConfigurationModel):
     # Only on a lift that was stored: the identifiers of the lifted blocks.
     lifted_blocks: RevocationRequest | None = Field(
         default=None, exclude_if=lambda value: value is None
+    )
+
+    # Only on changes of a key: the server, and what a replacement changes, never the values.
+    server_id: Annotated[str, StringConstraints(pattern=r"^mcp-[0-9a-f]{32}$")] | None = Field(
+        default=None, alias="serverId", exclude_if=lambda value: value is None
+    )
+    changed_fields: list[Literal["header", "secret"]] | None = Field(
+        default=None, alias="changedFields", exclude_if=lambda value: value is None
     )
 
     @field_validator("timestamp")
@@ -90,6 +103,14 @@ class AuditRecord(ConfigurationModel):
             (value is not None) != export for value in (self.filter_names, self.conversation_count)
         ):
             raise ValueError("audit_export_fields_mismatch")
+        return self
+
+    @model_validator(mode="after")
+    def check_key_fields(self) -> Self:
+        if (self.server_id is not None) != self.action.startswith("tool-key.") or (
+            self.changed_fields is not None
+        ) != (self.action == "tool-key.replace"):
+            raise ValueError("audit_key_fields_mismatch")
         return self
 
     @model_validator(mode="after")

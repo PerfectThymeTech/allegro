@@ -10,6 +10,7 @@ import pytest
 
 import management_app.adapters.azure_clients as module
 from management_app.adapters.azure_clients import COSMOS_SCOPE, AzureClients
+from management_app.adapters.tool_keys import ToolKeyVault
 from management_app.settings import Settings
 from tests.unit.test_live_settings import complete
 
@@ -120,6 +121,8 @@ def test_the_real_clients_construct_with_their_async_transport(
     async def construct() -> None:
         clients = AzureClients(live)
         clients.container("configuration")
+        vault = ToolKeyVault("https://tools-int.vault.azure.net", clients.credential)
+        await vault.close()
         await clients.close()
 
     asyncio.run(construct())
