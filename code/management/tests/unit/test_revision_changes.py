@@ -214,6 +214,31 @@ def test_values_read_as_an_editor_sees_them(capability_graph):
     }
 
 
+def test_the_list_and_the_style_of_the_brand_read_line_by_line(capability_graph):
+    nuvia = {"word": "Nuvia", "sayAs": "NOO-vee-ah", "language": "German"}
+    brisa = {"word": "Brisa", "sayAs": "BREE-zah"}
+    before, after = capability_graph, copy.deepcopy(capability_graph)
+    before["conversationSettings"] = {"pronunciations": [nuvia, brisa], "speakingStyle": "Calm."}
+    after["conversationSettings"] = {
+        "pronunciations": [nuvia | {"sayAs": "NOO-vyah"}, {"word": "Tavo", "sayAs": "TAH-voh"}],
+        "speakingStyle": "Lively.",
+    }
+    lines = {
+        item["title"]: [line["text"] for line in item["lines"]] for item in compare(before, after)
+    }
+    assert lines.keys() == {"Pronunciation", "Speaking style"}
+    assert sorted(lines["Pronunciation"]) == [
+        "Brisa: BREE-zah",
+        "Nuvia: NOO-vee-ah (German)",
+        "Nuvia: NOO-vyah (German)",
+        "Tavo: TAH-voh",
+    ]
+    assert lines["Speaking style"] == ["Calm.", "Lively."]
+    del after["conversationSettings"]
+    gone = {item["title"]: item["lines"][-1]["text"] for item in compare(before, after)}
+    assert gone == {"Pronunciation": "Default", "Speaking style": "Default"}
+
+
 @pytest.mark.parametrize(
     ("path", "unset", "word"),
     [

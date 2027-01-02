@@ -41,7 +41,7 @@ if TYPE_CHECKING:
     from management_app.adapters.configuration_repository import Document
 
 # Raise it for every field that is added, removed or changes its meaning, except on a server.
-FORMAT: Final = 1
+FORMAT: Final = 2
 FILE_LIMIT: Final = 2 * 1024 * 1024
 # Texts of several lines; the file has them as lists of lines.
 TEXTS: Final = {
@@ -86,7 +86,7 @@ class EnvironmentValues(ConfigurationModel):
 
 
 class VersionFile(ConfigurationModel):
-    format_version: Annotated[int, Field(ge=FORMAT, le=FORMAT)] = Field(alias="formatVersion")
+    format_version: Annotated[int, Field(ge=1, le=FORMAT)] = Field(alias="formatVersion")
     environment: Environment
     revision_number: RevisionNumber = Field(alias="revisionNumber")
     release_note: list[str] | None = Field(

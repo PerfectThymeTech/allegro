@@ -16,7 +16,7 @@ A version whose file would be larger than 2 MB isn't exported.
 
 ```json
 {
-  "formatVersion": 1,
+  "formatVersion": 2,
   "environment": "INT",
   "revisionNumber": 28,
   "releaseNote": [
@@ -87,6 +87,14 @@ A version whose file would be larger than 2 MB isn't exported.
       "idleTimeoutSeconds": 60,
       "voiceGlobalPrompt": [
         "Speak calmly."
+      ],
+      "speakingStyle": "Warm and calm, in short sentences.",
+      "pronunciations": [
+        {
+          "word": "Allegro",
+          "sayAs": "a-LEG-roh",
+          "language": "German"
+        }
       ]
     }
   },
@@ -98,7 +106,7 @@ A version whose file would be larger than 2 MB isn't exported.
     },
     "mcpConnections": {}
   },
-  "checksum": "f14c0f1fa8150c691741de2513ad7fa46d55c93e70cb7ea9d010624657a8daeb"
+  "checksum": "0aa70ef1bd8b29ae15c283a80955a74659aeae73bfd4dde3183764e0417a980a"
 }
 ```
 
@@ -121,6 +129,16 @@ line feed: `releaseNote`; of an agent `prompt`, `voiceAddition`, `textAddition` 
 `description`; of a community `routingDescription`; of `conversationSettings`
 `voiceInstructions`, `voicePlatformRules`, `voiceGlobalPrompt`, `textPlatformRules` and
 `textGlobalPrompt`. A line never has a line feed in it.
+
+## Versions of the format
+
+| `formatVersion` | What is new |
+| --- | --- |
+| 1 | The first format |
+| 2 | `conversationSettings` can have `speakingStyle`, one line of text, and `pronunciations`, a list of entries with `word`, `sayAs` and an optional `language`. The list keeps its order |
+
+The console writes the newest format and reads every earlier one. An earlier console refuses a file
+with a newer format and says so.
 
 ## Later fields of a server
 

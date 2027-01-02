@@ -175,6 +175,21 @@ To roll back:
 4. Roll the runtime back, but not while stored conversations have a voice: an older runtime answers
    503 for them. Follow the [steps for records](conversation-records.md#roll-back-or-restore).
 
+## Schema 2.8.0 Rollout and Rollback Order
+
+Management writes schema `2.8.0` only when a revision carries `pronunciations` or `speakingStyle`
+(feature 733). A runtime from before feature 733 refuses such a revision, so every new call and text
+conversation is refused with `configuration_unavailable`. Deploy the runtime first, then management.
+
+To roll back:
+
+1. With the current management, open Channels, remove every word under "Pronunciation", empty
+   "Speaking style" and publish. Confirm that `schemaVersion` is no longer `2.8.0` and that the
+   runtime loads the revision. Publish or discard drafts that have one of the settings.
+2. Roll management back. It can't open earlier revisions with one of the settings; they stay stored.
+   It also refuses files that the newer management exported, because they have `formatVersion` 2.
+3. Roll the runtime back.
+
 ## Conditional Store Recovery
 
 The Cosmos adapter requests Strong reads in the exact organization partition. The owner must
