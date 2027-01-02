@@ -1023,7 +1023,7 @@ class ConversationExecutor:
         The call goes on unchanged: its half sentence and its open request stay its own.
         """
         if self._failed:
-            raise PermissionError("session_terminal")
+            raise PermissionError("terminal")
         copied = SharedHistory((*self.history.entries, *self._item_entries), timeline=True)
         settled = copied.entries
         if self._open_speech is not None:

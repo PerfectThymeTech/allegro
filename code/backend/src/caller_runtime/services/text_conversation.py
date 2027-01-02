@@ -200,7 +200,7 @@ class TextConversationService:
         try:
             policy = controller.policy
             pinned = stored.conversation.policy_hash if stored else None
-            if pinned not in {None, policy.slot.policy_hash}:
+            if pinned and pinned != policy.slot.policy_hash:
                 # A call goes on by text only with the version that it was held with.
                 raise PermissionError("conversation_not_found")
             observer = policy.observe(
