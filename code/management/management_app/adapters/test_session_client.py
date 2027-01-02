@@ -201,8 +201,11 @@ class TestSessionClient:
 
     def _ready(self, raw: str, permit: StartPermit) -> ConsoleSnapshot:
         envelope = parse_control(raw)
-        if envelope.get("type") == "error" and "sessionId" not in envelope:
-            raise BackendRefusal.from_message(envelope)
+        if "sessionId" not in envelope:
+            if envelope.get("type") == "error":
+                raise BackendRefusal.from_message(envelope)
+            if envelope.get("type") == "ended" and envelope.get("code") == "service_unavailable":
+                raise BackendRefusal("service_unavailable", None)
         expected = {
             "type",
             "sessionId",

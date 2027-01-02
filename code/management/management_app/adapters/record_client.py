@@ -206,6 +206,7 @@ class _Record(_Position):
             "inactivity",
             "time_limit",
             "ended_by_server",
+            "service_unavailable",
             "goodbye",
             "idle",
             "runtime_restart",
@@ -238,7 +239,7 @@ class _Record(_Position):
             raise ValueError
         if (
             ended
-            and self.end_reason != "runtime_restart"
+            and self.end_reason not in ("runtime_restart", "service_unavailable")
             and text != (self.end_reason in ("idle", "goodbye"))
         ):
             raise ValueError

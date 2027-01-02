@@ -467,6 +467,16 @@ neither; without them the runtime uses `gpt-live-1`:
 Only one of them, an empty one, an unknown model or an invalid name stops the start with
 `settings_invalid`. The runtime never guesses the model from the name.
 
+Two more settings name the other voice deployment of the environment. A call starts with it if the voice in use
+refuses twice. Terraform sets them for an environment with two voice deployments. Set both or neither:
+
+| Setting | Value |
+|---------|-------|
+| `CALLER_LIVE_OTHER_DEPLOYMENT` | Name of the other voice deployment, different from the voice in use and from the text, fast and speech model's deployment |
+| `CALLER_LIVE_OTHER_MODEL` | Its model, one of the three above |
+
+Without them there is no other voice. The same mistakes as above stop the start with `settings_invalid`.
+
 One optional setting adds a second, faster text model. It uses the endpoint, the sign-in and the reasoning effort of
 the present text model:
 

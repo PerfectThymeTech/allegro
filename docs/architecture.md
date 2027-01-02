@@ -872,6 +872,40 @@ backend on a text model) do the reasoning, tool calls and handovers. Text conver
 working agents only. A call has one GPT-Live session from start to end: agents hand over to each
 other behind it, and the session, its generation and its audio path stay as they are.
 
+If GPT-Live refuses the start of a call, the runtime makes a second attempt with the same voice model
+and, if the environment has another one, a third attempt with that model. All attempts share the 10
+seconds of the start, and a call keeps the voice model it began with.
+
+If a request to a text model fails, or has no first word after 6 seconds (`FIRST_WORDS_SECONDS`), the
+runtime closes it and sends the same request to the other text model once. This works in both
+directions, for the agents, the greeting, the goodbye and the check before a call. It has these limits:
+
+- The runtime holds an answer back until its first word or tool call. After that, the other model
+  stays out, so the person never hears two models. Tools that ran don't run again.
+- If less than 6 seconds of the work are left, the other model steps in only after a failure.
+- A refused sign-in, a fault of the store and an environment with one text model lead to no second request.
+- Shortening the history uses only the strong model.
+
+A model that fails three times in a row within 60 seconds counts as broken. For the next 60 seconds, a
+new call and the next message of a text conversation ask the other model of its kind first and the
+broken one last. Then one conversation tries it again, and a success ends this state. If both are
+broken, the usual order applies. A running call keeps its order. Each replica counts for itself and
+forgets the counts when it restarts ([log entries and alarm](runbooks/monitoring.md#diagnostic-events)).
+
+```mermaid
+flowchart TD
+    S[Call starts] --> V1[Voice model]
+    V1 -->|refused| V2[Same voice model again]
+    V2 -->|refused| V3[Other voice model]
+    V1 & V2 & V3 -->|begins| C[Call runs]
+    V3 -->|refused| X[The call does not begin]
+    C --> T1[Request to its text model]
+    T1 -->|first word| A[Answer]
+    T1 -->|fails, or 6 s without a word| T2[Other text model, once]
+    T2 -->|first word| A
+    T2 -->|fails| M["I could not finish that, please try again."]
+```
+
 ```mermaid
 flowchart LR
     subgraph Settings["Published configuration (schema 2.7.0)"]
@@ -926,7 +960,7 @@ flowchart LR
   text the greeting does. A free connection isn't used again after 45 seconds. After an answer, the runtime
   reads its end in the background for at most one second, and the next request waits up to 50 ms
   (`CONNECTION_WAIT_SECONDS`) for that end before it opens another connection. A request that is cut
-  closes its connection, nothing is sent twice, and the end of the conversation closes the rest.
+  closes its connection, no model gets a request twice, and the end of the conversation closes the rest.
 - The speaking model gets only the voice conversation instructions and the delegation scope: one
   line per community it may delegate for, either in its start instructions or as delegation
   updates. It never receives an agent's prompt, layers, additions or the shared history.
@@ -1063,14 +1097,15 @@ sign-in expiry, or the conversation size limit)
 moves to `closing`: the open wait's remarks stop, caller audio is no longer forwarded, the Goodbye
 agent writes a short goodbye within 5 seconds (or a fixed guidance stands in), GPT-Live says it, and
 the session closes normally by `closeBy` with `ended` `inactivity`, `time_limit` or
-`ended_by_server`. Details are in [conversation endpoints](conversation-endpoints.md#server-side-end)
+`ended_by_server`. If two requests in a row get no answer from a text model, the call ends the same
+way with a fixed sentence and `service_unavailable`. Details are in [conversation endpoints](conversation-endpoints.md#server-side-end)
 and [scaling](runbooks/scaling.md#slot-release-after-a-failure).
 
 ```mermaid
 stateDiagram-v2
     [*] --> active: admission
     active --> active: idle limit, the caller is asked or has a requested moment
-    active --> closing: next idle limit without a word, time limit, sign-in expiry or size limit
+    active --> closing: next idle limit without a word, time limit, sign-in expiry, size limit or no text model
     closing --> released: goodbye delivered or closeBy, verified close
     active --> released: Stop, verified close
     active --> fenced: failure (browser, GPT-Live, model, store)
@@ -1330,7 +1365,7 @@ stateDiagram-v2
     Idle --> Running: later text turn
     Restart --> Running: later text turn only
     Running --> Closed: text goodbye
-    Running --> Closed: voice stopped, inactivity, time_limit or ended_by_server
+    Running --> Closed: voice stopped, inactivity, time_limit, ended_by_server or service_unavailable
     Running --> Closed: voice lost_client or public error
     Closed --> [*]
 ```

@@ -23,7 +23,6 @@ from tests.contract.test_voice_endpoint import (
     general_commentary,
     greeting_events,
     provider_event,
-    refusal,
     release_model,
     wait_for,
 )
@@ -747,8 +746,9 @@ def test_a_broken_connection_or_a_restart_ends_without_a_goodbye(endpoint, cause
             await provider.events.put("{}")
 
         endpoint.client.portal.call(broken)
-        errors, _code = refusal(browser.socket)
-    assert errors
+        last = browser.until_ended()[-1]
+    # A lost voice is an orderly end for the platform (feature 740).
+    assert last["type"] == ("ended" if cause == "live_connection" else "error"), last
     assert not end_events(endpoint)
     assert "goodbye_requests" not in endpoint.controls
     assert not said(provider, GOODBYE) and not said(provider, FALLBACK_GOODBYE)

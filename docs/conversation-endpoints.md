@@ -194,6 +194,20 @@ data: {"messageId": "m1", "text": ""}
 `text`. A failure after the stream has started is one final `event: error` with
 `data: {"code": "...", "reason": "..."}`, then the stream ends. One request is one turn.
 
+If no text model answered a message, the stream ends with that `error`, and the person can ask again.
+If no model answered the next message either, the conversation ends, and the last event is:
+
+```text
+event: ended
+data: {"code": "service_unavailable"}
+```
+
+An answer starts this count again. Faults of the store, the sign-in or the configuration don't count.
+Each replica of the runtime keeps the count in memory, for at most 1000 conversations. If the two
+messages reach different replicas, or the runtime restarts in between, the second one gets an `error`
+too. Management passes the end on with this code, and Test Lab shows the same sentence as for a call
+(see [No model works](#no-model-works)).
+
 Agents write no status lines, because each one would take a request to the model of its own and
 delay the answer (feature 660). They don't have the tool `report_progress`, in text as in voice, and
 the stream carries no `progress` event. An agent says in its answer what it needs and what failed. If
@@ -461,7 +475,8 @@ Text submission is not part of the voice protocol. Any failure sends one `error`
 normal end sends `ended` (`cleanupStatus` is `complete` once the slot is released) and closes
 with code 1000. Its `code` says why: `stopped` (the tester stopped), or `inactivity`,
 `time_limit` or `ended_by_server` when the service ended the call after a goodbye (see
-[Server-side end](#server-side-end)). A handled `stop` always gives `stopped`, even if something
+[Server-side end](#server-side-end)), or `service_unavailable` when
+[no model works](#no-model-works). A handled `stop` always gives `stopped`, even if something
 else ends or fails at the same moment. Dispose of session audio, transcripts and provider
 bodies on close. Only [explicitly requested test audio](#test-recordings-v1) can survive
 as a separate recording. It does not persist voice history or resume a session.
@@ -849,9 +864,28 @@ sequenceDiagram
     R->>L: session.close
     L-->>R: session.closed (or 5 s timeout → local close)
     R->>A: release (verified or released_unconfirmed)
-    R-->>M: ended (inactivity | time_limit | ended_by_server)
+    R-->>M: ended (inactivity | time_limit | ended_by_server | service_unavailable)
     M-->>B: ended → status row
 ```
+
+#### No model works
+
+If no model of a kind works, the call ends with the code `service_unavailable`. The connection
+closes with code 1000 and the reason `service_unavailable`, so a platform that sent the call can
+take it back and speak to the caller itself.
+
+| What happened | What the caller hears | What the client gets |
+|---------------|-----------------------|----------------------|
+| No voice model or no text model works at the start | Nothing | `ended` in the place of `ready`, without `sessionId` and `sequence`, with `cleanupStatus` `pending` |
+| Two requests in a row get no answer from a text model | One fixed sentence in the language of the call, within the time limits of a goodbye | `ended`, like every other server-side end |
+| The voice connection breaks during the call | Nothing | `ended`, like every other server-side end |
+| Two messages in a row of a text conversation get no answer | Not a call | The event `ended` in the place of the second `error` |
+
+A text conversation keeps its history after this end: a later message with the same
+`conversationId` goes on with it, as after every other end except a goodbye.
+
+One failed request doesn't end the call. Faults of the store, the sign-in or the configuration
+keep their own error codes. The endpoint of the simulated caller also keeps its `error`.
 
 The runtime reports each server-side end as `test.session.end` with the reason, `goodbye`
 (`delivered`, `fallback` or `not_delivered`), `cancelled_wait` and `goodbye_seconds`, without
@@ -1085,7 +1119,7 @@ status, so update the console before the runtime gets the setting.
 
 ## Conversation record reads
 
-The [OpenAPI 1.5.0 contract](../code/contracts/conversation-records.openapi.json) is for
+The [OpenAPI 1.6.0 contract](../code/contracts/conversation-records.openapi.json) is for
 the management **server**, using HTTPS and the same workload identity and role as
 `GET /v1/status`. A browser cookie or conversation permit is not sufficient. Responses use
 `Cache-Control: no-store`. The management client rejects redirects and invalid response shapes.
@@ -1245,9 +1279,9 @@ An ended record can have a `summary`, its only content: `reason` (at most five w
 `mood` (`good`, `neutral`, `bad` or `not_clear`) and, where they apply, `nextStep` and
 `openQuestion`. A model writes it after the end. The runtime checks it for secrets and personal
 data before it is stored and replaces digits by "…". The runtime sends it, in the detail and in the
-list, only with `Prefer: conversation-summary` (since 1.5.0) and only while summaries are switched
+list, only with `Prefer: conversation-summary` (since 1.6.0) and only while summaries are switched
 on. Otherwise the field is missing, as it is in `live` and the totals. It is removed when the
-conversation goes on. A runtime from before 1.5.0 can't read a record with a summary; follow the same
+conversation goes on. A runtime from before 1.6.0 can't read a record with a summary; follow the same
 rollback steps.
 
 `handovers` give agent ids, community, path (`peer`, `direct`, `routing`, `lifecycle`),
@@ -1277,7 +1311,8 @@ Only ended records include `endedAt`, `lengthSeconds`, `endReason` and one `outc
 The [lifecycle](architecture.md#conversation-records) determines the end reason. The first
 matching outcome wins:
 
-1. `error`: voice failure or lost client, restart, or the last text turn failed.
+1. `error`: voice failure or lost client, no model available (`service_unavailable`), restart, or
+   the last text turn failed.
 2. `tool_timeout`: a tool deadline or work timeout during a tool call, with no later answer.
 3. `advisor`: reserved for future human transfer; not produced today.
 4. `ended_at_routing`: the Routing agent chose Goodbye before a community answered; a forced

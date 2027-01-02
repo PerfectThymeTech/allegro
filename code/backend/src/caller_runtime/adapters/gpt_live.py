@@ -20,6 +20,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
+from itertools import pairwise
 from typing import Any, Protocol, cast
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -46,6 +47,7 @@ from caller_runtime.services.admission import (
     SettlementObserver,
     TestAdmissionService,
 )
+from caller_runtime.services.model_health import ModelHealth, ModelName
 
 EVENT_LIMIT = 256 * 1024
 # GPT-Live gets this long to confirm `session.closed`; then the runtime closes the socket itself.
@@ -115,7 +117,7 @@ class GptLiveProtocol:
         ):
             raise ValueError("invalid_live_configuration")
         self._instructions, self._voice = instructions, voice
-        self._deployment, self._model = deployment, model
+        self._deployment, self.model = deployment, model
         self.provider_session_id: str | None = None
         self.voice_seconds = 0.0
         self.closed = False
@@ -251,7 +253,7 @@ class GptLiveProtocol:
                         if key not in {"model", "audio"}
                     )
                     # Foundry doesn't document which of the two names it returns.
-                    or session["model"] not in (self._deployment, self._model)
+                    or session["model"] not in (self._deployment, self.model)
                     or audio["output"] != expected["audio"]["output"]
                     or audio.get("format", PCM_FORMAT) != PCM_FORMAT
                     or session.get("status", "active") != "active"
@@ -419,11 +421,21 @@ async def sdk_socket(base_url: str, *, token: str, **options: Any) -> LiveSocket
     return _SdkSocket(client, connection)
 
 
+@dataclass(frozen=True)
+class LiveVoice:
+    """A voice model that can begin a call, and the instructions in its words."""
+
+    deployment: str
+    model: LiveModel
+    instructions: str
+
+
 @dataclass
 class _Attempt:
     """One attempt to start a session, and how far it got."""
 
     protocol: GptLiveProtocol
+    model: ModelName
     intent: AttemptIntent | None = None
     socket: LiveSocket | None = None
     dispatched: bool = False
@@ -436,19 +448,23 @@ class _Attempt:
         """Whether the service refused the start, or the connection broke before its answer."""
         if isinstance(error, (AdmissionError, PermissionError, TimeoutError)):
             return False
+        if self.sign_in_refused(error):
+            return False
         if self.answered:
             rejection = self.protocol.rejection or ""
-            return rejection not in SIGN_IN_REJECTIONS and (
-                rejection.startswith("provider_") or rejection == "live_provider_error"
-            )
+            return rejection.startswith("provider_") or rejection == "live_provider_error"
         if self.stage == "connect":
-            status = getattr(getattr(error, "response", None), "status_code", None)
-            return status not in {401, 403}
+            return True
         ended = getattr(error, "sent", None)
         return not (
             getattr(ended, "code", None) in INVALID_FRAME_CODES
             and getattr(error, "rcvd_then_sent", None) is not True
         )
+
+    def sign_in_refused(self, error: Exception) -> bool:
+        if self.answered:
+            return self.protocol.rejection in SIGN_IN_REJECTIONS
+        return getattr(getattr(error, "response", None), "status_code", None) in {401, 403}
 
     async def closed(self, *, within: float) -> bool:
         """Close the attempt's socket; False if that fails."""
@@ -476,6 +492,7 @@ class GptLiveAdapter:
         socket_factory: Callable[..., Awaitable[LiveSocket]] = sdk_socket,
         settlement_observer: SettlementObserver | None = None,
         telemetry: Telemetry | None = None,
+        health: ModelHealth | None = None,
         call_observer: Callable[[bool], None] | None = None,
         deployment: str = LIVE_MODEL,
         model: LiveModel = LIVE_MODEL,
@@ -504,23 +521,28 @@ class GptLiveAdapter:
         except ValueError, TypeError:
             raise ValueError("invalid_live_binding") from None
         self._url = "https://" + (parts.netloc or "") + "/openai/v1"
+        self._endpoint = endpoint.rstrip("/")
         self._credential, self.admission, self.utc_now = credential, admission, utc_now
         self._voice, self._factory = voice, socket_factory
         self._deployment, self._model = deployment, model
         self._settlement_observer = settlement_observer
         self._call_observer = call_observer
-        self._telemetry = telemetry
+        self._telemetry, self._health = telemetry, health or ModelHealth(telemetry)
         self._sessions: dict[str, GptLiveSession] = {}
         self._failed_starts: list[AttemptIntent] = []
+        # Whether a start was sent and no voice model took it.
+        self.no_answer = False
         self._closed = False
         self._logger = logging.getLogger("caller-runtime.live.transport")
         self._logger.disabled = True
-        self.binding_hash = hashlib.sha256(
+
+    def _binding_hash(self, deployment: str) -> str:
+        return hashlib.sha256(
             json.dumps(
                 {
-                    "endpoint": endpoint.rstrip("/"),
+                    "endpoint": self._endpoint,
                     "model": deployment,
-                    "voice": voice,
+                    "voice": self._voice,
                     "delegation": "client",
                 },
                 sort_keys=True,
@@ -529,13 +551,28 @@ class GptLiveAdapter:
         ).hexdigest()
 
     async def start(
-        self, slot: TestSlot, *, instructions: str, work: WorkBudget | None = None
+        self,
+        slot: TestSlot,
+        *,
+        instructions: str,
+        work: WorkBudget | None = None,
+        other: LiveVoice | None = None,
     ) -> GptLiveSession:
+        """Begin the voice of a call; a refused start is repeated once, then the next one tries."""
         if self._closed or slot.mode != "speech":
             raise PermissionError("mode_mismatch")
         if slot.session_id in self._sessions or len(self._sessions) >= 5:
             raise PermissionError("live_session_busy")
-        attempt = first = _Attempt(self._protocol(instructions))
+        own = LiveVoice(self._deployment, self._model, instructions)
+        following: list[tuple[ModelName, LiveVoice]] = [("voice", own)]
+        if other is not None:
+            following.append(("other_voice", other))
+            if self._health.avoided("voice", "other_voice"):
+                following.reverse()
+                self._health.replaced("speech", "voice_avoided")
+        name, first = following[0]
+        attempt = _Attempt(self._protocol(first), name)
+        attempts = [attempt]
         boundary = min(
             slot.auth_expires_at,
             slot.expires_at,
@@ -560,51 +597,73 @@ class GptLiveAdapter:
                     slot.session_id,
                     slot.owner_epoch,
                     kind="live",
-                    binding_hash=self.binding_hash,
                     generation=slot.generation,
                     work=work,
                 )
                 send = partial(self._send, slot, token=token.token, open_timeout=remaining)
-                first.intent = await record()
-                try:
-                    return await send(first, first.intent, work=work)
-                except Exception as error:
-                    if not first.can_be_repeated(error):
-                        raise
-                    failure = first.failure = error
-                if not await first.closed(within=2):
-                    raise failure
-                left = cast(float, limit.when()) - asyncio.get_running_loop().time()
-                if left <= SECOND_ATTEMPT_PAUSE_SECONDS:
-                    raise failure
-                # No lock is held here, so the call can end during the pause.
-                await asyncio.sleep(SECOND_ATTEMPT_PAUSE_SECONDS)
-                try:
-                    second = await record(replaces=first.intent)
-                except AdmissionError:
-                    raise failure from None
-                attempt = _Attempt(self._protocol(instructions), second)
-                return await send(attempt, second, work=work)
+                intent = await record(binding_hash=self._binding_hash(first.deployment))
+                while True:
+                    attempt.intent = intent
+                    try:
+                        session = await send(attempt, intent, work=work)
+                        self._health.count(name, True, "speech")
+                        return session
+                    except Exception as error:
+                        if not attempt.can_be_repeated(error):
+                            raise
+                        failure = attempt.failure = error
+                    if not following or not await attempt.closed(within=2):
+                        raise failure
+                    name, voice = following.pop(0)
+                    if voice is first:
+                        left = cast(float, limit.when()) - asyncio.get_running_loop().time()
+                        if left <= SECOND_ATTEMPT_PAUSE_SECONDS:
+                            raise failure
+                        # No lock is held here, so the call can end during the pause.
+                        await asyncio.sleep(SECOND_ATTEMPT_PAUSE_SECONDS)
+                    try:
+                        intent = await record(
+                            binding_hash=self._binding_hash(voice.deployment), replaces=intent
+                        )
+                    except AdmissionError:
+                        self.no_answer = False
+                        raise failure from None
+                    if voice is not first:
+                        self._health.count(attempt.model, False, "speech")
+                    attempt = _Attempt(self._protocol(voice), name)
+                    attempts.append(attempt)
         except AdmissionError as error:
+            self.no_answer = False
             raise PermissionError(error.code) from None
         except PermissionError:
+            self.no_answer = False
             raise
         except Exception as error:
-            # If the second attempt was never recorded, the first one is the reason.
+            if attempt.sign_in_refused(error):
+                self.no_answer = False
+            if self.no_answer:
+                self._health.count(attempt.model, False, "speech")
+            # If a further attempt was never recorded, the one before is the reason.
             self._log_start("test.live.failure", attempt, attempt.failure or error)
             raise PermissionError("live_unavailable") from None
         finally:
             began = slot.session_id in self._sessions
             # An attempt that was recorded but never sent has no entry.
-            if attempt is not first and attempt.dispatched and first.failure is not None:
-                self._log_start(
-                    "test.live.second_attempt",
-                    first,
-                    first.failure,
-                    outcome="success" if began else "failure",
-                )
+            for before, after in pairwise(attempts):
+                if before.failure is None or not after.dispatched:
+                    continue
+                if before is attempts[0]:
+                    worked = began and len(attempts) == 2
+                    self._log_start(
+                        "test.live.second_attempt",
+                        before,
+                        before.failure,
+                        outcome="success" if worked else "failure",
+                    )
+                else:
+                    self._health.replaced("speech", f"{before.model}_failed", before.failure)
             if not began:
-                if first.dispatched:
+                if attempts[0].dispatched:
                     self._observe_call(False)
                 # A socket opened by a start that failed must not outlive it.
                 await attempt.closed(within=1)
@@ -613,12 +672,12 @@ class GptLiveAdapter:
                     # settles the attempt as unconfirmed (FR-016).
                     self._failed_starts.append(attempt.intent)
 
-    def _protocol(self, instructions: str) -> GptLiveProtocol:
+    def _protocol(self, voice: LiveVoice) -> GptLiveProtocol:
         return GptLiveProtocol(
-            instructions=instructions,
+            instructions=voice.instructions,
             voice=self._voice,
-            deployment=self._deployment,
-            model=self._model,
+            deployment=voice.deployment,
+            model=voice.model,
         )
 
     async def _send(
@@ -636,7 +695,7 @@ class GptLiveAdapter:
         attempt.stage = "connect"
 
         async def begin() -> LiveSocket:
-            attempt.dispatched = True
+            attempt.dispatched = self.no_answer = True
             socket = attempt.socket = await self._factory(
                 self._url,
                 token=token,
@@ -664,7 +723,7 @@ class GptLiveAdapter:
             return socket
 
         connected = await self.admission.perform(intent, begin, work=work)
-        attempt.stage = "bind"
+        attempt.stage, self.no_answer = "bind", False
         provider_id = protocol.provider_session_id
         if provider_id is None:
             raise ValueError("live_not_started")
@@ -735,6 +794,7 @@ class GptLiveSession:
         intent: AttemptIntent,
     ) -> None:
         self.adapter, self._socket, self.protocol, self.intent = adapter, socket, protocol, intent
+        self.model = protocol.model
         self._read_lock, self._write_lock, self._close_lock = (
             asyncio.Lock(),
             asyncio.Lock(),

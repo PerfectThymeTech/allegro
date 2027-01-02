@@ -232,7 +232,9 @@ async def test_without_a_choice_the_requests_are_those_of_today(talk, mode):
 
 @MODES
 @pytest.mark.parametrize("fault", ["failed", "slow"])
-async def test_a_faulty_fast_request_ends_as_with_the_strong_model(talk, mode, fault):
+async def test_a_faulty_fast_request_goes_to_the_strong_model_only_after_a_failure(
+    talk, mode, fault
+):
     await talk.start(mode, "routing")
     if fault == "failed":
         talk.controls["stream_status"] = 503
@@ -244,8 +246,8 @@ async def test_a_faulty_fast_request_ends_as_with_the_strong_model(talk, mode, f
         talk.clock.advance(31 if mode == "speech" else 21)
         talk.release()
         await asking
-    # No second request, and above all none to the strong model instead.
-    assert models(talk.requests) == [FAST]
+    # The strong model gets one request (issue 740), but none once the time of the work is over.
+    assert models(talk.requests) == ([FAST, STRONG] if fault == "failed" else [FAST])
     assert "text.completed" not in [message["type"] for message in talk.messages]
     await talk.end()
 
@@ -260,8 +262,8 @@ async def test_the_last_call_in_the_status_is_one_of_the_strong_model(talk, fast
     assert calls == ([] if fast else [True])
     talk.controls["stream_status"] = 503
     await talk.ask("Synthetic beta request")
-    assert models(talk.requests) == [FAST if fast else STRONG]
-    assert calls == ([] if fast else [True, False])
+    assert models(talk.requests) == ([FAST, STRONG] if fast else [STRONG, FAST])
+    assert calls == ([False] if fast else [True, False])
     await talk.end()
 
 
@@ -411,7 +413,9 @@ async def test_an_entry_names_how_a_request_without_an_answer_ended(talk, mode, 
     elif fault == "cut":
         asking.cancel()
     await asyncio.wait({asking})
-    (entry,) = talk.entries()
+    entry, *others = talk.entries()
+    # After a failure, the other model got the request (issue 740).
+    assert [other["model"] for other in others] == (["strong"] if fault == "failed" else [])
     ended = {
         "failed": ("failure", "unavailable"),
         "slow": ("failure", "deadline"),

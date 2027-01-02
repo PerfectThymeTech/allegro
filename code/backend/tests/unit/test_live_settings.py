@@ -58,6 +58,9 @@ TUNING = (
     "CALLER_VOICE_DELEGATION_UPDATES",
     "CALLER_LIVE_DEPLOYMENT",
     "CALLER_LIVE_MODEL",
+    "CALLER_LIVE_OTHER_DEPLOYMENT",
+    "CALLER_LIVE_OTHER_MODEL",
+    "CALLER_TEXT_FAST_DEPLOYMENT",
 )
 
 
@@ -279,6 +282,46 @@ def test_an_invalid_voice_deployment_stops_the_start(monkeypatch, deployment, mo
     values = complete() | {"CALLER_AUDIO_DEPLOYMENT": "speech"} | voice_model(deployment, model)
     with pytest.raises(StartupError, match="^settings_invalid$"):
         load(monkeypatch, values).live()
+
+
+def other_voice(deployment: str | None, model: str | None) -> dict[str, str]:
+    given = {"CALLER_LIVE_OTHER_DEPLOYMENT": deployment, "CALLER_LIVE_OTHER_MODEL": model}
+    return {name: value for name, value in given.items() if value is not None}
+
+
+@pytest.mark.parametrize(
+    ("values", "expected"),
+    [
+        ({}, (None, None)),
+        (other_voice("voice-next", "gpt-live-1.1"), ("voice-next", "gpt-live-1.1")),
+        (
+            voice_model("voice-next", "gpt-live-1.1") | other_voice("gpt-live-1", "gpt-live-1"),
+            ("gpt-live-1", "gpt-live-1"),
+        ),
+    ],
+)
+def test_the_settings_can_name_the_other_voice(monkeypatch, values, expected) -> None:
+    live = load(monkeypatch, complete() | values).live()
+    assert (live.live_other_deployment, live.live_other_model) == expected
+
+
+@pytest.mark.parametrize(
+    ("deployment", "model"),
+    [
+        ("voice-next", None),
+        (None, "gpt-live-1.1"),
+        ("", ""),
+        ("voice-next", "gpt-live-2"),
+        ("gpt-live-1", "gpt-live-1"),  # The voice in use.
+        ("gpt-text", "gpt-live-1.1"),
+        ("speech", "gpt-live-1.1"),
+        ("fast", "gpt-live-1.1"),
+    ],
+)
+def test_an_invalid_other_voice_stops_the_start(monkeypatch, deployment, model) -> None:
+    others = {"CALLER_AUDIO_DEPLOYMENT": "speech", "CALLER_TEXT_FAST_DEPLOYMENT": "fast"}
+    with pytest.raises(StartupError, match="^settings_invalid$"):
+        load(monkeypatch, complete() | others | other_voice(deployment, model)).live()
 
 
 def test_the_options_refuse_a_voice_deployment_that_another_model_uses(monkeypatch) -> None:

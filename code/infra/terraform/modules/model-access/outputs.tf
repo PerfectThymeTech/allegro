@@ -33,6 +33,16 @@ output "live_model" {
   value       = try(local.voice.model, null)
 }
 
+output "live_other_deployment" {
+  description = "Name of the realtime deployment that isn't in use, or null without one."
+  value       = try(local.other_voice.deployment, null)
+}
+
+output "live_other_model" {
+  description = "Model of the realtime deployment that isn't in use, or null without one."
+  value       = try(local.other_voice.model, null)
+}
+
 output "audio_deployment" {
   description = "Name of the speech model's deployment, or null without one."
   value       = one(azurerm_cognitive_deployment.audio[*].name)

@@ -1054,7 +1054,9 @@ def run_relay(client, browser, permit, *, close=True, **options):
     asyncio.run(scenario())
 
 
-@pytest.mark.parametrize("code", ["stopped", "inactivity", "time_limit", "ended_by_server"])
+@pytest.mark.parametrize(
+    "code", ["stopped", "inactivity", "time_limit", "ended_by_server", "service_unavailable"]
+)
 def test_relay_passes_each_end_code_and_closes_the_browser_normally(active_relay_case, code):
     # Feature 008 (FR-030): the service's end codes reach the Test page unchanged.
     client, browser, runtime, permit, credentials, sent, displayed, clock, ticks, envelope = (
@@ -1074,10 +1076,43 @@ def test_relay_passes_each_end_code_and_closes_the_browser_normally(active_relay
     assert browser.close.await_args.kwargs == {"code": 1000, "reason": code}
 
 
+@pytest.mark.parametrize(
+    ("changes", "close"),
+    [
+        ({}, {"code": 1000, "reason": "service_unavailable"}),
+        ({"code": "inactivity"}, {"code": 1008, "reason": "test_unavailable"}),
+        ({"type": "error"}, {"code": 1011, "reason": "internal_error"}),
+        ({"sessionId": "runtime-fixture"}, {"code": 1008, "reason": "test_unavailable"}),
+    ],
+)
+def test_relay_passes_on_an_end_before_the_start_only_when_no_model_works(
+    active_relay_case, changes, close
+):
+    # Feature 740: no model worked at the start, so this end comes in the place of `ready`.
+    client, browser, runtime, permit, credentials, sent, displayed, clock, ticks, envelope = (
+        active_relay_case
+    )
+    first = {"type": "ended", "code": "service_unavailable", "cleanupStatus": "pending"}
+
+    async def receive():
+        return json.dumps(first | changes)
+
+    runtime.recv = receive
+    run_relay(client, browser, permit)
+    assert displayed == []
+    assert browser.close.await_args.kwargs == close
+
+
 def test_relay_refuses_an_end_code_outside_the_contract(active_relay_case):
     from management_app.adapters.relay_frames import ENDED_CODES
 
-    assert ENDED_CODES == {"stopped", "inactivity", "time_limit", "ended_by_server"}
+    assert ENDED_CODES == {
+        "stopped",
+        "inactivity",
+        "time_limit",
+        "ended_by_server",
+        "service_unavailable",
+    }
     client, browser, runtime, permit, credentials, sent, displayed, clock, ticks, envelope = (
         active_relay_case
     )
@@ -1095,7 +1130,9 @@ def test_relay_refuses_an_end_code_outside_the_contract(active_relay_case):
     assert browser.close.await_args.kwargs.get("code") != 1000
 
 
-@pytest.mark.parametrize("code", ["inactivity", "time_limit", "ended_by_server"])
+@pytest.mark.parametrize(
+    "code", ["inactivity", "time_limit", "ended_by_server", "service_unavailable"]
+)
 def test_console_state_accepts_a_server_side_end(code):
     from management_app.state.test_console import SERVER_END_ROWS, ConsoleControl
 
@@ -1108,6 +1145,7 @@ def test_console_state_accepts_a_server_side_end(code):
         "inactivity": "The call ended because there was no response.",
         "time_limit": "The call reached its time limit and ended.",
         "ended_by_server": "The call was ended by the service.",
+        "service_unavailable": "The conversation ended because no model was available.",
     }
     # A new test can start after it.
     control.start("speech")
@@ -1243,7 +1281,8 @@ function engine() {
 const message = (target, sequence, value) => target.message(JSON.stringify({
     sequence, generation: 1, sessionId: "fixture", ...value}), 1);
 const results = {};
-for (const code of ["stopped", "inactivity", "time_limit", "ended_by_server"]) {
+for (const code of ["stopped", "inactivity", "time_limit", "ended_by_server",
+    "service_unavailable"]) {
     elements["test-messages"] = new Element();
     const current = engine();
     message(current, 2, {type: "transcript.delta", speaker: "assistant",
@@ -1279,6 +1318,8 @@ console.log(JSON.stringify(results));
     ]
     assert results["time_limit"][2][-1] == "The call reached its time limit and ended."
     assert results["ended_by_server"][2][-1] == "The call was ended by the service."
+    no_model = "The conversation ended because no model was available."
+    assert results["service_unavailable"][2][-1] == no_model
     # An `error` never carries an end code.
     assert results["error"] is True
 

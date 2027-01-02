@@ -44,6 +44,8 @@ def runtime_options(live: LiveSettings) -> RuntimeOptions:
             live_endpoint=live.live_endpoint,
             live_deployment=live.live_deployment,
             live_model=live.live_model,
+            live_other_deployment=live.live_other_deployment,
+            live_other_model=live.live_other_model,
             approved_hosts=frozenset(live.approved_hosts),
             manager_issuer=live.manager_issuer,
             manager_audience=live.manager_audience,

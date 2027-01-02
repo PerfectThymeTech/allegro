@@ -24,9 +24,9 @@ details then have the field:
 | not asked for | the field is missing, also if the record has a summary |
 | numbers and running conversations | never have it |
 
-The whole contract is [version 1.4.0](conversation-records.openapi.json).
+The whole contract is [version 1.6.0](conversation-records.openapi.json).
 
-Compatibility: The contract goes from 1.3.0 to 1.4.0, and everything in it is an addition. An older console doesn't ask and gets the same answers as today. An older runtime ignores the unknown value of `Prefer`, and the page says "No summary". But it can't read a stored record that has a summary, so follow the [runbook](../../../docs/runbooks/conversation-records.md#roll-back-or-restore) before going back. The description of the contract no longer calls the records content-free.
+Compatibility: The contract goes from 1.5.0 to 1.6.0 (#121 took 1.4.0 and #740 took 1.5.0), and everything in it is an addition. An older console doesn't ask and gets the same answers as today. An older runtime ignores the unknown value of `Prefer`, and the page says "No summary". But it can't read a stored record that has a summary, so follow the [runbook](../../../docs/runbooks/conversation-records.md#roll-back-or-restore) before going back. The description of the contract no longer calls the records content-free.
 
 ## Exported file
 

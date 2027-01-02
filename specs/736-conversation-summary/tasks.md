@@ -26,7 +26,7 @@ once. After each task, count the new lines of product code as in the plan, *Size
   Documents: the field and the oldest version to go back to in `docs/runbooks/conversation-records.md`, *Roll back or restore*.
   Check: `<backend> tests/unit/test_record_model.py tests/unit/test_record_repository.py tests/unit/test_record_lifecycle.py tests/contract/test_record_reads.py` passes.
 - [X] T003 Send a summary only on request (FR-007) in `code/backend/src/caller_runtime/services/record_queries.py`, `api/records.py` and `code/contracts/conversation-records.openapi.json`
-  As in the contract, *Runtime to console*. The reads are told whether the setting is on; until T005 it is off. The published contract is a copy of [version 1.4.0](contracts/conversation-records.openapi.json), and `SOURCE` in the contract test points to it.
+  As in the contract, *Runtime to console*. The reads are told whether the setting is on; until T005 it is off. The published contract is a copy of [version 1.6.0](contracts/conversation-records.openapi.json), and `SOURCE` in the contract test points to it.
   First extend `code/backend/tests/contract/test_record_reads.py` with each row of that table, also with the setting on and off for a record that has a summary, and `code/backend/tests/contract/test_record_schema.py` with the new field. Expected failure: the answer has no summary.
   Documents: `docs/conversation-endpoints.md`, *Conversation record reads* and *Record fields and compatibility*; `code/contracts/README.md`.
   Check: `<backend> tests/contract/test_record_reads.py tests/contract/test_record_schema.py tests/contract/test_record_aggregates.py` and `<console> tests/contract/test_record_client.py` pass.

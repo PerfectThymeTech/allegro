@@ -69,8 +69,13 @@ PLAYBACK_QUEUE_BYTES = 120 * 48000
 # The browser streams capture audio and pings, so this long without any frame means it is gone
 # (feature 008, R7.4).
 CLIENT_SILENCE_SECONDS = 10.0
-# `ended` codes: the tester stopped, or the service ended the call after a goodbye (R9).
-ENDED_CODES = frozenset({"stopped", "inactivity", "time_limit", "ended_by_server"})
+# `ended` codes: the tester stopped, the service ended the call after a goodbye (R9), or no model
+# worked (feature 740).
+ENDED_CODES = frozenset(
+    {"stopped", "inactivity", "time_limit", "ended_by_server", "service_unavailable"}
+)
+# The start has its own limit, which also knows whether a model answered. This one comes later.
+START_MARGIN_SECONDS = 2.0
 # How often the voice session checks whether the service must end it.
 END_CHECK_SECONDS = 0.25
 # The caller's speech brings the history this close to its limit: the service says goodbye while
@@ -813,7 +818,11 @@ def create_router(
         async def refuse(error: Exception) -> None:
             """Send one `error` message and close with the code assigned to that error."""
             public: PublicError = public_error_for(error)
-            reason = public.reason or public.code
+            reason, close_code = public.reason or public.code, public.close_code
+            message = {"type": "error"} | public.body()["error"]
+            if error.args == ("service_unavailable",):
+                reason, close_code = "service_unavailable", 1000
+                message = {"type": "ended", "code": reason, "cleanupStatus": "pending"}
             state = socket.application_state
             if state == WebSocketState.CONNECTED:
                 for task in tasks:
@@ -822,13 +831,11 @@ def create_router(
                     await asyncio.wait(tasks)
                 try:
                     async with asyncio.timeout(1):
-                        await socket.send_text(
-                            json.dumps({"type": "error"} | public.body()["error"])
-                        )
+                        await socket.send_text(json.dumps(message))
                 except Exception:
                     pass
             if state != WebSocketState.DISCONNECTED:
-                await socket.close(code=public.close_code, reason=reason)
+                await socket.close(code=close_code, reason=reason)
 
         try:
             if socket.scope.get("scheme") != "wss" or socket.query_params:
@@ -883,7 +890,7 @@ def create_router(
             if remaining <= 0:
                 raise TimeoutError("admission_deadline_exceeded")
             admission_deadline = asyncio.get_running_loop().time() + remaining
-            async with asyncio.timeout_at(admission_deadline):
+            async with asyncio.timeout_at(admission_deadline + START_MARGIN_SECONDS):
                 session = await service.start(permit, emit=wire.emit)
             first = ""
             del assertion
@@ -987,7 +994,7 @@ def create_router(
                 """
                 while True:
                     await asyncio.sleep(END_CHECK_SECONDS)
-                    if session.context_limit and not end_requested:
+                    if (session.context_limit or session.no_model) and not end_requested:
                         end_requested.append("other")
                     reason = (
                         end_requested[0]
@@ -1513,18 +1520,43 @@ def create_router(
                 # The service ended the call after its goodbye.
                 ended_code = ending.result().code
             else:
-                if watcher in completed and reader not in completed:
-                    watcher.result()
-                    raise AdmissionError("terminal")
-                for finished in finished_in_priority(completed, reader=reader, watcher=watcher):
-                    finished.result()
-                if reader not in completed:
-                    raise AdmissionError("terminal")
+                try:
+                    if watcher in completed and reader not in completed:
+                        watcher.result()
+                        raise AdmissionError("terminal")
+                    for finished in finished_in_priority(completed, reader=reader, watcher=watcher):
+                        finished.result()
+                    if reader not in completed:
+                        raise AdmissionError("terminal")
+                except (AdmissionError, PermissionError) as error:
+                    segments = session.speech_segments
+                    if (
+                        error.args[0] not in {"terminal", "live_unavailable"}
+                        or segments is None
+                        or not segments.lost
+                    ):
+                        raise
+                    # GPT-Live failed and fenced the slot before its relay task raised (T116).
+                    ended_code = "service_unavailable"
+                    failure, failed_at = "live_connection", asyncio.get_running_loop().time()
+                    activity.diagnostic(
+                        "test.session.failure",
+                        mode="speech",
+                        error="PermissionError",
+                        code="live_unavailable",
+                    )
+                    session.fence()
+                    if writer.done():
+                        # The fenced slot stopped it, but `ended` still has to go out.
+                        writer = asyncio.create_task(wire.write())
+                        tasks.add(writer)
             recording_failure = None
             if decision is not None and decision.reservation is not None:
                 # The recording is complete, however the connection closes.
                 with suppress(Exception):
                     decision.reservation.release(recording_failure)
+            if ended_code == "service_unavailable":
+                activity.event("test.alert", "failure", mode="speech", reason=ended_code)
             end_record(cast(EndReason, ended_code))
             stopped.set()
             background = (tasks | greeters) - {writer, reader}
@@ -1533,7 +1565,7 @@ def create_router(
                 task.cancel()
             if background:
                 await asyncio.wait(background)
-            released = await session.close()
+            released = await session.close(failure=failure, failed_at=failed_at)
             try:
                 if socket.application_state == WebSocketState.CONNECTED:
                     await wire.emit(
@@ -1561,18 +1593,8 @@ def create_router(
             if failure is None:
                 failure, failed_at = "browser", asyncio.get_running_loop().time()
             raise
-        except Exception as raised:
+        except Exception as error:
             terminate_local()
-            error: Exception = raised
-            segments = session.speech_segments if session is not None else None
-            if (
-                isinstance(raised, AdmissionError)
-                and raised.code == "terminal"
-                and segments is not None
-                and segments.lost
-            ):
-                # GPT-Live failed and fenced the slot before its relay task re-raised (T116).
-                error = PermissionError("live_unavailable")
             failure, failed_at = (
                 slot_failure(error.code if isinstance(error, AdmissionError) else error.args[0])
                 if isinstance(error, AdmissionError) or error.args

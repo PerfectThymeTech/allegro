@@ -254,6 +254,9 @@ async def send_turn(
                 elif kind == "history.condensed":
                     # Older parts were condensed before this answer (feature 007).
                     valid = data == {}
+                elif kind == "ended":
+                    # No model answered two messages in a row.
+                    valid = data == {"code": "service_unavailable"}
                 elif kind == "progress":
                     valid = (
                         isinstance(data, dict)
@@ -414,6 +417,9 @@ class TextRelay:
                             )
                         conversation_id = data["conversationId"]
                         continue
+                    if kind == "ended":
+                        await finish(data["code"])
+                        return
                     await send(kind, **data)
                     if kind in {"text.delta", "text.completed"}:
                         texts.setdefault(data["messageId"], []).append(data["text"])

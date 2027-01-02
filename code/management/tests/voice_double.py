@@ -221,7 +221,9 @@ class Voices:
 
     def begin(self, session):
         if refusal := self.refusals.get("caller" if session.simulated else "allegro"):
-            session.put("error", code=refusal)
+            # No model worked at the start: an end in the place of `ready`.
+            ended = refusal == "service_unavailable"
+            session.put("ended" if ended else "error", code=refusal)
             return
         self.work(session.line())
         if session.simulated:
