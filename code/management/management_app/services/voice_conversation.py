@@ -527,6 +527,7 @@ class VoiceCall:
         """Play 20 ms of both sides; True when an agent said goodbye to its end."""
         words, voice, voice_played = self._speaking.play()
         answer, sound, sound_played = self._answering.play()
+        self._begun = self._begun or audible(voice) or audible(sound)
         # Only what others hear has the noise. Parts, times and turns come from the voice alone.
         noise = next(self._noise, None)
         heard = mixed(voice, noise) if noise else voice
@@ -552,7 +553,6 @@ class VoiceCall:
                 self._said.add(turn)
         part = self._agent.step(now, self._turn, answer, sound, self._spoke_at)
         self._talk.agent = self._agent.agent
-        self._begun = self._begun or bool(self._caller.part or self._agent.part)
         if self._agent.part is not None:
             self._answered = self._agent.part.turn
         self._timed(times)

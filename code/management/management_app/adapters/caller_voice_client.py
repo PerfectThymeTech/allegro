@@ -138,7 +138,7 @@ class Side:
         self._invalid_time = invalid_time
         # Nothing more is sent or read once the session was stopped or has ended.
         self.stopped = False
-        # Whether the runtime confirmed the stop, so this side had not failed.
+        # Whether the runtime confirmed the stop and gave the place back: this side hadn't failed.
         self.confirmed = False
         # What arrived and wasn't played: `sound`, `words`, `agent` and `time`, in this order.
         self._arrived: deque[tuple[str, Any]] = deque()
@@ -203,6 +203,8 @@ class Side:
                 continue
             if kind == "ended" and value.get("code") in ENDED_CODES:
                 self.stopped = True
+                cleaned = value.get("cleanupStatus") != "pending"
+                self.confirmed = value["code"] == "stopped" and cleaned
                 return str(value["code"])
             if kind == "transcript.delta":
                 if (
@@ -280,7 +282,7 @@ class Side:
             with suppress(Exception):
                 async with asyncio.timeout(LAST_TIME_SECONDS):
                     await self.send("stop")
-                    self.confirmed = await self.read() == "stopped"
+                    await self.read()
         return [value for kind, value in self._arrived if kind == "time"]
 
     async def send(self, kind: str, **fields: Any) -> None:

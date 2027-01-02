@@ -51,6 +51,14 @@ async def after_the_caller_began(calls):
     await lost("caller")(calls)
 
 
+async def lost_without_a_free_place(calls):
+    """Allegro's side ends, but the runtime couldn't give its place back."""
+    calls.voices.silent = True
+    await lost("caller")(calls)
+    await asyncio.sleep(0.1)
+    calls.voices.allegro.put("ended", code="stopped", cleanupStatus="pending")
+
+
 async def lost_and_cancelled(calls):
     await lost("caller")(calls)
     while not calls.run()["items"][0].get("startedTwice"):  # noqa: ASYNC110
@@ -81,6 +89,7 @@ async def free_again(calls):
         ([lost("allegro")], 1, ("failed", "conversation_broke")),
         ([lost("caller", "allegro")], 1, ("failed", "conversation_broke")),
         ([lost("allegro", "caller")], 1, ("failed", "conversation_broke")),
+        ([lost_without_a_free_place], 1, ("failed", "conversation_broke")),
         ([lost_and_cancelled], 1, ("cancelled", None)),
         ([lost_and_full], 2, ("finished", None)),
     ],
