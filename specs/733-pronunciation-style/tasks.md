@@ -61,7 +61,7 @@ number only after asking.
 
 **Independent test**: Publish both, change them in a draft, compare, publish, and go back.
 
-- [ ] T006 [US4] Show each entry in the list of changes in `code/management/management_app/services/revision_changes.py`, and prove the way of both settings through every version (FR-014, FR-015, FR-017)
+- [X] T006 [US4] Show each entry in the list of changes in `code/management/management_app/services/revision_changes.py`, and prove the way of both settings through every version (FR-014, FR-015, FR-017)
   Tests go to `code/management/tests/unit/test_revision_changes.py` and `code/management/tests/integration/test_configuration_persistence.py`: an added, a changed and a removed entry, with and without a language, the old and the new style, and going back to a version with and without both. If `code/management/management_app/services/version_file.py` of #720 is in `main`, also test there that export and import keep both. If it isn't, say so in the pull request, so that #720 adds the test. In the same commit, describe in `docs/runbooks/configuration.md` that the runtime is deployed first and what to publish before going back to an older runtime. Count the new lines again with `git diff --numstat` against `main`, and record the number in the ledger.
   Check: `<management> tests/unit/test_revision_changes.py tests/integration/test_configuration_persistence.py` passes; before the change, the list shows technical text.
 

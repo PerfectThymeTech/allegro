@@ -1172,7 +1172,8 @@ then uses one of the two:
   in.
 - Every other value is refused, also `null`.
 - A revision is written as `2.5.0` only when an agent has the field, as `2.6.0` if it also has a
-  language or voice for calls, or as `2.7.0` if it also has an MCP server from the console. Users with only the tester role don't receive it. A changed choice
+  language or voice for calls, as `2.7.0` if it also has an MCP server from the console, or as
+  `2.8.0` if it also has a pronunciation list or a speaking style. Users with only the tester role don't receive it. A changed choice
   applies to conversations started after publication.
 - Before you go back to an earlier release, follow the
   [rollback order](runbooks/configuration.md#schema-250-rollback-order).

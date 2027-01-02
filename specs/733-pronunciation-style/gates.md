@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -66,3 +66,5 @@ as a person's answer or approval.
 - 2027-01-02 — paused after T004: session time budget. Drafts of T005 and T006 are committed but both tasks stay open. Open for T005: run the browser tests of the speaking style, the quick check and the documentation check. Open for T006: both checks. Found while drafting T006: new fields of the configuration need a higher format of the exported file, so the format becomes 2 and files in format 1 can still be read. The plan did not name this file. Export is part of FR-014 and of the issue, so the scope is unchanged.
 - 2027-01-02 — resumed: T005. A maintainer confirmed format 2 of the version file, raised the limit to 470 new lines of product code as room for fixes only, and asked to merge pull request 774 once it is in main and keep both changes. Compared the issue, the approved design and the full diff: the scope is unchanged.
 - 2027-01-02 — T005 done: the card Speaking style works on Channels. 39 state tests and all 33 browser tests pass, and the three new browser tests of the card passed ten times in a row, five of them under load. Screenshots showed one mistake: at 320 px the examples were cut off in their buttons and repeated below. They now wrap, and the width test failed before this fix and passes after it. The quick check and the documentation check pass. Product code is 434 new lines; the limit is 470. Scope compared with the issue and the approved design: unchanged
+- 2027-01-02 — T006 done: the list of changes names every entry, and both settings go through publishing, going back, export and import. The tests that the task names pass, also those of the version file. A search for affected tests found two tests of the command palette that had failed since T003, because the palette now also lists the two new settings; their expected numbers are corrected and they pass. 1426 other console tests and 464 runtime tests from that search passed, and 27 browser tests of the palette, the older Settings page and the version file. One run of all console tests without the browser reached a time limit of 400 seconds and gave no result, so Project checks has to show that. The quick check and the documentation check pass. Product code is 434 new lines; the limit is 470. Scope compared with the issue and the approved design: unchanged
+- 2027-01-02 — paused after T006: session time budget. Open: merge pull request 774 once it is in main, with a conflict to expect in docs/version-file.md only, keep format 2 and the tests of both sides, then start converge with the result of Project checks

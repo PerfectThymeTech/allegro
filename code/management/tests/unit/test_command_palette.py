@@ -153,7 +153,7 @@ def test_an_editor_finds_agents_sections_and_settings(tab, graph_v2) -> None:
         for field in fields
     ]
     kinds = [row["kind"] for row in editor.palette.results]
-    assert kinds == ["Agent"] * len(agents) + ["Section", *["Setting"] * 8] + [
+    assert kinds == ["Agent"] * len(agents) + ["Section", *["Setting"] * 10] + [
         "Section",
         *["Setting"] * 3,
         "Section",
