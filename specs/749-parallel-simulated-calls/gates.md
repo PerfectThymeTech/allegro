@@ -1,7 +1,7 @@
 ---
 feature: 749-parallel-simulated-calls
 issue: 749
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -60,3 +60,6 @@ as a person's answer or approval.
 - 2027-01-02 — tasks created or updated, with the fixes of analyze pass 1
 - 2027-01-02 — analyze passed after 2 pass(es); waiting for approval
 - 2027-01-02 — approval and design review requested for the design at 1e74c076
+- 2027-01-02 — approved for implementation by marvinbuss at the design 1e74c076, with Q5 to Q10 confirmed: https://github.com/PerfectThymeTech/allegro/pull/754#issuecomment-8306300080
+- 2027-01-02 — the owner of the runtime accepted the design review of principle X in the same comment: the second identity may only open the side of a simulated caller. A separate agent checks this on the built code. Work stops for a question only above 320 new lines of product code
+- 2027-01-02 — resumed: compared the issue, the approval and the design; no product code yet, scope unchanged; next T001

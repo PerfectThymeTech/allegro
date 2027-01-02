@@ -2,7 +2,7 @@
 feature: 749-parallel-simulated-calls
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval
@@ -26,3 +26,6 @@ Approval doesn't authorize a merge.
 | B | Request changes: comment `@copilot Q11: B` and describe them, or name an agent decision to overturn. |
 
 The answers to the questions of clarify round 1 are in the [spec](spec.md#clarifications).
+
+**Answered:** @marvinbuss chose A (approve, and accept the design review) in [this comment](https://github.com/PerfectThymeTech/allegro/pull/754#issuecomment-8306300080).
+An agent that didn't write the code checks the second identity once more on the built code. Work stops for a question only above 320 new lines of product code.
