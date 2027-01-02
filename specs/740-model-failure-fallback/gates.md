@@ -1,9 +1,9 @@
 ---
 feature: 740-model-failure-fallback
 issue: 740
-awaiting: agent
+awaiting: human
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,4 @@ as a person's answer or approval.
 
 - 2027-01-02 — specified from issue 740; standard evidence because the intent, the pages, the end of a call and the stored record of a call change
 - 2027-01-02 — agent decision (visual): the notice joins the existing card for things that need attention, and Test Lab gets one list for a pretended failure — both pages already have a place for this; a flow diagram is required because the order of the attempts is hard to follow in text
+- 2027-01-02 — clarify round 1: 14 questions posted
