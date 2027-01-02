@@ -3,18 +3,20 @@
 import asyncio
 import json
 import os
+import signal
 import socket
 import subprocess
 import sys
 import time
 from contextlib import contextmanager, suppress
 
+import aiohttp
 import httpx
 import jwt
 import psutil
 import pytest
-from aiohttp import web
-from aiohttp.test_utils import unused_port
+from aiohttp import WSMsgType, web
+from aiohttp.test_utils import TestServer, unused_port
 from azure.core import MatchConditions
 from azure.cosmos.exceptions import CosmosHttpResponseError
 from cryptography.hazmat.primitives import serialization
@@ -269,3 +271,85 @@ def test_each_call_has_a_person_of_its_own():
     ]
     for claim in ("actorId", "managementSessionDigest", "nonce", "requestId"):
         assert len({person[claim] for person in people}) == 100
+
+
+def measured(behave, calls, seconds=0.5):
+    """A short step against a small server instead of the runtime."""
+
+    async def voice(request):
+        socket = web.WebSocketResponse(protocols=("caller.voice.v1",))
+        await socket.prepare(request)
+        number = int((await socket.receive_json())["requestId"].removeprefix("request-"))
+        await behave(number, socket)
+        return socket
+
+    async def scenario():
+        small = web.Application()
+        small.add_routes([web.get("/v1/conversations/voice", voice)])
+        async with (
+            TestServer(small) as runtime_server,
+            TestServer(peers.application()) as stand_ins,
+        ):
+            async with aiohttp.ClientSession(str(stand_ins.make_url("/"))) as client:
+                return await capacity.measure(
+                    client, runtime_server.port, psutil.Process(), calls, seconds
+                )
+
+    return asyncio.run(scenario())
+
+
+async def hold(socket):
+    """A call without a fault: it lasts until the caller stops it."""
+    await socket.send_json({"type": "ready", "sessionId": "one"})
+    async for message in socket:
+        if message.type is WSMsgType.TEXT and message.json()["type"] == "stop":
+            return
+
+
+def test_a_refused_call_and_one_that_ends_too_early_are_named():
+    async def behave(number, socket):
+        if number == 0:
+            await socket.send_json({"type": "error", "code": "capacity_exhausted"})
+        elif number == 1:
+            await socket.send_json({"type": "ready", "sessionId": "one"})
+            await socket.send_json({"type": "ended", "reason": "provider_failure"})
+        elif number == 2:
+            await socket.send_json({"type": "ready", "sessionId": "one"})
+        else:
+            await hold(socket)
+
+    step = measured(behave, 4)
+    assert step["held"] == 1 and "lost calls" in step["broken"]
+    assert step["lost"] == {
+        "ended: connection closed": 1,
+        "ended: provider_failure": 1,
+        "refused: capacity_exhausted": 1,
+    }
+
+
+def test_a_runtime_that_stops_answering_ends_the_step_after_its_limits(monkeypatch):
+    monkeypatch.setattr(capacity, "START_SECONDS", 1)
+    monkeypatch.setattr(capacity, "STOP_SECONDS", 0.5)
+
+    async def behave(number, socket):
+        if number == 0:
+            await socket.send_json({"type": "ready", "sessionId": "one"})
+        # Neither a start nor a stop gets an answer.
+        await asyncio.sleep(60)
+
+    start = time.monotonic()
+    step = measured(behave, 3)
+    assert time.monotonic() - start < 20
+    assert step["lost"] == {"not started": 2}
+
+
+def test_stopping_the_command_while_it_starts_leaves_no_program():
+    started = command("--calls", "5")
+    end = time.monotonic() + 60
+    while not any("tests.load.capacity.runtime" in one for one in programs(started)):
+        assert started.poll() is None and time.monotonic() < end
+        time.sleep(0.05)
+    started.send_signal(signal.SIGINT)
+    started.communicate(timeout=60)
+    assert started.returncode != 0
+    assert programs(started) == []
