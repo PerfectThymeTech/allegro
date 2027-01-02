@@ -45,6 +45,7 @@ RECORD = {
     "endReason": "time_limit",
     "outcome": "unresolved",
 }
+ENDED = {"endedAt", "lengthSeconds", "endReason", "outcome"}
 PAGE = {"items": [RECORD], "continuationToken": None, "potentiallyIncomplete": True}
 LIVE = {
     "id": "c1",
@@ -180,6 +181,57 @@ def test_the_voice_of_a_call_is_returned_and_checked():
     for broken in ({"voice": None}, {"voice": "Nuri"}, text | {"voice": "nuri"}):
         with pytest.raises(ValueError, match=r"^invalid_record_response$"):
             detail(**broken)
+
+
+SUMMARY = {
+    "reason": "Invoice charged twice",
+    "result": "The second charge is refunded.",
+    "nextStep": "The refund arrives in … days.",
+    "openQuestion": "Why was it charged twice?",
+    "mood": "not_clear",
+}
+
+
+def test_summaries_are_requested_only_on_demand_and_checked():
+    asked = []
+
+    def reader(answer):
+        def respond(request):
+            asked.append(request.headers["prefer"])
+            return httpx.Response(200, json=answer)
+
+        return client(respond)
+
+    short = {key: SUMMARY[key] for key in ("reason", "result", "mood")}
+    for summary in (SUMMARY, short):
+        record = RECORD | {"summary": summary}
+        assert asyncio.run(reader(record).detail("c1", summaries=True)) == record
+        page = PAGE | {"items": [record]}
+        assert asyncio.run(reader(page).list_records(QUERY, summaries=True)) == page
+    assert set(asked) == {"turn-latency, call-voice, conversation-summary"}
+    asked.clear()
+    asyncio.run(reader(RECORD).detail("c1"))
+    asyncio.run(reader(PAGE).list_records(QUERY))
+    asyncio.run(reader(AGGREGATES).aggregates(AGGREGATE_QUERY))
+    assert set(asked) == {"turn-latency, call-voice"}
+
+    running = {key: RECORD[key] for key in RECORD if key not in ENDED} | {"status": "active"}
+    assert asyncio.run(reader(running).detail("c1")) == running
+    for broken in (
+        RECORD | {"summary": None},
+        running | {"summary": SUMMARY},
+        RECORD | {"summary": SUMMARY | {"reason": "More words than the five allowed"}},
+        RECORD | {"summary": SUMMARY | {"reason": "x" * 61}},
+        RECORD | {"summary": SUMMARY | {"result": "Order 7 is late."}},
+        RECORD | {"summary": SUMMARY | {"result": "x" * 161}},
+        RECORD | {"summary": SUMMARY | {"nextStep": None}},
+        RECORD | {"summary": SUMMARY | {"openQuestion": ""}},
+        RECORD | {"summary": SUMMARY | {"mood": "angry"}},
+        RECORD | {"summary": SUMMARY | {"transcript": "private"}},
+        RECORD | {"summary": {"reason": "Invoice charged twice"}},
+    ):
+        with pytest.raises(ValueError, match=r"^invalid_record_response$"):
+            asyncio.run(reader(broken).detail("c1", summaries=True))
 
 
 @pytest.mark.parametrize("count", [0, 105])

@@ -376,7 +376,12 @@ def _table() -> rx.Component:
             card(
                 rx.el.p(
                     rx.el.span(icon("i-shield", size=14), color=var("ok-ink")),
-                    "Events, timings and outcomes only. Production transcripts are not stored. "
+                    rx.cond(
+                        ConversationsState.summaries,
+                        "Events, timings, outcomes and, if summaries are on, a short summary. ",
+                        "Events, timings and outcomes only. ",
+                    ),
+                    "Production transcripts are not stored. "
                     "Only their owner can see test transcripts, "
                     "and they are deleted automatically.",
                     display="grid",

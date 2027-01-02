@@ -43,6 +43,15 @@ def waits(p95):
     return {"audible": timed, "reply": None}
 
 
+SUMMARY = {
+    "reason": "Invoice charged twice",
+    "result": "The second charge is refunded.",
+    "nextStep": "The refund arrives in … days.",
+    "openQuestion": "Why was it charged twice?",
+    "mood": "bad",
+}
+
+
 def record(number, minutes=5, now=NOW, **values):
     """One conversation; its counters count what it holds unless a test sets them."""
     result = {
@@ -71,6 +80,12 @@ class Records:
     def __init__(self):
         self.items, self.calls, self.failing, self.incomplete = [], [], set(), set()
         self.during, self.off = None, set()
+        # Whether each read of rows or of one record asked for the summaries.
+        self.asked = []
+
+    def _sent(self, item, summaries):
+        """Like the runtime, send a summary only if the read asked for it."""
+        return item if summaries else {key: item[key] for key in item if key != "summary"}
 
     async def _matching(self, kind, params):
         self.calls.append((kind, dict(params)))
@@ -101,14 +116,15 @@ class Records:
             reverse=True,
         )
 
-    async def list_records(self, params):
+    async def list_records(self, params, *, summaries=False):
+        self.asked.append(summaries)
         found = await self._matching("list", params)
         size, start = int(params["pageSize"]), 0
         if token := params.get("continuationToken"):
             start = next(i for i, item in enumerate(found) if item["id"] == token) + 1
         page = found[start : start + size]
         return {
-            "items": page,
+            "items": [self._sent(item, summaries) for item in page],
             "continuationToken": page[-1]["id"] if len(found) > start + size else None,
             "potentiallyIncomplete": "list" in self.incomplete,
         }
@@ -117,7 +133,8 @@ class Records:
         total = len(await self._matching("number", params))
         return {"totals": {"total": total}, "potentiallyIncomplete": "number" in self.incomplete}
 
-    async def detail(self, key):
+    async def detail(self, key, *, summaries=False):
+        self.asked.append(summaries)
         self.calls.append(("detail", key))
         if self.during is not None:
             await self.during("detail")
@@ -125,7 +142,7 @@ class Records:
             raise RecordReadError("records_unavailable")
         for item in self.items:
             if item["id"] == key:
-                return item
+                return self._sent(item, summaries)
         raise RecordReadError("record_not_found")
 
     def of(self, kind):
@@ -150,6 +167,7 @@ def fixture_conversations(now, revision):
     rows[0].pop("lengthSeconds")
     rows[1] |= {
         "voice": "nuri",
+        "summary": SUMMARY | {"result": "The <b>second</b> charge is refunded."},
         "outcome": "tool_timeout",
         "latency": waits(2600),
         "currentAgentId": "agent-routing",

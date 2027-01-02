@@ -4,8 +4,8 @@ import dataclasses
 
 import pytest
 
-from management_app.state.conversation_timeline import Entry, Names, timeline
-from tests.conversation_records import handover, record, tool_call
+from management_app.state.conversation_timeline import Entry, Line, Names, timeline
+from tests.conversation_records import SUMMARY, handover, record, tool_call
 from tests.unit.test_conversations_state import PUBLISHED
 
 NAMES = Names.of(PUBLISHED)
@@ -57,6 +57,31 @@ def test_a_conversation_shows_its_events_in_the_order_they_happened():
 def test_the_first_entry_names_the_voice_that_spoke(values, said):
     first = timeline(record(1, **values), NAMES, {"nuri": "Nuri"}).entries[0]
     assert first == dataclasses.replace(START, detail=said)
+
+
+def test_a_summary_becomes_one_labelled_line_for_each_value():
+    def lines(**values):
+        return timeline(record(1, **values), NAMES).summary
+
+    everything = [
+        Line("Reason", "Invoice charged twice"),
+        Line("Result", "The second charge is refunded."),
+        Line("Next step", "The refund arrives in … days."),
+        Line("Open question", "Why was it charged twice?"),
+        Line("Mood at the end", "Bad"),
+    ]
+    assert lines(summary=SUMMARY) == everything
+    partly = {key: SUMMARY[key] for key in SUMMARY if key != "nextStep"}
+    assert lines(summary=partly) == [line for line in everything if line.label != "Next step"]
+    for key, mood in (
+        ("good", "Good"),
+        ("neutral", "Neutral"),
+        ("bad", "Bad"),
+        ("not_clear", "Not clear"),
+    ):
+        short = {"reason": SUMMARY["reason"], "result": SUMMARY["result"], "mood": key}
+        assert lines(summary=short) == [*everything[:2], Line("Mood at the end", mood)]
+    assert lines() == []
 
 
 def test_a_test_case_gets_the_agents_tools_and_outcome_of_the_record():

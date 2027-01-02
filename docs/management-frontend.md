@@ -1067,8 +1067,9 @@ of an unreachable conversation service. Editors find these details in the Servic
 ### Conversations
 
 Editors and testers look back at running and past conversations, newest first, 50 rows at a time
-up to 1,000. The page shows events, timings and outcomes only; it never shows what was said, tool
-arguments or results, or who called. Times are in the
+up to 1,000. The page shows events, timings and outcomes, and to editors a short
+[summary](#conversation-summary). It never shows the words of a conversation, tool arguments or
+results, or who called. Times are in the
 [chosen zone](#header-sidebar-and-account-menu), which the heading of the first column names.
 
 - **Search** offers agents and tools of the published revision; pick one to filter by it. A
@@ -1095,6 +1096,12 @@ arguments or results, or who called. Times are in the
   then every handover, tool call, interruption and failed turn in order. A refused handover and a failed or
   denied tool call say so in words. It doesn't update by itself; select the row again to read it
   again. A selection survives new rows while its conversation is still listed.
+- <a id="conversation-summary"></a>**Summary**: a card above the timeline says in up to five lines why the
+  person got in touch, the result, the next step, a question that stayed open and the mood at the end.
+  A line without a value is missing. A model writes the summary, so it can be wrong, and the card says
+  so. "No summary" means that there is none: the conversation is running, had no content or is older than
+  the feature, summaries are off, or the request failed. Only editors see the card. For a tester, the
+  console doesn't ask the runtime for summaries, and it checks the role before and after each read.
 - **Copy id** copies the id of the selected conversation, for example for a bug report. If the
   browser refuses, the page shows the id so that it can be copied by hand.
 - **Turn into test case** opens the same dialog as **Save to dataset** in

@@ -7,6 +7,7 @@ import inspect
 import json
 import logging
 from datetime import timedelta
+from unittest.mock import Mock
 
 import pytest
 import reflex as rx
@@ -18,7 +19,7 @@ from management_app.services.conversation_insights import Finding
 from management_app.state import conversations
 from management_app.state.conversation_insights import ConversationInsightsState
 from management_app.state.conversations import ConversationsServices, ConversationsState
-from tests.conversation_records import NOW, Records, handover, record, waits
+from tests.conversation_records import NOW, SUMMARY, Records, handover, record, waits
 from tests.unit.test_overview_state import (  # noqa: F401  (fixture and helpers)
     EDITOR,
     TESTER,
@@ -908,11 +909,33 @@ def test_a_detail_holds_only_what_the_panel_shows(tab, caplog, role):
             "last_agent": "Billing Desk",
             "called": "lookup_billing",
             "outcome": "Resolved",
+            "summary": [],
+            "summarized": role == EDITOR,
         },
     }
     (event,) = tab.telemetry.events
     assert event.pop("seconds") >= 0 and event == {"outcome": "success"}
     assert f"{1:032x}" not in caplog.text and f"{1:032x}" not in repr(detail)
+
+
+def test_only_an_editor_gets_the_summary_of_a_conversation(tab, caplog):
+    caplog.set_level(logging.DEBUG)
+    tab.records.items = [record(1, summary=SUMMARY), record(2)]
+
+    def read(number):
+        detail = asyncio.run(tab.services.detail(*tab.session, f"{number:032x}"))
+        return detail.timeline.summarized, [line.value for line in detail.timeline.summary]
+
+    assert read(1) == (True, [*list(SUMMARY.values())[:4], "Bad"])
+    assert read(2) == (True, [])
+
+    # The checks before and after the read: a person who turned into a tester, or into an editor.
+    for before, after in ((True, False), (False, True), (False, False)):
+        check = Mock(side_effect=(before, after))
+        tab.services = dataclasses.replace(tab.services, authorize=check)
+        assert read(1) == (False, [])
+    assert tab.records.asked == [True, True, True, False, False]
+    assert SUMMARY["reason"] not in caplog.text
 
 
 def test_a_detail_names_the_voice_and_opens_without_the_catalog(tab):

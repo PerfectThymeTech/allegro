@@ -73,6 +73,18 @@ def test_only_v2_reads_the_preferences_in_the_head():
         assert sum("caller-time-zone" in str(item) for item in head) == scripts
 
 
+def test_who_can_see_a_text_test_names_the_summary_everywhere():
+    from management_app.components.lab_replay import replay_dialog
+    from management_app.pages.test_console import TEXT_RETENTION_NOTICE
+    from management_app.state.test_session import TEXT_KEPT
+
+    for text in (TEXT_RETENTION_NOTICE, TEXT_KEPT, str(replay_dialog().render())):
+        assert (
+            "deleted automatically. If summaries are on, editors can see a short summary "
+            "for 30 days."
+        ) in text
+
+
 def test_lab_guards_the_entire_workspace_and_keeps_the_composer_before_the_tabs():
     from management_app.pages.test_console import TEXT_RETENTION_NOTICE
     from management_app.pages.test_lab import lab_content

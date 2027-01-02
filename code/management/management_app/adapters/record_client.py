@@ -46,6 +46,7 @@ LIST_PARAMS = RANGE_PARAMS | {"pageSize", "continuationToken"}
 AGGREGATE_PARAMS = RANGE_PARAMS | {"bucket"}
 Identifier = Annotated[str, Field(pattern=ID)]
 Count = Annotated[int, Field(ge=0)]
+Line = Annotated[str, Field(pattern=r"^[^0-9\r\n]+$", max_length=160)]
 Milliseconds = Annotated[int, Field(ge=0, le=60_000)]
 Failure = Literal[
     "lost_client",
@@ -163,6 +164,14 @@ class _TotalLatency(_Body):
     reply: _TotalTurnLatency | None
 
 
+class _Summary(_Body):
+    reason: str = Field(pattern=r"^[^0-9\s]+( [^0-9\s]+){0,4}$", max_length=60)
+    result: Line
+    next_step: Annotated[Line | None, AfterValidator(_not_null)] = None
+    open_question: Annotated[Line | None, AfterValidator(_not_null)] = None
+    mood: Literal["good", "neutral", "bad", "not_clear"]
+
+
 class _Record(_Position):
     schema_version: Literal["1.0.0"]
     status: Literal["active", "ended"]
@@ -208,6 +217,7 @@ class _Record(_Position):
     voice: Annotated[
         str | None, Field(pattern=r"^[a-z][a-z0-9_-]{0,63}$"), AfterValidator(_not_null)
     ] = None
+    summary: Annotated[_Summary | None, AfterValidator(_not_null)] = None
 
     @model_validator(mode="after")
     def conditional_fields(self) -> Self:
@@ -221,6 +231,8 @@ class _Record(_Position):
                     raise ValueError
             elif fields & self.model_fields_set:
                 raise ValueError
+        if self.summary and not ended:
+            raise ValueError
         if ("last_reply_at" in self.model_fields_set) != text or (text and self.voice):
             raise ValueError
         if (
@@ -326,33 +338,37 @@ class RecordClient:
         self._scope = f"api://{UUID(audience)}/.default"
         self._credential, self._transport = credential, transport
 
-    async def list_records(self, params: dict[str, str]) -> dict[str, Any]:
+    async def list_records(
+        self, params: dict[str, str], *, summaries: bool = False
+    ) -> dict[str, Any]:
         if not {"from", "to"} <= params.keys() <= LIST_PARAMS:
             raise ValueError("invalid_record_query")
-        return await self._read(None, dict(params))
+        return await self._read(None, dict(params), summaries)
 
     async def aggregates(self, params: dict[str, str]) -> dict[str, Any]:
         if not {"from", "to", "bucket"} <= params.keys() <= AGGREGATE_PARAMS:
             raise ValueError("invalid_record_query")
         return await self._read("aggregates", dict(params))
 
-    async def detail(self, key: str) -> dict[str, Any]:
+    async def detail(self, key: str, *, summaries: bool = False) -> dict[str, Any]:
         if not re.fullmatch(ID, key) or key in {"live", "aggregates"}:
             raise ValueError("invalid_record_id")
-        return await self._read(key, {})
+        return await self._read(key, {}, summaries)
 
     async def live(self) -> list[dict[str, Any]]:
         result = await self._request("live", {})
         assert isinstance(result, list)
         return result
 
-    async def _read(self, key: str | None, params: dict[str, str]) -> dict[str, Any]:
-        result = await self._request(key, params)
+    async def _read(
+        self, key: str | None, params: dict[str, str], summaries: bool = False
+    ) -> dict[str, Any]:
+        result = await self._request(key, params, summaries)
         assert isinstance(result, dict)
         return result
 
     async def _request(
-        self, key: str | None, params: dict[str, str]
+        self, key: str | None, params: dict[str, str], summaries: bool = False
     ) -> dict[str, Any] | list[dict[str, Any]]:
         loop = asyncio.get_running_loop()
         deadline = loop.time() + READ_SECONDS
@@ -379,7 +395,8 @@ class RecordClient:
                             "Authorization": "Bearer " + token.token,
                             "Accept": "application/json",
                             "Accept-Encoding": "identity",
-                            "Prefer": "turn-latency, call-voice",
+                            "Prefer": "turn-latency, call-voice"
+                            + (", conversation-summary" if summaries else ""),
                         },
                     ) as response:
                         if (

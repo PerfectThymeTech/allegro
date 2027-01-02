@@ -1773,7 +1773,8 @@ def test_text_mode_shows_the_static_retention_notice():
     tree = json.dumps(test_console_page().render(), default=str)
 
     assert TEXT_RETENTION_NOTICE == (
-        "Only their owner can see text test conversations, and they are deleted automatically."
+        "Only their owner can see text test conversations, and they are deleted automatically. "
+        "If summaries are on, editors can see a short summary for 30 days."
     )
     assert TEXT_RETENTION_NOTICE in tree and "test-text-notice" in tree
     # The notice is plain text next to the message form: it binds no state and runs no script.

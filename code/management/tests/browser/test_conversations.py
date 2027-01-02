@@ -11,6 +11,7 @@ from tests.browser.test_frame import DISPLAY, signed_in
 from tests.browser.test_releases import check_axe
 from tests.browser.test_status_page import fixture_call
 from tests.browser.test_theme import expect_theme, tab_to
+from tests.conversation_records import SUMMARY
 
 pytestmark = pytest.mark.browser
 
@@ -218,6 +219,65 @@ def test_a_click_shows_the_order_of_events_beside_the_table(browser: Browser, ho
         expect(values).to_have_text(["p50840 ms", "p951,520 ms", "Interrupts3", "Tools2"])
         rows(page).filter(has_text="Text").click()
         expect(values).to_have_text(["p50—", "p95—", "Interrupts0", "Tools0"])
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_an_editor_reads_the_summary_above_the_timeline(browser: Browser, host, theme):
+    context, page = signed_in(browser, host, target=PATH)
+    try:
+        page.emulate_media(color_scheme=theme)
+        expect_theme(page, theme)
+        expect(page.get_by_text("if summaries are on, a short summary")).to_be_visible()
+        rows(page).nth(1).click()
+        expect(panel(page).get_by_role("heading")).to_have_text(["Summary", "Conversation"])
+        labels = ["Reason", "Result", "Next step", "Open question", "Mood at the end"]
+        expect(panel(page).get_by_role("term")).to_have_text(labels)
+        # Markup in an answer stays text.
+        result = "The <b>second</b> charge is refunded."
+        values = [SUMMARY["reason"], result, SUMMARY["nextStep"], SUMMARY["openQuestion"], "Bad"]
+        expect(panel(page).get_by_role("definition")).to_have_text(values)
+        expect(panel(page).locator("b")).to_have_count(0)
+        text = panel(page).inner_text()
+        note = "Written by a model. It can be wrong."
+        order = [text.index(part) for part in ("Summary", *labels, note, "Started")]
+        assert order == sorted(order)
+        check_axe(page)
+
+        page.set_viewport_size({"width": 320, "height": 800})
+        expect(panel(page).get_by_text(note)).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth") <= 320
+        page.set_viewport_size({"width": 1400, "height": 700})
+        rows(page).nth(2).click()
+        expect(panel(page).get_by_text("No summary", exact=True)).to_be_visible()
+        expect(panel(page).get_by_text(note)).to_have_count(0)
+        expect(panel(page).get_by_role("definition")).to_have_count(0)
+    finally:
+        context.close()
+
+
+def test_a_long_panel_stays_within_reach_beside_the_table(browser: Browser, host):
+    context, page = signed_in(browser, host, target=PATH)
+    try:
+        page.set_viewport_size({"width": 1400, "height": 600})
+        rows(page).nth(1).click()
+        expect(panel(page).get_by_role("heading", name="Summary")).to_be_visible()
+        copy = panel(page).get_by_role("button", name="Copy id")
+        copy.focus()
+        expect(copy).to_be_in_viewport()
+    finally:
+        context.close()
+
+
+def test_a_tester_sees_neither_a_summary_nor_that_there_could_be_one(browser: Browser, host):
+    context, page = signed_in(browser, host, roles="tester", target=PATH)
+    try:
+        rows(page).nth(1).click()
+        expect(panel(page).get_by_role("heading")).to_have_text(["Conversation"])
+        expect(page.get_by_text("Events, timings and outcomes only.")).to_be_visible()
+        expect(page.get_by_role("main")).not_to_contain_text("ummar")
+        expect(page.get_by_role("main")).not_to_contain_text(SUMMARY["reason"])
     finally:
         context.close()
 

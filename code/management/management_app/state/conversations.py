@@ -1,4 +1,6 @@
-"""Conversations state: running and past conversations, read on the server without content."""
+"""Conversations state: running and past conversations, read on the server.
+
+Only an editor gets content: the short summary of a conversation."""
 
 import asyncio
 import re
@@ -137,6 +139,8 @@ class Row:
 @dataclass(frozen=True, slots=True)
 class Page:
     rows: list[Row]
+    # Whether the reader may see summaries.
+    summaries: bool
     ids: list[str] = field(repr=False)
     cursor: str | None = field(repr=False)
     incomplete: bool
@@ -220,9 +224,9 @@ class Turn:
 
 @dataclass(frozen=True, slots=True)
 class ConversationsServices:
-    """Checks the role on every read and returns names, never ids or content."""
+    """Checks the role on every read and returns names, never ids. Only editors get summaries."""
 
-    authorize: Callable[[str, str], object] = field(repr=False)
+    authorize: Callable[[str, str], bool] = field(repr=False)
     person: Callable[[str, str], str] = field(repr=False)
     records: RecordClient | None = field(repr=False)
     read_revision: Callable[[str], Awaitable[Document | None]] = field(repr=False)
@@ -325,7 +329,7 @@ class ConversationsServices:
         first: int = 0,
         size: int = PAGE_ROWS,
     ) -> Page:
-        self.authorize(sid, token)
+        editor = self.authorize(sid, token)
 
         async def read(records: RecordClient) -> Page:
             params = {**query.period, **query.filters, "pageSize": str(size)}
@@ -339,9 +343,9 @@ class ConversationsServices:
                 for index, item in enumerate(items)
             ]
             # The role can be lost while the rows are read.
-            self.authorize(sid, token)
             return Page(
                 rows,
+                self.authorize(sid, token) and editor,
                 [item["id"] for item in items],
                 answer["continuationToken"],
                 answer["potentiallyIncomplete"],
@@ -370,13 +374,13 @@ class ConversationsServices:
             return {}
 
     async def detail(self, sid: str, token: str, key: str) -> Detail:
-        self.authorize(sid, token)
+        editor = self.authorize(sid, token)
         started = time.monotonic()
         result = Detail(key, "failed")
         try:
             if self.records is None:
                 raise RuntimeError("records_unavailable")
-            record = await self.records.detail(key)
+            record = await self.records.detail(key, summaries=editor)
             revision = record["revision"]["id"]
             names, voices = await asyncio.gather(
                 self._names_of([revision]), self._voices_of(record)
@@ -392,7 +396,10 @@ class ConversationsServices:
                 seconds=time.monotonic() - started,
             )
         # The role can be lost while the record is read. The id needs it in every state.
-        self.authorize(sid, token)
+        editor = self.authorize(sid, token) and editor
+        if (shown := result.timeline) is not None:
+            summary = shown.summary if editor else []
+            result = replace(result, timeline=replace(shown, summary=summary, summarized=editor))
         return result
 
     async def offer(self, sid: str, token: str) -> Offer:
@@ -437,6 +444,8 @@ class ConversationsState(ConversationPanel, rx.State):
     no_match: bool = False
     by_id: bool = False
     rows: list[Row] = []
+    # Whether the reader may see summaries.
+    summaries: bool = False
     loading: bool = True
     # The runtime has no conversation records. Only an answer changes it, never a new read.
     off: bool = False
@@ -712,6 +721,7 @@ class ConversationsState(ConversationPanel, rx.State):
                 return None
             self.loading = self.off = False
             self.answered = True
+            self.summaries = page is not None and page.summaries
             if page is None:
                 self.failed = True
                 return None

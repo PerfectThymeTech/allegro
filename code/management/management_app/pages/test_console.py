@@ -77,7 +77,8 @@ def device_control(label: str, identifier: str) -> rx.Component:
 
 # Shown in text mode: the backend keeps text test conversations so a follow-up can continue them.
 TEXT_RETENTION_NOTICE = (
-    "Only their owner can see text test conversations, and they are deleted automatically."
+    "Only their owner can see text test conversations, and they are deleted automatically. "
+    "If summaries are on, editors can see a short summary for 30 days."
 )
 # Status rows (`data-kind="status"`, written by the console script) look distinct from replies.
 STATUS_ROW = "& [data-kind='status']"

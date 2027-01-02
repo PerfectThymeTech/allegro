@@ -1,4 +1,4 @@
-"""One conversation record as the texts of its panel: events, times and names only."""
+"""One conversation record as the texts of its panel: events, times, names and the summary."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -13,6 +13,14 @@ OUTCOMES = {
     "caller_left": "Caller left",
     "resolved": "Resolved",
     "unresolved": "Unresolved",
+}
+MOODS = {"good": "Good", "neutral": "Neutral", "bad": "Bad", "not_clear": "Not clear"}
+_SUMMARY = {
+    "reason": "Reason",
+    "result": "Result",
+    "nextStep": "Next step",
+    "openQuestion": "Open question",
+    "mood": "Mood at the end",
 }
 UNKNOWN_AGENT, UNKNOWN_TOOL = "Unknown agent", "Unknown tool"
 Tone = Literal["normal", "warning", "error"]
@@ -66,6 +74,12 @@ class Entry:
 
 
 @dataclass(frozen=True, slots=True)
+class Line:
+    label: str
+    value: str
+
+
+@dataclass(frozen=True, slots=True)
 class Timeline:
     """All that the panel shows about one conversation."""
 
@@ -82,6 +96,9 @@ class Timeline:
     last_agent: str = ""
     called: str = ""
     outcome: str = ""
+    # Only an editor gets the summary; then it can still be missing.
+    summary: list[Line] = field(default_factory=list)
+    summarized: bool = False
 
 
 def channel_label(record: Mapping[str, Any]) -> str:
@@ -138,6 +155,15 @@ def _path(record: Mapping[str, Any]) -> list[str]:
     return path if path[-1] == record["currentAgentId"] else [*path, record["currentAgentId"]]
 
 
+def _summary(record: Mapping[str, Any]) -> list[Line]:
+    summary = record.get("summary") or {}
+    return [
+        Line(label, MOODS[summary[key]] if key == "mood" else summary[key])
+        for key, label in _SUMMARY.items()
+        if key in summary
+    ]
+
+
 def timeline(
     record: Mapping[str, Any], names: Names, voices: Mapping[str, str] | None = None
 ) -> Timeline:
@@ -186,4 +212,5 @@ def timeline(
         )
         or "None",
         outcome=outcome,
+        summary=_summary(record),
     )
