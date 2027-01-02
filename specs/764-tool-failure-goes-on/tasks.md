@@ -51,6 +51,6 @@ green before merge. The check in Test Lab is due before a release beyond `int`, 
 - [X] T005 [US1] Show that the measured times keep a failed call, per FR-008 (missing)
   Extend the case of a failed tool in `code/backend/tests/integration/test_tool_status.py`.
   Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/integration/test_tool_status.py` passes. The case fails when the failed call isn't recorded in the times of the turn.
-- [ ] T006 [US1] Send a failed tool call through the real runtime and the real console, per FR-001 (missing)
+- [X] T006 [US1] Send a failed tool call through the real runtime and the real console, per FR-001 (missing)
   Add a case to `code/e2e/tests/test_live_journey.py`. Only the external tool and its reviewed address are stand-ins: the tool fails for the first question and works for the second.
   Check: `uv run --directory code/e2e --locked python -m pytest -q tests/test_live_journey.py -k tool` passes. Both questions get an answer, the agent hears the text of the plan for the first, and the console admits one call for each question.
