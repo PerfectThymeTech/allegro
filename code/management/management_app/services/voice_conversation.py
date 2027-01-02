@@ -13,12 +13,12 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from itertools import cycle, starmap
 from math import inf
-from typing import Any, Final, Literal, Protocol
+from typing import Any, Final, Literal, Protocol, cast
 
 from management_app.adapters.backend_errors import BackendRefusal
 from management_app.adapters.caller_voice_client import Choice, Words, audible, samples_of
 from management_app.models.evaluation import Caller
-from management_app.models.evaluation_runs import CallerEnding, Stretch
+from management_app.models.evaluation_runs import CallerEnding, Stretch, TryReason
 from management_app.models.test_session import TurnTiming
 from management_app.services.caller_background import noise_steps
 from management_app.services.evaluation_talk import Ended, Talk
@@ -61,6 +61,7 @@ class Side(Protocol):
     agent: str | None
     choices: asyncio.Queue[Choice]
     leaving: bool
+    confirmed: bool
 
     @property
     def sound_left(self) -> bool: ...
@@ -388,6 +389,8 @@ class VoiceCall:
         self._parts: asyncio.Queue[Part] = asyncio.Queue()
         self._ready, self._spoken = asyncio.Event(), asyncio.Event()
         self._turn = 0
+        # Whether either side was heard.
+        self._begun = False
         # The caller decided to speak, and its sound hasn't started.
         self._expected = False
         # The turn that isn't an interruption, until its sound starts, and the wish before it.
@@ -432,8 +435,12 @@ class VoiceCall:
             # The connection has one reader at a time, and `stop` reads the last time.
             await asyncio.gather(*tasks, return_exceptions=True)
             broke = self._over.exception()
-            if broke is None or isinstance(broke, Ended) and broke.reason == "time_limit":
+            failed = broke if isinstance(broke, Ended) else None
+            if broke is None or failed and (failed.before_words or failed.reason == "time_limit"):
                 self._timed(await self._answering.stop())
+            if failed and not self._answering.confirmed:
+                # Allegro's side failed too, so this isn't a fault of the test alone.
+                failed.before_words = False
             await storing
             return await self._over
         finally:
@@ -475,16 +482,17 @@ class VoiceCall:
             await side.send("ping", nonce="call")
 
     async def _listen_to_caller(self) -> None:
+        reason: TryReason = "conversation_broke"
         try:
-            code = await self._speaking.read()
-        except BackendRefusal as refusal:
-            if refusal.reason == "caller_silent":
-                raise Ended("failed", "caller_silent") from None
-            failed = refusal.reason == "caller_failed"
-            raise Ended("failed", "caller_failed" if failed else "conversation_broke") from None
-        if code != "time_limit":
-            raise Ended("failed", "conversation_broke")
-        raise Ended("failed", "time_limit")
+            if await self._speaking.read() == "time_limit":
+                reason = "time_limit"
+        except Exception as error:
+            # The text of an error can hold content, so only the kind of ending goes on.
+            refused = error.reason if isinstance(error, BackendRefusal) else None
+            if refused in {"caller_silent", "caller_failed"}:
+                reason = cast(TryReason, refused)
+        begun = self._begun or self._speaking.sound_left or self._answering.sound_left
+        raise Ended("failed", reason, before_words=reason != "time_limit" and not begun)
 
     async def _listen_to_agents(self) -> None:
         code = await self._answering.read()
@@ -544,6 +552,7 @@ class VoiceCall:
                 self._said.add(turn)
         part = self._agent.step(now, self._turn, answer, sound, self._spoke_at)
         self._talk.agent = self._agent.agent
+        self._begun = self._begun or bool(self._caller.part or self._agent.part)
         if self._agent.part is not None:
             self._answered = self._agent.part.turn
         self._timed(times)

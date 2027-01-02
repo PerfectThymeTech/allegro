@@ -187,6 +187,8 @@ class CallerItem(Timed):
     # Left out for a written conversation, so that those stored before keep their form.
     channel: Literal["voice"] | None = Field(default=None, exclude_if=lambda value: value is None)
     recording: RecordingId | None = Field(default=None, exclude_if=lambda value: value is None)
+    # The caller's side failed before the first word, so the call gets or had a second start.
+    started_twice: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
 class Counts(Stored):

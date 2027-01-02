@@ -312,6 +312,42 @@ def test_the_caller_side_can_end_the_call(message, ending):
     play(scenario)
 
 
+@pytest.mark.parametrize("heard", [False, True])
+@pytest.mark.parametrize(
+    ("message", "reason", "counts"),
+    [
+        ({"kind": "error", "code": "internal_error"}, "conversation_broke", True),
+        ({"kind": "ended", "code": "stopped"}, "conversation_broke", True),
+        (
+            {"kind": "error", "code": "upstream_unavailable", "reason": "caller_silent"},
+            "caller_silent",
+            True,
+        ),
+        (
+            {"kind": "error", "code": "upstream_unavailable", "reason": "caller_failed"},
+            "caller_failed",
+            True,
+        ),
+        ({"kind": "ended", "code": "time_limit"}, "time_limit", False),
+    ],
+)
+def test_an_ending_of_the_caller_side_says_whether_nobody_was_heard(message, reason, counts, heard):
+    async def scenario():
+        voices, held, greet = Voices(), [], Voices.greet
+
+        async def greeting():
+            if heard:
+                await greet(voices)
+            voices.caller.put(**message)
+
+        voices.greet = greeting
+        assert (await call(voices, held_calls=held))[1] == reason
+        ended = held[0]._over.exception()
+        assert (ended.reason, ended.before_words) == (reason, counts and not heard)
+
+    play(scenario)
+
+
 @pytest.mark.parametrize(("reported", "ending"), [(False, "goal_reached"), (True, "caller_silent")])
 def test_a_silent_goodbye_waits_for_the_second_attempt(reported, ending):
     async def scenario():

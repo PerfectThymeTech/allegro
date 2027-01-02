@@ -138,6 +138,8 @@ class Side:
         self._invalid_time = invalid_time
         # Nothing more is sent or read once the session was stopped or has ended.
         self.stopped = False
+        # Whether the runtime confirmed the stop, so this side had not failed.
+        self.confirmed = False
         # What arrived and wasn't played: `sound`, `words`, `agent` and `time`, in this order.
         self._arrived: deque[tuple[str, Any]] = deque()
         # How much silence was played since this side was heard last.
@@ -278,7 +280,7 @@ class Side:
             with suppress(Exception):
                 async with asyncio.timeout(LAST_TIME_SECONDS):
                     await self.send("stop")
-                    await self.read()
+                    self.confirmed = await self.read() == "stopped"
         return [value for kind, value in self._arrived if kind == "time"]
 
     async def send(self, kind: str, **fields: Any) -> None:
