@@ -3,6 +3,11 @@
 How to bring up, verify, change, recover and remove an environment such as `int`. The concepts are in
 [Environments](../environments.md). Commands run from the repository root in PowerShell 7.
 
+**For a new stage, start with the checklist [Create a stage](../stages.md#create-a-stage).** It has the order, who does
+what and how long it takes, and links here for the commands. A test stage that shares with `int` differs in four
+points: `TF_PLAN_CONTAINER` is `tfplans-<env>`, there is no step *State*, the bootstrap adds links to the zones of
+`int` instead of zones, and the teardown has more steps.
+
 ## Status of the pieces
 
 | Piece | Status |
@@ -21,7 +26,7 @@ How to bring up, verify, change, recover and remove an environment such as `int`
 | Azure | A tenant, one subscription for the environment, an account allowed to create resource groups and role assignments, and a deployment identity (a user-assigned managed identity) with one federated credential: issuer `https://token.actions.githubusercontent.com`, subject `repo:PerfectThymeTech@98260977/allegro@1430241032:environment:<env>` (GitHub puts the owner and repository IDs into it), audience `api://AzureADTokenExchange`. The repository owner (Managed Identity Contributor on the identity) adds it with `pwsh code/infra/scripts/identity/Set-DeploymentFederation.ps1 -IdentityName <identity> -ResourceGroup <identity resource group> -Repository PerfectThymeTech/allegro -OwnerId 98260977 -RepositoryId 1430241032 -Environment <env> -Apply` (see [Renaming the repository](terraform-delivery.md#renaming-the-repository)) |
 | Directory rights | A directory administrator for the identity objects (app registrations, roles, role assignments, and consent for the Graph read permission `Application.Read.All`; Privileged Role Administrator or Global Administrator), and a group that will hold the editor and tester roles (`identity.user_group_id`) |
 | Model | Quota in the subscription for the text model, the [voice model](platform.md#voice-model) (two during a switch) and, if selected, the [speech model](platform.md#speech-model) and the [fast text model](platform.md#fast-text-model) under the deployment types in `app_environment.model`, in an allowed region. Terraform creates the Foundry account and the deployments |
-| GitHub | One environment named `<env>`, limited to protected branches, with required reviewers and self-review prevented; secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` and `MANAGEMENT_SIGNIN_SECRET` in it; the variable `TF_PLAN_CONTAINER` (`tfplans`) |
+| GitHub | One environment named `<env>`, limited to protected branches, with required reviewers and self-review prevented; secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` and `MANAGEMENT_SIGNIN_SECRET` in it; the variable `TF_PLAN_CONTAINER` (`tfplans`, or `tfplans-<env>` for a stage that shares with `int`) |
 | Local | Terraform 1.17.2 (the pinned binary prepared by the tools), Python through `uv`, PowerShell 7, Azure CLI, Docker for the security scan |
 
 ## 1. Offline checks
@@ -47,6 +52,8 @@ the anonymous pull check passes. The first run can't be run again, because its t
 
 ## 3. State
 
+A stage that shares the account of `int` skips this step: [the owner of `int` lets it in](../stages.md#6-state-account-and-rights).
+
 Edit the environment files with the real values, validate again, then create the state storage once, locally:
 
 ```powershell
@@ -62,7 +69,7 @@ are in [Terraform state](terraform-state.md).
 
 1. Run the `terraform-bootstrap` workflow for the environment, review the private plan and approve the apply.
    Expected: network, one network security group with default rules only, one route table without routes, the
-   private DNS zones.
+   private DNS zones. A stage that shares gets only links to the zones of `int`.
 2. A directory administrator runs the identity script from the repository root, preview first, then for real. Sign
    in first as a person (not a service principal) in the environment's tenant and subscription:
 
@@ -105,9 +112,10 @@ the vault, the permit key pair, both vault secrets, the private endpoints, model
 the apply the job runs the environment check and writes its JSON result to the job summary. The job fails when a
 check fails.
 
-On the first deployment the check is expected to fail only at `signin-redirect-matches`, because the
-management callback address (`https://<management default domain>/auth/callback`) exists only after the apps
-exist. The resources are applied. Run `Initialize-Identity.ps1 -Environment int -Phase redirect`. It reads the app address with
+On the first deployment the check is expected to fail at `signin-redirect-matches` and `management-role-assigned`,
+and with public access also at the functional journey (below), because the management callback address
+(`https://<management default domain>/auth/callback`) and the management identity exist only after the apps exist. The
+resources are applied. Run `Initialize-Identity.ps1 -Environment int -Phase redirect`. It reads the app address with
 `az containerapp show`, registers the callback address, and assigns the `management` role of the runtime registration
 to the management identity (which Terraform has created by now). Then rerun the check:
 
@@ -180,4 +188,5 @@ See [Roll back](image-publishing.md#roll-back).
 ## Teardown
 
 Run `terraform-app-environment` and then `terraform-bootstrap` with the `destroy` input and approve each apply.
-The state storage and the directory objects remain. `destroy` is refused for the `state` root.
+The state storage and the directory objects remain. `destroy` is refused for the `state` root. For the rest, and for
+a stage that shares with `int`, follow [Take a stage down](../stages.md#take-a-stage-down).

@@ -122,8 +122,23 @@ def test_each_root_receives_only_the_environment_and_its_own_object(delivery_cas
         inputs = module.load_inputs("dev", stack, "tfplans", directory=directory)
         assert set(inputs.variables) == keys
     app = module.load_inputs("dev", "app_environment", "tfplans", directory=directory)
-    assert set(app.variables["state"]) == {"resource_group_name", "storage_account_name"}
+    assert set(app.variables["state"]) == {
+        "resource_group_name",
+        "storage_account_name",
+        "container_name",
+    }
+    assert app.variables["state"]["container_name"] == "tfstate"
     assert "evaluation" not in app.variables["app_environment"]
+
+
+@pytest.mark.parametrize("stack", ["state", "bootstrap", "app_environment"])
+def test_the_example_stage_can_not_be_delivered(monkeypatch, stack):
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    import terraform_delivery as module
+
+    assert (module.ENVIRONMENTS.parent / "examples/tst/tst.tfvars.json").is_file()
+    with pytest.raises(ValueError, match="terraform_delivery_inputs_invalid"):
+        module.load_inputs("tst", stack, "tfplans-tst")
 
 
 def test_invalid_environment_files_stop_the_delivery_before_any_command(delivery_case):
@@ -759,6 +774,97 @@ def test_delivery_rejects_public_or_shared_key_plan_storage(execution_case):
             protection_checker=lambda *args: None,
         )
     assert not any(command[:2] == ["terraform", "init"] for command in commands)
+
+
+@pytest.fixture
+def sharing_case(delivery_case):
+    """The stage dev with the state account of int, which lies beside it."""
+    import shutil
+
+    module, directory, _backend, _variables = delivery_case
+    shutil.copytree(module.ENVIRONMENTS / "int", directory / "int")
+    path = directory / "dev" / "dev.tfvars.json"
+    document = json.loads(path.read_text())
+    document["environment"]["subscription_id"] = "00000000-0000-4000-8000-0000000000aa"
+    document["app_environment"]["data_store"]["name"] = "cosmos-caller-dev"
+    document["app_environment"]["secret_store"]["name"] = "kv-caller-dev"
+    document["app_environment"]["model"]["account_name"] = "aif-caller-dev"
+    document["state"] = {
+        "shared_from": "int",
+        "resource_group_name": document["state"]["resource_group_name"],
+        "storage_account_name": document["state"]["storage_account_name"],
+    }
+    path.write_text(json.dumps(document))
+    (directory / "dev" / "state.azurerm.tfbackend.json").unlink()
+    for stack in ("bootstrap", "app_environment"):
+        path = directory / "dev" / f"{stack}.azurerm.tfbackend.json"
+        path.write_text(
+            json.dumps(json.loads(path.read_text()) | {"container_name": "tfstate-dev"})
+        )
+    return module, directory
+
+
+def test_a_sharing_stage_reads_its_own_container_and_has_no_state_root(sharing_case):
+    module, directory = sharing_case
+    app = module.load_inputs("dev", "app_environment", "tfplans-dev", directory=directory)
+    assert app.variables["state"]["container_name"] == "tfstate-dev"
+    assert "shared_from" not in app.variables["state"]
+    assert module.load_inputs("dev", "bootstrap", "tfplans-dev", directory=directory)
+    with pytest.raises(ValueError, match="terraform_delivery_inputs_invalid"):
+        module.load_inputs("dev", "state", "tfplans-dev", directory=directory)
+
+
+@pytest.mark.parametrize("plans", ["tfplans", "tfplans-tst", "tfplans-dev-two"])
+@pytest.mark.parametrize("stack", ["bootstrap", "app_environment"])
+def test_a_sharing_stage_keeps_its_plans_only_in_its_own_container(sharing_case, stack, plans):
+    module, directory = sharing_case
+    with pytest.raises(ValueError, match="terraform_delivery_inputs_invalid"):
+        module.load_inputs("dev", stack, plans, directory=directory)
+
+
+@pytest.mark.parametrize("stack", ["bootstrap", "app_environment"])
+@pytest.mark.parametrize("public", [None, "tfstate-dev", "tfplans-dev"])
+def test_a_sharing_stage_checks_its_containers_but_not_the_account(
+    execution_case, sharing_case, stack, public
+):
+    import subprocess
+
+    module, directory = sharing_case
+    _module, _inputs, values, commands, _blobs, execute = execution_case
+    inputs = module.load_inputs("dev", stack, "tfplans-dev", directory=directory)
+    values["ARM_SUBSCRIPTION_ID"] = inputs.variables["environment"]["subscription_id"]
+
+    def runner(command, **keywords):
+        if command[:4] == ["az", "storage", "container", "show"] and public in command:
+            commands.append(command)
+            return subprocess.CompletedProcess(
+                command, 0, stdout=json.dumps({"properties": {"publicAccess": "blob"}}), stderr=""
+            )
+        return execute(command, **keywords)
+
+    def deliver(operation, run, **keywords):
+        return module.deliver(
+            inputs,
+            operation,
+            values=values,
+            runner=run,
+            protection_checker=lambda *args: None,
+            **keywords,
+        )
+
+    if public is None:
+        plan = deliver("plan", runner)
+        deliver("apply", runner, expected_digest=plan["plan_sha256"])
+        shown = [
+            c[c.index("--name") + 1] for c in commands if c[1:4] == ["storage", "container", "show"]
+        ]
+        assert shown == ["tfstate-dev", "tfplans-dev"] * 2
+    else:
+        for operation in ("plan", "apply"):
+            with pytest.raises(ValueError, match="terraform_storage_policy_invalid"):
+                deliver(operation, runner, expected_digest="a" * 64)
+        assert not any(command[:2] == ["terraform", "init"] for command in commands)
+    assert not any(command[:4] == ["az", "storage", "account", "show"] for command in commands)
 
 
 def test_delivery_environment_cannot_inherit_keys_or_terraform_argument_injection(delivery_case):

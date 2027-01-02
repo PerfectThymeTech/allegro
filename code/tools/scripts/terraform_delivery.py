@@ -196,7 +196,7 @@ def load_inputs(
             variables["state"] = {
                 key: document["state"][key]
                 for key in ("resource_group_name", "storage_account_name")
-            }
+            } | {"container_name": backend["container_name"]}
         required = {
             "resource_group_name",
             "storage_account_name",
@@ -217,6 +217,11 @@ def load_inputs(
             or re.fullmatch(r"[A-Za-z0-9._()-]{1,90}", backend["resource_group_name"]) is None
             or re.fullmatch(r"[a-z0-9][a-z0-9-]{1,61}[a-z0-9]", backend["container_name"]) is None
             or plan_container == backend["container_name"]
+            # A sharing stage keeps its plans only in its own container.
+            or (
+                backend["container_name"] != "tfstate"
+                and plan_container != f"tfplans-{environment}"
+            )
         ):
             raise ValueError("invalid_backend_binding")
         identity = variables["environment"]
@@ -696,39 +701,41 @@ def deliver(
         raise ValueError("terraform_source_mismatch")
     if operation == "apply" and re.fullmatch(r"[a-f0-9]{64}", expected_digest) is None:
         raise ValueError("terraform_plan_binding_invalid")
-    account = json.loads(
-        command(
-            [
-                "az",
-                "storage",
-                "account",
-                "show",
-                "--name",
-                inputs.backend["storage_account_name"],
-                "--resource-group",
-                inputs.backend["resource_group_name"],
-                "--subscription",
-                inputs.backend.get(
-                    "subscription_id", inputs.variables["environment"]["subscription_id"]
-                ),
-                "--only-show-errors",
-                "--output",
-                "json",
-            ]
+    # A stage that shares the account of int has no right to read its settings; int checks them.
+    if inputs.backend["container_name"] == "tfstate":
+        account = json.loads(
+            command(
+                [
+                    "az",
+                    "storage",
+                    "account",
+                    "show",
+                    "--name",
+                    inputs.backend["storage_account_name"],
+                    "--resource-group",
+                    inputs.backend["resource_group_name"],
+                    "--subscription",
+                    inputs.backend.get(
+                        "subscription_id", inputs.variables["environment"]["subscription_id"]
+                    ),
+                    "--only-show-errors",
+                    "--output",
+                    "json",
+                ]
+            )
         )
-    )
-    # The state storage keeps a public endpoint so GitHub-hosted runners can reach it. Access is by
-    # identity only, with shared keys and anonymous access off (FR-031).
-    if (
-        account.get("publicNetworkAccess") not in {"Enabled", None}
-        or account.get("allowSharedKeyAccess") is not False
-        or account.get("allowBlobPublicAccess") is not False
-        or account.get("enableHttpsTrafficOnly") is not True
-        or account.get("minimumTlsVersion") not in {"TLS1_2", "TLS1_3"}
-        or account.get("encryption", {}).get("services", {}).get("blob", {}).get("enabled")
-        is not True
-    ):
-        raise ValueError("terraform_storage_policy_invalid")
+        # The state storage keeps a public endpoint so GitHub-hosted runners can reach it. Access is
+        # by identity only, with shared keys and anonymous access off (FR-031).
+        if (
+            account.get("publicNetworkAccess") not in {"Enabled", None}
+            or account.get("allowSharedKeyAccess") is not False
+            or account.get("allowBlobPublicAccess") is not False
+            or account.get("enableHttpsTrafficOnly") is not True
+            or account.get("minimumTlsVersion") not in {"TLS1_2", "TLS1_3"}
+            or account.get("encryption", {}).get("services", {}).get("blob", {}).get("enabled")
+            is not True
+        ):
+            raise ValueError("terraform_storage_policy_invalid")
     for container in (inputs.backend["container_name"], inputs.plan_container):
         policy = json.loads(
             command(
