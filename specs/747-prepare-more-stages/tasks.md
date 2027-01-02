@@ -38,7 +38,7 @@ Terraform files together get at most 200 new lines without tests.
 
 **Independent test**: Every resource of `int` has one row with four answers.
 
-- [ ] T005 [US1] Write the decisions in `docs/stages.md` and link them from `docs/environments.md` (FR-001, FR-009, FR-012)
+- [X] T005 [US1] Write the decisions in `docs/stages.md` and link them from `docs/environments.md` (FR-001, FR-009, FR-012)
   The document has the picture of the plan; the prices of the zones (5 USD a month for each stage) and of the state storage (0.0392 USD per GB and month) at the top, because they decide what is worth sharing; one row for each resource with shared or not, why, the cost for each stage in a month and what happens to the others if it fails; what each proposal of the issue means for the constitution and the security; the risks of "What sharing opens up" in the plan; and how stages fit with moving a version (#721): what moves, what stays, and which features stay off outside `int` until their reviews are done. Every price has region, date and what it leaves out.
   Check: `uv run --project code/tools --locked python code/tools/scripts/verify_docs.py` passes. Every resource type in the plans of `int` belongs to a row, and each price was looked up in the price list of Azure.
 

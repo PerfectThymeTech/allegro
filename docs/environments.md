@@ -37,6 +37,7 @@ names that collide with another environment, and on a missing or unknown file. T
 root only the `environment` object and its own object, written to a temporary file outside the repository.
 A second environment is a copy of the folder with different names and a different subscription; no
 module, script or workflow changes.
+[Stages](stages.md) says what environments share, what each one costs and what fails together.
 
 ## Deployments
 
