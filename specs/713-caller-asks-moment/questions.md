@@ -2,7 +2,7 @@
 feature: 713-caller-asks-moment
 gate: analyze
 round: 2
-status: open
+status: answered
 presentation_id: M713B
 ---
 
@@ -25,6 +25,11 @@ Approval doesn't authorize a merge.
 | --- | --- |
 | A | Approve: comment `@copilot M713B Q8: A` on the pull request. |
 | B | Request changes: comment `@copilot M713B Q8: B` and describe them, or name an agent decision to overturn, for example `Q6: same turn`. |
+
+## Answer
+
+Q8: Option A, approved by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/714#issuecomment-8296559602)
+on 2027-01-02 for presentation M713B and the design at `cd51f8fa`.
 
 ## Earlier round
 
