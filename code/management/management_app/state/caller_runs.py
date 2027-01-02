@@ -24,6 +24,7 @@ from management_app.state.run_view import (
     change,
     many,
     progress,
+    started_twice,
     verdict_of,
 )
 from management_app.state.run_view import failure_rows as _failures
@@ -79,7 +80,7 @@ def _shown(latest: Latest | None) -> dict[str, str]:
         "passed": f"{passed} of {counted} passed{'' if summary.scored else ' so far'}"
         if counted
         else "",
-        "beside": " · ".join(beside(summary)),
+        "beside": " · ".join(beside(summary) + started_twice(latest)),
         "others": f"{many(others, 'more conversation')} failed." if others > 0 else "",
     }
 

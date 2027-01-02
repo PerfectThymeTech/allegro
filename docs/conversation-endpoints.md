@@ -1682,3 +1682,10 @@ sequenceDiagram
   the words to their first sound, counted from the first attempt. It is missing if there was no sound.
   `refusal` is there only if the text model ended the call (`caller_failed`). It is the fixed code of
   the last refusal: `too_long`, `capacity_unavailable`, `upstream_unavailable` or `unusable_answer`.
+  `cause` says why a call of the simulated caller failed, was refused or lost its connection. It is
+  missing if the call was stopped or reached the time limit. `caller_silent`: the voice stayed without
+  sound twice in a row. `caller_failed`: the text model gave no usable answer, and `refusal` says why.
+  `live_connection`: the connection to the voice service broke, and `test.live.failure` names how.
+  `browser`: the app's own connection to the runtime ended. Every other value means the same as
+  `failure` in `test.slot` (see [slot release](runbooks/scaling.md#slot-release-after-a-failure)).
+  Only the caller's side of a test call writes this entry, so `cause` is never about Allegro's side.

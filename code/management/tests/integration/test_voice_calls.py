@@ -59,6 +59,20 @@ class Calls(Tries):
 
         self.voices.connect = connected
 
+    def losing(self, *moments):
+        """One moment for each start, which begins as soon as both of its sides are ready."""
+        moments, begin = list(moments), self.voices.begin
+        self.starts = 0
+
+        def ready(session):
+            begin(session)
+            if not session.simulated and not session.ended:
+                self.starts += 1
+                if moments:
+                    self.voices.work(moments.pop(0)(self))
+
+        self.voices.begin = ready
+
     def items(self):
         return [self.item(position) for position in range(len(self.run()["items"]))]
 
@@ -69,6 +83,19 @@ class Calls(Tries):
         """Until Allegro is in the middle of the answer of this call."""
         await self.until(lambda: len(self.voices.sessions) == 2 * call)
         await self.until(lambda: self.voices.allegro.played > 200)
+
+
+def lost(*sides):
+    """The connections of these sides break in this order, before anybody speaks."""
+
+    async def moment(calls):
+        await asyncio.sleep(0.1)
+        for side in sides:
+            session = getattr(calls.voices, side)
+            session.waiting.put_nowait(ConnectionClosedError(None, None))
+            session.ended = True
+
+    return moment
 
 
 async def long(allegro):
@@ -542,6 +569,22 @@ def test_a_failed_call_is_not_repeated_and_the_run_goes_on(problem, reason, capl
             assert await calls.ended() == ("finished", None)
         assert calls.items() == [("failed", reason), ("finished", None)]
         assert calls.free() == 3 and PRIVATE not in caplog.text
+
+    play(scenario)
+
+
+def test_a_second_start_saves_a_call_whose_caller_breaks_first():
+    async def scenario():
+        calls = Calls([("goal_reached", "Thanks")])
+        calls.losing(lost("caller"))
+        await calls.begun(voices=1)
+        async with calls.working():
+            assert await calls.ended() == ("finished", None)
+        assert (calls.item(), calls.starts) == (("finished", None), 2)
+        assert all(session.closed_at is not None for session in calls.voices.sessions)
+        run = calls.run()
+        assert (run["counts"]["finished"], run["counts"]["failed"]) == (1, 0)
+        assert calls.free() == 3
 
     play(scenario)
 

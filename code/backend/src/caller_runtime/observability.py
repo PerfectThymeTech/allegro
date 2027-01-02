@@ -217,6 +217,7 @@ TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool] | type[float] | typ
         "silent_turns": float,
         "longest_start_seconds": float,
         "refusal": frozenset(get_args(RefusalCode)),
+        "cause": SLOT_FAILURES | {"caller_silent", "caller_failed"},
     },
     "test.check": {"cause": CHECK_CAUSES, "check_seconds": float},
     "test.handover": {"source_role": ROLES, "destination_role": ROLES, "path": HANDOVER_PATHS},

@@ -118,7 +118,8 @@ flowchart LR
   people keep the other two conversation slots.
 - A full or unreachable runtime means that an item waits and tries again. If no item can start for
   60 minutes, the run stops. An item that breaks after it started, or takes more than 10 minutes,
-  fails and isn't repeated.
+  fails and isn't repeated. The only exception is a call whose simulated caller breaks before the
+  first word (see [Calls in a run](#calls-in-a-run)).
 - After a restart, items that never started continue and started ones fail.
 - A stored run that can't be read is skipped when runs start, when they are scored and in the list
   of **Try it**. Only the type of the error is logged, and the document stays as it is.
@@ -509,6 +510,11 @@ flowchart TD
   sides are closed. **Cancel run** or a new live version in that time still makes it cancelled, because
   it stops the whole run.
 - A call that breaks counts as an error and isn't repeated. So does one whose instance stops.
+- The only exception is a fault of the test itself: if only the simulated caller's side fails before
+  either side was heard, the call waits again and the run starts it once more. The app first ends
+  Allegro's side, and only if the runtime confirms this, Allegro's side was healthy. The item keeps
+  the mark `startedTwice`, also after a restart, so a second failure is an error. A single try never
+  gets a second start.
 - The runtime doesn't store tool calls and handovers of a call. Judges that read them say **Not
   applicable** with this reason and don't count for the call, so they don't find wrong tool use in it.
 

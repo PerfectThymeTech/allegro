@@ -705,6 +705,8 @@ module](architecture.md#evaluation-module) runs and scores the conversations and
   Errors, cancelled conversations and those without a verdict are counted beside it. Only
   conversations with a judge that can block a release are in "5 of 6 passed"; without any, the
   line is left out.
+  "Started twice: " and the names of the calls follow when the connection of a simulated caller broke
+  before the first word and the run [started the call once more](architecture.md#calls-in-a-run).
 - The run says **Passed** or **Failed**, or **No verdict** when no conversation has a judge that can
   block a release. A cancelled or stopped run has neither. The card notes that the release gate is
   on the Quality page.
@@ -760,6 +762,8 @@ module](architecture.md#evaluation-module) runs, scores and decides.
   number of judges below their threshold and the time. Only judges that can block a release count.
   Without such a judge there is no verdict and no pass rate, and its conversations are counted as
   "without a verdict", not as failed. Errors never count as passed.
+- Below the numbers are the errors, the cancelled conversations and those without a verdict, and the calls
+  that were [started twice](#run-all-callers). A second start doesn't change the verdict or a number.
 - A run with calls also has a **Response time**: from the end of the caller's turn until the agent is
   heard, and 95 % of the voice turns are faster. [Listening sounds](#judges) of either side don't count.
   A short text below it explains the number. The page says

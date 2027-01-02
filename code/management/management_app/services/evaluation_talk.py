@@ -77,10 +77,16 @@ class Ended(Exception):
     """The conversation can't go on."""
 
     def __init__(
-        self, state: Literal["failed", "cancelled"], reason: TryReason | None = None
+        self,
+        state: Literal["failed", "cancelled"],
+        reason: TryReason | None = None,
+        *,
+        before_words: bool = False,
     ) -> None:
         super().__init__(state)
         self.state, self.reason = state, reason
+        # Only the simulated caller's side failed, before either side was heard.
+        self.before_words = before_words
 
 
 @dataclass(slots=True)

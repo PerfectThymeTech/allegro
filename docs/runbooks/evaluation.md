@@ -147,6 +147,10 @@ An image from before the failure of
 [a silent simulated caller](https://github.com/PerfectThymeTech/allegro/issues/654) can't read the calls
 that ended with it (reason `caller_silent`), and the runs with such calls.
 
+An image from before the
+[second start of a call](https://github.com/PerfectThymeTech/allegro/issues/717) can't read the runs in
+which a call was started twice (`startedTwice`). It reads all other runs as before.
+
 Until you deploy the newer image again, this has three effects:
 
 - A run with calls that is still open never ends, and no Quality run and no run with callers can start.

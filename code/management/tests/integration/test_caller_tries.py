@@ -639,6 +639,26 @@ def test_a_single_call_keeps_the_times_to_its_answers_however_it_ends(end):
     play(scenario)
 
 
+def test_a_single_call_whose_caller_breaks_first_is_an_error_after_one_start():
+    async def scenario():
+        tries = Tries()
+        tries.voices = Voices()
+
+        async def broken():
+            tries.voices.caller.put("error", code="internal_error")
+
+        tries.voices.greet = broken
+        await tries.add_caller(channel="voice")
+        async with tries.working():
+            await refused(tries.start(), "unavailable")
+            await tries.over()
+        [item] = tries.stored()["items"]
+        assert (item["state"], item["reason"]) == ("failed", "conversation_broke")
+        assert len(tries.voices.sessions) == 2
+
+    play(scenario)
+
+
 def test_a_written_conversation_has_no_times():
     async def scenario():
         tries, called = recordable_call("text")

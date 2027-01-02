@@ -952,9 +952,9 @@ def test_a_result_counts_only_conversations_with_a_verdict(library, standings, s
         for place, standing in enumerate(standings * 4)
     ]
     summary = RunSummary("no_verdict", True, found, [], {CARD_ID: share}, called=share)
-    run = SimpleNamespace(number=3, revision_number=7, ended_at=None, reason=None)
+    run = SimpleNamespace(number=3, revision_number=7, ended_at=None, reason=None, items=[])
     cards = Panel(library.page(TESTER), CallerRunsState)
-    cards._seen = replace(overview(), latest=SimpleNamespace(run=run, summary=summary))
+    cards._seen = replace(overview(), latest=SimpleNamespace(run=run, callers=[], summary=summary))
     cards.rows = [{"id": CARD_ID}]
     assert cards.caller_results == {CARD_ID: said}
     assert cards.latest_run["passed"] == card
@@ -1140,9 +1140,9 @@ def test_a_run_that_missed_a_limit_names_it(library):
     judge = JudgeSummary("judge", 1, "Judge", True, 90, 1, 0, 1)
     blocks = SUGGESTED.model_copy(update={"blocks": True})
     summary = RunSummary("failed", True, [], [judge], {}, limits=[late], applied=blocks)
-    run = SimpleNamespace(number=3, revision_number=7, ended_at=None, reason=None)
+    run = SimpleNamespace(number=3, revision_number=7, ended_at=None, reason=None, items=[])
     cards = Panel(library.page(TESTER), CallerRunsState)
-    cards._seen = replace(overview(), latest=SimpleNamespace(run=run, summary=summary))
+    cards._seen = replace(overview(), latest=SimpleNamespace(run=run, callers=[], summary=summary))
     assert cards.latest_run["sentence"] == (
         "The answers miss a limit that blocks a release: half without a handover."
     )
