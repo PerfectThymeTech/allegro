@@ -1,0 +1,142 @@
+# Implementation Plan: One slow read of the stored state doesn't end a running call
+
+**Branch**: `copilot/fix-slow-read-state-error` | **Date**: 2027-01-02 | **Spec**: [#709](spec.md)
+
+## Summary
+
+When a check of a running call is slow or fails, the runtime repeats it for up to 5 seconds.
+Meanwhile the call goes on with the last confirmed state. All parts of a call share this one
+repeat, and the log gets one line for it.
+
+Rationale: The rule belongs in the admission service, because every check of every kind of call goes through it. One shared repeat for each call gives one start of the 5 seconds, one end and one line in the log.
+
+Checks: The regression in quickstart.md fails before the fix and passes after it, the other new tests and the existing tests of calls pass, and the repository check, the docs check and Project checks pass.
+
+Impact: Running calls survive short disturbances of the store or the sign-in service. In exchange, a withdrawal that is stored during a disturbance takes effect up to about 5 seconds later than today. Starts, writes, messages and stored data stay as they are.
+
+Rollout: With the next normal deployment of the runtime, first to `int`. There is no setting and no migration, and old and new versions can run side by side.
+
+Success and failure checks: After the deployment, repeat the recorded run of 20 calls in `int`. It succeeds if no call ends because of a single check; lines of `test.check` with `recovered` show calls that were saved. It fails if a call ends with the cause `state_store` without a line `unavailable`, or if a call goes on after a confirmed refusal.
+
+Recovery: Revert the change or deploy the version before it. Nothing stored has to be restored.
+
+Evidence: {"track":"high-risk","reason":"intentChanged, interface, security","required":["spec","ledger","scope","expected outcome","requirement link","acceptance scenarios","plan","rationale","checks","research","data model","quickstart","contract","compatibility","impact","rollout","success and failure checks","recovery","tasks","reproducer and linked fix","failed reproduction","passing regression","current scope"]}
+
+## Technical Context
+
+Python 3.15, FastAPI and asyncio in `code/backend`; pytest, ruff and mypy through `ci.py`. No
+new dependency, setting, stored field or message to the browser or console.
+
+## Design
+
+The exact rule, with all limits, is in the [contract of the check](contracts/running-call-check.md).
+
+**What one check is.** It reads the store, compares slot and owner, applies the local limits
+(stopped, time over) and, where the once-per-second check is used, verifies the identity. It has
+0.9 seconds, as today. No answer from the sign-in service counts like a slow store (Q2).
+
+**The repeat (FR-001, FR-002, FR-003).** The first slow or failed check of a running call starts
+one task, which all parts of this call share. It repeats the whole check, with a pause of 0.25
+seconds after each failure. It ends with the first of these:
+
+- a check succeeds, and the call goes on;
+- a check reports a refusal, or the runtime itself knows that the call was stopped or its time is
+  over, and the call ends for that reason;
+- 5 seconds have passed since the first bad check began, and the call ends as
+  `authority_unavailable`.
+
+Before a call has begun, there is no repeat, and the limits of a start apply as today.
+
+**The last confirmed state.** The admission service keeps the newest state from its checks and
+its own writes. A read that overlaps an own write counts only if it is newer, so a call can't
+fall back to a state from before this write.
+
+**Sound and other output (FR-005).** They use a state that is at most half a second old, as
+today. If it is older, all calls share one new read and wait for it at most 0.1 seconds. Then
+they go on with the last confirmed state and the local limits. During a repeat they don't wait.
+
+**The work of an agent (FR-006).** Its own check joins the repeat and waits until the agent's
+time is over at the latest. The checks right before a tool and before a request to the model use
+`check_work` instead of `check_output`, because both may begin only after the store has confirmed
+it. This costs one more read there if the state is fresh.
+
+**The once-per-second check** keeps its rhythm. It waits for the repeat, but reacts to the end of
+the call at once.
+
+**The reason of the end (FR-002).** `gpt_live.py` passes `authority_unavailable` on. Today it
+turns this into `live_unavailable` or `live_context_unavailable`. The browser still gets the
+same code, `upstream_unavailable`.
+
+**The log (FR-007, FR-008, FR-009).** When the repeat ends, the admission service reports it to
+the composition, which writes [`test.check`](contracts/check-event.md). The composition looks up
+the correlation ID of the call when the repeat begins, because a call that ends during a
+disturbance may be gone when the line is written. If several calls share one failed read, each
+repeat starts in the trace of its own call.
+
+## Risks
+
+| Risk | Answer |
+| --- | --- |
+| A call goes on although its right was withdrawn elsewhere | At most about 5 seconds more, and only while the store or the sign-in service gives no answer. The next answer ends it. Tools and model requests wait for a confirmed check. |
+| Another replica takes over the slot while the call goes on | It does so 20 seconds after the last sign of life, which the runtime stores every 10 seconds. If the store stops answering, the call has ended about 16 seconds after the last one at the latest. |
+| Someone causes disturbances to keep a call alive | The 5 seconds can't be extended without a successful check, and a stop or the time limit works without the store. |
+| The repeats add load to a slow store | One repeat for each running call, one read at a time, with a pause. That is at most about 20 reads in 5 seconds for each call. |
+| Private text gets into the log | The line has only fixed codes and a number. A test puts a private text into the store's error. |
+
+**Cost**: one more read of the store for each tool and model request, if the state is fresh.
+Otherwise extra reads only during a disturbance.
+
+**Limits that stay**
+
+- A text conversation has no check once per second. Each message checks for itself, so a quiet
+  one notices a refusal at its next check, as today.
+- A write that fails still ends the call. Writes are out of scope.
+- A read that takes between 0.1 and 0.9 seconds is no disturbance and isn't logged.
+
+## Tests
+
+New tests are in `tests/integration/test_slow_state_read.py`, with real endpoints and a store
+that disturbs only the reads of checks. The cases of the service itself are in
+`tests/unit/test_admission.py`. One existing test there expects the old end after about one second
+and changes: `test_authority_watcher_callback_cannot_block_rechecks_indefinitely`. The
+[research](research.md) has the trial and the rejected alternatives.
+
+## Constitution Check
+
+Checked before and after the design; no violations.
+
+- **II**: a confirmed refusal still ends the call at once, and nothing new begins without a
+  confirmed check. What changes is the time without any answer, from about 1 to 5 seconds.
+- **III**: the architecture page and the runbooks for monitoring and scaling change with the code.
+  No boundary or flow between services changes, so there is no diagram.
+- **VI**: the repeat is bounded in time and number, and only reads are repeated.
+- **VII**: the entry follows the shared log format.
+- **IX**: the regression is committed and seen to fail before the fix.
+- **X**: Enhanced, because a call may act for longer on a right that was withdrawn. Threats,
+  failures, cost and recovery are above. The owner of the runtime and its security has to review
+  the design before the approval, so the approval question asks for both.
+- **XI, XIII, XIV**: a person approves before any test or code in this branch. Separate agents
+  review the change, and a person merges it.
+- **XVI**: no new module or setting. The repeat replaces the lock around the shared read.
+- **XVIII**: no prompt, instruction, tool or routing changes, so no evaluation is due.
+- The other principles aren't affected.
+
+## Project Structure
+
+```text
+code/backend/src/caller_runtime/
+├── services/admission.py               # the repeat, the last confirmed state, the checks
+├── adapters/admission_repository.py    # slow or refused, as the cause of a failed read
+├── adapters/workload_identity.py       # no answer is told apart from a wrong identity
+├── adapters/gpt_live.py                # passes authority_unavailable on
+├── adapters/capability_client.py       # confirmed check before a tool
+├── adapters/foundry_text.py            # confirmed check before a model request
+├── composition.py                      # writes the line with the ID of the call
+└── observability.py                    # the new log entry
+code/backend/tests/
+├── integration/test_slow_state_read.py # new
+├── unit/test_admission.py              # one test changes, cases of the service
+├── unit/test_observability.py          # the new entry
+└── other tests                         # only stand-ins for the checks that need the new call
+docs/architecture.md, docs/runbooks/monitoring.md, docs/runbooks/scaling.md
+```
