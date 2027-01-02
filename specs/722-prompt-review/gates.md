@@ -2,16 +2,16 @@
 feature: 722-prompt-review
 issue: 722
 awaiting: agent
-clarify: pending
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
+plan: done
+tasks: done
+analyze: passed
 analyze_passes: 4
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -97,3 +97,5 @@ as a person's answer or approval.
 - 2027-01-02 — Q19 answered by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/724#issuecomment-8304259814: at most 750 new product lines, Undo without following a place, and no command for the fixed set. Apply all stays
 - 2027-01-02 — scope compared on resume: issue 722, the approved design and the full diff with main agree, apart from the two changes of Q19. The issue asks that a maintainer runs the fixed set in int; marvinbuss decided that this happens by hand. No further impact. main is ahead without a conflict and without a reason to merge it
 - 2027-01-02 — Q19 changes FR-014, FR-021, FR-022 and SC-001, so every gate from clarify on is reopened. Q11, Q15, Q17, the correction of F13 and the agent decisions Q6 and Q7 fall away, and issue 297 now stands in the plan
+- 2027-01-02 — the changed parts were checked once by an independent agent, as marvinbuss asked. It rated one point high: the scenario for Undo still said at the same place. The rule in the comment of marvinbuss already settles this, so only the wording changed and no question was open. Three medium points fixed: SC-004 after other typing, the anchor sentence for an empty description, and failed reviews and the longest time in the check by hand
+- 2027-01-02 — approval by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/724#issuecomment-8304259814: the comment approves both changes of the design and lets T003 go on without a new approval. Ask again above 750 product lines
