@@ -15,7 +15,7 @@ same before and after.
 
 Rationale: The two shared things are optional inputs of modules that exist, so a stage without them gets exactly the plan of today, and no new module, root, workflow or service is needed.
 
-Checks: The Terraform tests and the validator tests in quickstart.md pass, the example stage is accepted and every refused combination of FR-006 is refused, the plans of int before and after are identical for all three roots, the document check passes, and Project checks pass.
+Checks: Before the merge, all of these have to pass: the Terraform tests and the validator tests in quickstart.md, the example stage is accepted and every refused combination of FR-006 is refused, the plans of int before and after are identical for all three roots, the document check, and Project checks. What the trial has shown so far is in research.md.
 
 Evidence: {"track":"high-risk","reason":"intentChanged, interface, access, security","required":["spec","ledger","scope","expected outcome","acceptance scenarios","plan","rationale","checks","research","data model","quickstart","contract","compatibility","impact","rollout","success and failure checks","recovery","tasks","current scope"]}
 
@@ -47,7 +47,7 @@ Counted in the trial with `git diff --numstat`, below `code/infra/terraform/`:
 | **Shared zones** | **37** | **4** |
 | **Together** | **85** | **5** |
 
-Not Terraform: 79 new lines in `validate_environment.py`, 5 in `check_environment.py`, 1 to 3 in
+Not Terraform: 80 new lines in `validate_environment.py`, 5 in `check_environment.py`, 1 to 3 in
 `terraform_delivery.py` depending on Q6, and about 180 in the three JSON files of the example. Tests and documents
 aren't written yet.
 
