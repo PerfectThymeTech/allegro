@@ -34,8 +34,12 @@ for the store, the voice service and the model. Nothing was measured in `int`.
 - **Found while analyzing the design.** Ten existing tests in
   `tests/contract/test_voice_endpoint.py` failed with the first version: a stopped call waited for
   a shared read, and the end got another reason. They pass since a stopped call is refused before
-  any read. Small trials also confirmed the order of overlapping reads, the end of a repeat by
-  another check and the line of a repeat that is cancelled at once.
+  any read. Small trials also confirmed the end of a repeat by another check and the line of a
+  repeat that is cancelled at once.
+- **Overlapping reads and writes.** A simulation of the rule in D8, not of the code, ran 60,000
+  random sequences of reads, own writes, lost answers and releases for two calls. No call fell back
+  to an older state or got a wrong refusal. Without the own writes, without the read that confirms
+  a lost answer, or if overlapping reads were kept, calls did fall back.
 - **A silent model in a text conversation.** With the first version of the plan, if the store fails while the model writes nothing, the
   call stays open until the model answers or the agent's time is over: 20 seconds in the trial,
   which kept the model silent for that long. If the work stops with the repeat, it ends after 5.0
@@ -80,6 +84,9 @@ although the next one may succeed at once, and a failed read would still end the
 **D7: A given-up call stays given up.** Rejected: saving it if the store answers again before the
 end is stored. Its parts would then disagree about whether the call goes on.
 
-**D8: Overlapping reads are ordered by their start.** Rejected: by the time stamp in the state. Two
-states can have the same one, and a refusal in the newer state could then be lost until the next
-check.
+**D8: The order of reads doesn't matter, only own writes do (Q13).** The code allows this:
+`verify_transition` never undoes a fence or changes the owner, and only the sweep and the manual
+recovery write to slots of others, to fence and release them. Rejected: the first version, in which
+the read that began last counted for everything. It ignored a late answer that said that the slot
+was released. Rejected: letting each check use only its own answer. An answer from before an
+interruption could then let parts of the interrupted answer through.

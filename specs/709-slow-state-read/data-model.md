@@ -5,7 +5,7 @@ the runtime and is gone after a restart. Like every running call, it is lost wit
 
 | In memory | For | Content | Ends |
 | --- | --- | --- | --- |
-| Last confirmed state | the runtime | the newest state from a check or an own write, and when its read or write began | replaced by a newer one |
+| Last confirmed state | the runtime | the state of the read or own write that began last, and when it began; no read that overlapped an own write | replaced by the next one |
 | Repeat | each running call, at most one | start of the first bad check, cause of the last one | success, refusal, end of the call, or 5 seconds |
 | Given up | each running call | the call had no successful check for 5 seconds | the slot is released |
 

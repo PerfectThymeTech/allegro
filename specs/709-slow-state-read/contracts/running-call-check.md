@@ -33,7 +33,18 @@ a repeat of another call doesn't make this one wait.
 
 Before a call is running, a check that is slow or fails ends the start, as today.
 
-The newest confirmed state counts. An answer doesn't replace the one of a read that began later or
-of an own write.
+For a call, the order of reads doesn't matter, because only the runtime's own writes change a
+running slot without ending its call:
+
+| A successful read says | What counts |
+| --- | --- |
+| The call may go on | any such read |
+| Released, fenced or with another owner | any such read that began while the call was running |
+| Values that change, such as `generation`, the agent and the idle time | this read, or the state of an own write that has finished since the read began |
+
+The state kept for reuse is the one whose read or write began last. A read that overlapped an own
+write isn't kept. If the answer of a write is lost, the read that confirms the write takes its
+place. While an own write is under way, or after one has failed until the next successful read, the
+kept state isn't fresh.
 
 Compatibility: Messages to the browser and the console keep their form, and no code or reason is new. A call that ends because no check succeeded now always gives `upstream_unavailable` with the reason `authority_unavailable`, also while an agent works; until now it could also give another existing reason, such as `model_unavailable`, `runtime_unavailable` or `internal_error`. Calls that ended after one bad check now go on, and a call without any successful check ends after about 5 seconds instead of about one.

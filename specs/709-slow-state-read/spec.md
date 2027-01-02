@@ -81,6 +81,10 @@ fresh state: @marvinbuss in [this comment](https://github.com/PerfectThymeTech/a
   ([#596](https://github.com/PerfectThymeTech/allegro/issues/596)). A state that the store
   confirmed less than half a second ago is enough while no check is being repeated (change by
   @marvinbuss, FR-006).
+- Q: Does a refusal still count if it arrives after the answer of a later read? → A: Yes. A slot
+  that was released, fenced or taken over never comes back to the same call, so the call ends
+  whenever it learns this. Only a read from before the call says nothing about it
+  ([Q13](https://github.com/PerfectThymeTech/allegro/pull/710#issuecomment-8296216055), FR-003).
 
 ## Words used here
 
@@ -178,6 +182,8 @@ read the log.
   succeeds only if both parts do, so the 5 seconds go on.
 - The caller interrupts during a disturbance: it has the same effect as at any other time. The
   parts of the answer that weren't sent yet are dropped (agent decision Q9).
+- Two reads overlap, and the one that began first is the last to answer: if it says that the slot
+  was released, is fenced or belongs to another owner, the call ends at once.
 
 ## Requirements
 

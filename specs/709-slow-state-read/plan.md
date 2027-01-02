@@ -39,8 +39,8 @@ The exact rule, with all limits, is in the [contract of the check](contracts/run
 one task, which all parts of this call share. It repeats the whole check, with a pause of 0.25
 seconds after each failure. It ends with the first of these:
 
-- a whole check of any part of this call succeeds, also one that began before the repeat, and the
-  call goes on. Where the identity is checked, a successful read alone isn't enough;
+- a whole check of any part of this call succeeds, whenever it began, and the call goes on. Where
+  the identity is checked, a successful read alone isn't enough;
 - a check reports a refusal, or the runtime itself knows that the call was stopped or its time is
   over, and the call ends for that reason;
 - 5 seconds have passed since the first bad check began, and the call ends as
@@ -48,10 +48,23 @@ seconds after each failure. It ends with the first of these:
 
 Before a call has begun, there is no repeat, and the limits of a start apply as today.
 
-**The last confirmed state.** The admission service keeps the newest state from its checks and
-its own writes. Reads are ordered by when they began, not by a time stamp: an answer counts only
-if no read that began later and no own write has answered before it. Every check then uses the
-newest confirmed state, never its own older answer, so a call can't fall back to an older state.
+**What an answer of the store means (Q13).** Other replicas and the manual recovery can only fence
+or release a slot of this runtime, and that is final. All other changes to it are the runtime's own
+writes. So for all three parts of an answer the order of the reads is irrelevant:
+
+- **The call may go on**: any successful read is enough.
+- **Released, fenced or with another owner**: the call that waits for this read ends at once. Only
+  a read that began before the call was running says nothing about it.
+- **Values that change**, such as the number that an interruption raises (`generation`), the agent
+  and the idle time: if an own write has finished since the read began, the state of that write
+  counts. A call therefore can't fall back to an older state.
+
+**The last confirmed state.** For reuse, the admission service keeps one state from its reads and
+own writes: the one whose read or write began last, because its age counts from there. A read that
+overlapped an own write isn't kept. If the answer of a write is lost, the read that confirms the
+write takes its place. While an own write is under way, or after one has failed until the next
+successful read, the kept state isn't fresh, as today. A call can still go on with it during a
+disturbance.
 
 **Sound and other output (FR-005).** They use a state that is at most half a second old, as
 today. If it is older, all calls share one new read and wait for it at most 0.1 seconds. Then
@@ -62,7 +75,7 @@ for a slow store, and the part that caused the end keeps its reason.
 **The work of an agent (FR-006).** The checks right before a tool and before a request to the
 model use `check_work` instead of `check_output`. In a running call, both follow one rule:
 
-- If the newest state was confirmed by the store less than half a second ago and this call has no
+- If the kept state was confirmed by the store less than half a second ago and this call has no
   repeat, it is enough, as today. There is no read.
 - If it is older, the check joins the shared read, or begins one, and waits for it. A read that
   succeeds is enough, also if it took longer than half a second: the age only decides whether an

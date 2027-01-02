@@ -1,7 +1,7 @@
 ---
 feature: 709-slow-state-read
 issue: 709
-awaiting: human
+awaiting: none
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -70,3 +70,9 @@ as a person's answer or approval.
 - 2027-01-02 — clarify passed: a fresh scan of the changed spec left nothing to ask. Plan, contract, data model, research and tasks follow the two answers and the rule for a fresh state
 - 2027-01-02 — an independent check of this draft found two wrong statements, corrected before the commit. By the wording, a check that took 0.6 seconds was already too old when it succeeded, and the request of marvinbuss says that a confirmed check is enough. The limit of 16 seconds for a silent store did not hold for a quiet text conversation
 - 2027-01-02 — analyze pass 2: one finding from an independent check of the design. F10 is HIGH and comes back after agent decision Q5, because a late answer with a final refusal would be ignored. 1 finding(s) posted as questions in round 2, S709C with Q13. The decision script matched it. Waiting for a person
+- 2027-01-02 — analyze round 2: 1 answered, 0 deferred. marvinbuss chose A for Q13 in https://github.com/PerfectThymeTech/allegro/pull/710#issuecomment-8296216055
+- 2027-01-02 — design reset: the spec changed in one clarification and one edge case, so clarify, plan, tasks and analyze were reopened
+- 2027-01-02 — simplification asked for by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/710#issuecomment-8296216055, checked against the code: only the own writes of the runtime change a running slot without ending its call. So the order of reads is irrelevant for whether a call may go on, for a final refusal and for values that change. One rule for own writes stays. This replaces agent decision Q5
+- 2027-01-02 — a simulation of this rule, not of the code, ran 60000 random sequences. No call fell back to an older state or got a wrong refusal, and leaving out any part of the rule made calls fall back
+- 2027-01-02 — scope comparison on resume: issue 709 and all earlier answers are unchanged, the simplification stays within the scope, and no code has changed. High-risk stays
+- 2027-01-02 — clarify passed: a fresh scan of the changed spec left nothing to ask. Plan, contract, data model, research and tasks follow the answer and the simpler rule

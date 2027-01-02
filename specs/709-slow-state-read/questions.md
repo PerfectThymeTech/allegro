@@ -2,11 +2,13 @@
 feature: 709-slow-state-read
 gate: analyze
 round: 2
-status: open
+status: answered
 presentation_id: S709C
 ---
 
 # Open questions: analyze round 2
+
+**Answered:** [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/710#issuecomment-8296216055) chose A for Q13.
 
 Your answers to Q11 and Q12 and your rule for a fresh state are in the documents. The second
 check of the design found one more point. There is no code yet.
