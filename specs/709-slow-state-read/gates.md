@@ -1,7 +1,7 @@
 ---
 feature: 709-slow-state-read
 issue: 709
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 4
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -110,3 +110,5 @@ as a person's answer or approval.
 - 2027-01-02 — analyze pass 4 with an independent check of the documents and the trial: nothing CRITICAL. F14 HIGH, a repeat in the work of an agent could last longer than 5 seconds. F15 HIGH, a call that the runtime had stopped still waited for a read. F16 MEDIUM, the first disturbance could end without its log line. All three were faults of the trial against what marvinbuss had decided, so there was no choice to ask about. They are fixed in the trial with tests
 - 2027-01-02 — analyze pass 4, agent decisions: F17 MEDIUM, the contract now names the read in perform. F18 MEDIUM, T003 now names the limits of sound and output. F19 MEDIUM, found by the agent itself, a write that overlapped another own write is not kept, because otherwise a late answer brought back an older state
 - 2027-01-02 — analyze passed after 4 passes; waiting for approval of the smaller design at 53562259 with Q17. In the trial all 1005 tests of calls passed, and 201 of 204 in the smaller files; the other three need the new setup that the plan names. Nobody has checked the corrections after the independent check again
+- 2027-01-02 — approved for implementation by @marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/710#issuecomment-8302322094 at design commit 53562259, also as the owner of the runtime and its security, with the agent decisions D1 to D4. He asked to stop and ask if admission.py grows by clearly more than the 82 lines of the trial
+- 2027-01-02 — scope comparison before implementation: issue 709, his comments, the approved spec, plan, tasks and contracts and the impacts are unchanged since 53562259, and the branch has no code yet. High-risk stays
