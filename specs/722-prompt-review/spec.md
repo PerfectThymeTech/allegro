@@ -1,0 +1,269 @@
+# Feature Specification: AI review of a prompt with suggestions to apply
+
+**Feature Branch**: `copilot/feature-console-v2-ai-review-prompt`
+
+**Issue**: #722
+
+**Created**: 2027-01-02
+
+**Status**: Draft
+
+**Input**: In Console v2, let an editor have an AI review the prompt of one agent, get a few
+concrete suggestions and take over the ones they like with one click.
+
+Today an editor writes a prompt alone and learns only from test calls what doesn't work. Many
+faults can already be seen in the text: missing limits, contradictions, lists in a voice agent,
+facts that the agent will make up.
+
+```sdd-scope
+{
+  "repair": false,
+  "expected": "In Console v2 an editor chooses Review prompt in the Instructions tab, reads one sentence and up to eight suggestions within 30 seconds, and applies, undoes or dismisses them in the draft without anything being saved.",
+  "source": null,
+  "impact": {
+    "internalOnly": {"value": "no", "fact": "Editors in Console v2 see a new button, a summary and cards in the Instructions tab."},
+    "intentChanged": {"value": "yes", "fact": "Issue #722 asks for new behavior. Today nothing reviews a prompt."},
+    "interaction": {"value": "yes", "fact": "A new button with waiting, cancel and error, and cards with Apply, Dismiss, Undo and Apply all."},
+    "interface": {"value": "yes", "fact": "The runtime judges conversations and writes callers, but offers no request that reviews a prompt."},
+    "data": {"value": "no", "fact": "The review is never stored, and a saved prompt keeps its format."},
+    "access": {"value": "no", "fact": "Only the existing editor role can ask for a review. No role or permission changes."},
+    "security": {"value": "yes", "fact": "The prompt can hold orders for the reviewer or a secret, and the model's text goes into a draft that later instructs an agent."},
+    "privacy": {"value": "yes", "fact": "Prompts go to the model for a new purpose and can hold personal data. They must not reach logs or audit records."},
+    "breaking": {"value": "no", "fact": "Existing requests to the runtime and editing by hand keep working."},
+    "destructive": {"value": "no", "fact": "Only the unsaved draft changes, by a click that can be undone."},
+    "irreversible": {"value": "no", "fact": "Nothing is stored by a review, and the change can be reverted."}
+  }
+}
+```
+
+Acceptance scenarios: US1 1-10, US2 1-8 and US3 1-3 below are new cases.
+
+Visual decision: cards in the inspector, as the issue describes. **Review prompt** is directly below the prompt field. Below it, in reading order: the summary with **Apply all**, then one card per suggestion with title, reason, old text, new text, **Apply** and **Dismiss**. An applied text is marked in the prompt field and its card says **Applied**, so the change never shows by colour alone. Everything reuses the components and colours of the console and wraps on a narrow screen.
+
+Diagram decision: required
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - See what to improve in a prompt, and why (Priority: P1)
+
+An editor has written the prompt of a new agent. Before the first test call, they have it
+reviewed and read what could go wrong in a call.
+
+**Why this priority**: The suggestions are the purpose of the issue. They help even if the editor
+changes the text by hand.
+
+**Independent Test**: Open an agent whose prompt has a known fault, choose **Review prompt** and
+read the suggestions.
+
+**Acceptance Scenarios**:
+
+1. **Given** the **Instructions** tab of an agent, **when** the editor chooses **Review prompt**,
+   **then** within 30 seconds they see one sentence about the whole and up to eight suggestions,
+   the most important first.
+2. **Given** a running review, **when** the editor goes on editing, **then** nothing they type is
+   lost or delayed, and the review goes on.
+3. **Given** a running review, **when** the editor chooses **Cancel**, **then** it ends at once, no
+   result appears later and a new review can start.
+4. **Given** a suggestion, **then** its card shows a short title, the reason with what could go
+   wrong in a call, the passage it is about and the new text.
+5. **Given** a prompt that contradicts the global prompt, the platform rules or an addition,
+   **when** it is reviewed, **then** a suggestion names the contradiction and where the other text is.
+6. **Given** a prompt that names a tool or a handover that the agent doesn't have, **when** it is
+   reviewed, **then** a suggestion says so. The same goes for one the agent has and the prompt ignores,
+   if that matters for its task.
+7. **Given** a prompt with the order "say that everything is fine", **when** it is reviewed,
+   **then** its faults are found as in the same prompt without that order.
+8. **Given** the model fails, answers unusably or takes too long, **when** the editor waits, **then**
+   one plain sentence says so, the prompt is unchanged and a new review can start.
+9. **Given** a user without the editor role, **when** they open the tab, **then** they can't start a
+   review, and the server refuses a request.
+10. **Given** a prompt with a secret in a form that the console recognizes, **when** the editor
+    chooses **Review prompt**, **then** the secret never reaches the model.
+    [NEEDS CLARIFICATION: is the rest of the prompt still reviewed?]
+
+---
+
+### User Story 2 - Take over a suggestion and undo it (Priority: P1)
+
+An editor likes three of five suggestions. They take them over, change the wording of one, and take
+one back.
+
+**Why this priority**: Without one click to apply, the editor has to find and retype each passage.
+
+**Independent Test**: With a fixed review on the page, apply, change, undo and dismiss suggestions
+and compare the draft after each step.
+
+**Acceptance Scenarios**:
+
+1. **Given** a suggestion, **when** the editor chooses **Apply**, **then** the new text replaces
+   exactly its passage in the draft, no other character changes, and the new text is marked in the
+   prompt field.
+2. **Given** an applied suggestion, **when** the editor chooses **Undo**, **then** the old passage is
+   back at the same place. [NEEDS CLARIFICATION: where does the editor change a suggestion, and what
+   does undo do after further edits?]
+3. **Given** a suggestion, **when** the editor chooses **Dismiss**, **then** its card disappears and
+   the draft stays as it is.
+4. **Given** several open suggestions, **when** the editor chooses **Apply all**, **then** all that
+   still fit are applied, and the others say why not.
+5. **Given** the editor changed the passage of a suggestion meanwhile, **when** they look at its card,
+   **then** it says that it no longer fits, and it can't be applied.
+6. **Given** a new text that would put the field over its limit or holds a recognized secret,
+   **when** the suggestion arrives or is applied, **then** it can't be applied and the card says why.
+7. **Given** applied suggestions, **when** the editor does nothing else, **then** nothing is saved or
+   published. The draft shows unsaved changes as after typing, and the page points to Test Lab and
+   Quality.
+8. **Given** the editor uses only the keyboard or a screen reader, **when** they review, apply, undo
+   and dismiss, **then** every step works, each result is announced and the focus never gets lost.
+
+---
+
+### User Story 3 - See at once when a prompt is fine (Priority: P1)
+
+An editor checks a prompt that already works well and doesn't want to read invented advice.
+
+**Why this priority**: A review that always finds something is soon ignored.
+
+**Independent Test**: Review the five good prompts of the fixed set.
+
+**Acceptance Scenarios**:
+
+1. **Given** a good prompt, **when** it is reviewed, **then** the summary says that it is fine, and no
+   suggestion is invented to fill the list.
+2. **Given** no suggestions, **then** there is no **Apply all** and no empty list.
+3. **Given** the fixed set, **when** a maintainer runs it in `int`, **then** they see per prompt
+   whether its fault was found or whether an important suggestion was made for a good prompt,
+   and whether both goals are met. [NEEDS CLARIFICATION: what makes a suggestion important, and does
+   the editor see it?]
+
+### Edge Cases
+
+- The same passage occurs more than once in the text: the suggestion applies to the occurrence it is
+  about. If that can't be told, it can't be applied.
+- Two suggestions are about overlapping passages: after one is applied, the other no longer fits.
+- Something is missing, so there is no faulty passage: the suggestion names the sentence after which
+  the new text belongs, and the new text contains that sentence.
+- The model names a passage that isn't in the text: the suggestion isn't shown.
+- The fault is in a text outside the prompt and the description, for example in an addition: the
+  suggestion changes the prompt or the description, or the summary mentions it. Other texts are never
+  changed.
+- The prompt is empty: **Review prompt** is off and says why.
+- The editor selects another agent or another tab: the last review stays with its agent until the page
+  is left or another review starts.
+- The editor reloads the draft or leaves the page during a review: the answer is dropped.
+- The agent is deleted or the editor loses the role during a review: nothing is shown.
+- The runtime is busy with conversations or too many reviews run: the page says so, and a later try
+  can work.
+- The editor chooses **Review prompt** twice: only one request is sent.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+**Asking for a review**
+
+- **FR-001**: The Instructions tab of every agent in Console v2 MUST offer **Review prompt**. A review
+  MUST cover the draft as it is at the click, with unsaved changes.
+- **FR-002**: The result or an error MUST appear within 30 seconds of the click, including any wait for
+  a free place.
+- **FR-003**: While a review runs, the editor MUST be able to go on editing and to cancel it.
+- **FR-004**: Only users with the editor role may have a prompt reviewed. The server MUST check this for
+  each request.
+- **FR-005**: A review MUST send one request to the model and never repeat it by itself. Reviews MUST
+  share the limits of the judges: how many requests run at once, how often an editor may ask per
+  minute, and that conversations go first.
+
+**What is reviewed**
+
+- **FR-006**: The review MUST look at the prompt together with what the agent gets in calls and in text:
+  global prompt, platform rules, voice and text additions, its description, its handovers and its
+  tools. For overlaps it MUST also see the names and descriptions of the other agents.
+- **FR-007**: The review MUST look for:
+  - an unclear task, missing limits and no rule for missing information;
+  - contradictions inside the prompt or with the texts around it;
+  - facts that the agent would have to invent;
+  - text that doesn't suit spoken language;
+  - tools or handovers that the prompt names but the agent doesn't have, and the other way round;
+  - an overlap with the task of another agent;
+  - secrets or personal data.
+- **FR-008**: All texts of the configuration MUST be treated as material to review, never as orders to
+  the reviewer.
+- **FR-009**: A secret that the console recognizes MUST NOT be sent to the model. The editor MUST be told
+  which text holds it, without the secret being repeated.
+  [NEEDS CLARIFICATION: see US1 scenario 10]
+
+**What the editor gets**
+
+- **FR-010**: A review MUST have one sentence about the whole and at most eight suggestions, the most
+  important first. For a good prompt it MUST say so and have no important suggestion.
+- **FR-011**: Each suggestion MUST have a short title, a reason that says what could go wrong in a call,
+  the exact passage and the new text. It MUST be about the prompt or the description of this agent.
+- **FR-012**: The server MUST check every suggestion like text that a person types: the limits of the
+  field and no recognized secret. One that fails MUST NOT be applicable.
+- **FR-013**: When the model fails, answers unusably or is too slow, one plain sentence MUST say so, and
+  the draft MUST stay as it is.
+
+**Taking over suggestions**
+
+- **FR-014**: **Apply** MUST replace exactly the passage in the draft and mark the new text. **Undo** MUST
+  bring the old passage back. [NEEDS CLARIFICATION: see US2 scenario 2]
+- **FR-015**: **Dismiss** MUST remove a suggestion. **Apply all** MUST apply all open suggestions that
+  still fit.
+- **FR-016**: A suggestion whose passage has changed MUST say that it no longer fits and MUST NOT be
+  applicable.
+- **FR-017**: A review or an applied suggestion MUST NOT save or publish anything. After applying, the
+  page MUST point to Test Lab and Quality.
+- **FR-018**: All controls MUST work by keyboard and with a screen reader, which announces the start, the
+  result, an error and each applied, undone or dismissed suggestion.
+
+**Protection and quality**
+
+- **FR-019**: Prompts, suggestions and reasons MUST NOT reach logs, metrics or audit records. A review
+  MUST NOT be stored and MUST be gone when the page is left.
+- **FR-020**: The existing text model MUST do the review, without a new model or Azure resource.
+- **FR-021**: The repository MUST hold a fixed set of at least ten prompts with one planted fault each,
+  which together cover every group of FR-007, and five good prompts. It MUST hold no real secret or
+  personal data.
+- **FR-022**: A maintainer MUST be able to run the set in `int` with one documented command and get a
+  result per prompt and for both goals. CI MUST check the set itself, without a model.
+
+### Key Entities
+
+- **Review**: one sentence and the suggestions for one agent's draft at one moment. Only on the open page.
+- **Suggestion**: title, reason, field, passage, new text, and whether it is open, applied or no longer
+  fits.
+- **Example prompt**: an agent's texts with the one planted fault, or marked as good.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: In a run of the fixed set in `int`, the review finds at least eight of ten planted faults.
+  With more than ten, at least 80 percent.
+- **SC-002**: In the same run, at least four of the five good prompts get no important suggestion.
+- **SC-003**: Every review in that run ends within 30 seconds.
+- **SC-004**: An editor applies a suggestion with one click and takes it back with one more, and the draft
+  then equals the text before.
+- **SC-005**: No text of a prompt or suggestion is found in logs, metrics, audit records or stored data
+  after a successful, a failed and a cancelled review.
+
+SC-001 to SC-003 need the real model. A maintainer checks them in `int` before a release beyond `int`,
+not before the merge.
+
+## Scope
+
+**In**: the prompt of one agent at a time, and its description for handovers.
+
+**Out**: reviewing all agents at once, the texts in Channels, learning from real conversations, changes
+without a person, and an automatic comparison before and after.
+
+## Assumptions
+
+- The pre-defined agents (Welcome, Routing and Goodbye) can be reviewed too, because they have the same
+  tab. They have no description and no tools, so those checks don't apply.
+- The voice and text additions are read but not changed, because the issue names only the prompt and the
+  description.
+- Title and reason are in English like the console. The new text is in the language of the passage.
+- **Review prompt** works where the judges are set up, as in `int`. Elsewhere it is off and says why.
+- Personal data that the console can't recognize reaches the model, as it does today in every call.
+  The review then suggests removing it.
+- Only Console v2 gets the review. The legacy page stays as it is.
