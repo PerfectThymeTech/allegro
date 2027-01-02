@@ -43,6 +43,7 @@ RECORD_REASONS = {
     "evaluation.listen": frozenset({"judged", *get_args(RefusalCode)}),
     "evaluation.caller_turn": frozenset({"written", *get_args(RefusalCode)}),
     "evaluation.written_caller": frozenset({"written", *get_args(RefusalCode)}),
+    "evaluation.prompt_review": frozenset({"reviewed", *get_args(RefusalCode)}),
     "evaluation.speech": frozenset({"spoken", *get_args(RefusalCode)}),
     "evaluation.caller_voice": frozenset(
         {"stopped", "time_limit", "disconnected", "refused", "failed"}
@@ -68,6 +69,7 @@ TEST_OPERATIONS = frozenset(
         "test.handover",
         "test.history",
         "test.slot",
+        "test.check",
         "test.session.end",
         "test.wait",
         "test.idle.question",
@@ -164,6 +166,7 @@ TEST_REASONS = frozenset(
         "limit",
         "limited",
         "recovered",
+        "ended",
         "released",
         "unconfirmed",
         "inactivity",
@@ -201,6 +204,7 @@ SLOT_FAILURES = frozenset(
         "other",
     }
 )
+CHECK_CAUSES = frozenset({"state_slow", "state_refused", "sign_in_unavailable"})
 SLOT_RELEASERS = frozenset({"close", "sweep_fenced", "sweep_owner"})
 UNCONFIRMED_SETS = frozenset({"live", "model", "live+model"})
 GOODBYES = frozenset({"delivered", "fallback", "not_delivered"})
@@ -214,13 +218,16 @@ TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool] | type[float] | typ
         "silent_turns": float,
         "longest_start_seconds": float,
         "refusal": frozenset(get_args(RefusalCode)),
+        "cause": SLOT_FAILURES | {"caller_silent", "caller_failed"},
     },
+    "test.check": {"cause": CHECK_CAUSES, "check_seconds": float},
     "test.handover": {"source_role": ROLES, "destination_role": ROLES, "path": HANDOVER_PATHS},
     "test.delegation": {
         "first_role": ROLES,
         "handled_role": ROLES,
         "handed_on": bool,
         "untranscribed": bool,
+        "transcript_gap_seconds": float,
     },
     "evaluation.judge": {"judge": frozenset({"model", "correct_handover", "tool_use", "unknown"})},
     "evaluation.speech": {"difference": frozenset(get_args(Difference))},

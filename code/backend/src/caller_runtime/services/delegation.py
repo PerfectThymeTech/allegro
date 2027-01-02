@@ -57,8 +57,10 @@ class WorkItem:
     agent_epoch: int = field(init=False)
     # Voice: the delegation's session-time position (`offset_ms`); its history entries go there.
     offset_ms: float | None = None
-    # Voice: the caller's transcript had not caught up when the transcription wait ended.
+    # Voice: words of the caller were still missing when the transcription wait ended.
     untranscribed: bool = False
+    # Voice: from the caller's last transcribed word to the handover; None without words.
+    transcript_gap_seconds: float | None = None
     # An ordinary agent handed the request over (feature 659).
     passed_on: bool = False
 

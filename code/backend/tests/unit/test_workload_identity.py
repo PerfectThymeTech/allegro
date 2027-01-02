@@ -10,7 +10,7 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 
-from caller_runtime.adapters.workload_identity import EntraWorkloadIdentity
+from caller_runtime.adapters.workload_identity import EntraWorkloadIdentity, IdentityUnavailable
 from tests.contract.test_permit_vector import CONTRACT, PERMITS, verified
 
 TENANT = "00000000-0000-4000-8000-000000000002"
@@ -95,8 +95,10 @@ def test_both_audience_forms_and_both_issuers_are_accepted(private_key) -> None:
     ],
 )
 def test_a_token_that_fails_any_check_is_unverified(private_key, overrides) -> None:
-    with pytest.raises(PermissionError, match="unverified_workload"):
+    with pytest.raises(PermissionError, match="unverified_workload") as raised:
         verify(private_key, "Bearer " + token(private_key, **overrides))
+    # A confirmed refusal, which ends a running call at once.
+    assert not isinstance(raised.value, IdentityUnavailable)
 
 
 def test_a_token_signed_with_another_key_is_unverified(private_key) -> None:
@@ -121,7 +123,7 @@ def test_a_key_fetch_failure_never_leaks_detail(private_key) -> None:
     identity = EntraWorkloadIdentity(
         tenant_id=TENANT, audience=AUDIENCE, role=ROLE, principal_id=PRINCIPAL, signing_keys=failing
     )
-    with pytest.raises(PermissionError) as raised:
+    with pytest.raises(IdentityUnavailable) as raised:
         asyncio.run(identity.require_runtime(request("Bearer " + token(private_key))))
     assert "synthetic-private-detail" not in str(raised.value) and raised.value.__cause__ is None
 

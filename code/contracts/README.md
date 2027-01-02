@@ -62,6 +62,9 @@ and community connections as stored but filters nothing. Both services accept `2
 doesn't change `schemaVersion` or either hash, and never reaches the runtime or testers. An
 earlier console refuses a revision that has it: see
 [going back](../../docs/runbooks/configuration-updates.md#going-back-to-a-console-without-release-notes).
+The optional `publication.origin` names the environment and number of the exported version that
+a revision came from and whether its content differs (`changed`). The same rules apply to it: see
+[going back](../../docs/runbooks/configuration-updates.md#going-back-to-a-console-without-origins).
 Changing platform
 rules or voice instructions needs the `X-Caller-Confirm-Platform-Rules: confirmed` header
 (`platform_rules_unconfirmed` otherwise), and a text over its limit is refused with

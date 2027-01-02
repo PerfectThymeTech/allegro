@@ -59,7 +59,7 @@ feed the `test.alert` classification.
 | Event | Service | Fields | Read it when |
 |-------|---------|--------|--------------|
 | `test.admission.failure` | Runtime | `error_class`, `error_code` | A session start failed: for example `authority_unavailable` names a stalled authority read. A refused start (`manager_busy`, `capacity_unavailable`) also logs `test.admission` with reason `denied`; repeated `manager_busy` for one manager after its test ended points at a held slot (see [scaling](scaling.md)) |
-| `test.live.failure` | Runtime | `error_class`, `error_code` | A voice start failed before GPT-Live confirmed a session (`test.admission.failure` then says `live_unavailable`), or GPT-Live did not confirm the close when the session ended (`test.cleanup` `cleanup_pending`). For a start, `error_code` names the stage (`identity`, `connect`, `send_start`, `await_started`, `bind`), an HTTP status of the connect (`connect_http_429`), a rejected first event (`changed_live_configuration`) or the provider's error code (`provider_rate_limit_exceeded`). For a close it is the rejected event's code (`unsupported_live_event`, `live_provider_error`) or `close_send`, `close_await_closed` or `close_confirm`, with the socket's close code when the provider dropped it (`close_await_closed_ws_1006`). An unconfirmed close no longer holds the slot: after 5 s the runtime closes the socket itself and releases the slot as unconfirmed (`test.cleanup` reason `unconfirmed`, `test.slot` `failure` `live_unconfirmed`; see [slot release](scaling.md#slot-release-after-a-failure)). GPT-Live can also end a running voice test (`test.session.failure` `live_unavailable`): `error_code` is then the rejected event's code, `read` or `read_ws_<close code>` for a lost socket, or `closed_<reason>` when the provider closed the session (`closed_expired`) |
+| `test.live.failure` | Runtime | `error_class`, `error_code` | A voice start failed before GPT-Live confirmed a session (`test.admission.failure` then says `live_unavailable`), or GPT-Live did not confirm the close when the session ended (`test.cleanup` `cleanup_pending`). For a start, `error_code` names the stage (`identity`, `connect`, `send_start`, `await_started`, `bind`), an HTTP status of the connect (`connect_http_429`), a rejected first event (`changed_live_configuration`) or the provider's error code (`provider_rate_limit_exceeded`). For a close it is the rejected event's code (`unsupported_live_event`, `live_provider_error`) or `close_send`, `close_await_closed` or `close_confirm`, with the socket's close code when the provider dropped it (`close_await_closed_ws_1006`). An unconfirmed close no longer holds the slot: after 5 s the runtime closes the socket itself and releases the slot as unconfirmed (`test.cleanup` reason `unconfirmed`, `test.slot` `failure` `live_unconfirmed`; see [slot release](scaling.md#slot-release-after-a-failure)). GPT-Live can also end a running voice test (`test.session.failure` `live_unavailable`): `error_code` is then the rejected event's code, `read` or `read_ws_<close code>` for a lost socket, or `closed_<reason>` when the provider closed the session (`closed_expired`). If sending to GPT-Live fails, `error_code` is `send` or `send_ws_<close code>`. This applies to every voice call, and a session names it only once. A broken connection can leave two entries: one for the send and one for the read. For the simulated caller of a voice test, `cause` in `evaluation.caller_voice` says why its side failed (see [conversation endpoints](../conversation-endpoints.md)) |
 | `test.live.second_attempt` | Runtime | `error_class`, `error_code` | GPT-Live refused a voice start, or its connection broke before the session began, and the runtime tried once more after one second. The outcome says whether the start then worked (`success`) or not (`failure`, also for a start that was cancelled). Class and code name the first failure, with the same codes as a start in `test.live.failure`; if both attempts fail, `test.live.failure` names the second one. Many of these entries mean that the voice model is unreliable, even if every call began. The entry is also the only record that the end of the first attempt wasn't confirmed: the runtime closed its connection, and no `live_unconfirmed` entry follows for that attempt. A refused sign-in, an invalid answer and a start without enough time left get no second attempt and no such entry |
 | `test.model.failure` | Runtime | `error_class`, `error_code` | A model call failed (`test.work.failure` then usually says `model_unavailable`). `error_code` is the provider's HTTP status with its error code when it answered (`http_503`, `http_400_content_filter`), a fixed code of the runtime (`model_response_limit`), or else the stage that failed: `identity` (token), `admission` (recording or dispatching the attempt) or `request` (no answer, for example `APIConnectionError`). Without a provider answer the attempt settles 60 s after the request started, or is cancelled when the test's close spends its 10 s budget (see [scaling](scaling.md)) |
 | `test.work.failure` | Runtime | `error_class`, `error_code` | A text or speech work item failed: for example `model_unavailable` names a failed model call. `model_unavailable`, `work_deadline_exceeded`, `work_busy` and `progress_unavailable` (an agent called `report_progress`, which agents don't have, in text or voice) end only that item; other codes end the session. In the first seconds of a voice session, `work_deadline_exceeded` can mean that the greeting's model request outlasted the caller's request; `work_busy` means that another model request still ran |
@@ -79,14 +79,36 @@ level, so the container logs hold the structured application events and library 
 ## Slot Release Events
 
 Since feature 008 every failed test frees its slot within 30 s (see
-[slot release](scaling.md#slot-release-after-a-failure)). Two content-free events record it:
+[slot release](scaling.md#slot-release-after-a-failure)). `test.slot` and `test.cleanup` record it. They and
+the other events of a running test carry no content:
 
 | Event | Outcome and reason | Fields | Meaning |
 |-------|--------------------|--------|---------|
 | `test.slot` | `success`, `released` | `failure` (`live_start`, `live_connection`, `live_unconfirmed`, `model`, `state_store`, `browser`, `restart`, `cleanup`, `other`), `unconfirmed` (`true`/`false`), `by` (`close`, `sweep_fenced`, `sweep_owner`); measurement `slot_release_seconds` from the failure to the release | A failed test's slot was released |
+| `test.check` | `success`, `recovered`; `failure`, `ended` | `cause` of the first bad check (`state_slow`, `state_refused`, `sign_in_unavailable`); `check_seconds` from the start of that check to the end of the disturbance | A check of a running voice call was slow or failed and had to be repeated (see [repeated checks](#repeated-checks)) |
 | `test.cleanup` | `failure`, `unconfirmed` | `unconfirmed` (`live`, `model`, `live+model`) | A release used `released_unconfirmed` evidence: GPT-Live did not confirm the close within 5 s, or a model request was cancelled at the close deadline |
 | `test.idle.question` | `success`, `asked`; `failure`, `unavailable` | `moment` (`true`/`false`): whether the caller had asked for a moment, so the question came after at least 60 s | A silent caller was asked whether they are still there (see [idle time](../conversation-endpoints.md#idle-time)). `unavailable`: GPT-Live did not take the question, so the call ends without it after another idle limit |
 | `test.session.end` | `success` when the goodbye was heard, `failure` when not; reason `inactivity`, `time_limit` or `other` | `goodbye` (`delivered`, `fallback`, `not_delivered`), `cancelled_wait` (`true`/`false`); measurement `goodbye_seconds` from the start of `closing` to the end of the goodbye | The service ended a voice call after a goodbye (see [server-side end](../conversation-endpoints.md#server-side-end)). Many `fallback` or `not_delivered` mean the Goodbye agent is slow or GPT-Live did not speak in time |
+
+### Repeated checks
+
+Once per second, the runtime checks a voice call or a simulated caller against the stored state and the
+sign-in service. A check that is slow or gets no answer doesn't end the call: the runtime repeats it until
+one succeeds, or until the last success is 5 seconds ago. Each such disturbance writes one `test.check`
+line with the correlation ID of the call:
+
+- `recovered`: a check succeeded, and the call went on.
+- `ended` (`ERROR`): the call ended during the disturbance. That doesn't say why: a caller can also hang up
+  at that moment. If the disturbance was the reason, the `test.slot` line of the same call says
+  `state_store`, also if the cause was the sign-in service.
+
+`state_slow` means that the store gave no answer within the limit. `state_refused` is every other failed
+read, also a broken connection or an unreadable answer. `sign_in_unavailable` means that the sign-in
+service gave no answer. Single `recovered` lines need no action. If they become frequent, or if calls end
+with `state_store`, check the store or the sign-in service at that time.
+
+There is no line for a text conversation, for a start, or for a slow read that only the sound met. A
+call that ends while its first slow check is still waiting for an answer has none either.
 
 ### Slow slot release
 
@@ -304,7 +326,7 @@ are closed sets.
 |-------|---------|---------------|--------|--------------|
 | `test.handover` | success | `applied` | `source_role`, `destination_role`, `path` | A handover was applied, the Welcome → Routing move (`path` = `lifecycle`) included |
 | `test.handover` | failure | `refused_graph`, `refused_stale`, `refused_budget`, `refused_step_limit` | `source_role`, `destination_role`, `path` | A handover was refused when it was applied; the active agent stayed |
-| `test.delegation` | success / failure | `ready` / `invalid_input` | `first_role`, `handled_role`, `handed_on` (`true`/`false`), `untranscribed` (`true`/`false`) | A voice delegation's work item ended: `ready` when the request had words and was passed on to the active agent, also when that agent asked back or the work failed after that. `invalid_input` when there were no words after the transcription wait and the voice assistant was told to ask the caller to repeat the request, or when the request failed before that. `first_role` handled it first, `handled_role` last; `untranscribed` means the caller's speech was still not transcribed when the transcription wait ended |
+| `test.delegation` | success / failure | `ready` / `invalid_input` | `first_role`, `handled_role`, `handed_on` (`true`/`false`), `untranscribed` (`true`/`false`), `transcript_gap_seconds` (0 to 600, optional) | A voice delegation's work item ended: `ready` when the request had words and was passed on to the active agent, also when that agent asked back or the work failed after that. `invalid_input` when there were no words after the transcription wait and the voice assistant was told to ask the caller to repeat the request, or when the request failed before that. `first_role` handled it first, `handled_role` last; `untranscribed` means that words of the caller were still missing when the transcription wait ended: the last transcribed word ends more than 1.5 seconds before the handover, or the request has no transcribed word. `transcript_gap_seconds` is the time from the end of that word to the handover, 0 if the word ends later; it is left out if the request has no transcribed word |
 | `test.history` | success | `ready` | `history_kib` | At every applied handover: the size of the history the destination continues with |
 | `test.history` | success / failure | `condensed` / `limit` | `history_kib` | Condensing ran / the conversation ended at the limit |
 | `test.latency` | success | `ready` | `path`; measurement `handover_seconds` | From the handoff to the destination's first output |
@@ -373,15 +395,19 @@ ContainerAppConsoleLogs_CL
 | where Log_s has "test.delegation" or Log_s has "transcription_wait_seconds"
 | extend entry = parse_json(Log_s)
 | extend wait = iff(tostring(entry["measurement"]) == "transcription_wait_seconds",
-    todouble(entry["value"]), real(null))
+    todouble(entry["value"]), real(null)),
+    gap = todouble(entry["transcript_gap_seconds"])
 | summarize delegations = countif(tostring(entry["event"]) == "test.delegation"),
     untranscribed = countif(tostring(entry["event"]) == "test.delegation"
         and tostring(entry["untranscribed"]) == "true"),
-    wait_p50 = percentile(wait, 50), wait_p90 = percentile(wait, 90)
+    wait_p50 = percentile(wait, 50), wait_p90 = percentile(wait, 90),
+    gap_p50 = percentile(gap, 50), gap_p90 = percentile(gap, 90)
 | extend untranscribed_share = todouble(untranscribed) / delegations
 ```
 
 If `untranscribed_share` is above 0.1, raise `CALLER_TRANSCRIPTION_WAIT_SECONDS` within 0–2 s, but only if some waits end between 0 and the configured value (the transcript caught up while waiting). On int none did, so a longer wait only delayed the work and int uses 0 s ([R15](../../specs/007-shared-conversation-history/research.md#p4-results-int-t086)).
+
+Since feature 715 a request counts as untranscribed only if the gap is above 1.5 seconds. Before, any gap counted, also the short silence before every handover, so don't compare shares from before and after that change. To check the limit, compare `gap_p90` with 1.5: complete requests should stay clearly below it. If agents still ask for the rest of complete requests, or miss that a caller was cut off, look at `transcript_gap_seconds` of those calls and change `TRANSCRIPT_GAP_SECONDS` in `services/conversation.py`.
 
 **The two text models (feature 605).** Which model answered, how long it took and how much of the
 instructions it reused:

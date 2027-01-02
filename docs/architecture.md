@@ -118,7 +118,8 @@ flowchart LR
   people keep the other two conversation slots.
 - A full or unreachable runtime means that an item waits and tries again. If no item can start for
   60 minutes, the run stops. An item that breaks after it started, or takes more than 10 minutes,
-  fails and isn't repeated.
+  fails and isn't repeated. The only exception is a call whose simulated caller breaks before the
+  first word (see [Calls in a run](#calls-in-a-run)).
 - After a restart, items that never started continue and started ones fail.
 - A stored run that can't be read is skipped when runs start, when they are scored and in the list
   of **Try it**. Only the type of the error is logged, and the document stays as it is.
@@ -240,6 +241,31 @@ sequenceDiagram
   [endpoint](conversation-endpoints.md#write-a-simulated-caller-from-a-conversation) describes the request.
 - Results keep a reason of at most 300 characters and
   [expire after 30 days](runbooks/evaluation.md#what-expires). Logs hold only numbers.
+
+**Reviewing a prompt**
+
+```mermaid
+sequenceDiagram
+    actor Editor
+    participant Tab as Instructions tab
+    participant App as Management app
+    participant Runtime as Review endpoint of the runtime
+    Editor->>Tab: Review prompt
+    Tab->>App: Agent of the open draft
+    App->>App: Editor, no secret, tries left, free place
+    App->>Runtime: Prompt and everything the agent gets, as data
+    Note over Editor,Tab: The editor can go on typing or cancel
+    alt Usable within 30 seconds
+        Runtime-->>App: Summary and up to eight suggestions
+        App-->>Tab: Cards, if the same draft is still open
+    else Error or too late
+        App-->>Tab: One sentence, the text stays as it is
+    end
+```
+
+- The model isn't asked again after an unusable answer.
+- The review is kept only in the state of the page on the server and is gone when the page is left.
+  The rules are in [review of a prompt](security.md#review-of-a-prompt).
 
 **Trying a caller**
 
@@ -509,6 +535,11 @@ flowchart TD
   sides are closed. **Cancel run** or a new live version in that time still makes it cancelled, because
   it stops the whole run.
 - A call that breaks counts as an error and isn't repeated. So does one whose instance stops.
+- The only exception is a fault of the test itself: if only the simulated caller's side fails before
+  either side was heard, the call waits again and the run starts it once more. The app first ends
+  Allegro's side, and only if the runtime confirms this, Allegro's side was healthy. The item keeps
+  the mark `startedTwice`, also after a restart, so a second failure is an error. A single try never
+  gets a second start.
 - The runtime doesn't store tool calls and handovers of a call. Judges that read them say **Not
   applicable** with this reason and don't count for the call, so they don't find wrong tool use in it.
 
@@ -958,6 +989,26 @@ for text; for voice `speech_work_seconds`, 30 by default), including queueing, a
 authentication, original lifetime and idle limits. At most one item executes with one pending;
 duplicates never replay or renew budgets. Continuous media uses current authority/session/
 generation/credit checks rather than an artificial ten-second whole-stream timer.
+
+One slow or failed check doesn't end a running call (issue 709). The runtime keeps the last state that the
+store confirmed, with its time:
+
+- **Voice calls and simulated callers** are checked once per second against the stored state and the
+  identity that the sign-in service confirms. A check without an answer is repeated after 0.25 seconds.
+  Only when the last successful check is 5 seconds ago does the call end with `authority_unavailable`.
+  That is far below the 20 seconds after which another replica takes over the slots of a silent one.
+- **Sound and other output** go on with the last confirmed state while it is less than 5 seconds old.
+  They wait at most 0.3 seconds for the store then.
+- **The work of an agent** repeats a failed read for up to 5 seconds, but never longer than its own time.
+- **A confirmed refusal ends the call at once:** the slot was released, fenced or taken over, the call's
+  time is over, or the identity changed. Only a store or a sign-in service without an answer can delay it,
+  for about 6 seconds at most.
+- **A text conversation has no check once per second.** It goes on after a bad check while the last confirmed
+  state is less than 5 seconds old. With an older one it ends, for example after a longer silence of the
+  model.
+- Starts, writes and the release of a slot keep their own limits.
+
+The log entry [`test.check`](runbooks/monitoring.md#repeated-checks) names the cause of each disturbance.
 
 Authority is a separate fixed runtime-owned item, `browser-test-authority-v1`, in the existing
 runtime container: Strong reads, conditional replacement, no automatic initialization/reset,

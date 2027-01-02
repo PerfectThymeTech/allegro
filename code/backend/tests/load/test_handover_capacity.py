@@ -126,10 +126,10 @@ def test_five_voice_sessions_hand_over_refuse_condense_and_release_their_slots(
         # The second delegation comes before the rest of its transcript (a slow transcript).
         for index in range(SLOTS):
             provider_event(endpoint, index, transcript("Second", 2000, 2050, "event_second"))
-            provider_event(endpoint, index, delegation(f"delegation-second-{index}", 2100))
+            provider_event(endpoint, index, delegation(f"delegation-second-{index}", 4100))
         time.sleep(0.2)
         for index in range(SLOTS):
-            provider_event(endpoint, index, transcript(" request", 2050, 2100, "event_rest"))
+            provider_event(endpoint, index, transcript(" request", 4000, 4100, "event_rest"))
         for index, provider in enumerate(providers):
             wait_for(
                 lambda p=provider, i=index: (

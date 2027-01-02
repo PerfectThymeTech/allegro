@@ -2,10 +2,15 @@
 
 import copy
 import json
+import random
+import re
+import time
 from pathlib import Path
 from uuid import uuid4
 
 import pytest
+
+from management_app.services.secret_detection import URI
 
 
 @pytest.mark.parametrize(
@@ -492,6 +497,21 @@ def test_recognized_literals_are_rejected_everywhere_without_reflection(
     )
 
 
+def test_the_check_reads_a_long_text_once_and_finds_the_same_as_the_simple_pattern() -> None:
+    simple = re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s<>\"']+", re.IGNORECASE)
+    pieces, chosen = [*'ab1.-+/ @"<_é', "://", "://", "secret://"], random.Random(755)
+    found = 0
+    for _ in range(20_000):
+        text = "".join(chosen.choices(pieces, k=12))
+        assert URI.findall(text) == simple.findall(text), text
+        found += bool(simple.search(text))
+    assert found > 2_000
+    # The simple pattern needs more than ten seconds for this.
+    started = time.perf_counter()
+    assert URI.findall("a." * 32_768 + " secret://made-up") == ["secret://made-up"]
+    assert time.perf_counter() - started < 1
+
+
 @pytest.mark.parametrize(
     "text",
     [
@@ -945,3 +965,19 @@ def test_reserved_community_ids_and_names_are_refused(validator, configuration_g
 def test_names_near_reserved_ones_are_allowed(validator, configuration_graph, name):
     configuration_graph["communities"][0]["name"] = name
     assert validator.validate(configuration_graph) == []
+
+
+def test_a_new_version_refuses_input_constraints_that_refer_to_another_document(
+    validator, capability_graph
+):
+    """A stored version from before the rule still loads."""
+    (assignment,) = capability_graph["agents"][3]["capabilityAssignments"]
+    assignment["allowedInputConstraints"] = {"properties": {"city": {"$ref": "#/$defs/city"}}}
+    assert validator.validate(capability_graph, publishing=True) == []
+    assignment["allowedInputConstraints"] = {"$ref": "https://example.invalid/schema.json"}
+    assert validator.validate(capability_graph) == []
+    (issue,) = validator.validate(capability_graph, publishing=True)
+    assert (issue["path"], issue["rule_id"]) == (
+        "agents[3].capabilityAssignments[0]",
+        "input_schema",
+    )

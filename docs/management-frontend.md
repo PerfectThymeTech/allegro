@@ -705,6 +705,8 @@ module](architecture.md#evaluation-module) runs and scores the conversations and
   Errors, cancelled conversations and those without a verdict are counted beside it. Only
   conversations with a judge that can block a release are in "5 of 6 passed"; without any, the
   line is left out.
+  "Started twice: " and the names of the calls follow when the connection of a simulated caller broke
+  before the first word and the run [started the call once more](architecture.md#calls-in-a-run).
 - The run says **Passed** or **Failed**, or **No verdict** when no conversation has a judge that can
   block a release. A cancelled or stopped run has neither. The card notes that the release gate is
   on the Quality page.
@@ -760,6 +762,8 @@ module](architecture.md#evaluation-module) runs, scores and decides.
   number of judges below their threshold and the time. Only judges that can block a release count.
   Without such a judge there is no verdict and no pass rate, and its conversations are counted as
   "without a verdict", not as failed. Errors never count as passed.
+- Below the numbers are the errors, the cancelled conversations and those without a verdict, and the calls
+  that were [started twice](#run-all-callers). A second start doesn't change the verdict or a number.
 - A run with calls also has a **Response time**: from the end of the caller's turn until the agent is
   heard, and 95 % of the voice turns are faster. [Listening sounds](#judges) of either side don't count.
   A short text below it explains the number. The page says
@@ -1846,6 +1850,7 @@ Only the v2 shell uses `pages/studio_inspector/`; the legacy page keeps its form
 |---|---|
 | `__init__.py` | Header, tabs and bottom line for agents and communities |
 | `instructions.py`, `handovers.py`, `tools.py`, `history.py` | One agent tab each, so that a tab can be replaced on its own |
+| `prompt_review.py` | The AI review below the prompt field |
 | `community.py` | The community tabs |
 | `manage_tools.py` | The dialog with the unchanged Tools section of `pages/tools.py` |
 | `state/inspector.py` | Open tabs, header text and labels |
@@ -1874,6 +1879,18 @@ text is sent after 500 ms without typing or when the field loses the focus. The 
 open layer (`PromptStackState`) aren't stored. The total, the warning and the preview come from
 `compose`, so they count what publishing checks. The preview text reaches the browser only while the
 dialog is open.
+
+**Review of the prompt.** `prompt_review.py` shows the button, the summary and the cards below the
+prompt field. `PromptReviewState` holds one review with its agent and the identity of the draft, so it
+survives a save but not a load, and another agent doesn't show it. The event runs in the background.
+Each click gets a number, and a late answer with an older number is dropped. Leaving the page cancels
+the review and forgets it. The [flow](architecture.md#evaluation-module) shows the steps.
+
+`_change` decides what **Apply** and **Undo** do. It looks for the text in the field as it is now and
+keeps no places. Apply needs the passage exactly once, and the field must stay within its limit and
+free of secrets afterwards. Undo needs the new text exactly once. After a removal there is no such
+text, so the field must be exactly as Apply left it. Each render checks this again, so a card says at once
+why its button is off. The change goes through `edit_agent`, like typing, and is an unsaved edit.
 
 **Model.** `model_control` in `pages/agents.py` is the second field of `agent_fields`, for the
 legacy page and the Instructions tab. `read_models` of the configuration editor reads `/v1/status` in

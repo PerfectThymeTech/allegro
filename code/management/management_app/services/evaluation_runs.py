@@ -952,6 +952,11 @@ class EvaluationTask:
             talk.recording = None
         except Ended as end:
             fields = {"state": end.state, "reason": end.reason}
+            if end.before_words and isinstance(item, CallerItem) and not item.started_twice:
+                # The fault of the test costs no goal: the call waits for its second start.
+                fields = {"state": "waiting", "started_at": None, "caller": None}
+                fields |= {"conversation_id": None, "started_twice": True}
+                talk.recording = None
         if is_call(item):
             over()
         ended = bool(fields["state"] != "waiting")

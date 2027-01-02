@@ -747,7 +747,7 @@ class GptLiveSession:
         self._disposed = False
         self._transport_disposed = False
         self._retired = False
-        self._lost = False
+        self._lost = self._named = False
         self._observed = False
         # Context appends waiting for their `.appended` event, keyed by client event id.
         self._acks: dict[str, asyncio.Event] = {}
@@ -772,14 +772,19 @@ class GptLiveSession:
         raw = json.dumps(event, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
         if len(raw.encode("utf-8")) > EVENT_LIMIT:
             raise PermissionError("live_message_limit")
-        async with asyncio.timeout(1):
-            async with self._write_lock:
-                if self._retired and event["type"] != "session.close":
-                    raise PermissionError("stale_generation")
-                if still is not None and not still():
-                    return False
-                await self._socket.send(raw)
-                return True
+        try:
+            async with asyncio.timeout(1):
+                async with self._write_lock:
+                    if self._retired and event["type"] != "session.close":
+                        raise PermissionError("stale_generation")
+                    if still is not None and not still():
+                        return False
+                    await self._socket.send(raw)
+                    return True
+        except Exception as error:
+            if not self._retired and not isinstance(error, PermissionError):
+                self._broke(error, "send")
+            raise
 
     async def _receive(self) -> dict[str, Any]:
         async with self._read_lock:
@@ -982,20 +987,21 @@ class GptLiveSession:
             if not isinstance(error, (PermissionError, AdmissionError)):
                 self._lost = True
                 self._terminal(False)
-                self._read_failed(error)
+                self._broke(error, "read")
             raise PermissionError("live_unavailable") from None
 
-    def _read_failed(self, error: Exception) -> None:
-        """Name why reading GPT-Live failed: class and one fixed code, no provider text."""
-        if self.adapter._telemetry is None:
+    def _broke(self, error: Exception, step: str) -> None:
+        """Name why the connection broke, once for sends: class and one fixed code, no text."""
+        if self.adapter._telemetry is None or step == "send" and self._named:
             return
+        self._named = True
         received = getattr(getattr(error, "rcvd", None), "code", None)
         if type(error) is ValueError and self.protocol.rejection is not None:
             code = self.protocol.rejection
         elif type(received) is int:
-            code = f"read_ws_{received}"
+            code = f"{step}_ws_{received}"
         else:
-            code = "read"
+            code = step
         try:
             self.adapter._telemetry.diagnostic(
                 "test.live.failure", mode="speech", error=type(error).__name__, code=code

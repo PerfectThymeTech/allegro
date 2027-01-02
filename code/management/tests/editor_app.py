@@ -109,6 +109,7 @@ from management_app.services.judging import Choice, ModelPlaces
 from management_app.services.notifications import Notifications
 from management_app.services.overview_kpis import OverviewKpis
 from management_app.services.overview_traffic import OverviewTraffic
+from management_app.services.prompt_review import PromptReviews
 from management_app.services.quality_comparison import Comparison, EarlierTimes, LiveRun
 from management_app.services.quality_runs import Parts, QualityOverview, Trend
 from management_app.services.run_summary import summarize
@@ -372,6 +373,7 @@ if fixture.get("synthetic_drafts") is True:
         notifications=notifications,
         approval=approval,
         quality=quality,
+        environment="INT",
     )
     guard, copies = synthetic.guard, synthetic.copies
 else:
@@ -772,6 +774,64 @@ async def fixture_written(mode: str, complete: bool = False):
     else:
         writer.free.clear()
         writer.task = None
+    return {"mode": mode}
+
+
+REVIEW = {
+    "summary": "Clear, but a limit is missing.",
+    "suggestions": [
+        {
+            "important": True,
+            "title": "Say what to do without an answer",
+            "reason": "The agent may make up a fee.",
+            "field": "prompt",
+            "passage": "Help with fees.",
+            "newText": "Help with fees. If you don't know a fee, say so.",
+        },
+        {
+            "important": False,
+            "title": "Speak in short sentences",
+            "reason": "A caller can't follow a list.",
+            "field": "prompt",
+            "passage": "Read out the list.",
+            "newText": "Name up to three points.",
+        },
+        {
+            "important": False,
+            "title": "Say when to hand over",
+            "reason": "Other agents can't tell this one apart.",
+            "field": "description",
+            "passage": "",
+            "newText": "Questions about fees.",
+        },
+    ],
+}
+FINE = {"summary": "This prompt is fine.", "suggestions": []}
+
+
+class ReviewDouble:
+    """Reviews a prompt, waits for a test, or can't be reached."""
+
+    def __init__(self) -> None:
+        self.mode, self.free = "send", asyncio.Event()
+
+    async def prompt_review(self, _request):
+        if self.mode == "hold":
+            await self.free.wait()
+        if self.mode == "fail":
+            raise JudgeFailed("unavailable")
+        return FINE if self.mode == "fine" else REVIEW
+
+
+@api.get("/_test/review/{mode}")
+async def fixture_review(mode: str):
+    """The runtime holds the review back until `release`, sends it, finds nothing or fails."""
+    if mode == "release":
+        api.state.prompt_reviews._client.free.set()
+        return {"mode": mode}
+    reviewer = ReviewDouble()
+    reviewer.mode = mode
+    api.state.prompt_reviews = PromptReviews(JudgingDouble(True), reviewer, validator.detector)
     return {"mode": mode}
 
 

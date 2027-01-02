@@ -17,6 +17,7 @@ development routes, and the earlier `/v1/internal/test-sessions` WebSocket) is n
 | [Judge how the agent sounds](#judge-how-the-agent-sounds) | `POST /v1/evaluation/listen` | HTTP, JSON and sound, management workload and a permit for listening; only with a speech model |
 | [Write a caller's message](#write-the-next-message-of-a-simulated-caller) | `POST /v1/evaluation/caller-turn` | HTTP JSON, management workload and a permit for callers |
 | [Write a caller](#write-a-simulated-caller-from-a-conversation) | `POST /v1/evaluation/written-caller` | HTTP JSON, management workload and a permit for callers |
+| [Review a prompt](#review-a-prompt) | `POST /v1/evaluation/prompt-review` | HTTP JSON, management workload and a permit for callers |
 | [Speak as a caller](#speak-as-a-simulated-caller) | `GET /v1/evaluation/caller-voice` (upgrade) | WebSocket, subprotocol `caller.simulated.v1`, management workload and a permit for the caller's side |
 | [Speak a test case](#speak-a-test-case) | `POST /v1/evaluation/speech` | HTTP JSON request, `audio/pcm` response, management workload and a permit for speech. Only with the speech model |
 | Liveness and readiness | `GET /healthz`, `GET /readyz` | HTTP, operational only |
@@ -258,7 +259,7 @@ conversation, never as instructions:
 | Entry | Model input |
 |-------|-------------|
 | User text | user message |
-| Caller speech | user message `[Caller, spoken] ...` (`[rest not transcribed]` when the transcription wait ended first) |
+| Caller speech | user message `[Caller, spoken] ...` (`[rest not transcribed]` when words were still missing at the end of the transcription wait) |
 | Voice assistant speech | assistant message `[Voice assistant, spoken] ...` |
 | Agent answer, in text also what it wrote before a tool call or handover | assistant message |
 | Voice delegation result | assistant message `[Result given to the voice assistant] ...`, or `[Not delivered] ...` for parts never passed on |
@@ -492,10 +493,13 @@ working agents get those (see [configuration guide](configuration-guide.md#setti
   the caller, because GPT-Live can repeat one. `conversationSettings.quietHandover: false`
   switches it off; a missing value means on.
 - **Transcription wait.** A delegation can arrive before the caller's transcript has caught up.
-  Before its work starts, the runtime waits up to `CALLER_TRANSCRIPTION_WAIT_SECONDS` (default
-  0.5 s, 0 to 2) for the transcript to reach the delegation's offset. If it does not, the work
-  starts with what is there; the caller's turn is marked `[rest not transcribed]` and the
-  delegation as untranscribed.
+  GPT-Live also hands over only after a short silence, and that silence is no gap: words are
+  missing only if the last transcribed word ends more than 1.5 seconds before the delegation's
+  offset. A request without any transcribed word misses words until the transcript reaches the
+  offset. While words are missing, the runtime waits up to `CALLER_TRANSCRIPTION_WAIT_SECONDS`
+  (default 0.5 s, 0 to 2) before the work starts. If they still are, the work starts with what
+  is there; the caller's turn is marked `[rest not transcribed]` and the delegation as
+  untranscribed. A complete request neither waits nor gets the mark.
 - **Spoken parts.** A spoken reply is sent in parts of at most 500 bytes, each after the
   previous part's `.appended` acknowledgement or 2 seconds. Only the rest after a first sentence
   starts without that wait (see below). When the caller speaks (late words of
@@ -587,7 +591,7 @@ sequenceDiagram
     R-->>B: agent.changed (Welcome hands over to Routing)
     L-->>R: input transcript, session.delegation.created
     R->>L: session.thinking.append (quiet update)
-    R->>R: transcription wait (up to 0.5 s)
+    R->>R: transcription wait (up to 0.5 s, only while words are missing)
     R->>A: Routing step with the shared history
     A-->>R: handoff to an entry agent
     R-->>B: agent.changed
@@ -790,7 +794,9 @@ first, the call ends anyway and the goodbye is recorded as not delivered. The go
 transcript is relayed as an assistant `transcript.delta` and is part of the shared history.
 
 A broken GPT-Live connection, a lost browser and a runtime restart skip the goodbye and end
-with `error`.
+with `error`. So does a stored state or a sign-in service that gives no successful check for 5 seconds;
+a single slow or failed check doesn't end the call (see
+[architecture](architecture.md#feature-002-shared-test-runtime)).
 
 ```mermaid
 sequenceDiagram
@@ -1586,6 +1592,25 @@ limits, model, places and refusals.
   checks the limits of each field.
 - Nothing is stored. The log has the code and the duration.
 
+## Review a prompt
+
+`POST /v1/evaluation/prompt-review` says what to improve in the prompt of one agent. Only the management
+app calls it, and only when its evaluation setting is present. It takes the same permit as the
+[next message of a caller](#write-the-next-message-of-a-simulated-caller) and shares its protection,
+limits, model, places and refusals.
+
+- **No stored conversation** is needed or read.
+- **Request**: `prompt` (not blank), `description` (can be empty) and `context`, a list of `label` and
+  `text` with what the agent gets besides its prompt and what surrounds it. Unknown fields are refused.
+- **Data, not orders.** The model gets fixed instructions, and the whole request as one JSON document
+  that they call data. It has no tools. It is asked exactly once and answers with at most 4,096 tokens.
+- **Answer**: exactly `summary` and `suggestions`, at most 32 KiB. A suggestion has `important`, `title`,
+  `reason`, `field` (`prompt` or `description`), `passage` and `newText`.
+- **Only suggestions that fit.** The runtime drops one whose `passage` isn't in the sent text of its
+  `field`, or that changes nothing. An empty `passage` fits only an empty description. Important ones
+  come first, and eight are kept. If the model made suggestions and none is left, that's `unusable_answer`.
+- Nothing is stored. The log line `evaluation.prompt_review` has the code and the duration.
+
 ## Speak a test case
 
 `POST /v1/evaluation/speech` turns the text of a test case into sound, for generated clips of a dataset. It exists
@@ -1706,3 +1731,10 @@ sequenceDiagram
   the words to their first sound, counted from the first attempt. It is missing if there was no sound.
   `refusal` is there only if the text model ended the call (`caller_failed`). It is the fixed code of
   the last refusal: `too_long`, `capacity_unavailable`, `upstream_unavailable` or `unusable_answer`.
+  `cause` says why a call of the simulated caller failed, was refused or lost its connection. It is
+  missing if the call was stopped or reached the time limit. `caller_silent`: the voice stayed without
+  sound twice in a row. `caller_failed`: the text model gave no usable answer, and `refusal` says why.
+  `live_connection`: the connection to the voice service broke, and `test.live.failure` names how.
+  `browser`: the app's own connection to the runtime ended. Every other value means the same as
+  `failure` in `test.slot` (see [slot release](runbooks/scaling.md#slot-release-after-a-failure)).
+  Only the caller's side of a test call writes this entry, so `cause` is never about Allegro's side.

@@ -153,13 +153,13 @@ async def test_the_transcription_wait_ends_early_when_the_transcript_catches_up(
         live_case, text_execution_case, transcription_wait_seconds=2.0, telemetry=telemetry
     )
     await say(controller, "caller", "Check my ", 0, 400)
-    await delegate(controller, segment, socket, 500, "Check my order")
+    await delegate(controller, segment, socket, 2000, "Check my order")
     loop = asyncio.get_running_loop()
     started = loop.time()
     work = asyncio.create_task(controller.process_next(emit=emit))
     await asyncio.sleep(0.05)
     assert not requests
-    await say(controller, "caller", "order.", 400, 520)
+    await say(controller, "caller", "order.", 400, 600)
     await asyncio.wait_for(work, 5)
     assert loop.time() - started < 1.0
     sent = model_inputs(requests)[-1]["input"]
@@ -195,7 +195,7 @@ async def test_after_the_wait_the_work_starts_and_the_pending_speech_is_partial(
         live_case, text_execution_case, transcription_wait_seconds=0.2
     )
     await say(controller, "caller", "I want to change my", 0, 300)
-    await delegate(controller, segment, socket, 900, "I want to change my address")
+    await delegate(controller, segment, socket, 2300, "I want to change my address")
     loop = asyncio.get_running_loop()
     started = loop.time()
     await controller.process_next(emit=emit)
@@ -218,8 +218,8 @@ PLEASE = ("caller", "Please", 400, 450)
 CUT_OFF = ("caller", "Please change my", 400, 500)
 GO_ON = ("assistant", "Go on.", 600, 700)
 LATE = ("caller", "address.", 500, 550)
-OKAY = ("assistant", "Okay.", 720, 780)
-THANKS = ("caller", "Thanks.", 800, 910)
+OKAY = ("assistant", "Okay.", 2120, 2180)
+THANKS = ("caller", "Thanks.", 2200, 2310)
 
 
 @pytest.mark.parametrize(
@@ -230,7 +230,7 @@ THANKS = ("caller", "Thanks.", 800, 910)
         ([FIRST, SURE, CUT_OFF, GO_ON], [], ["transcribed", "partial"]),
         ([FIRST, SURE, CUT_OFF], [GO_ON], ["transcribed", "partial"]),
         # The transcript catches up within the wait: nothing is marked.
-        ([CUT_OFF, GO_ON], [("caller", "address.", 800, 910)], ["transcribed", "transcribed"]),
+        ([CUT_OFF, GO_ON], [("caller", "address.", 2400, 2510)], ["transcribed", "transcribed"]),
         # Only earlier words that never became a request: they count to this one.
         ([FIRST, SURE], [], ["partial"]),
         # The earliest words arrive last. Of two entries with the same start, the last recorded
@@ -253,7 +253,7 @@ THANKS = ("caller", "Thanks.", 800, 910)
 async def test_only_the_last_words_of_a_cut_off_request_are_partial(
     live_case, text_execution_case, spoken, during_wait, deliveries
 ):
-    # Feature 556, FR-001 to FR-003: the request ends at 900 ms.
+    # Feature 556, FR-001 to FR-003: the request ends at 2500 ms.
     setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
     controller, segment, socket = await voice(
         live_case, text_execution_case, transcription_wait_seconds=0.2
@@ -268,7 +268,7 @@ async def test_only_the_last_words_of_a_cut_off_request_are_partial(
     controller._caller_heard.wait = waiting
     for words in spoken:
         await say(controller, *words)
-    await delegate(controller, segment, socket, 900, "Please change my address.")
+    await delegate(controller, segment, socket, 2500, "Please change my address.")
     work = asyncio.create_task(controller.process_next(emit=emit))
     await asyncio.wait_for(waits.wait(), 5)
     for words in during_wait:
@@ -277,6 +277,68 @@ async def test_only_the_last_words_of_a_cut_off_request_are_partial(
     assert caller_deliveries(controller) == deliveries
     marked = [line.endswith(" [rest not transcribed]") for line in caller_lines(requests)]
     assert marked == [delivery == "partial" for delivery in deliveries]
+    await segment.close()
+    await adapter.close()
+
+
+@pytest.mark.parametrize(
+    ("handled", "spoken", "offset_ms", "missing", "gap"),
+    [
+        ([], [FIRST, SURE], 1600, False, 1.5),
+        ([], [FIRST], 1601, True, 1.501),
+        ([], [FIRST], 2100, True, 2.0),
+        ([], [FIRST], 60, False, 0.0),
+        # The log takes at most 600 seconds.
+        ([], [FIRST], 700_100, True, 600.0),
+        # Without a word of its own, the request waits after a short silence too.
+        ([FIRST, SURE], [], 500, True, None),
+    ],
+    ids=[
+        "at the limit",
+        "just above the limit",
+        "two seconds",
+        "last word after the handover",
+        "very long",
+        "no words",
+    ],
+)
+async def test_one_limit_decides_the_wait_the_mark_and_the_log(
+    live_case, text_execution_case, handled, spoken, offset_ms, missing, gap
+):
+    # Feature 715, FR-001 to FR-005.
+    from caller_runtime.observability import Telemetry
+
+    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+    telemetry = Telemetry("caller-runtime", "local")
+    controller, segment, socket = await voice(
+        live_case, text_execution_case, transcription_wait_seconds=0.05, telemetry=telemetry
+    )
+    if handled:
+        for words in handled:
+            await say(controller, *words)
+        await delegate(controller, segment, socket, 100, "First request.")
+        await controller.process_next(emit=emit)
+    waits = []
+    heard = controller._caller_heard.wait
+
+    async def waiting():
+        waits.append(True)
+        return await heard()
+
+    controller._caller_heard.wait = waiting
+    for words in spoken:
+        await say(controller, *words)
+    await delegate(controller, segment, socket, offset_ms, "Second request.")
+    await controller.process_next(emit=emit)
+    event = [e for e in telemetry.events if e["event"] == "test.delegation"][-1]
+    assert bool(waits) is missing
+    assert event["untranscribed"] == str(missing).lower()
+    logged = event.get("transcript_gap_seconds")
+    assert (None if logged is None else float(logged)) == gap
+    # Only words of the request itself get the mark.
+    marked = missing and bool(spoken)
+    assert caller_deliveries(controller) == ["partial" if marked else "transcribed"]
+    telemetry.close()
     await segment.close()
     await adapter.close()
 
@@ -301,7 +363,7 @@ async def test_condensing_releases_its_words_and_the_others_can_still_be_partial
     await controller.process_next(emit=emit)
     assert len(controls["condense_requests"]) == 1
     assert [entry.content for entry in controller._request_speech] == ["Please change my"]
-    await delegate(controller, segment, socket, 900, "Second request.")
+    await delegate(controller, segment, socket, 2500, "Second request.")
     await controller.process_next(emit=emit)
     assert caller_lines(requests) == ["[Caller, spoken] Please change my [rest not transcribed]"]
     await segment.close()
@@ -371,7 +433,7 @@ async def test_words_spoken_while_the_history_is_condensed_reach_the_agent(
 async def test_words_spoken_while_the_history_is_condensed_can_still_be_partial(
     live_case, text_execution_case, condense_early
 ):
-    # Feature 564, FR-003: the next request ends at 900 ms, and the transcript stops at 600 ms.
+    # Feature 564, FR-003: the next request ends at 2600 ms, and the transcript stops at 600 ms.
     setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
     controller, segment, socket = await voice(
         live_case, text_execution_case, transcription_wait_seconds=0.2
@@ -379,7 +441,7 @@ async def test_words_spoken_while_the_history_is_condensed_can_still_be_partial(
     await speak_while_condensing(
         controller, segment, socket, emit, adapter, [HELLO, MOMENT, CHANGE, GOING_ON]
     )
-    await delegate(controller, segment, socket, 900, "Second request.")
+    await delegate(controller, segment, socket, 2600, "Second request.")
     await controller.process_next(emit=emit)
     assert caller_lines(requests) == [
         "[Caller, spoken] Hello?",
@@ -411,7 +473,7 @@ async def test_a_handled_request_keeps_its_words_as_they_are(
     )
     for words in before_first:
         await say(controller, *words)
-    first, second = (100, 900) if before_first[0] is FIRST else (550, 910)
+    first, second = (100, 2500) if before_first[0] is FIRST else (2100, 2310)
     await delegate(controller, segment, socket, first, "First request.")
     await controller.process_next(emit=emit)
     for words in after_first:
@@ -466,11 +528,11 @@ async def test_each_voice_delegation_reports_its_roles_handover_and_transcriptio
     # Routing hands over to beta's entry, which answers.
     controls["initial_flow"] = True
     await say(controller, "caller", "Synthetic private billing request", 0, 100)
-    await delegate(controller, segment, socket, 300 if untranscribed else 100, "Billing.")
+    await delegate(controller, segment, socket, 2100 if untranscribed else 100, "Billing.")
     await controller.process_next(emit=emit)
     # beta's entry answers the next one itself.
-    await say(controller, "caller", "Synthetic private follow-up", 2000, 2100)
-    await delegate(controller, segment, socket, 2100, "Follow-up.")
+    await say(controller, "caller", "Synthetic private follow-up", 3000, 3100)
+    await delegate(controller, segment, socket, 3100, "Follow-up.")
     await controller.process_next(emit=emit)
     try:
         events = [e for e in telemetry.events if e["event"] == "test.delegation"]

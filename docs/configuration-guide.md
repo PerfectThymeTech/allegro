@@ -754,6 +754,25 @@ open it.
   entry agent, Routing reads the community's routing description instead, and other communities read
   both. Pre-defined agents have no such field.
 
+**Review prompt** below the agent prompt asks a model what to improve. It reads the prompt and the
+handover description together with everything the agent gets: the shared texts, the additions, its
+handovers and its tools. It needs the AI judges to be set up.
+
+- Within 30 seconds you get one sentence about the whole and up to eight suggestions, the most
+  important first. Each one is **Important** or **Optional** and has a reason, the passage and the new
+  text. A good prompt gets none.
+- You can go on typing meanwhile, or choose **Cancel review**.
+- If a text seems to contain a secret, nothing is sent, and the page names the text.
+- **Apply** replaces exactly the passage in your draft with the new text, which you can change before.
+  The card then says **Applied**, and **Undo** puts the old passage back. **Dismiss** removes the card.
+  **Apply all** applies one after the other what is left and fits. Nothing is saved or published.
+- A suggestion can't be applied if its passage has changed or is there more than once, if the text would
+  get too long, or if it would seem to contain a secret. Undo needs the new text in the field exactly
+  once. If a suggestion only removed a passage, Undo works until the field changes. The card says why.
+- After applying, try the draft in Test Lab and check it in Quality.
+- The review is gone when you leave the page, load the draft again or start another one. The
+  [flow](architecture.md#evaluation-module) shows what happens in between.
+
 The **Standard system** bar below the canvas shows what applies to every agent: the voice model with
 the voice, and the sizes of the shared texts for text. Each part opens its section in Channels. If
 the model can't be read, the bar says **model unknown**.
@@ -1327,6 +1346,16 @@ To go back to earlier values, enter them and publish a new revision. Where
 [drafts](#draft-storage) are on, you can
 [load an earlier revision](#personal-drafts-in-the-disposable-host) into your draft instead.
 
+Where drafts are on, **Export** in the details of a revision downloads the complete published
+revision as one JSON file, for example to keep it in Git. It has no callers, datasets, judges,
+recordings or settings of Azure. If the file can't be made, the page says why. [File of an exported version](version-file.md) describes it, with the
+commands that check and compare files.
+
+A revision that was published from an imported file says where it came from, for example
+"From INT, R28". It says "From INT, R28, changed" if its content differs from that revision, for
+example because you edited the draft, the file was changed by hand or something isn't available in
+this environment. Other addresses and sign-ins don't count as a difference.
+
 ## Personal drafts in the disposable host
 
 The [synthetic Console v2 tests](../specs/129-per-user-drafts/quickstart.md) and a live
@@ -1397,6 +1426,52 @@ flowchart TD
     Publish -->|Result unknown| Recover[Read what is live, never publish again automatically]
 ```
 
+#### Move a version to another environment
+
+1. Where the version is published, open it on **Releases** and choose **Export**.
+2. In the other environment, open **Releases**, choose **Import version** and select the
+   file. Nothing is stored yet. The page says where the file is from and lists the changes
+   compared with live. Then it lists what is missing or different in this environment, for
+   example a voice that isn't offered or a tool that isn't approved here. Addresses and
+   sign-ins of tools and the models always come from this environment.
+3. Choose **Use as my draft**. If you already have a draft, confirm that it is replaced.
+   Test, review and publish it like every draft. The note of the file is suggested as the
+   release note.
+
+The published revision then shows its origin, for example "From INT, R28", or "From INT, R28,
+changed" if its content differs from that revision.
+
+The page refuses a damaged file, one that is too large or from a newer console, and one
+that a publish wouldn't accept here, and says why in one sentence. A file that was changed by
+hand gets a warning. If nothing would change, there is nothing to load.
+
+```mermaid
+flowchart TD
+    Version[Published version] --> Export[Export]
+    Export --> Allowed{Editor, no secrets, audit record stored?}
+    Allowed -->|No| NoFile[No file, the page says why]
+    Allowed -->|Yes| File[File]
+    File --> Choose[Import version in another environment]
+    Choose --> Check{Valid here?}
+    Check -->|Damaged, too large, newer or not publishable| Refused[One sentence says why]
+    Check -->|Yes| Result[Changes compared with live, and what is missing or different here]
+    Result -->|Nothing would change, or Cancel| Same[Nothing is stored]
+    Result -->|Use as my draft| Exists{Draft exists?}
+    Exists -->|Yes| Replace{Replace it?}
+    Replace -->|Cancel| Result
+    Replace -->|Confirm| Again{Same result when checked again?}
+    Exists -->|No| Again
+    Again -->|No| Retry[Nothing is stored, check again]
+    Again -->|Yes| Draft[My draft, live is unchanged]
+    Draft --> Publish[Test, review and publish as usual]
+    Publish --> Origin[New revision shows its origin]
+```
+
+Before an environment other than `int` or other people use this, the points in
+[#297](https://github.com/PerfectThymeTech/allegro/issues/297) must be done.
+
+#### Approval of a draft
+
 Where [approval is required](#approval-before-publishing), a second person approves the
 draft between the check and the publish:
 
@@ -1433,7 +1508,8 @@ Only a committed publish consumes the reviewed draft and assigns a revision.
 Every editor can read a release note, and it can't be changed or removed later.
 A console from before release notes can't read a live revision that has one:
 [publish once without a note](runbooks/configuration-updates.md#going-back-to-a-console-without-release-notes)
-before you go back. An audit delay is not a reason to publish again. Follow the
+before you go back. The same is true for a revision with an
+[origin](runbooks/configuration-updates.md#going-back-to-a-console-without-origins). An audit delay is not a reason to publish again. Follow the
 [recovery procedure](runbooks/configuration-updates.md#personal-draft-recovery).
 
 **Temporarily unavailable. Reload to check saved changes, then try again.**

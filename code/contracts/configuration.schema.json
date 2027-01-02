@@ -656,6 +656,17 @@
           ],
           "default": null,
           "title": "Releasenote"
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VersionOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -851,6 +862,39 @@
         "classification"
       ],
       "title": "ToolDefinition",
+      "type": "object"
+    },
+    "VersionOrigin": {
+      "additionalProperties": false,
+      "description": "The exported version that a revision came from, and whether its content differs from it.",
+      "properties": {
+        "environment": {
+          "enum": [
+            "DEV",
+            "TST",
+            "INT",
+            "PRD"
+          ],
+          "title": "Environment",
+          "type": "string"
+        },
+        "revisionNumber": {
+          "maximum": 1000000000,
+          "minimum": 1,
+          "title": "Revisionnumber",
+          "type": "integer"
+        },
+        "changed": {
+          "title": "Changed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "environment",
+        "revisionNumber",
+        "changed"
+      ],
+      "title": "VersionOrigin",
       "type": "object"
     }
   },

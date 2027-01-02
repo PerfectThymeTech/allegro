@@ -761,6 +761,7 @@ def test_handover_history_and_delegation_events_use_closed_fields(caplog):
                 "handled_role": "ordinary",
                 "handed_on": True,
                 "untranscribed": False,
+                "transcript_gap_seconds": 0.7,
             },
         )
         telemetry.event(
@@ -787,6 +788,7 @@ def test_handover_history_and_delegation_events_use_closed_fields(caplog):
         assert events[5]["history_kib"] == "<16" and events[10]["reason_code"] == "condensed"
         delegation = events[12]
         assert delegation["handed_on"] == "true" and delegation["untranscribed"] == "false"
+        assert float(delegation["transcript_gap_seconds"]) == 0.7
         assert events[13]["measurement"] == "handover_seconds" and events[13]["path"] == "direct"
         unsafe = [
             ("test.handover", {"path": "synthetic-private"}),
@@ -795,6 +797,10 @@ def test_handover_history_and_delegation_events_use_closed_fields(caplog):
             ("test.history", {"history_kib": "17"}),
             ("test.delegation", {"handed_on": "yes"}),
             ("test.delegation", {"untranscribed": 1}),
+            ("test.delegation", {"transcript_gap_seconds": -0.1}),
+            ("test.delegation", {"transcript_gap_seconds": 600.1}),
+            ("test.delegation", {"transcript_gap_seconds": True}),
+            ("test.delegation", {"transcript_gap_seconds": "synthetic-private"}),
             ("test.work", {"path": "peer"}),
             ("test.handover", {"transcript": "synthetic-private"}),
         ]
@@ -806,6 +812,34 @@ def test_handover_history_and_delegation_events_use_closed_fields(caplog):
         with pytest.raises(ValueError, match="unsafe_test_field"):
             telemetry.event("startup", "success", fields={"path": "peer"})
         assert len(telemetry.events) == 15 and "synthetic-private" not in caplog.text
+    finally:
+        telemetry.close()
+
+
+def test_a_repeated_check_names_a_fixed_cause(caplog):
+    """Issue 709: `test.check` has closed values and no text of the store."""
+    telemetry = Telemetry("caller-runtime", "local")
+    try:
+        for cause in ("state_slow", "state_refused", "sign_in_unavailable"):
+            for outcome, reason in (("success", "recovered"), ("failure", "ended")):
+                telemetry.event(
+                    "test.check",
+                    outcome,
+                    mode="speech",
+                    reason=reason,
+                    fields={"cause": cause, "check_seconds": 1.25},
+                )
+        assert [(e["reason_code"], e["cause"]) for e in telemetry.events][:2] == [
+            ("recovered", "state_slow"),
+            ("ended", "state_slow"),
+        ]
+        assert len(telemetry.events) == 6
+        for fields in ({"cause": "synthetic-private"}, {"message": "synthetic-private"}):
+            with pytest.raises(ValueError, match="unsafe_test_field"):
+                telemetry.event(
+                    "test.check", "failure", mode="speech", reason="ended", fields=fields
+                )
+        assert "synthetic-private" not in caplog.text
     finally:
         telemetry.close()
 

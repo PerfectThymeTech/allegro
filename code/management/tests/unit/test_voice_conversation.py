@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from management_app.adapters.caller_voice_client import Words, samples_of
+from management_app.adapters.caller_voice_client import Side, Words, samples_of
 from management_app.models.evaluation import CallLimits, TurnTakingJudge
 from management_app.models.evaluation_runs import Message
 from management_app.services.caller_background import noise_steps
@@ -308,6 +308,65 @@ def test_the_caller_side_can_end_the_call(message, ending):
 
         voices.reply = reply
         assert (await call(voices))[1] == ending
+
+    play(scenario)
+
+
+@pytest.mark.parametrize("heard", [False, True])
+@pytest.mark.parametrize(
+    ("message", "reason", "counts"),
+    [
+        ({"kind": "error", "code": "internal_error"}, "conversation_broke", True),
+        ({"kind": "ended", "code": "stopped"}, "conversation_broke", True),
+        (
+            {"kind": "error", "code": "upstream_unavailable", "reason": "caller_silent"},
+            "caller_silent",
+            True,
+        ),
+        (
+            {"kind": "error", "code": "upstream_unavailable", "reason": "caller_failed"},
+            "caller_failed",
+            True,
+        ),
+        ({"kind": "ended", "code": "time_limit"}, "time_limit", False),
+    ],
+)
+def test_an_ending_of_the_caller_side_says_whether_nobody_was_heard(message, reason, counts, heard):
+    async def scenario():
+        voices, held, greet = Voices(), [], Voices.greet
+
+        async def greeting():
+            if heard:
+                await greet(voices)
+            voices.caller.put(**message)
+
+        voices.greet = greeting
+        assert (await call(voices, held_calls=held))[1] == reason
+        ended = held[0]._over.exception()
+        assert (ended.reason, ended.before_words) == (reason, counts and not heard)
+
+    play(scenario)
+
+
+def test_one_sound_counts_as_heard_while_the_call_waits_for_room_to_send(monkeypatch):
+    async def scenario():
+        voices, held, hear = Voices(), [], Side.hear
+
+        async def one_sound():
+            await asyncio.sleep(0.5)
+            voices.allegro.sound()
+
+        async def waits(side, pcm):
+            if side._quiet == 0:
+                # This sound was just played. The caller's side breaks before it can be sent on.
+                voices.caller.put("error", code="internal_error")
+                await asyncio.Event().wait()
+            await hear(side, pcm)
+
+        voices.greet = one_sound
+        monkeypatch.setattr(Side, "hear", waits)
+        assert (await call(voices, held_calls=held))[1] == "conversation_broke"
+        assert not held[0]._over.exception().before_words
 
     play(scenario)
 

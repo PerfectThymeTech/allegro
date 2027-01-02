@@ -50,6 +50,7 @@ def revision_row(revision: Document, live_id: str) -> Document:
     """Describe a revision, or the part of one that a listing returns, without its content."""
     publication = revision.get("publication") or {}
     number = revision["revisionNumber"]
+    origin = publication.get("origin")
     return {
         "id": revision["id"],
         "number": number,
@@ -58,7 +59,12 @@ def revision_row(revision: Document, live_id: str) -> Document:
         "title": (publication.get("releaseNote") or "").partition("\n")[0].rstrip()
         or _title(number, revision["agents"], publication.get("agentStamps") or {}),
         "live": revision["id"] == live_id,
-    }
+    } | ({"origin": _origin(origin)} if origin else {})
+
+
+def _origin(origin: Document) -> str:
+    changed = ", changed" if origin["changed"] else ""
+    return f"From {origin['environment']}, R{origin['revisionNumber']}{changed}"
 
 
 def _title(number: int, agents: Iterable[Document], stamps: Document) -> str:

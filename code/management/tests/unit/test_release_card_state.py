@@ -312,6 +312,15 @@ def write(card, text: str) -> None:
     card.card.write_note(text, card.card.note_edit + 1, card.card.note_reset)
 
 
+def test_the_note_of_an_imported_file_is_suggested_once(card):
+    card.answers["/draft/v1"] = VIEW | {"changes": [{}], "note": "Clearer answers"}
+    card.start()
+    assert card.card.note == "Clearer answers" and card.commands == []
+    write(card, "")
+    card.check()
+    assert card.card.note == ""
+
+
 def test_the_note_is_counted_as_it_is_stored_and_sent_only_when_there_is_one(card):
     card.start()
     write(card, " \n\n ")
