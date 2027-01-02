@@ -1,13 +1,13 @@
 ---
 feature: 715-short-silence-no-gap
 issue: 715
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 0
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -51,3 +51,5 @@ as a person's answer or approval.
 - 2027-01-02 — tasks checked again after the wording change in the plan: still two tasks with the same scope
 - 2027-01-02 — analyze pass 2: 1 finding, LOW. F2: the docs check that T002 names stops in a new environment, because no step prepares its browser. F1 is resolved
 - 2027-01-02 — agent decision Q2 (F2, LOW): T002 and the quickstart name the step that prepares the browser — with it, the docs check passed on this branch
+- 2027-01-02 — analyze passed after 3 pass(es): no open finding, 2 tasks, all requirements covered; waiting for approval
+- 2027-01-02 — approval requested in Q3 for the design at 5f73d35e
