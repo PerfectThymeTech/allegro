@@ -147,6 +147,7 @@ def _try(tool: Any) -> rx.Component:
                 Servers.tried["time"],
                 rx.text(
                     Servers.tried["result"],
+                    id="mcp-result",
                     role="region",
                     aria_label="Result",
                     custom_attrs={"tabIndex": 0},

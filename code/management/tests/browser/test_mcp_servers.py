@@ -191,6 +191,7 @@ def test_an_editor_tries_a_tool_and_reads_the_result_by_keyboard(page: Page):
     page.keyboard.press("Enter")
     result = search.get_by_role("region", name="Result", exact=True)
     expect(result).to_have_text('{"found": "<b>1</b>", "inputs": {"limit": 5, "query": "123"}}')
+    expect(result).to_be_focused()  # So a screen reader reads it.
     expect(search.get_by_role("status")).to_have_text(re.compile(r"Took \d+\.\d seconds\."))
     check_axe(page, "[role=dialog]")
 

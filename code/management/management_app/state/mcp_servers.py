@@ -47,6 +47,8 @@ REASONS = {
     "invalid_inputs": "Can't be chosen. Its names or inputs are invalid or too complex.",
 }
 KINDS = {"string": "text", "integer": "whole number", "boolean": "true or false"}
+# The one field for inputs that aren't a plain list of names.
+WHOLE = "whole"
 
 
 def _text(offer: Document) -> str:
@@ -61,6 +63,11 @@ def _text(offer: Document) -> str:
 
 def _inputs(schema: Document) -> list[dict[str, str]]:
     properties, required = schema.get("properties"), schema.get("required")
+    if not isinstance(properties, dict) and schema.keys() & {"$ref", "allOf", "anyOf", "oneOf"}:
+        # A plain copy, because the state's proxies can't be written as JSON.
+        text = json.dumps(copy.deepcopy(schema), ensure_ascii=False)
+        names = {"name": "All inputs", "kind": "JSON object, required", "description": shown(text)}
+        return [{"field": WHOLE, "needed": "yes"} | names]
     found = []
     fields = properties.items() if isinstance(properties, dict) else ()
     for index, (name, value) in enumerate(fields):
@@ -84,6 +91,10 @@ def _entered(schema: Document, form: dict[str, Any]) -> Document:
     inputs: Document = {}
     for field in _inputs(schema):
         value = str(form.get(field["field"], ""))
+        if field["field"] == WHOLE:
+            with suppress(ValueError):
+                inputs = json.loads(value)
+            return inputs if isinstance(inputs, dict) else {}
         if not value:
             continue
         inputs[field["name"]] = value
@@ -292,11 +303,11 @@ class McpServersState(Editor):
         self._open("" if self.open_offer == name else name)
 
     @rx.event(background=True)
-    async def try_tool(self, form: dict[str, Any]) -> None:
+    async def try_tool(self, form: dict[str, Any]) -> EventSpec | None:
         async with self:
             tool = next((tool for tool in self._offers if tool["name"] == self.open_offer), None)
             if self.trying or tool is None:
-                return
+                return None
             self.trying, self.tried, number = True, {}, self._server_request
             body = {
                 "address": self.server_address,
@@ -307,7 +318,7 @@ class McpServersState(Editor):
         answer, problem = await self._ask("try", body)
         async with self:
             if number != self._server_request:
-                return
+                return None
             self.trying = False
             self.tried = (
                 {"problem": NO_RESULT}
@@ -318,6 +329,8 @@ class McpServersState(Editor):
                     "time": f"Took {answer['durationMs'] / 1000:.1f} seconds.",
                 }
             )
+        # A screen reader then reads the result; a problem is an alert.
+        return None if problem else rx.set_focus("mcp-result")
 
     @rx.event
     def choose_offer(self, name: str, chosen: bool) -> None:

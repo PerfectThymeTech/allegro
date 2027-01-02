@@ -549,6 +549,27 @@ def test_characters_that_an_editor_cannot_see_are_shown_as_codes():
     assert len(set(texts)) == 4 and "\\u{2800}" in texts[2]
 
 
+def test_inputs_that_are_no_plain_list_of_names_can_be_entered_as_json():
+    from management_app.services.configuration_validation import fits
+    from management_app.state.mcp_servers import _entered, _inputs
+
+    query = {
+        "type": "object",
+        "properties": {"query": {"type": "string"}},
+        "required": ["query"],
+    }
+    schema = {"$ref": "#/$defs/search", "$defs": {"search": query}}
+    (field,) = _inputs(schema)
+    assert field["needed"] == "yes" and "query" in field["description"]
+    entered = _entered(schema, {field["field"]: '{"query": "storage"}'})
+    assert entered == {"query": "storage"} and fits(schema, entered)
+    for text in ("", "storage", "[1]"):
+        assert _entered(schema, {field["field"]: text}) == {}
+    # A plain list keeps one field for each name, and a tool without inputs has none.
+    assert [field["name"] for field in _inputs(query | {"anyOf": [query]})] == ["query"]
+    assert _inputs({"type": "object"}) == []
+
+
 def test_the_list_of_changes_shows_characters_that_nobody_can_see(capability_graph):
     from management_app.services.revision_changes import compare
     from tests.conftest import with_console_server
