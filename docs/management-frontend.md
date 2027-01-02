@@ -745,6 +745,10 @@ module](architecture.md#evaluation-module) runs, scores and decides.
   can pass even if they fail. Judges that are only for text can't score a call, and neither can judges
   that need the tool calls of a conversation, because a call doesn't store them. Old callers with both
   channels are left out.
+- With voice callers the dialog offers **Calls at the same time**: 1 or 2. The longest time of the calls
+  and of the whole run follows the choice. Two calls take four of the five places of the runtime, so one
+  is left for a person. It is 1 each time the dialog opens and counts for this run only. `CALLS_AT_ONCE`
+  in `models/evaluation_runs.py` is the highest number.
 - With voice callers the dialog offers **Record the calls** while calls
   [can be recorded](architecture.md#recording-a-simulated-call). It is off each time the dialog opens
   and counts for this run only. Its note says that the recordings are deleted after 30 days.

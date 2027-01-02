@@ -12,6 +12,7 @@ import reflex as rx
 
 from management_app.models.evaluation import EvaluationRefused
 from management_app.models.evaluation_runs import (
+    CALLS_AT_ONCE,
     COPY_ID,
     RUN_CALLS,
     RUN_ITEMS,
@@ -79,6 +80,8 @@ REFUSED_START = {
     "limit_reached": "Too many runs are waiting. Start again when one of them has ended.",
     "unavailable": "The draft, the live version or the storage can't be reached. Try again.",
 }
+# The numbers of calls at the same time that the dialog offers.
+AT_ONCE = [str(number) for number in range(1, CALLS_AT_ONCE + 1)]
 # Why the failures of a draft have no labels.
 NOTES = {
     "missing": "To see what is new, choose {} and run all once.",
@@ -283,6 +286,8 @@ class QualityState(RunView, rx.State):
     asks_to_start: bool = False
     # The choice for the next run. It is off each time the question opens.
     record: bool = False
+    # How many calls the next run holds at the same time. It is 1 each time the question opens.
+    at_once: int = 1
     _recordable: bool = False
     # What is wrong with the draft, for its owner.
     problems: list[str] = []
@@ -518,8 +523,10 @@ class QualityState(RunView, rx.State):
         if parts.callers_left_out:
             left_out.append(f"{many(parts.callers_left_out, 'caller')} with both channels.")
         total = estimate.conversations
-        minutes = max(1, -(-estimate.seconds // 60))
-        calls = f"{many(len(parts.voices), 'call')}, at most {parts.call_minutes} min."
+        calling = parts.call_seconds(self.at_once)
+        longest = estimate.seconds - parts.call_seconds(1) + calling
+        minutes = max(1, -(-longest // 60))
+        calls = f"{many(len(parts.voices), 'call')}, at most {calling // 60} min."
         return {
             "title": f"Run all on {target_name(seen.target)}?",
             "total": f"{many(total, 'conversation')}, up to about {minutes} min",
@@ -577,6 +584,7 @@ class QualityState(RunView, rx.State):
         elif not self.off and not self.asks_to_start:
             self._confirmation = self._seen
             self.asks_to_start, self.record, self._recordable = True, False, False
+            self.at_once = 1
             if self._seen.parts.voices:
                 return type(self).read_recordable
         return None
@@ -600,6 +608,11 @@ class QualityState(RunView, rx.State):
         self.record = on
 
     @rx.event
+    def choose_at_once(self, number: str) -> None:
+        if number in AT_ONCE:
+            self.at_once = int(number)
+
+    @rx.event
     def keep_waiting(self, _open: bool = False) -> None:
         self.asks_to_start = False
         self._confirmation = None
@@ -620,11 +633,12 @@ class QualityState(RunView, rx.State):
             target, total = seen.target, seen.parts.estimate.conversations
             # A choice that isn't offered any more doesn't count.
             record = self.record and self.offers_recording
+            at_once = self.at_once
         problems: list[str] = []
 
         async def ask(actor: Actor, service: QualityRuns) -> None:
             try:
-                await service.start(actor, target, total, record=record)
+                await service.start(actor, target, total, record=record, at_once=at_once)
             except EvaluationRefused as refused:
                 problems.extend(text for field, text in refused.problems if field == "draft")
                 raise

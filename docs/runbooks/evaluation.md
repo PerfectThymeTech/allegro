@@ -108,6 +108,16 @@ The runtime gets nothing. Use made-up data only.
 **Not applicable** with "This call is older than this check, so its times weren't kept." means that the
 call was made before the console measured the times. Such calls don't count.
 
+## Compare runs with one and two calls at the same time
+
+Don't start a run with 2 until both apps are updated: an older runtime refuses the second call.
+
+1. On **Quality**, start the callers, for example 20, with **Calls at the same time** 1, and note when
+   the run ends. Nothing else should test at that time.
+2. Start the same run with 2. Meanwhile, open a test conversation in the Lab: it must start.
+3. Compare how long both runs took and their times to an answer. Two calls load the runtime more, so
+   slower answers don't have to come from the version.
+
 ## Choose limits for the time to the answer
 
 1. Leave the limits as advice at first. Then a run says whether it keeps them, but no release is blocked.

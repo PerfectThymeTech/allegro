@@ -76,7 +76,7 @@ class Page:
             "live": seen(LIVE, result("passed", draft=False)),
         }
         self.slow: asyncio.Event | None = None
-        self.recordable, self.started = True, []
+        self.recordable, self.started, self.at_once = True, [], []
         self.call = CallerConversation("Caller 1", "gave_up", None, [], [])
 
     def service(self, wish):
@@ -96,8 +96,9 @@ class Page:
                     raise RuntimeError("made up")
                 return page.recordable
 
-            async def start(self, *_, record=False):
+            async def start(self, *_, record=False, at_once=1):
                 page.started.append(record)
+                page.at_once.append(at_once)
 
             async def conversation(self, *_):
                 return page.call
@@ -589,6 +590,39 @@ def test_the_choice_to_record_is_off_each_time_the_question_opens(opened):
         await ask(state)
         assert state.start["total"].startswith("2 conversations")
         assert state.start["calls"].startswith("2 calls")
+
+    asyncio.run(scenario())
+
+
+def test_the_number_of_calls_at_the_same_time_is_1_until_the_editor_chooses(opened):
+    async def scenario():
+        state = opened.state
+        parts = Parts([], [], 0, [], 0, Estimate(4, 1140, 0), voices=callers(3))
+        opened.answers["draft"] = replace(seen(), parts=parts)
+        await opened.open()
+        says = {}
+        for number in ("1", "2"):
+            state.act_on_run("start")
+            assert state.at_once == 1
+            state.choose_at_once(number)
+            says[state.at_once] = (state.start["total"], state.start["calls"])
+            # What the page doesn't offer changes nothing.
+            for other in ("0", "3", "", "two"):
+                state.choose_at_once(other)
+            assert state.at_once == int(number)
+            await QualityState.start_run.fn(state)
+        # The text conversation takes one minute of both totals.
+        assert says == {
+            1: ("4 conversations, up to about 19 min", "3 calls, at most 18 min."),
+            2: ("4 conversations, up to about 13 min", "3 calls, at most 12 min."),
+        }
+        assert opened.at_once == [1, 2]
+        # Closed without a start, and asked again.
+        state.act_on_run("start")
+        state.choose_at_once("2")
+        state.keep_waiting()
+        state.act_on_run("start")
+        assert state.at_once == 1
 
     asyncio.run(scenario())
 
