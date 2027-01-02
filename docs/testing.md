@@ -675,6 +675,8 @@ With Console v2 on, `test_the_console_asks_the_runtime_when_a_voice_request_star
 the console's settings reach the runtime and that both `request.status` events come back.
 `test_the_console_hears_when_a_tool_of_a_text_test_starts_and_ends` does the same for text and
 `tool.status`, with an agent whose tool is a stand-in.
+`test_a_prompt_is_reviewed_through_both_apps` runs the review of a prompt from the console's service
+to the one model request and back.
 To reproduce the CI job from a clean checkout, run from the repository root:
 
 ```sh

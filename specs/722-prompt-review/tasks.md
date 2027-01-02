@@ -144,3 +144,10 @@ Independent test: review the five good prompts of the fixed set.
 - US1 alone already helps: the editor reads the suggestions and changes the text by hand. US2 adds
   the clicks, US3 the proof of quality.
 - SC-001 to SC-003 are measured by a maintainer in `int` before a release beyond `int`, not in a task.
+
+## Phase 4: Convergence
+
+- [X] T006 Add one case to `code/e2e/tests/test_live_journey.py` that runs a review through both real apps, from the
+  service of the management app to the one request to the model and back, and name it in `docs/testing.md`, per
+  US1/AC1 (partial). Check: `uv run --directory code/e2e --locked python -m pytest -q -k prompt_is_reviewed` passes,
+  and the other cases of the file still pass. Record both results with `gates.py log`.

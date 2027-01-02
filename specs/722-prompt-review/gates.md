@@ -12,9 +12,9 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: pending
-converge_passes: 0
-converge_gap_passes: 0
+converge: in-progress
+converge_passes: 1
+converge_gap_passes: 1
 updated: 2027-01-02
 ---
 
@@ -100,3 +100,6 @@ as a person's answer or approval.
 - 2027-01-02 — the changed parts were checked once by an independent agent, as marvinbuss asked. It rated one point high: the scenario for Undo still said at the same place. The rule in the comment of marvinbuss already settles this, so only the wording changed and no question was open. Three medium points fixed: SC-004 after other typing, the anchor sentence for an empty description, and failed reviews and the longest time in the check by hand
 - 2027-01-02 — approval by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/724#issuecomment-8304259814: the comment approves both changes of the design and lets T003 go on without a new approval. Ask again above 750 product lines
 - 2027-01-02 — T004 and T005 done: 128 tests of the four files named in T004 pass, and the 22 tests named in T005 pass. Product code has 750 new lines. The diff of infrastructure and of the configuration schema against main is empty, and existing test files only gained lines, so the merge activates nothing. The browser case for a good prompt already passed before T005, because T003 built that page; the cases for the set failed before, because the file was missing. No model has reviewed the 15 prompts yet
+- 2027-01-02 — converge pass 1: compared code commit c850c664 with every requirement, scenario, criterion, plan statement, task, principle and test. One gap, MEDIUM, US1/AC1: no test runs a review through both real apps, each side is tested against a stand-in for the other. Next: repair with the new task T006. Repository check 1712 passed and 12 skipped. Scope is unchanged, T006 only adds a test
+- 2027-01-02 — T006: the new case passes with both apps installed from the current code, and fails when the console calls another route. All 33 cases of the file pass. Lint, format and the documentation check pass
+- 2027-01-02 — paused in converge after pass 1: session time budget. Pass 2 still has to compare everything again
