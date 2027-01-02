@@ -1,87 +1,81 @@
 ---
 feature: 762-slow-database-calls
-gate: clarify
-round: 1
-status: answered
-presentation_id: P762-1
+gate: analyze
+round: 2
+status: open
+presentation_id: P762-2
 ---
 
-# Open questions: clarify round 1
+# Open questions: analyze round 2
 
-Answer in one pull request comment that starts with `@copilot` and names the list, for example:
-`@copilot P762-1 Q1: A, Q2: A, Q3: A`. `Q2: yes` accepts the recommendation. Questions you leave
-out stay open. A short answer of up to five words is fine too.
+Answer in one pull request comment: `@copilot P762-2 Q4: A, Q5: A`. `Q4: yes` accepts the
+recommendation. A short answer of up to ten words is fine too.
 
-The issue already decides the rest. The [spec](spec.md) also assumes that:
+A separate agent checked the design and found two faults that let a call go on or wait for too long. I
+may not decide findings of this severity myself. **This isn't the approval yet.** It comes as a question of
+its own once both are in the plan.
 
-- a failed write of the silence clock never ends a call, whatever caused the write (FR-006), and
-- the 200 ms count for the sound in both directions (SC-001). The issue only measured the sound coming in.
+Both corrections are already in the trial outside this branch. With them it adds **120 lines** and removes
+121, by `git diff --numstat`, so your limit is just met. For each, a test fails without the correction and
+passes with it.
 
-Say so if one of them is wrong.
+Read the [spec](https://github.com/PerfectThymeTech/allegro/blob/fb7f7394f3b30f68de12afc2b917de0efa406b7c/specs/762-slow-database-calls/spec.md), [plan](https://github.com/PerfectThymeTech/allegro/blob/fb7f7394f3b30f68de12afc2b917de0efa406b7c/specs/762-slow-database-calls/plan.md), [tasks](https://github.com/PerfectThymeTech/allegro/blob/fb7f7394f3b30f68de12afc2b917de0efa406b7c/specs/762-slow-database-calls/tasks.md) and the
+[measurements](https://github.com/PerfectThymeTech/allegro/blob/fb7f7394f3b30f68de12afc2b917de0efa406b7c/specs/762-slow-database-calls/research.md) at `fb7f7394`.
+
+### Analysis scan
+
+```json
+{"revision": "commit:fb7f7394f3b30f68de12afc2b917de0efa406b7c", "pass": 2, "finding_ids": ["F1", "F2"]}
+```
+
+### Presentation
+
+```json
+{"gate": "analyze", "revision": "commit:fb7f7394f3b30f68de12afc2b917de0efa406b7c", "presentation_id": "P762-2", "ready_ids": ["Q4", "Q5"], "prior_ids": ["P762-1"]}
+```
 
 ## Ready
 
-## Q1: Checks that aren't for sound
+## Q4: Late answer of an own write
 
-**Question:** May checks for text and around an agent's tool call also use a known state of up to 5 seconds, without waiting for the store?
+**Question:** Should a late answer of this copy's own write count only if nothing else has changed the record since? (F1)
 
-Why it matters: in a quiet text conversation, a withdrawal that is stored elsewhere could be noticed up to about 5 seconds later than today.
+Why it matters: two copies can store their changes under the same `utcHighWater` if one clock is slightly
+behind. If this copy gets the answer of its own, earlier write late, it would replace the newer state, and
+a refusal in that state would be lost until the next read.
 
-**Recommended:** Option A: one rule is simpler. Starting a tool is itself a write that only succeeds if the stored state hasn't changed, so it stays protected.
-
-| Option | Description |
-| --- | --- |
-| A | Yes, the same rule everywhere. |
-| B | Text output yes, but checks around a tool call use a state of at most half a second, and wait if needed. |
-| C | No, only sound. |
-| Short | Provide a different short answer (5 words) |
-
-Depends on: none. Covers: [FR-001](spec.md#functional-requirements), [FR-008](spec.md#functional-requirements).
-
-## Q2: Words that can't be stored
-
-**Question:** If the caller speaks but the silence clock can't be stored until its stored limit has passed, should the call still go on?
-
-Why it matters: today the stored limit ends the call, even if the caller is speaking at that moment.
-
-**Recommended:** Option A: it is what the issue asks for. A refusal and the total time still end the call, and so do 5 seconds without a confirmed state.
+**Recommended:** Option A: It keeps the refusal without another read and is in the 120 lines.
 
 | Option | Description |
 | --- | --- |
-| A | Yes, as long as the store still confirms the call. All other limits stay. |
-| B | Yes, but for at most 30 seconds past the stored limit. |
-| C | No, the stored limit ends the call, as today. |
-| Short | Provide a different short answer (5 words) |
+| A | Yes. With an equal time, a written state only replaces the state that it started from. |
+| B | Keep the plan, and read the store again after every write whose time is equal. |
+| Short | Provide a different short answer (10 words) |
 
-Depends on: none. Covers: [FR-005](spec.md#functional-requirements).
+Depends on: none. Covers: [F1, HIGH](https://github.com/PerfectThymeTech/allegro/blob/fb7f7394f3b30f68de12afc2b917de0efa406b7c/specs/762-slow-database-calls/plan.md#design).
+Scope, premises and consequences: Which of two states with the same stored time counts. A change of another copy whose clock is slightly behind keeps the stored time. A refusal of another copy stays known.
 
-## Q3: Where the 200 ms are checked
+## Q5: Limit of the sweep
 
-**Question:** How should the limit of 200 ms for 99 % of the sound be checked?
+**Question:** Should one limit of 10 seconds count for the whole sweep that releases old slots? (F2)
 
-Why it matters: you measured 119 ms on a fast computer. CI machines are shared and slower, so a strict check there could block merges for no reason.
+Why it matters: changes of one copy now wait for each other. The sweep gives each release 10 seconds of
+its own, so with a store that hangs, the calls of its copy could wait longer than that and end.
 
-**Recommended:** Option A: with the fault, the sound was 7 to 10 seconds late, so 1 second tells the fault from a slow machine. The real limit is still proven.
+**Recommended:** Option A: It makes the 10 seconds of the plan true and is in the 120 lines. Option B would probably need more code, and no line is left; I did not build it.
 
 | Option | Description |
 | --- | --- |
-| A | CI checks that all five calls hold and 99 % of the sound is at most 1 second late. A recorded run on a named computer shows the 200 ms. |
-| B | CI checks the 200 ms itself. |
-| C | CI checks only that all five calls hold. A recorded run shows the 200 ms. |
-| Short | Provide a different short answer (5 words) |
+| A | Yes, 10 seconds for all its steps. What is left over is released by the next sweep. |
+| B | Give the turn back between two releases. |
+| Short | Provide a different short answer (10 words) |
 
-Depends on: none. Covers: [SC-001](spec.md#measurable-outcomes).
-
-## Blocked
-
-None.
+Depends on: none. Covers: [F2, HIGH](https://github.com/PerfectThymeTech/allegro/blob/fb7f7394f3b30f68de12afc2b917de0efa406b7c/specs/762-slow-database-calls/plan.md#risks).
+Scope, premises and consequences: How long the sweep may keep the turn of its copy. Each release in the sweep has a limit of its own today. Calls of the same copy wait 10 seconds at most for the sweep.
 
 ## Settled
 
-None.
-
-## Presentation record
-
-```json
-{"gate": "clarify", "revision": "commit:22574a932762bc5a104d85907e013c9d615230ce", "presentation_id": "P762-1", "ready_ids": ["Q1", "Q2", "Q3"], "prior_ids": []}
-```
+- Q1 to Q3: A, answered by @marvinbuss in
+  [this comment](https://github.com/PerfectThymeTech/allegro/pull/768#issuecomment-8308307179). The questions
+  are in [round 1](https://github.com/PerfectThymeTech/allegro/blob/8f653d54/specs/762-slow-database-calls/questions.md),
+  the answers in the [spec](https://github.com/PerfectThymeTech/allegro/blob/fb7f7394f3b30f68de12afc2b917de0efa406b7c/specs/762-slow-database-calls/spec.md#clarifications).

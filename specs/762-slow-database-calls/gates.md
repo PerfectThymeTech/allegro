@@ -1,7 +1,7 @@
 ---
 feature: 762-slow-database-calls
 issue: 762
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -54,3 +54,4 @@ as a person's answer or approval.
 - 2027-01-02 — analyze pass 1 with an independent check found two HIGH faults, F1 and F2, and two small ones in the heading of phase 3 and in step 2 of the quickstart
 - 2027-01-02 — agent decision Q6 (F3 and F4, LOW): name the user story in the heading of phase 3 and the two missing test files in the quickstart — the size check and the plan need them
 - 2027-01-02 — the trial with the corrections for F1 and F2 adds 120 lines; a test for each fails without its correction and passes with it
+- 2027-01-02 — analyze pass 2: 2 finding(s) posted as questions Q4 and Q5; both are HIGH, so a person decides
