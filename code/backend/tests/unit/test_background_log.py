@@ -71,11 +71,16 @@ def test_the_oldest_lines_stay_and_one_line_says_how_many_are_missing(output):
 
 
 def test_the_end_gives_up_on_an_output_that_stays_blocked(output):
-    stream = WaitingStream(output)
-    stream.write("never written\n")
+    stream = WaitingStream(output, room=2)
+    for number in range(4):
+        stream.write(f"{number}\n")
     started = time.monotonic()
     stream.close(started + 0.2)
     assert time.monotonic() - started < 1
+    # Once the output works again, the thread ends with the line that it was writing.
+    output.open.set()
+    stream._writer.join(5)
+    assert not stream._writer.is_alive() and output.getvalue() == "0\n"
 
 
 def test_the_runtime_starts_and_answers_while_its_output_is_blocked(output, handler):

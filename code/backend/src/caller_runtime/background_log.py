@@ -26,7 +26,7 @@ class WaitingStream:
     def __init__(self, stream: TextIO, room: int = WAITING_LINES) -> None:
         self._stream = stream
         self._lines: Queue[str | None] = Queue(room)
-        self._dropped, self._lock = 0, Lock()
+        self._dropped, self._lock, self._over = 0, Lock(), False
         self._writer = Thread(target=self._write, name="log", daemon=True)
         self._writer.start()
 
@@ -44,7 +44,7 @@ class WaitingStream:
         """The thread flushes after each line."""
 
     def _write(self) -> None:
-        while (text := self._lines.get()) is not None:
+        while (text := self._lines.get()) is not None and not self._over:
             with suppress(Exception):
                 self._stream.write(text)
                 self._stream.flush()
@@ -56,6 +56,7 @@ class WaitingStream:
             for line in (*last, None):
                 self._lines.put(line, timeout=max(0.0, end - time.monotonic()))
             self._writer.join(max(0.0, end - time.monotonic()))
+        self._over = True
 
 
 def _missing(lines: int) -> str:
@@ -85,8 +86,9 @@ def background_log() -> Iterator[None]:
     try:
         yield
     finally:
+        # First back to the real output, so that no line comes after the last one of the thread.
+        for handler, stream in handlers:
+            handler.setStream(stream)
         end = time.monotonic() + END_SECONDS
         for lines in waiting.values():
             lines.close(end)
-        for handler, stream in handlers:
-            handler.setStream(stream)
