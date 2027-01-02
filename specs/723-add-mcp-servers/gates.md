@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -55,3 +55,7 @@ as a person's answer or approval.
 - 2027-01-02 — tasks written: 11 tasks in 6 phases, each with its tests and its check; stories 4 and 5 share one phase
 - 2027-01-02 — second check of the corrected section by the same review agent: closed; nine more corrections, two medium and seven low, are in the plan and tasks
 - 2027-01-02 — before the first analysis: completed the field references of T002, the test for a server's own instructions in T004 and the marks for new parts
+- 2027-01-02 — agent decision Q7 (plan): only names with a public IPv4 address, in one spelling, no numeric addresses — closes the hidden forms and keeps blocks reliable
+- 2027-01-02 — agent decision Q8 (plan): limits of 4,096 characters and 16 KiB for a tool, and of 512 KiB for an answer, 32 requests and 1 MiB for a call — enough for Microsoft Learn with room to spare
+- 2027-01-02 — analyze pass 1: 3 findings, all LOW, no conflict with the constitution and no requirement without a task
+- 2027-01-02 — agent decision Q9 (C1, C2, C3, LOW): name the Terraform check with its preparation in T001 and T003, and the limits of a block and the way back to an older release in T008 — each push then has its complete check and document
