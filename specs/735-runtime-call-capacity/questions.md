@@ -2,7 +2,7 @@
 feature: 735-runtime-call-capacity
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
 # Open question: approval

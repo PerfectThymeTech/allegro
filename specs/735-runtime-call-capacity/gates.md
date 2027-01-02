@@ -1,7 +1,7 @@
 ---
 feature: 735-runtime-call-capacity
 issue: 735
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -65,3 +65,5 @@ as a person's answer or approval.
 - 2027-01-02 — analyze pass 3 on commit 80e9aad9: no findings, 13 of 13 requirements and 6 of 6 success criteria covered
 - 2027-01-02 — analyze passed after 3 pass(es); waiting for approval
 - 2027-01-02 — approval question Q13 posted for the design at commit 80e9aad9
+- 2027-01-02 — approved for implementation by @marvinbuss
+- 2027-01-02 — source of the approval: https://github.com/PerfectThymeTech/allegro/pull/753#issuecomment-8306220625 for the design at commit 80e9aad9; it also confirms the agent decisions Q5 to Q12
