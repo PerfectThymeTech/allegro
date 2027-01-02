@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 1
 converge_gap_passes: 1
@@ -71,3 +71,5 @@ as a person's answer or approval.
 - 2027-01-02 — resumed: converge pass 1. Issue, approved design and diff compared again, scope unchanged
 - 2027-01-02 — converge pass 1 compared head c9b534d2 with base b965566d: next is repair. One open gap, FR-011 partial, medium: no test sends the text judge and a typed caller of the set through both real apps. Checks, docs check, unit tests of the set and quality gate tests passed, Project checks pending
 - 2027-01-02 — T006 appended for this gap. Only a test, so scope and approval stay unchanged
+- 2027-01-02 — T006 done: scope unchanged, only one test. It adds the set, lets its first typed caller talk with the agents and asks its judge, all through both real apps. It passed in 10 of 10 runs and failed when the request of the judge or of the caller was broken on purpose. All 33 tests of the file passed
+- 2027-01-02 — implementation complete: issue, approved design and final diff agree, scope unchanged, still 215 new lines of product code
