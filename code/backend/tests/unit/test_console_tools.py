@@ -290,6 +290,19 @@ async def test_unusable_inputs_reach_the_agent_and_no_tool(call, inputs):
     assert call.gateway.inputs == []
 
 
+@pytest.mark.parametrize("left_out", ["", " "])
+async def test_a_call_without_arguments_is_one_without_inputs(call, monkeypatch, left_out):
+    def without(text=None, wanted=None):
+        reply = model_reply(text, wanted)
+        if wanted and wanted[0] == LOOKUP:
+            reply["output"][-1]["arguments"] = left_out
+        return reply
+
+    monkeypatch.setattr("tests.doubles.model_reply", without)
+    assert await call.ask(CALL), call.problems
+    assert call.gateway.inputs == [{}] and "Use the portal." in call.given()
+
+
 async def test_slow_tools_leave_time_for_the_answer(call):
     given = []
 

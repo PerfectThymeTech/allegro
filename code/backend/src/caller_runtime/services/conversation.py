@@ -1372,6 +1372,8 @@ class ConversationExecutor:
 
         async def invoke(context: RunContextWrapper[Any], arguments: str) -> str:
             await self._gate(item)
+            # A model can leave them out for a tool without inputs, and the history needs a text.
+            arguments = arguments.strip() or "{}"
             call_id = getattr(context, "tool_call_id", None) or "call_" + uuid4().hex
             if (
                 actions.called
