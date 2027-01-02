@@ -13,8 +13,9 @@ servers of one version to the reviewed catalog.
 import hashlib
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints, TypeAdapter
@@ -149,6 +150,37 @@ def console_tool(connection: Mapping[str, Any], action: Mapping[str, Any]) -> di
     }
 
 
+def _items(holder: object, name: str) -> list[Any]:
+    value = holder.get(name) if isinstance(holder, dict) else None
+    return value if isinstance(value, list) else []
+
+
+def console_servers(version: object) -> list[dict[str, Any]]:
+    """The servers with an address in a version that may be malformed."""
+    rows = _items(version, "mcpConnections")
+    return [row for row in rows if isinstance(row, dict) and "address" in row]
+
+
+def _allowed_tools(version: object) -> Iterator[tuple[str, dict[str, Any]]]:
+    """Each allowed tool of a version that may be malformed: what was allowed, and its record."""
+    for connection in _items(version, "mcpConnections"):
+        for action in _items(connection, "reviewedCapabilityCatalog"):
+            allowed = action.get("allowed") if isinstance(action, dict) else None
+            if isinstance(allowed, dict):
+                shown = [allowed.get("description"), allowed.get("readOnly")]
+                facts = [connection.get("address"), action.get("actionName"), *shown]
+                yield json.dumps([*facts, action.get("inputSchema")], sort_keys=True), allowed
+
+
+def stamp_allowed(graph: object, earlier: Iterable[object], editor: str) -> None:
+    """Record who allowed each tool and when; one that is the same as before keeps its record."""
+    known = {key: allowed for version in earlier for key, allowed in _allowed_tools(version)}
+    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    for key, allowed in _allowed_tools(graph):
+        before = known.get(key, {"allowedBy": editor, "allowedAt": now})
+        allowed |= {name: before[name] for name in ("allowedBy", "allowedAt")}
+
+
 def console_server_issue(connection: MCPConnection) -> str | None:
     """The rule that a server from the console breaks, if any."""
     try:
@@ -246,7 +278,9 @@ class ApprovedCapabilities:
         for connection in graph.get("mcpConnections", []):
             if (
                 "address" not in connection
-                or console_server_issue(MCPConnection.model_validate(connection)) is not None
+                # The name decides nothing and can be empty while an editor types.
+                or console_server_issue(MCPConnection.model_validate(connection | {"name": "-"}))
+                is not None
             ):
                 continue
             connections.append(connection)

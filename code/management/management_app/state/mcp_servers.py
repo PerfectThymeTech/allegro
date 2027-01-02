@@ -5,12 +5,14 @@ problem is one of the fixed sentences here.
 """
 
 import asyncio
+import copy
 import json
 from contextlib import suppress
 from typing import Any
 from urllib.parse import urlsplit
 
 import reflex as rx
+from reflex.event import EventSpec
 
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
 from management_app.state.editor_draft import Document
@@ -31,6 +33,7 @@ PROBLEMS = {
     "mcp_too_slow": "The server didn't answer within 10 seconds. Try again.",
     "permission_denied": "Only editors can add servers.",
 }
+CATALOG = "reviewedCapabilityCatalog"
 FAILED = "The console can't do this right now. Try again."
 # One sentence for everything that can go wrong during a try.
 NO_RESULT = "The tool gave no result. Check what you entered, or try again in a moment."
@@ -117,6 +120,20 @@ class McpServersState(Editor):
     def server_host(self) -> str:
         return urlsplit(self.server_address).hostname or "" if self.connected else ""
 
+    @rx.var
+    def any_chosen(self) -> bool:
+        return bool(self._chosen)
+
+    @rx.var(cache=False)
+    def saved_name(self) -> str:
+        """The name of the server in the draft that has this address."""
+        return str(self._saved().get("name", "")) if self.authorized and self.connected else ""
+
+    def _saved(self) -> Document:
+        servers = self._draft.graph["mcpConnections"] if self._draft is not None else []
+        same = (row for row in servers if row.get("address") == self.server_address)
+        return next(same, {})
+
     def _forget_offers(self) -> None:
         self.connecting, self.connected, self.server_problem = False, False, ""
         self._offers, self._chosen = [], []
@@ -160,6 +177,12 @@ class McpServersState(Editor):
                 self.connecting, self.server_problem = False, problem
                 self.connected = not problem
                 self._offers = answer.get("tools", [])
+                names = {item["actionName"] for item in self._saved().get(CATALOG, [])}
+                self._chosen = [
+                    tool["name"]
+                    for tool in self._offers
+                    if tool["name"] in names and "problem" not in tool
+                ]
 
     async def _ask(self, request: str, body: Document) -> tuple[Document, str]:
         """The answer of the console's own API, or the sentence for its problem."""
@@ -221,3 +244,15 @@ class McpServersState(Editor):
         allowed = [tool["name"] for tool in self._offers if "problem" not in tool]
         picked = {*self._chosen, name} if chosen else {*self._chosen} - {name}
         self._chosen = [tool for tool in allowed if tool in picked]
+
+    @rx.event
+    def save_server(self, form: dict[str, Any]) -> EventSpec | None:
+        """Put the server and the chosen tools into the draft; only publishing makes them live."""
+        # A plain copy: a draft can't hold the state's proxies.
+        offers = [tool for tool in copy.deepcopy(self._offers) if tool["name"] in self._chosen]
+        if not offers or "confirmed" not in form:
+            return None
+        name, address = self.server_name or self.server_host, self.server_address
+        self._capability_change(lambda: self._editing().save_server(name, address, offers))
+        McpServersState.toggle_server.fn(self)
+        return rx.set_focus("mcp-add")

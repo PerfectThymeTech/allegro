@@ -538,15 +538,14 @@ class ConfigurationEditorState(rx.State):
     def tool_rows(self) -> list[Document]:
         if not self.authorized or self._draft is None:
             return []
+        reviewed = self._draft.reviewed
         return [
             {
                 **copy.deepcopy(tool),
                 "index": index,
-                "groupLabel": shown_name(
-                    [*self._draft.reviewed.tools, tool], "toolId", tool["toolId"]
-                )
+                "groupLabel": shown_name([*reviewed.tools, tool], "toolId", tool["toolId"])
                 if self._draft.v2
-                else self._draft.reviewed.tool(tool["toolId"])["name"],
+                else reviewed.tool(tool["toolId"])["name"],
                 "schemaJson": json.dumps(tool["inputSchema"], indent=2),
                 "outputs": ", ".join(tool["outputAllowlist"]),
                 "connection": tool["mcpConnectionId"] or "None",
@@ -565,18 +564,21 @@ class ConfigurationEditorState(rx.State):
     def connection_rows(self) -> list[Document]:
         if not self.authorized or self._draft is None:
             return []
+        reviewed = self._draft.reviewed
         return [
             {
                 **copy.deepcopy(item),
                 "index": index,
                 "groupLabel": shown_name(
-                    [*self._draft.reviewed.connections, item],
+                    [*reviewed.connections, item],
                     "connectionId",
                     item["connectionId"],
                 )
                 if self._draft.v2
-                else self._draft.reviewed.connection(item["connectionId"])["name"],
-                "credentialOptions": list(self._draft.reviewed.credential_refs),
+                else reviewed.connection(item["connectionId"])["name"],
+                "credentialOptions": ["No sign-in"]
+                if "address" in item
+                else list(reviewed.credential_refs),
             }
             for index, item in enumerate(self._draft.graph["mcpConnections"])
         ]
@@ -585,6 +587,7 @@ class ConfigurationEditorState(rx.State):
     def assignment_rows(self) -> list[Document]:
         if not self.authorized or self._draft is None:
             return []
+        reviewed = self._draft.reviewed
         rows = []
         connections = {item["connectionId"]: item for item in self._draft.graph["mcpConnections"]}
         for agent in self._draft.graph["agents"]:
@@ -598,8 +601,8 @@ class ConfigurationEditorState(rx.State):
                 connection = connections.get(tool["mcpConnectionId"])
                 if not self._draft.v2:
                     # Raises for a tool that left the reviewed catalog.
-                    self._draft.reviewed.tool(tool["toolId"])
-                actions = choosable_actions(self._draft.reviewed, tool["toolId"], connection)
+                    reviewed.tool(tool["toolId"])
+                actions = choosable_actions(reviewed, tool["toolId"], connection)
                 tools.append(
                     {
                         "id": tool["toolId"],

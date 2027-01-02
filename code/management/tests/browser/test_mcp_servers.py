@@ -9,6 +9,7 @@ from tests.browser.test_configuration_editor import api_client, keyboard_reach, 
 from tests.browser.test_frame import DISPLAY, signed_in
 from tests.browser.test_releases import check_axe
 from tests.browser.test_studio import studio_graph
+from tests.browser.test_studio_inspector import node, open_tab
 
 pytestmark = pytest.mark.browser
 
@@ -239,3 +240,51 @@ def test_only_one_try_runs_and_a_late_result_is_ignored(page: Page, servers_host
     with api_client(servers_host, next(iter(servers_host["sessions"]))) as client:
         tried = client.get("/_test/mcp-servers/tried").json()["tried"]
     assert sorted(tried) == ["WAIT", "third"]
+
+
+def choose(dialog: Locator, name: str) -> None:
+    box = row(dialog, name).get_by_role("checkbox", name=name, exact=True)
+    box.click()
+    expect(box).to_be_checked()
+
+
+def test_an_editor_saves_a_server_and_gives_its_tool_to_an_agent(page: Page):
+    dialog = connect(page)
+    expect(dialog.get_by_text("Choose at least one tool to save the server.")).to_be_visible()
+    save = dialog.get_by_role("button", name="Save to draft", exact=True)
+    expect(save).to_have_count(0)
+    choose(dialog, "search_docs")
+    expect(dialog.get_by_text("its inputs go to docs.example.invalid")).to_be_visible()
+    check_axe(page, "[role=dialog]")
+    save.click()
+    # Nothing is saved without the confirmation.
+    confirm = dialog.get_by_role("checkbox", name="I confirm that the chosen tools only read data.")
+    expect(confirm).to_be_focused()
+    page.keyboard.press("Space")
+    page.keyboard.press("Enter")
+    add = dialog.get_by_role("button", name="Add MCP server", exact=True)
+    expect(add).to_be_focused()
+    server = dialog.get_by_role("group", name="MCP connection Docs", exact=True)
+    expect(server).to_be_visible()
+
+    # The same address opens the server that is there.
+    add.click()
+    dialog.get_by_label("Server name", exact=True).fill("Again")
+    dialog.get_by_role("textbox", name="Address", exact=True).fill(SERVER + "/mcp")
+    dialog.get_by_role("button", name="Connect", exact=True).click()
+    expect(dialog.get_by_text("already in your draft as Docs")).to_be_visible()
+    expect(row(dialog, "search_docs").get_by_role("checkbox", name="search_docs")).to_be_checked()
+    save.click()
+    page.keyboard.press("Space")
+    page.keyboard.press("Enter")
+    expect(add).to_be_focused()
+    expect(server).to_be_visible()
+    expect(dialog.get_by_role("group", name="MCP connection Again")).to_have_count(0)
+    page.keyboard.press("Escape")
+
+    node(page, "a-agent-alpha").click()
+    tools = open_tab(page, "Tools")
+    tools.get_by_role("button", name="Add a reviewed tool", exact=True).click()
+    offered = tools.get_by_role("list", name="Reviewed tools").get_by_role("listitem")
+    offered.get_by_role("button", name="search_docs").click()
+    expect(tools.get_by_role("checkbox", name="search_docs", exact=True)).to_be_checked()

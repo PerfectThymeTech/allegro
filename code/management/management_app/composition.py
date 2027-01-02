@@ -649,6 +649,7 @@ async def compose_management(
                 approved_secret_aliases=resolved.secret_aliases,
                 approved_destination_refs=frozenset(resolved.destinations),
                 reviewed=resolved.reviewed,
+                console_servers=request.mcp_servers_enabled,
             )
             repository = CosmosConfigurationRepository(
                 container=resolved.configuration_container,

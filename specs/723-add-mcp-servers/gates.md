@@ -91,3 +91,4 @@ as a person's answer or approval.
 - 2027-01-02 — Q11 answered by marvinbuss: option A with at most 1550 new lines. Try it stays. Of two ways in T006 to T010, take the one with fewer states on the page, and one sentence is enough for all problems of a try
 - 2027-01-02 — resumed: T006. Scope check: same issue, approved design and impacts; the answer changes no requirement so far
 - 2027-01-02 — T006 done: an editor tries a tool before and without saving. 206 unit and contract tests and all 14 browser tests of the servers pass, the late result and keyboard tests pass 10 times each, and the quick check passes. Product code is at 1251 new lines and 148 removed, limit 1550.
+- 2027-01-02 — T007 scope check: the issue, the approved design, the answer to Q11 and the diff agree, nothing new. Next is saving a server with its allowed tools.

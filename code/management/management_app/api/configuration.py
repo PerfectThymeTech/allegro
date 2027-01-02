@@ -22,6 +22,7 @@ from management_app.adapters.configuration_repository import (
     verified_revision,
 )
 from management_app.api.problems import problem_response, record_denial
+from management_app.models.capabilities import console_servers, stamp_allowed
 from management_app.models.configuration import (
     AGENT_ADDITIONS,
     AGENT_HANDOVER_FIELDS,
@@ -246,15 +247,17 @@ def create_router(
                     raise HTTPException(422, "unsupported_configuration_parameters")
                 if_match = publication_condition(request)
                 payload = await read_graph(request)
-                issues = validator.validate(payload, publishing=True)
+                servers = bool(console_servers(payload))
+                issues = [] if servers else validator.validate(payload, publishing=True)
                 voices = any(issue["rule_id"] == "conversation_voice" for issue in issues)
                 confirmed = request.headers.get(CONFIRMATION_HEADER) == "confirmed"
                 previous = None
-                if voices or not (issues or confirmed):
+                if servers or voices or not (issues or confirmed):
                     current = await repository.read_active()
                     previous = current[0] if current is not None else None
-                if voices:
-                    # Voices that are already published stay valid without the catalog.
+                if servers or voices:
+                    # Voices and servers that are already published stay valid.
+                    stamp_allowed(payload, (previous,), actor)
                     issues = validator.validate(
                         payload, previous_revision=previous, publishing=True
                     )

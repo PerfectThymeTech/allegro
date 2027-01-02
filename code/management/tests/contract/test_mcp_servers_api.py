@@ -8,7 +8,20 @@ import httpx2 as httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.contract.test_configuration_api import problem
+from tests.conftest import with_console_server
+from tests.contract.test_configuration_api import (  # noqa: F401 - shared fixtures
+    ETAG,
+    PATH,
+    configuration_api,
+    problem,
+)
+from tests.contract.test_drafts import (  # noqa: F401 - shared fixtures
+    command,
+    draft_access,
+    draft_api,
+    headers,
+    publish,
+)
 from tests.contract.test_releases_api import Audit
 from tests.unit.test_mcp_servers import (
     ADDRESS,
@@ -192,3 +205,42 @@ def test_a_try_with_wrong_fields_or_without_confirmation_is_refused(console, cha
     server = FakeServer()
     refused = problem(console(server).post(TRY, json=TRIAL | change), 422)
     assert refused["code"] == "mcp_inputs_invalid" and "tools/call" not in server.seen
+
+
+def sent(view, graph):
+    """The draft as the page sends it, with a forged editor and time."""
+    graph = {name: graph[name] for name in graph if name in view["graph"]}
+    graph.pop("conversationSettings", None)
+    record = graph["mcpConnections"][0]["reviewedCapabilityCatalog"][0]["allowed"]
+    record.update(allowedBy="forged", allowedAt="2020-01-01T00:00:00Z")
+    return command(view, graph=graph)
+
+
+def test_a_draft_records_its_editor_and_earlier_versions_keep_what_they_had(
+    draft_api, configuration_graph
+):
+    client, access, sink = draft_api
+    auth = headers(access)
+    view = client.get("/draft/v1", headers=auth).json()
+    inner = with_console_server(configuration_graph, "https://10.0.0.1/mcp")
+    refused = client.put("/draft/v1", headers=auth, json=sent(view, inner))
+    assert refused.status_code == 422
+
+    graph = with_console_server(configuration_graph)
+    saved = client.put("/draft/v1", headers=auth, json=sent(view, graph))
+    assert saved.status_code == 200
+    review = client.get("/draft/v1/review", headers=auth).json()
+    assert publish(client, auth, review).status_code == 200
+    live = client.get("/draft/v1", headers=auth).json()["graph"]
+    record = live["mcpConnections"][0]["reviewedCapabilityCatalog"][0]["allowed"]
+    assert record["allowedBy"] == access.authority.owners[0].actor_id
+    assert record["allowedAt"] > "2027"
+
+
+def test_the_direct_request_records_its_editor(configuration_api, configuration_graph):
+    client, _identity, _validator, repository = configuration_api
+    graph = with_console_server(configuration_graph)
+    graph["mcpConnections"][0]["reviewedCapabilityCatalog"][0]["allowed"]["allowedBy"] = "forged"
+    assert client.put(PATH, json=graph, headers={"If-Match": ETAG}).status_code == 200
+    stored = repository.snapshot["mcpConnections"][0]["reviewedCapabilityCatalog"][0]["allowed"]
+    assert stored["allowedBy"] == "manager-one"

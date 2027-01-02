@@ -175,6 +175,27 @@ The start is refused with `settings_invalid` for any other value. In the older c
 nothing. The setting is part of the reviewed fingerprint, so switching it on or off needs a new
 review.
 
+To add a server, choose **Manage tools and connections** > **Add MCP server** in Agent Studio:
+
+1. **Address**: enter a name and the address, and choose **Connect**. The address must be public, start
+   with `https://` and contain no user, password or key. One sentence says what is wrong, and nothing
+   is saved.
+2. **Tools**: open a tool to see its description and inputs, and choose **Try it** to read a result.
+   Then choose the tools to allow. A tool that changes or deletes data can't be chosen.
+3. **Save**: confirm that the chosen tools only read data, and choose **Save to draft**. The server and
+   its tools are then in your draft only. Give the tools to agents in the
+   [Tools tab](#tools-tab-console-v2), and publish.
+
+A try sends what you enter to the server, and so does each call of an agent. A call can contain what a
+caller said. The console records who allowed a tool and when, and replaces any other entry that a
+request contains. It never records inputs or results.
+
+If the address is already in your draft, the page says so and shows its allowed tools as chosen. Saving
+then replaces them: a tool that you no longer choose also leaves every agent that had it.
+
+When the setting is off, a version that already has such a server can still be published unchanged or
+with fewer tools. A new or changed server is refused.
+
 ## Quality Result before Publishing
 
 An environment can require that a draft passed its run on the **Quality** page before it goes

@@ -150,10 +150,13 @@ class ConfigurationValidator:
         approved_secret_aliases: frozenset[str],
         approved_destination_refs: frozenset[str],
         reviewed: ApprovedCapabilities | None = None,
+        console_servers: bool = False,
     ) -> None:
         self.detector = SecretDetector(policy, approved_secret_aliases)
         self.destinations = approved_destination_refs
         self.reviewed = reviewed if reviewed is not None else ApprovedCapabilities()
+        # Without the setting, servers and tools from the console can't be added or changed.
+        self.console_servers = console_servers
         # Set once the runtime status is known; until then only an unchanged voice is accepted.
         self.conversation_limits: Callable[[], ConversationLimits | None] = lambda: None
 
@@ -476,12 +479,17 @@ class ConfigurationValidator:
                 positions.add(position.node_id)
 
         servers: set[str] = set()
+        known = [self.reviewed.including(item) for item in (previous_revision, saved) if item]
         for index, connection in enumerate(graph.mcp_connections):
             path = f"mcpConnections[{index}]"
             if connection.address is not None:
                 broken = console_server_issue(connection)
                 if broken is None:
                     servers.add(connection.connection_id)
+                    if not self.console_servers and not any(
+                        before.permits_connection(connection) for before in known
+                    ):
+                        reject(path, rule="servers_off")
                 elif broken == "public_address":
                     reject(path, rule="public_address")
                 else:

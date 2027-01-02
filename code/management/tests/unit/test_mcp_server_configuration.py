@@ -131,3 +131,116 @@ def test_the_program_list_cannot_hold_a_console_server(console_graph):
 
     with pytest.raises(ValueError):
         ApprovedCapabilities.from_reviewed(console_graph)
+
+
+def allowed(graph, index=0):
+    return _connection(graph)["reviewedCapabilityCatalog"][index]["allowed"]
+
+
+def test_only_unchanged_tools_keep_who_allowed_them_and_when(configuration_graph):
+    from management_app.models.capabilities import stamp_allowed
+
+    earlier = with_console_server(configuration_graph, kept="Same text", changed="Old text")
+    graph = copy.deepcopy(earlier)
+    allowed(graph, 1)["description"] = "New text"
+    for index in (0, 1):
+        allowed(graph, index).update(allowedBy="forged", allowedAt="2020-01-01T00:00:00Z")
+    stamp_allowed(graph, ({}, earlier), "editor-two")
+    assert allowed(graph) == allowed(earlier)
+    assert allowed(graph, 1)["allowedBy"] == "editor-two"
+    assert allowed(graph, 1)["allowedAt"] > "2027-01-02T09:00:00Z"
+
+
+@pytest.mark.parametrize(
+    "graph",
+    [
+        None,
+        {"mcpConnections": "x"},
+        {"mcpConnections": [None, {"reviewedCapabilityCatalog": {}}]},
+        {"mcpConnections": [{"reviewedCapabilityCatalog": [None, {"allowed": 1}]}]},
+    ],
+)
+def test_a_malformed_version_is_left_for_the_validation(graph):
+    from management_app.models.capabilities import stamp_allowed
+
+    before = copy.deepcopy(graph)
+    stamp_allowed(graph, (graph,), "editor-two")
+    assert graph == before
+
+
+def test_with_the_setting_off_only_unchanged_servers_are_accepted(validator, configuration_graph):
+    from management_app.services.issue_wording import sentences
+
+    validator.console_servers = False
+    live = with_console_server(configuration_graph, search="Search", read="Read")
+    (issue,) = issues(validator, live)
+    assert issue["rule_id"] == "servers_off"
+    assert sentences([issue], live) == [
+        'Connection "Synthetic docs" can\'t be added or changed in this environment. '
+        "Undo the change."
+    ]
+    fewer = copy.deepcopy(live)
+    _connection(fewer).update(name="Renamed", enabled=False)
+    removed = _connection(fewer)["reviewedCapabilityCatalog"].pop()["actionName"]
+    tool = next(tool for tool in fewer["tools"] if tool["name"] == removed)
+    fewer["tools"].remove(tool)
+    for agent in fewer["agents"]:
+        agent["capabilityAssignments"] = [
+            item for item in agent["capabilityAssignments"] if item["toolId"] != tool["toolId"]
+        ]
+    for graph in (live, fewer):
+        assert issues(validator, graph, previous_revision=live) == []
+        assert validator.validate(graph, saved=live) == []
+    changed = copy.deepcopy(live)
+    allowed(changed)["description"] = "Another text"
+    assert [item["rule_id"] for item in issues(validator, changed, previous_revision=live)] == [
+        "servers_off"
+    ]
+
+
+def offer(name, description="Text", mark="reads"):
+    schema = {"type": "object", "properties": {"query": {"type": "string"}}}
+    return {"name": name, "description": description, "inputSchema": schema, "mark": mark}
+
+
+def test_saving_the_same_address_replaces_what_is_allowed(validator, configuration_graph):
+    from management_app.state.editor_draft import EditorDraft
+
+    draft = EditorDraft.from_revision(configuration_graph, '"etag"', v2=True)
+    draft.save_server("Docs", CONSOLE_ADDRESS, [offer("search"), offer("read", mark="unknown")])
+    search, read = draft.graph["tools"]
+    assert "readOnly" not in allowed(draft.graph, 1) and allowed(draft.graph)["readOnly"] is True
+    draft.edit_tool(search["toolId"], "name", "Find")
+    draft.set_action("agent-alpha", search["toolId"], "search", True)
+    draft.set_action("agent-alpha", read["toolId"], "read", True)
+    assert validator.validate(draft.graph) == []
+
+    draft.save_server("Other name", CONSOLE_ADDRESS, [offer("search", "New text")])
+    (tool,), (connection,) = draft.graph["tools"], draft.graph["mcpConnections"]
+    assert (tool["toolId"], tool["name"], tool["description"], connection["name"]) == (
+        search["toolId"],
+        "Find",
+        "New text",
+        "Docs",
+    )
+    given = draft.graph["agents"][3]["capabilityAssignments"]
+    assert [item["toolId"] for item in given] == [search["toolId"]]
+    assert validator.validate(draft.graph) == []
+
+
+def test_too_many_tools_change_nothing(configuration_graph, monkeypatch):
+    from management_app.state import editor_draft
+
+    monkeypatch.setattr(editor_draft, "TOOL_LIMIT", 1)
+    draft = editor_draft.EditorDraft.from_revision(configuration_graph, '"etag"')
+    before = copy.deepcopy(draft.graph)
+    with pytest.raises(ValueError, match="too_many_tools"):
+        draft.save_server("Docs", CONSOLE_ADDRESS, [offer("search"), offer("read")])
+    assert draft.graph == before
+
+
+def test_the_list_of_changes_names_the_server_and_the_tool(configuration_graph, console_graph):
+    from management_app.services.revision_changes import compare
+
+    shown = str(compare(configuration_graph, console_graph))
+    assert "Synthetic docs" in shown and "search" in shown and "Allowed tools" in shown

@@ -261,7 +261,7 @@ def editor(capability_graph):
     root = rx.State(_reflex_internal_init=True)
     state = root.get_substate(AgentToolsState.get_full_name().split("."))
     reviewed = ApprovedCapabilities.from_reviewed(graph)
-    draft = EditorDraft(graph, '"etag"', reviewed=reviewed, v2=True)
+    draft = EditorDraft(graph, '"etag"', listed=reviewed, v2=True)
     state._draft, state.authorized, state.selected_agent_id = draft, True, "agent-alpha"
     return state
 
@@ -294,7 +294,7 @@ def test_the_rows_follow_the_selection(editor):
 def test_removing_a_tool_that_left_the_catalog_only_changes_this_agent(editor, allowed):
     from management_app.models.capabilities import ApprovedCapabilities
 
-    editor._draft.reviewed = ApprovedCapabilities()
+    editor._draft.listed = ApprovedCapabilities()
     change(editor, "remove_tool", "tool-public")
     assert editor._draft.graph["agents"][3]["capabilityAssignments"] == []
     assert [tool["toolId"] for tool in editor._draft.graph["tools"]] == ["tool-public"]
@@ -335,7 +335,7 @@ def catalog(graph, **tools):
 def test_an_added_tool_is_on_and_a_configured_one_that_is_off_stays_off(
     editor, allowed, capability_graph
 ):
-    graph, editor._draft.reviewed = catalog(capability_graph, solo="extra")
+    graph, editor._draft.listed = catalog(capability_graph, solo="extra")
     editor._draft.graph["mcpConnections"].append(graph["mcpConnections"][1])
     change(editor, "toggle_adding")
     change(editor, "choose_tool", "solo")
@@ -416,7 +416,7 @@ def test_no_action_is_added_while_the_tool_or_its_connection_is_off(editor, allo
 
 
 def test_a_tool_that_cannot_be_added_says_why_and_is_refused(editor, allowed, capability_graph):
-    _, editor._draft.reviewed = catalog(capability_graph, solo="extra", other="connection-one")
+    _, editor._draft.listed = catalog(capability_graph, solo="extra", other="connection-one")
     change(editor, "toggle_adding")
     assert {item["id"]: item["refusal"] for item in editor.offered_tools} == {
         "solo": "Add the connection The extra first.",

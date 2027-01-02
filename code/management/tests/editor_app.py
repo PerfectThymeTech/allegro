@@ -293,6 +293,7 @@ validator = ConfigurationValidator(
     approved_secret_aliases=frozenset({"fixture-connection"}),
     approved_destination_refs=frozenset({"fixture-public-endpoint"}),
     reviewed=reviewed,
+    console_servers=True,
 )
 api = create_health_api(settings)
 notification_storage = NotificationsDouble()

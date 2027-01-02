@@ -65,6 +65,7 @@ def configuration_validator():
         approved_secret_aliases=frozenset({"fixture-connection"}),
         approved_destination_refs=frozenset({"fixture-public-endpoint"}),
         reviewed=ApprovedCapabilities.from_reviewed(capability_graph_document()),
+        console_servers=True,
     )
 
 

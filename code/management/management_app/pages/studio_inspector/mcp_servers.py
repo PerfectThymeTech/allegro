@@ -210,6 +210,41 @@ def _tool(tool: Any) -> rx.Component:
     )
 
 
+def _save() -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.cond(
+            Servers.any_chosen,
+            rx.el.form(
+                rx.heading("Save", as_="h3", size="3"),
+                rx.cond(
+                    Servers.saved_name,
+                    rx.text(
+                        "This address is already in your draft as " + Servers.saved_name + ". "
+                        "Saving replaces its allowed tools.",
+                        size="2",
+                    ),
+                ),
+                rx.text(
+                    "When an agent uses a tool, its inputs go to " + Servers.server_host + ". They "
+                    "can contain what a caller said.",
+                    size="2",
+                ),
+                rx.el.label(
+                    rx.el.input(type="checkbox", name="confirmed", required=True),
+                    "I confirm that the chosen tools only read data.",
+                    display="flex",
+                    gap=GAP,
+                ),
+                _button("Save to draft", type="submit"),
+                on_submit=Servers.save_server,
+                **STACK,
+            ),
+            rx.text("Choose at least one tool to save the server.", size="2"),
+        ),
+    )
+
+
 def mcp_servers() -> rx.Component:
     return cast(
         rx.Component,
@@ -217,6 +252,7 @@ def mcp_servers() -> rx.Component:
             _button(
                 rx.icon("plus", size=16),
                 "Add MCP server",
+                id="mcp-add",
                 on_click=Servers.toggle_server,
                 aria_expanded=Servers.adding_server,
             ),
@@ -236,6 +272,7 @@ def mcp_servers() -> rx.Component:
                         rx.foreach(Servers.offers, _tool),
                         variant="bordered",
                     ),
+                    _save(),
                 ),
             ),
             **STACK,
