@@ -33,13 +33,14 @@ from tests.contract.test_caller_voice_endpoint import asked as asked
 from tests.contract.test_caller_voice_endpoint import connect as connect_caller
 from tests.contract.test_caller_voice_endpoint import opened
 from tests.contract.test_modality_defaults import EARLIER_VOICE_TEXTS
-from tests.contract.test_voice_endpoint import endpoint as endpoint
 from tests.contract.test_voice_endpoint import (
+    ask_for_work,
     general_commentary,
     next_event,
     opened_voice,
     wait_for,
 )
+from tests.contract.test_voice_endpoint import endpoint as endpoint
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
 from tests.integration.test_voice_session_end import caller_says, forwarded
 from tests.integration.test_voice_session_end import start as start_call
@@ -331,9 +332,9 @@ def test_only_a_shipped_voice_text_gets_the_words_for_the_model(
 GERMAN = {"voice": "quartz", "expectedLanguage": "German", "languageVoices": {"German": "nuri"}}
 
 
-def publish(endpoint, document, **settings) -> None:
+def publish(endpoint, document, version="2.6.0", **settings) -> None:
     document = schema_two_one(document, **settings)
-    document["schemaVersion"] = "2.6.0"
+    document["schemaVersion"] = version
     rehashed(document)
     endpoint.runtime._configuration._transport = httpx.MockTransport(
         lambda _request: httpx.Response(200, json=document, headers={"etag": '"published"'})
@@ -387,6 +388,39 @@ def test_the_voice_stays_when_the_caller_speaks_another_language(
         call.until_ended()
     assert len(endpoint.provider_sockets) == 1 and opened_voice(provider) == "nuri"
     assert not any("willow" in json.dumps(event) for event in provider.sent)
+
+
+def agent_steps(endpoint) -> list[str]:
+    # The readiness check isn't streamed.
+    return [body["instructions"] for body in endpoint.requests if body.get("stream")]
+
+
+def test_a_call_keeps_the_brand_of_its_version_and_language(endpoint, runtime_revision_v2) -> None:
+    names = [
+        {"word": "Nuvia", "sayAs": "NOO-fia", "language": "German"},
+        {"word": "Nuvia", "sayAs": "NOO-via", "language": "English"},
+    ]
+    brand = {"speakingStyle": "Warm and calm.", "pronunciations": names}
+    publish(endpoint, runtime_revision_v2(2), version="2.8.0", **GERMAN | brand)
+    endpoint.controls["wire_actions"] = [("handover_1", {})]
+    with endpoint.connect() as socket:
+        ask_for_work(endpoint, socket)
+        provider = endpoint.provider_sockets[0]
+        # Publishing moves the clock past the budget of running work, so the handover comes first.
+        wait_for(lambda: len(agent_steps(endpoint)) >= 2)
+        # A version without both settings, published during the call, changes nothing in it.
+        publish(endpoint, runtime_revision_v2(3), **GERMAN)
+        with connect_caller(endpoint) as caller:
+            opened(endpoint, caller, number=2)
+            simulated = endpoint.provider_sockets[-1].start["session"]["instructions"]
+        socket.send_json({"type": "stop"})
+    instructions = provider.start["session"]["instructions"]
+    assert "Speak like this: Warm and calm." in instructions
+    assert "NOO-fia" in instructions and "NOO-via" not in instructions
+    # The handover sent no other instructions, and the simulated caller isn't the brand's voice.
+    assert not any("NOO-fia" in step for step in agent_steps(endpoint))
+    assert not any(event["type"].startswith("session.instructions") for event in provider.sent)
+    assert "Speak like this" not in simulated and "NOO-fia" not in simulated
 
 
 @pytest.mark.parametrize(

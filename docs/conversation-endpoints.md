@@ -466,6 +466,12 @@ The model that speaks with the caller (GPT-Live) gets the **voice conversation i
 suffix and the fixed line about being an AI. It never receives an agent's prompt, platform rules, global prompt or addition; the
 working agents get those (see [configuration guide](configuration-guide.md#settings-page)).
 
+After the fixed line follow the style of the brand (`conversationSettings.speakingStyle`) and then the
+names (`conversationSettings.pronunciations`), each only if it is set. The style decides the tone and
+says that it changes no rule. Of the names, a call gets those for its language and those without a
+language; if a word has both, the one for the language counts. The language is the one the call starts
+with, also if the caller changes it later. Simulated callers and text conversations get neither.
+
 - **Greeting.** After `ready` the Welcome agent writes the greeting text (low reasoning effort,
   at most 256 output tokens, no tools). The runtime sends it as `session.commentary.append` with
   `delegation_id: null`, in parts of at most 500 bytes. Each part asks the voice to read the text

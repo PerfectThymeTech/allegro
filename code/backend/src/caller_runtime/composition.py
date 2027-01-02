@@ -69,6 +69,7 @@ from caller_runtime.observability import Telemetry, slot_failure
 from caller_runtime.recovery import Released
 from caller_runtime.services import modality_defaults
 from caller_runtime.services.admission import AdmissionError, RecordSource, TestAdmissionService
+from caller_runtime.services.brand_voice import brand_block
 from caller_runtime.services.cleanup import CleanupObservations, ResourceCleanupVerifier
 from caller_runtime.services.conversation import ConversationExecutor
 from caller_runtime.services.conversation_policy import ConversationPolicy, SpeechSegments
@@ -125,6 +126,8 @@ def live_instructions(
     if digest in modality_defaults.SHIPPED_VOICE_HASHES:
         voice = modality_defaults.starting_in(for_model(voice, live_model), language)
     instructions = f"{voice}{LIVE_DELEGATION_SUFFIX}\n{voice_rule(settings.get('aiIntroduction'))}"
+    if brand := brand_block(settings, language):
+        instructions += "\n\n" + brand
     if delegation_updates:
         return instructions
     room = 16 * 1024 - len(instructions.encode("utf-8")) - 2
