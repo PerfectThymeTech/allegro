@@ -1,7 +1,7 @@
 ---
 feature: 737-conversation-caller
 issue: 737
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -41,3 +41,6 @@ as a person's answer or approval.
 <!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
 
 ## History
+
+- 2027-01-02 — agent decision (visual): Calls as next to Revision in the Test Lab header, name and level in words in the bar above the thread, one line in the details; it follows the existing choices
+- 2027-01-02 — clarify round 1: 4 question(s) posted
