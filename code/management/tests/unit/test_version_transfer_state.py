@@ -249,6 +249,21 @@ def test_leaving_for_a_version_forgets_the_file_but_keeps_what_is_shown(page):
     assert forgotten(page)
 
 
+@pytest.mark.parametrize("draft", [False, True])
+def test_closing_a_comparison_opened_from_the_import_shows_a_version_or_the_draft(page, draft):
+    page.releases.select(EARLIER["id"])
+    page.state.selected = MINE["id"] if draft else ""
+    choose(page)
+    page.releases.compare()
+    # The card of the import leaves the page with this.
+    asyncio.run(page.transfer.leave_import())
+    assert page.releases.comparing and forgotten(page)
+    page.releases.close_comparison()
+    shown = "" if draft else LIVE["id"]
+    assert page.releases.selected == shown
+    assert draft or page.releases.revision["id"] == shown
+
+
 def test_a_role_that_ends_during_an_upload_keeps_no_content(page):
     asyncio.run(page.transfer.open_import())
 

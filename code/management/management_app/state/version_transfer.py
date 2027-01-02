@@ -21,8 +21,7 @@ NOT_INCLUDED: Final = (
 )
 # By status; 0 is every other failure.
 EXPORT_ERRORS: Final = {
-    401: "Your access has ended, so there is no file. Sign in again.",
-    403: "Your access has ended, so there is no file. Sign in again.",
+    **dict.fromkeys((401, 403), "Your access has ended, so there is no file. Sign in again."),
     413: "This version is too large for a file.",
     422: "This version can't be exported, because it may contain a secret.",
     0: "Export isn't available at the moment. There is no file. Try again.",
@@ -63,14 +62,12 @@ class VersionTransferState(rx.State):
         yield
         try:
             review = await self.get_state(DraftReviewState)
-            path = "/draft/v1/export?" + urlencode({"revision": identifier})
-            found = await review._get(path)
+            found = await review._get("/draft/v1/export?" + urlencode({"revision": identifier}))
             yield rx.download(
                 data=found["file"], filename=found["name"], mime_type="application/json"
             )
         except httpx.HTTPStatusError as error:
-            status = error.response.status_code
-            self.export_problem = EXPORT_ERRORS.get(status, EXPORT_ERRORS[0])
+            self.export_problem = EXPORT_ERRORS.get(error.response.status_code, EXPORT_ERRORS[0])
         except Exception:
             self.export_problem = EXPORT_ERRORS[0]
         self.exporting = False
@@ -104,14 +101,17 @@ class VersionTransferState(rx.State):
 
     @rx.event
     async def leave_import(self) -> None:
-        """The card is gone: another version, draft or page was opened."""
+        """The card is gone. Closing a comparison then shows the newest version or the draft."""
         await self._drop()
         self.importing = False
+        releases = await self.get_state(ReleasesState)
+        if releases.comparing and not (await self.get_state(DraftReviewState)).selected:
+            releases.revision = releases.revisions[0]
+            releases.selected = releases.revision["id"]
 
     @rx.event
     async def cancel_import(self) -> Any:
-        await self._drop()
-        self.importing = False
+        await self.leave_import()
         newest = (await self.get_state(ReleasesState)).revisions[0]["id"]
         return [ReleasesState.select(newest), rx.set_focus(IMPORT)]
 

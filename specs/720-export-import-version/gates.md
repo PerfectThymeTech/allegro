@@ -13,8 +13,8 @@ approval: approved
 approved_by: marvinbuss
 implement: done
 converge: in-progress
-converge_passes: 0
-converge_gap_passes: 0
+converge_passes: 1
+converge_gap_passes: 1
 updated: 2027-01-02
 ---
 
@@ -105,3 +105,6 @@ as a person's answer or approval.
 - 2027-01-02 — converge pass 1 was begun and not finished, so it isn't counted: no gap found so far in the product diff; the 148 tests of the feature and the quick check pass on the final code. Only editors can open Releases, so its buttons need no check of their own, and the server checks the role for each step. Still open for the pass: the docs check on the final head
 - 2027-01-02 — paused in converge after pass 0: session time budget
 - 2027-01-02 — resumed: converge pass 1. Scope comparison: the issue, its authority, the approved spec, plan, tasks and contract and the full diff agree, and nothing was added since the approval except the limit of 950 lines from Q16. Main merges without conflict and the rules of the agents are unchanged, so it was not merged
+- 2027-01-02 — converge pass 1, full, on commit 826a6805 with the product code of e94ca0ad, all 69 keys compared: one gap, MEDIUM, for US2/AC1. On Releases without an open draft, Import version, then Compare revisions, then Close leaves no version selected, but the page shows the card of a version with the changes of the comparison, and Export and Load into my draft do nothing. The other 68 keys have no gap. Checks: 251 affected tests, the quick check and the docs check pass; Project checks still runs and no job has failed. Next: repair with the new task T006. This corrects the earlier note that no gap was found
+- 2027-01-02 — T006 first failing test: closing a comparison that was opened from the import showed no version, expected the newest one; the case with an open draft already passed
+- 2027-01-02 — T006 linked fix: when a comparison replaces the import and no draft is open, the newest version is selected; the same test now passes, with 253 affected unit, contract, integration and browser tests and 8 further tests of Releases; 950 new lines of product code, the limit

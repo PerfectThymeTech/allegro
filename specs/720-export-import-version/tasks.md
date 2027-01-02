@@ -50,3 +50,8 @@ different product files but the same tests and guides, so nothing runs in parall
 
 T001 and T002 are the smallest useful increment: a file that Git and #721 can use. Until
 T005, the import can only be reached through its API. The feature is merged as a whole.
+
+## Phase 5: Convergence
+
+- [X] T006 Select the newest version when a comparison replaces the import and no draft is open, so that closing the comparison shows that version with its own changes and its buttons work per US2/AC1 (partial). First add the failing test to `tests/unit/test_version_transfer_state.py`, which also keeps an open draft as it is. Then repair `state/version_transfer.py` within the 950 new lines of product code that the maintainer allowed. The guide needs no change.
+  Check: the new test fails before the repair and passes after it; the quickstart unit and browser tests and `ci.py check` pass; the new product lines are at most 950. Record the results with `gates.py log`.
