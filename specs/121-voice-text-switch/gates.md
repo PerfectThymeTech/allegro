@@ -7,7 +7,7 @@ clarify_rounds: 3
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -68,3 +68,8 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q14 (F8, MEDIUM): the plan names the contract test of the published schema, which changes too — it was missing in the list of changed tests
 - 2027-01-02 — agent decision Q15 (F9, LOW): the data model says that the number of switches stays 0 on both entries — each entry has one channel
 - 2027-01-02 — tasks adapted to the decisions of analyze pass 1; no task was added or removed
+- 2027-01-02 — analyze pass 2: fresh check of the design against the code by the same independent agent and my own full look: F1, F2 and F3 stay open, new are F10 and F11 (HIGH), F12, F13 and F14 (MEDIUM) and F15 (LOW)
+- 2027-01-02 — agent decision Q16 (F12, MEDIUM): if the place of the call isn't free yet, the button tries again with the same conversation — the runtime can end a call before its cleanup is complete
+- 2027-01-02 — agent decision Q17 (F13, MEDIUM): if creating the text entry is refused because it exists, the writer reads it once more and continues it — a look can miss an entry that was just written
+- 2027-01-02 — agent decision Q18 (F14, MEDIUM): the button is directly next to the microphone, as the issue and the spec say — the plan had put it in a row below
+- 2027-01-02 — agent decision Q19 (F15, LOW): a test counts the runs of a finished tool — the spec says that a step that already ran isn't repeated on its own

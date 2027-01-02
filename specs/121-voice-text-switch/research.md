@@ -32,7 +32,8 @@
   the entry that exists is continued.
 - **Rationale**: Today the writer refuses to create an entry twice, and the turn would be missing. So
   the writer looks whether the entry exists. The typed words in the history can't tell this, because
-  condensing a long history removes them.
+  condensing a long history removes them. A look can miss an entry that was just written, so a refused
+  creation leads to one more look.
 - **Alternatives considered**: Creating the text entry at the switch would leave an empty conversation
   when nobody writes.
 

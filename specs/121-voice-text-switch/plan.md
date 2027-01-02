@@ -70,7 +70,8 @@ would go above 460, the work stops and the maintainer decides.
 4. **Entries**: both entries get the id of the other one, and the panel opens it. The text entry starts
    with the first message. For a conversation that began as a call (`continuedFrom`), the writer looks
    whether the entry exists: if not, it creates it, otherwise it continues it. The typed words in the
-   history can't tell this, because condensing a long history removes them.
+   history can't tell this, because condensing a long history removes them. If the store says at the
+   creation that the entry exists after all, the writer reads it once more and continues it.
 5. **Log**: `test.switch` with success or failure and the time.
 6. **Published schema**: `code/contracts/` gets a byte copy of
    [version 1.4.0](contracts/conversation-records.openapi.json) with `linkedId`, as for earlier fields.
@@ -90,7 +91,7 @@ would go above 460, the work stops and the maintainer decides.
 | End: reading loop (`api/voice.py`) | `switch` stores first, then runs the same lines as `stop` | There is no second way to end a call |
 | End: last message (`api/voice.py`) | `ended` has the id, only after a switch | A message of its own is lost at the end (shown by the trial) |
 | End: page (`finish` in `lab_audio_js.py`) | After a switch, it starts text instead of showing the end | This is the switch itself |
-| Slot | **None** | The place of the call is released as with **End**. Until then, a text turn gets `manager_busy`, so only one channel is open |
+| Slot | **None** | The place of the call is released as with **End**, before `ended` is sent. Until then, a text turn gets `manager_busy`, so only one channel is open. If cleaning up takes longer (`cleanupStatus` is `pending`), the page says that text can't start yet, and the button tries again with the same id |
 
 Without `conversationId` and `switch`, each of these places runs the code of today.
 
@@ -107,9 +108,9 @@ a conversation can switch once.
 
 Flow: The person talks and chooses **Switch to text**. The button says "Switching…" and the microphone is muted. Then the voice ends, the thread stays, the line "Switched to text, same conversation" appears and the focus is in the text field. If the switch fails, the microphone is on again and one sentence says so. If text can't start, the thread stays and the button tries again.
 
-Layout: The button is in its own row directly below the microphone and the text field. The notice about keeping the words is above the thread, where the notice for text is today. At 320 px nothing overlaps.
+Layout: The button is directly next to the microphone, before the text field. On a narrow page the text field moves to its own row. The notice about keeping the words is above the thread, where the notice for text is today. At 320 px nothing overlaps.
 
-Reading order: Notice, thread, microphone, text field, send, switch. The DOM has the same order as the picture.
+Reading order: Notice, thread, microphone, switch, text field, send. The DOM has the same order as the picture.
 
 Accessible use: A native button with visible text, usable with the keyboard, described by the notice. The line and the failure use the announcements that exist. The state is never shown by color alone.
 
