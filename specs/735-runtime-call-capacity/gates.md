@@ -2,7 +2,7 @@
 feature: 735-runtime-call-capacity
 issue: 735
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
 plan: pending
 tasks: pending
@@ -46,3 +46,7 @@ as a person's answer or approval.
 - 2027-01-02 — clarify round 1: 4 question(s) posted
 - 2027-01-02 — scope recheck on resume: issue 735 is unchanged, the branch holds only the feature artifacts, and the answers keep the recorded impacts; nothing was approved before
 - 2027-01-02 — clarify round 1: 4 answered, 0 deferred
+- 2027-01-02 — agent decision Q5 (FR-004, added time): count only the time in which no model was working for the call, including the wait for the database — a trial showed that a deliberate wait for the voice would otherwise look like slowness of the runtime
+- 2027-01-02 — agent decision Q6 (FR-004, late sound): from the moment a piece is due until it arrives, for each direction — a piece that waits for permission to be sent is late for the listener too
+- 2027-01-02 — trial outside the repository: the real runtime as its own program held five calls with half a processor and 1 GB; it is feasible without a new dependency
+- 2027-01-02 — clarify passed after 1 round(s); fresh scan found no remaining questions

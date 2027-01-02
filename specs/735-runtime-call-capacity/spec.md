@@ -52,6 +52,11 @@ Diagram decision: not required
 - Q3: Which limits must a step keep to count as carried? → A: No call is refused or ends too early, 99 % of the pieces of sound are at most 0.1 seconds late, and the runtime adds at most 0.5 seconds to 90 % of the answers. (FR-008)
 - Q4: Should the command itself compare a run with an earlier one? → A: Yes. It saves each result in a file, shows the old value next to the new one and warns when the computers differ. It never fails because of a difference. (FR-009)
 
+The implementing agent settled two definitions that the answers left open:
+
+- Q5: What counts as the time that the runtime adds to an answer? → A: The time from the moment the voice model hands over the request until the answer reaches it, without the time in which a model was working for this call. Waiting for the database counts, because the runtime decides how often it waits. (agent decision Q5)
+- Q6: What does late mean for a piece of sound? → A: The time from the moment a piece is due at one end until it arrives at the other, reported for each direction. The limit of 0.1 seconds applies to both. (agent decision Q6)
+
 The same comment confirms the assumptions below. It also limits the size: about 30 new lines of product code, and about 600 lines for the command, or a list of what could be left out (SC-006).
 
 Measured in `int` from 30 December to 2 January, from the same comment:
@@ -88,7 +93,7 @@ A maintainer changes the runtime, runs the command again on the same computer an
 
 **Why this priority**: The plan in #732 keeps this measurement as a check for later changes.
 
-**Independent Test**: Run the command twice, the second time with a stand-in that answers more slowly, and compare both results.
+**Independent Test**: Run the command twice, the second time with a slower stand-in for the database, and compare both results.
 
 **Acceptance Scenarios**:
 
@@ -124,14 +129,14 @@ CI runs a short version with five calls, so that a change can't break the comman
 - **FR-003**: Each call MUST have sound in both directions, one request to the agents every ten seconds and one handover.
 - **FR-004**: Each step MUST report:
   - the processor time and the memory of the runtime, without the stand-ins and the simulated callers;
-  - how late pieces of sound are: half of them, 90 % and 99 %;
-  - the time that the runtime itself adds to an answer, without the time of the stand-ins;
+  - how late pieces of sound are: half of them, 90 % and 99 %, for each direction. Late is the time from the moment a piece is due at one end until it arrives at the other;
+  - the time that the runtime itself adds to an answer: from the moment the voice model hands over the request until the answer reaches it, without the time in which the stand-in for a model was working for this call. Waiting for the database counts;
   - reads and writes of the database, and writes that had to be repeated;
   - calls that were refused or ended too early, by reason.
 - **FR-005**: The command MUST be able to raise the limit of five for its own runtime only. In every environment it stays at five, and no setting of an environment can change it.
 - **FR-006**: The stand-ins for the models MUST answer as slowly as the real services did in `int`. The stand-in for the database MUST take 20 ms for a read, and for a write 30 ms or, once in a hundred, 140 ms. The result marks the time of the read as a note, not as a measurement.
 - **FR-007**: The runtime MUST get half a processor and 1 GB, as in Azure; the stand-ins and the simulated callers don't count. Where a computer can't limit them, the command MUST say so in the result and measure without the limits.
-- **FR-008**: The result MUST say how many calls one copy can carry. A step counts as carried when no call is refused or ends too early, 99 % of the pieces of sound are at most 0.1 seconds late, and the runtime adds at most 0.5 seconds to 90 % of the answers. The result MUST say for each step that isn't carried which of these limits it broke.
+- **FR-008**: The result MUST say how many calls one copy can carry. A step counts as carried when no call is refused or ends too early, 99 % of the pieces of sound are at most 0.1 seconds late in each direction, and the runtime adds at most 0.5 seconds to 90 % of the answers. The result MUST say for each step that isn't carried which of these limits it broke.
 - **FR-009**: The command MUST save each result in a file. Given an earlier file, it MUST show the old value next to the new one and warn when the computers differ. It MUST NOT fail because of a difference.
 - **FR-010**: The result MUST name the computer, the limits of processor and memory, the version of the code and the times of the stand-ins.
 - **FR-011**: `docs/capacity.md` MUST have a table with the first results, the computer they come from, one sentence on what breaks first, and a short list of what to change first. It MUST also say how to run the command.
@@ -149,7 +154,7 @@ CI runs a short version with five calls, so that a change can't break the comman
 
 - **SC-001**: A maintainer gets the table for all four steps with one command, in at most 15 minutes and without Azure.
 - **SC-002**: The table and the sentence below it answer two questions without further work: how many calls one copy carries, and what breaks first.
-- **SC-003**: When a stand-in is made slower on purpose, the time that the runtime itself adds to an answer doesn't grow by that amount.
+- **SC-003**: When the stand-in for a model is made slower on purpose, the time that the runtime itself adds to an answer doesn't grow by that amount.
 - **SC-004**: The short version takes less than a minute in CI.
 - **SC-005**: Starting a sixth call in a runtime with the settings of an environment is still refused.
 - **SC-006**: At most about 30 new lines of product code, and no new dependency. The command has at most about 600 lines. If it needs more, the plan says what could be left out.
@@ -158,7 +163,7 @@ CI runs a short version with five calls, so that a change can't break the comman
 
 - **Times of the models** come from `int`. For a handover, `docs/capacity.md` has 2.89 s (half) and 4.11 s (90 %). It has no time for a request without a handover and none for the voice model. These come from other issues: 1.6 s for half of the answers without a handover ([#674](https://github.com/PerfectThymeTech/allegro/issues/674)), and about 1.4 s for the voice itself ([#587](https://github.com/PerfectThymeTech/allegro/issues/587)).
 - The caller's sound runs all the time, as in a real browser. Allegro's sound runs while it speaks, about half of the time.
-- The calls of a step start one after the other within a few seconds, and their requests are spread over the ten seconds. A sudden rush of starts is a different question.
+- The calls of a step start one after the other, each when the one before it is ready, and their requests are spread over the ten seconds. A sudden rush of starts is a different question.
 - Each step begins with a fresh runtime and an empty database, so that an earlier step can't change the next one.
 - Conversation records are on, as in `int`. Recording of sound is off.
 - The first results come from the computer on which the implementing agent works (4 processors, 16 GB). The table names it.
