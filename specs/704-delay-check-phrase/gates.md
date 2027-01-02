@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 1
 converge_gap_passes: 0
@@ -87,3 +87,4 @@ as a person's answer or approval.
 - 2027-01-02 — approval of the new design asked as Q9; waiting for a person
 - 2027-01-02 — approved for implementation by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/706#issuecomment-8296094123 for the design of commit f5d79cc3, including the agent decision for no visual. The text stays exactly as in the contract
 - 2027-01-02 — scope comparison before T005: issue 704, the two comments of 2 January, the approved design and the full diff are unchanged, and main has nothing new. The diff to main holds only the files of this feature
+- 2027-01-02 — reproduction {"requirement":"specs/674-varied-first-words/spec.md#FR-002","test":"code/management/tests/unit/test_default_voice_rules.py::test_the_voice_only_reacts_in_a_few_words_and_announces_no_check","revision":"snapshot:eba2fc12bdf9de92400df829ae12c820e39ba51a3c8773422a50f92d8f4ee9ed","expected":"The shipped voice text asks for a reaction of one to four fresh words and then silence until the result comes. It forbids every announcement of a check and every request for a moment.","actual":"The shipped voice text lacks both new lines. It asks for a few fresh words without a limit and allows the voice to mention checking now and then before a lookup or an action.","result":"fail"}

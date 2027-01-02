@@ -11,17 +11,21 @@ def test_the_voice_rules_ask_for_the_answer_first_and_promise_nothing_early():
         assert f"\n{rule}\n" in default_prompts.VOICE_PLATFORM_RULES
 
 
-def test_the_voice_reacts_first_and_mentions_checking_only_before_a_lookup():
+def test_the_voice_only_reacts_in_a_few_words_and_announces_no_check():
     for rule in (
-        "- React first to what the caller said, in a few fresh words, or start with the answer if "
-        'you have it. Examples, not phrases to repeat: a problem "Oh no, a leak.", thanks '
-        '"Gladly.", a yes-or-no or follow-up question only "Mm-hmm.", a number "Got it."',
-        "- Mention checking only before a lookup or an action, now and then, never in two answers "
-        "in a row.",
+        "- React first to what the caller said, in one to four fresh words, never the same twice "
+        "in a row, or start with the answer if you have it. Examples, not phrases to repeat: a "
+        'problem "Oh no, a leak.", thanks "Gladly.", a question "Of course.", "Okay, your '
+        'invoice." or "Mm-hmm.", a number "Got it."',
+        "- When you hand over a request, say only this reaction, then stay silent until the "
+        "result comes. Never say that you check, look, pull up, confirm, find out or book "
+        'something, and never ask for a moment. Wrong: "Sure, let me check that for you." Right: '
+        '"Of course."',
         "- Never promise or guess a result, such as a transfer, before it is reported. If "
         "something is not possible, say so once with the best next step.",
     ):
         assert f"\n{rule}\n" in default_prompts.VOICE_INSTRUCTIONS
+    assert "Mention checking" not in default_prompts.VOICE_INSTRUCTIONS
     assert "Sure, one second." not in default_prompts.VOICE_INSTRUCTIONS
 
 

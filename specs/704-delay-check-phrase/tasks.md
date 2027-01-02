@@ -12,7 +12,7 @@ used again.
 
 **Independent test**: The regression of T005.
 
-- [ ] T005 [US1] Reproduce `specs/674-varied-first-words/spec.md#FR-002` with `code/management/tests/unit/test_default_voice_rules.py::test_the_voice_only_reacts_in_a_few_words_and_announces_no_check`; expected failure: the shipped voice text lacks the two new lines and still allows a mention of checking; fix task T006
+- [X] T005 [US1] Reproduce `specs/674-varied-first-words/spec.md#FR-002` with `code/management/tests/unit/test_default_voice_rules.py::test_the_voice_only_reacts_in_a_few_words_and_announces_no_check`; expected failure: the shipped voice text lacks the two new lines and still allows a mention of checking; fix task T006
   This test replaces `test_the_voice_reacts_first_and_mentions_checking_only_before_a_lookup`. Compare both lines of contracts/voice-text.md word for word, keep the check of the line "Never promise or guess", and check that "Mention checking" is gone (SC-001).
   Check: step 1 of quickstart.md fails for this reason only.
 - [ ] T006 [US1] Fix `specs/674-varied-first-words/spec.md#FR-002` (FR-001 to FR-006 of this spec) in `code/backend/src/caller_runtime/services/modality_defaults.py` and `code/management/management_app/services/default_prompts.py`; rerun `code/management/tests/unit/test_default_voice_rules.py::test_the_voice_only_reacts_in_a_few_words_and_announces_no_check`
