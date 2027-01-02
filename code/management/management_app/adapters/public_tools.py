@@ -18,6 +18,7 @@ from typing import Any, Protocol
 import httpx2 as httpx
 
 from management_app.models.capabilities import public_destination
+from management_app.services.capability_gateway import HeaderKey
 from management_app.services.capability_policy import (
     AuthorizedCapability,
     public_address,
@@ -146,7 +147,7 @@ class PublicReadTransport:
 
     @asynccontextmanager
     async def pinned_client(
-        self, selected: AuthorizedCapability, deadline: float
+        self, selected: AuthorizedCapability, deadline: float, key: HeaderKey | None = None
     ) -> AsyncIterator[httpx.AsyncClient]:
         remaining = deadline - asyncio.get_running_loop().time()
         if remaining <= 0:
@@ -163,6 +164,9 @@ class PublicReadTransport:
             ):
                 raise RuntimeError("capability_credential_unavailable")
             headers["Authorization"] = "Bearer " + credential
+        if key is not None:
+            scheme = "Bearer " if key.header.lower() == "authorization" else ""
+            headers[key.header] = scheme + key.secret.get_secret_value()
         network = (
             self._network
             if self._network is not None

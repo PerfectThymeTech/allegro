@@ -17,7 +17,7 @@ from management_app.api.capabilities import payload
 from management_app.api.problems import DenialAudit, problem_response, record_denial
 from management_app.models.capabilities import ConfigurationModel
 from management_app.observability import sanitize_correlation_id
-from management_app.services.capability_gateway import MCP_ERRORS, McpProblem
+from management_app.services.capability_gateway import MCP_ERRORS, McpProblem, SignIn
 from management_app.services.configuration_validation import encoded
 from management_app.services.tool_keys import KeyDelete, KeyEntry, ToolKeys
 
@@ -35,15 +35,22 @@ class IdentityPort(Protocol):
 
 
 class ServersPort(Protocol):
-    async def server_tools(self, address: str) -> list[dict[str, Any]]: ...
+    async def server_tools(self, address: str, *, sign_in: SignIn) -> list[dict[str, Any]]: ...
 
     async def try_tool(
-        self, address: str, name: str, inputs: dict[str, Any], *, confirmed: bool
+        self,
+        address: str,
+        name: str,
+        inputs: dict[str, Any],
+        *,
+        confirmed: bool,
+        sign_in: SignIn,
     ) -> dict[str, Any]: ...
 
 
 class ServerAddress(ConfigurationModel):
     address: str = Field(max_length=2048)
+    sign_in: SignIn = Field(default=None, alias="signIn")
 
 
 class ServerTry(ServerAddress):
@@ -104,8 +111,8 @@ def create_router(
     @router.post("/v2/mcp-servers/tools")
     async def tools(request: Request) -> JSONResponse:
         async def work(body: bytes, *_: str) -> dict[str, Any]:
-            address = ServerAddress.model_validate_json(body).address
-            return {"tools": await gateway.server_tools(address)}
+            asked = ServerAddress.model_validate_json(body)
+            return {"tools": await gateway.server_tools(asked.address, sign_in=asked.sign_in)}
 
         return await answer(request, "mcp_address_refused", work)
 
@@ -114,7 +121,11 @@ def create_router(
         async def work(body: bytes, *_: str) -> dict[str, Any]:
             asked = ServerTry.model_validate_json(body)
             return await gateway.try_tool(
-                asked.address, asked.tool, asked.inputs, confirmed=asked.confirmed
+                asked.address,
+                asked.tool,
+                asked.inputs,
+                confirmed=asked.confirmed,
+                sign_in=asked.sign_in,
             )
 
         return await answer(request, "mcp_inputs_invalid", work)

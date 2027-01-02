@@ -745,7 +745,7 @@ def test_a_fifth_request_at_the_same_time_is_refused_and_the_next_one_works():
         release, started = asyncio.Event(), asyncio.Semaphore(0)
 
         class Servers:
-            async def tools(self, address, *, deadline):
+            async def tools(self, address, *, deadline, key):
                 started.release()
                 await release.wait()
                 return [address]
@@ -788,7 +788,7 @@ class Blocks:
         }
 
 
-def trial_gateway(server, detector, *rounds, blocks=None):
+def trial_gateway(server, detector, *rounds, blocks=None, **options):
     from management_app.adapters.mcp import McpTransport
     from management_app.models.capabilities import ApprovedCapabilities
     from management_app.services.capability_gateway import CapabilityGateway
@@ -802,6 +802,7 @@ def trial_gateway(server, detector, *rounds, blocks=None):
         transport=None,
         telemetry=None,
         servers=McpTransport(resolver=resolver(*rounds), network=httpx.MockTransport(server)),
+        **options,
     )
 
 

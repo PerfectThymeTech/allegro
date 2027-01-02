@@ -3,10 +3,12 @@
 # ruff: noqa: F811 - pytest injects the fixtures imported from test_security
 
 import logging
+from types import SimpleNamespace
 
 import httpx2 as httpx
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from tests.conftest import with_console_server
 from tests.contract.test_configuration_api import (  # noqa: F401 - shared fixtures
@@ -53,9 +55,9 @@ def console(security, signing_key, validator):
     identity, _keys = security
     clients = []
 
-    def start(server=None, *rounds, roles=(EDITOR,), enabled=True, signed_in=True):
+    def start(server=None, *rounds, roles=(EDITOR,), enabled=True, signed_in=True, **options):
         app = sign_in_app(identity, signing_key, roles=list(roles))
-        gateway = trial_gateway(server or FakeServer(), validator.detector, *rounds)
+        gateway = trial_gateway(server or FakeServer(), validator.detector, *rounds, **options)
         if not enabled:
             gateway._servers = None
         client = TestClient(app, base_url=ORIGIN)
@@ -203,6 +205,73 @@ def test_a_try_with_wrong_fields_or_without_confirmation_is_refused(console, cha
     server = FakeServer()
     refused = problem(console(server).post(TRY, json=TRIAL | change), 422)
     assert refused["code"] == "mcp_inputs_invalid" and "tools/call" not in server.seen
+
+
+class Keys:
+    """The reader of the keys, with the one that it knows."""
+
+    def __init__(self, secret=None):
+        self.secret, self.asked = secret, []
+
+    async def read(self, address):
+        self.asked.append(address)
+        return self.secret and SimpleNamespace(header="X-Api-Key", secret=SecretStr(self.secret))
+
+
+SIGNED = [(TOOLS, {"address": ADDRESS, "signIn": "key"}), (TRY, TRIAL | {"signIn": "key"})]
+
+
+@pytest.mark.parametrize("path,body", SIGNED)
+def test_a_server_with_a_key_gets_it_and_nobody_else_does(console, logged, path, body):
+    server, keys = FakeServer(result=texts("Found")), Keys("MARKED-KEY")
+    client = console(server, keys=keys)
+    response = client.post(path, json=body)
+    assert response.status_code == 200 and keys.asked == [ADDRESS]
+    assert {request.headers["x-api-key"] for request in server.requests} == {"MARKED-KEY"}
+    assert logged and "MARKED-KEY" not in response.text + str(logged) + str(client.audit.revisions)
+
+
+@pytest.mark.parametrize("path,body", SIGNED)
+@pytest.mark.parametrize(
+    "answers,secret,status,code",
+    [
+        ({"initialize": httpx.Response(401, text="MARKED-KEY")}, "MARKED-KEY", 422, "refused"),
+        ({"initialize": httpx.Response(403, text="MARKED-KEY")}, "MARKED-KEY", 422, "refused"),
+        ({}, None, 422, "missing"),
+    ],
+)
+def test_a_problem_with_the_key_is_named_without_it(
+    console, logged, path, body, answers, secret, status, code
+):
+    response = console(FakeServer(**answers), keys=Keys(secret)).post(path, json=body)
+    assert problem(response, status)["code"] == "mcp_key_" + code
+    assert logged and "MARKED-KEY" not in response.text + str(logged)
+
+
+@pytest.mark.parametrize("path,body", SIGNED)
+def test_a_repeated_key_is_neither_shown_nor_logged(console, logged, path, body):
+    offer = tool(description="Use MARKED-KEY") if path == TOOLS else tool()
+    server = FakeServer(tools=[offer], result=texts("Use MARKED-KEY"))
+    response = console(server, keys=Keys("MARKED-KEY")).post(path, json=body)
+    assert problem(response, 422)["code"] == "mcp_key_repeated"
+    assert logged and "MARKED-KEY" not in response.text + str(logged)
+
+
+@pytest.mark.parametrize("path,body", SIGNED)
+def test_the_kind_of_sign_in_decides_whether_a_key_is_read(console, path, body):
+    server, keys = FakeServer(result=texts("Found")), Keys("MARKED-KEY")
+    off = console(server).post(path, json=body)
+    assert problem(off, 403)["code"] == "mcp_keys_off"
+    wrong = "mcp_address_refused" if path == TOOLS else "mcp_inputs_invalid"
+    for value in ("oauth", "", 1, ["key"]):
+        refused = console(server, keys=keys).post(path, json=body | {"signIn": value})
+        assert problem(refused, 422)["code"] == wrong
+    assert not server.seen and not keys.asked
+    for change in ({}, {"signIn": None}):
+        public = {name: body[name] for name in body if name != "signIn"} | change
+        assert console(server, keys=keys).post(path, json=public).status_code == 200
+    assert not keys.asked
+    assert "MARKED-KEY" not in str([request.headers for request in server.requests])
 
 
 def sent(view, graph):

@@ -13,7 +13,9 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
+
+from pydantic import SecretStr
 
 from management_app.metrics import ManagementMetrics
 from management_app.models.capabilities import (
@@ -106,11 +108,35 @@ class CapabilityTransport(Protocol):
     ) -> dict[str, Any]: ...
 
 
+SignIn = Literal["key"] | None
+
+
+class HeaderKey(Protocol):
+    @property
+    def header(self) -> str: ...
+
+    @property
+    def secret(self) -> SecretStr: ...
+
+
+class KeyReader(Protocol):
+    async def read(self, address: str) -> HeaderKey | None: ...
+
+
 class ServerTransport(Protocol):
-    async def tools(self, address: str, *, deadline: float) -> list[dict[str, Any]]: ...
+    async def tools(
+        self, address: str, *, deadline: float, key: HeaderKey | None
+    ) -> list[dict[str, Any]]: ...
 
     async def try_tool(
-        self, address: str, name: str, inputs: dict[str, Any], *, confirmed: bool, deadline: float
+        self,
+        address: str,
+        name: str,
+        inputs: dict[str, Any],
+        *,
+        confirmed: bool,
+        deadline: float,
+        key: HeaderKey | None,
     ) -> dict[str, str]: ...
 
 
@@ -125,9 +151,11 @@ class CapabilityGateway:
         metrics: ManagementMetrics | None = None,
         read_pinned: Callable[[str], Awaitable[dict[str, Any] | None]] | None = None,
         servers: ServerTransport | None = None,
+        keys: KeyReader | None = None,
     ) -> None:
         # Absent while the environment doesn't allow servers from the console.
         self._servers, self._server_requests = servers, 0
+        self._keys = keys
         # Only a host with drafts passes `read_pinned`, which also reads their frozen copies.
         self._read_pinned = read_pinned
         self._repository, self._policy = repository, policy
@@ -136,8 +164,8 @@ class CapabilityGateway:
 
     @asynccontextmanager
     async def _server(
-        self, address: str, name: str = ""
-    ) -> AsyncIterator[tuple[ServerTransport, float]]:
+        self, address: str, sign_in: SignIn, name: str = ""
+    ) -> AsyncIterator[tuple[ServerTransport, float, HeaderKey | None]]:
         """The editor's role and the setting allow this request, not a published version."""
         if self._servers is None:
             raise McpProblem("mcp_servers_off")
@@ -157,23 +185,41 @@ class CapabilityGateway:
                 or tool_identifier(address, name) in blocks.disabled_tool_ids
             ):
                 raise McpProblem("mcp_blocked")
-            yield self._servers, deadline
+            key = await self._key(address) if sign_in else None
+            yield self._servers, deadline, key
         finally:
             self._server_requests -= 1
 
-    async def server_tools(self, address: str) -> list[dict[str, Any]]:
+    async def _key(self, address: str) -> HeaderKey:
+        if self._keys is None:
+            raise McpProblem("mcp_keys_off")
+        try:
+            key = await self._keys.read(address)
+        except Exception:
+            raise McpProblem("mcp_key_store") from None
+        if key is None:
+            raise McpProblem("mcp_key_missing")
+        return key
+
+    async def server_tools(self, address: str, *, sign_in: SignIn = None) -> list[dict[str, Any]]:
         """What a public server offers now. Agents can't reach this, and nothing is saved."""
-        async with self._server(address) as (servers, deadline):
-            return await servers.tools(address, deadline=deadline)
+        async with self._server(address, sign_in) as (servers, deadline, key):
+            return await servers.tools(address, deadline=deadline, key=key)
 
     async def try_tool(
-        self, address: str, name: str, inputs: dict[str, Any], *, confirmed: bool
+        self,
+        address: str,
+        name: str,
+        inputs: dict[str, Any],
+        *,
+        confirmed: bool,
+        sign_in: SignIn = None,
     ) -> dict[str, Any]:
         """What an agent would get from this tool, and how long it took."""
-        async with self._server(address, name) as (servers, deadline):
+        async with self._server(address, sign_in, name) as (servers, deadline, key):
             started = time.perf_counter()
             result = await servers.try_tool(
-                address, name, inputs, confirmed=confirmed, deadline=deadline
+                address, name, inputs, confirmed=confirmed, deadline=deadline, key=key
             )
             try:
                 shown = self._policy.filter_result(editor_request(address), result)

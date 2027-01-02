@@ -14,7 +14,7 @@ import asyncio
 import json
 import logging
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from typing import Any, cast
 
@@ -22,7 +22,7 @@ import httpx2 as httpx
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult, PaginatedRequestParams, RequestParamsMeta, Tool
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from management_app.adapters.public_tools import (
     CapabilityRefused,
@@ -38,7 +38,7 @@ from management_app.models.capabilities import (
     same_offer,
     shown,
 )
-from management_app.services.capability_gateway import McpProblem
+from management_app.services.capability_gateway import HeaderKey, McpProblem
 from management_app.services.capability_policy import AuthorizedCapability, editor_request
 from management_app.services.configuration_validation import (
     encoded,
@@ -100,8 +100,23 @@ def try_problem(
     return None if valid and fits(tool["inputSchema"], inputs) else "mcp_inputs_invalid"
 
 
-def one_text(result: CallToolResult) -> dict[str, str]:
+def repeated(key: HeaderKey | None, text: str) -> bool:
+    """Whether the key is in a text, as it is or as JSON writes it."""
+    secret = key.secret.get_secret_value() if key is not None else ""
+    return bool(secret) and (secret in text or json.dumps(secret)[1:-1] in text)
+
+
+def repeated_in(key: HeaderKey | None, parts: Sequence[BaseModel]) -> bool:
+    """The same for all names, texts and numbers of an answer, however deep they are."""
+    return key is not None and repeated(
+        key, json.dumps([part.model_dump(mode="json") for part in parts], ensure_ascii=False)
+    )
+
+
+def one_text(result: CallToolResult, key: HeaderKey | None = None) -> dict[str, str]:
     """A result as an agent gets it: one text, cut at the limit, and a note if a part is missing."""
+    if repeated_in(key, [result]):
+        raise McpProblem("mcp_key_repeated")
     texts = [part.text for part in result.content if part.type == "text"]
     text = "\n".join(texts)
     notes = ["The tool reported an error."] if result.is_error else []
@@ -111,6 +126,8 @@ def one_text(result: CallToolResult) -> dict[str, str]:
         notes.append("Parts of the result that aren't text are missing.")
     # JSON needs six bytes for each of these characters, and the limits count one.
     text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", " ", text)
+    if repeated(key, text):
+        raise McpProblem("mcp_key_repeated")
     cut = text[:RESULT_LENGTH].encode("utf-8", "ignore")[:RESULT_BYTES].decode("utf-8", "ignore")
     if cut != text:
         notes.append("The result was longer. The rest is missing.")
@@ -127,7 +144,11 @@ class McpTransport(PublicReadTransport):
 
     @asynccontextmanager
     async def _session(
-        self, selected: AuthorizedCapability, deadline: float, statuses: list[int]
+        self,
+        selected: AuthorizedCapability,
+        deadline: float,
+        statuses: list[int],
+        key: HeaderKey | None = None,
     ) -> AsyncIterator[ClientSession]:
         """The one way to a server, for a list and for a call."""
         logger = logging.getLogger("mcp")
@@ -142,7 +163,7 @@ class McpTransport(PublicReadTransport):
             if response.request.method == "POST":
                 statuses.append(response.status_code)
 
-        async with self.pinned_client(selected, deadline) as client:
+        async with self.pinned_client(selected, deadline, key) as client:
             client.event_hooks = {"response": [note_status]}
             async with streamable_http_client(selected.destination, http_client=client) as (
                 reader,
@@ -174,7 +195,12 @@ class McpTransport(PublicReadTransport):
         return None
 
     async def _ask(
-        self, address: str, deadline: float, name: str = "", attempt: Attempt | None = None
+        self,
+        address: str,
+        deadline: float,
+        key: HeaderKey | None,
+        name: str = "",
+        attempt: Attempt | None = None,
     ) -> tuple[list[dict[str, Any]], CallToolResult | None]:
         """An editor's request: the tools, and a result if one is tried, or an `McpProblem`."""
         statuses: list[int] = []
@@ -183,7 +209,9 @@ class McpTransport(PublicReadTransport):
         code: str | None = None
         try:
             async with asyncio.timeout_at(deadline):
-                async with self._session(editor_request(address), deadline, statuses) as session:
+                async with self._session(
+                    editor_request(address), deadline, statuses, key
+                ) as session:
                     connected = True
                     try:
                         found = await self._catalog(session)
@@ -191,6 +219,8 @@ class McpTransport(PublicReadTransport):
                         connected = False
                         raise
                     code = list_problem(found)
+                    if code is None and attempt is None and repeated_in(key, found or []):
+                        code = "mcp_key_repeated"
                     if code is None and attempt is not None:
                         code = try_problem(found or [], name, *attempt)
                         if code is None:
@@ -202,7 +232,7 @@ class McpTransport(PublicReadTransport):
             if isinstance(error, TimeoutError) or asyncio.get_running_loop().time() >= deadline:
                 code = "mcp_too_slow"
             elif {401, 403} & set(statuses):
-                code = "mcp_sign_in_needed"
+                code = "mcp_sign_in_needed" if key is None else "mcp_key_refused"
             elif isinstance(error, CapabilityRefused) or connected or max(statuses or [500]) >= 500:
                 code = "mcp_not_reachable"
             else:
@@ -212,15 +242,24 @@ class McpTransport(PublicReadTransport):
             raise McpProblem(code)
         return offers, result
 
-    async def tools(self, address: str, *, deadline: float) -> list[dict[str, Any]]:
+    async def tools(
+        self, address: str, *, deadline: float, key: HeaderKey | None = None
+    ) -> list[dict[str, Any]]:
         """What a server offers now, or an `McpProblem` with the reason why there is no list."""
-        return (await self._ask(address, deadline))[0]
+        return (await self._ask(address, deadline, key))[0]
 
     async def try_tool(
-        self, address: str, name: str, inputs: dict[str, Any], *, confirmed: bool, deadline: float
+        self,
+        address: str,
+        name: str,
+        inputs: dict[str, Any],
+        *,
+        confirmed: bool,
+        deadline: float,
+        key: HeaderKey | None = None,
     ) -> dict[str, str]:
-        result = (await self._ask(address, deadline, name, (inputs, confirmed)))[1]
-        return one_text(cast(CallToolResult, result))
+        result = (await self._ask(address, deadline, key, name, (inputs, confirmed)))[1]
+        return one_text(cast(CallToolResult, result), key)
 
     async def execute(
         self, selected: AuthorizedCapability, *, request_id: str, deadline: float

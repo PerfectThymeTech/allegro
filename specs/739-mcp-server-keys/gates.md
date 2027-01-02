@@ -1,7 +1,7 @@
 ---
 feature: 739-mcp-server-keys
 issue: 739
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -102,3 +102,6 @@ as a person's answer or approval.
 - 2027-01-02 — resumed: T005. Marvin Buss raised the limit to 850 new lines of product code on the pull request (comment 8314066592) and asked for T005 and T006 with one push each. T001 and the tasks that build on it stay blocked until he says that 750 is in main. Client credentials are issue 779, and 771 is in main. Scope compared with the issue, the approved design and the diff: unchanged apart from the limit, which he decided
 - 2027-01-02 — T005 done: scope compared with the issue, the approved design and the code diff, unchanged. The tests were written first and failed because the requests and the service did not exist. The two test files of the task pass with 92 tests, 10 times in a row, also beside other test files. The related test files passed with 646 tests and the check of the project passed. The plan did not name two files that were needed: the composed console only lets through paths that it lists, so the three new paths were added to both lists
 - 2027-01-02 — New lines of product code after T005: 327 for this task. Together 560 of 850, so 290 are left for T001 and T006 to T011
+- 2027-01-02 — T006 done: scope compared with the issue, the approved design and the code diff, unchanged. The tests were written first and failed because the gateway took no reader of keys and the client no key. The three test files of the task pass with 309 tests, 20 times in a row, 10 of them beside 630 related tests, which pass too. The check of the project passed
+- 2027-01-02 — New lines of product code after T006: 140 for this task. The whole diff against main has 691 of 850, without tests, documents and locks. This replaces the sum of the single tasks, which counted lines twice that a later task changed. The plan had 350 lines for the finished part and has about 200 for the rest, so the total is expected between 890 and 1080
+- 2027-01-02 — waiting after T006: T001 and the tasks that build on it need pull request 750 in main, which is still open, and Q22 asks the maintainer about the limit of lines

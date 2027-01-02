@@ -797,6 +797,11 @@ async def compose_management(
                     v2=registry.v2,
                     note=own_sessions.note if own_sessions is not None else None,
                 )
+            keys = (
+                ToolKeys(vault=resolved.tool_keys, audit=audit, telemetry=telemetry)
+                if resolved.tool_keys is not None
+                else None
+            )
             gateway = CapabilityGateway(
                 repository=repository,
                 policy=CapabilityPolicy(
@@ -810,6 +815,7 @@ async def compose_management(
                 metrics=metrics,
                 read_pinned=revisions.pinned if copies is not None else None,
                 servers=mcp if request.mcp_servers_enabled else None,
+                keys=keys,
             )
             await bootstrap(repository)
             await startup.require(settings, deadline=deadline)
@@ -870,14 +876,7 @@ async def compose_management(
                 )
                 api.include_router(voice_samples_router(identity=identity, audit=audit))
                 api.include_router(
-                    mcp_servers_router(
-                        gateway=gateway,
-                        identity=identity,
-                        audit=audit,
-                        keys=ToolKeys(vault=resolved.tool_keys, audit=audit, telemetry=telemetry)
-                        if resolved.tool_keys is not None
-                        else None,
-                    )
+                    mcp_servers_router(gateway=gateway, identity=identity, audit=audit, keys=keys)
                 )
             api.include_router(
                 runtime_router(
