@@ -11,10 +11,10 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: done
+implement: in-progress
 converge: in-progress
-converge_passes: 0
-converge_gap_passes: 0
+converge_passes: 1
+converge_gap_passes: 1
 updated: 2027-01-02
 ---
 
@@ -97,3 +97,5 @@ as a person's answer or approval.
 - 2027-01-02 — T007 and T008 done: docs/capacity.md has both tables with five steps, as saved by the command, with the limits, the commit, the computer, what breaks first and the list with the issues 762 and 767. The docs check passed on this state with 1,788 documents and 178 diagrams.
 - 2027-01-02 — quick check passed with 1712 tests and 12 skipped, tests of the command, the report and the admission passed with 226, docs check passed, all on the code and documents of this push
 - 2027-01-02 — paused in converge after pass 0: session time budget
+- 2027-01-02 — resumed: converge pass 1. Scope recheck: the issue, the approval, the spec, the plan and the approved tasks are unchanged, and the full diff stays inside them. Main has no conflict and no changed agent rules, so it is not merged
+- 2027-01-02 — converge pass 1 on head 06c460c2: everything compared, next is repair. No wrong behavior found, and the quick check and the tests of the command pass. Three gaps, all MEDIUM, are missing tests: in a copy where the stand-ins for the models answered at once, the limit of the processor was gone, the slower options were ignored and waiting sound was left out, all 51 tests of the command still passed. Tasks T009 (FR-006), T010 (FR-007) and T011 (FR-004)
