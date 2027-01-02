@@ -140,7 +140,7 @@ release uncertain capacity after cancellation, transport failure or ambiguous 5x
 ## Conversation records
 
 [conversation-records.openapi.json](conversation-records.openapi.json) is the runtime-owned
-copy of the [approved 1.3.0 contract](../../specs/606-voice-per-language/contracts/conversation-records.openapi.json).
+copy of the [approved 1.4.0 contract](../../specs/736-conversation-summary/contracts/conversation-records.openapi.json).
 It defines four HTTPS reads under `GET /v1/conversation-records`: the collection,
 `/{id}`, `/aggregates` and `/live`. Publishing the contract does not enable the routes.
 Management's server uses the same workload identity as `GET /v1/status`, never a
@@ -156,6 +156,9 @@ ignores the preference, so a missing `latency` means that it can't report the va
 Send `Prefer: call-voice` to get `voice`, the catalog id of the voice that answered, in a record
 and in the list (since 1.3.0); `turn-latency, call-voice` gets both. Text conversations and
 older records have no `voice`.
+Send `Prefer: conversation-summary` to get `summary`, a short text that a model wrote after the
+conversation, in a record and in the list (since 1.4.0). It is the only content in a record. The
+field is missing if there is no summary or while summaries are switched off in the runtime.
 
 Ranges use UTC start times in `[from, to)`. All origins are included by default; consumers
 choose and display their own filters. Repeat the same query with the returned continuation

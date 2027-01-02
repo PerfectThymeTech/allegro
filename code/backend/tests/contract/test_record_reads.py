@@ -273,16 +273,55 @@ def test_the_voice_is_returned_only_when_asked_for(endpoint, contract):
     assert "voice" not in timed[1] and both == timed[1] | {"voice": "nuri"}
 
 
-def test_no_read_returns_a_summary(endpoint, contract):
-    client, store, _ = endpoint
-    ended = start(store, "summed").finish(store.clock.utc_now(), "stopped", Facts())
-    asyncio.run(seed(store, ended.model_copy(update={"summary": SUMMARY})))
-    reads = [("", RANGE), ("/{id}", {}), ("/live", {}), ("/aggregates", RANGE | {"bucket": "day"})]
-    for suffix, params in reads:
-        response = client.get(BASE + suffix.format(id="summed"), params=params, headers=AUTH)
-        assert response.status_code == 200
-        response_validator(contract, suffix).validate(response.json())
-        assert "summary" not in response.text and "Late invoice" not in response.text
+@pytest.mark.parametrize("on", [True, False])
+def test_a_summary_is_returned_only_when_asked_for_and_switched_on(contract, on):
+    store = RecordStore()
+    now = store.clock.utc_now
+    for key, summary in (("summed", SUMMARY), ("plain", None)):
+        ended = start(store, key).finish(now(), "stopped", Facts())
+        asyncio.run(seed(store, ended.model_copy(update={"summary": summary})))
+    repository = RecordRepository(container=store.replica("reader"), utc_now=now)
+    app = FastAPI()
+    app.include_router(
+        records.create_router(
+            workload_identity=Workload(),
+            repository=AsyncMock(return_value=repository),
+            utc_now=now,
+            summaries=on,
+        )
+    )
+    client = TestClient(app, base_url="https://runtime.fixture.example")
+    reads = [
+        ("", RANGE),
+        ("/summed", {}),
+        ("/plain", {}),
+        ("/live", {}),
+        ("/aggregates", RANGE | {"bucket": "day"}),
+    ]
+
+    def read(prefer):
+        headers = AUTH | ({"Prefer": prefer} if prefer else {})
+        answers = []
+        for suffix, params in reads:
+            response = client.get(BASE + suffix, params=params, headers=headers)
+            assert response.status_code == 200
+            path = "/{id}" if suffix in ("/summed", "/plain") else suffix
+            response_validator(contract, path).validate(response.json())
+            answers.append(response.json())
+        return answers
+
+    unasked = read(None)
+    assert "summary" not in str(unasked) and "Late invoice" not in str(unasked)
+    assert "summary" not in str(read("turn-latency, call-voice"))
+    asked = read("Conversation-Summary, call-voice")
+    if not on:
+        assert asked == unasked
+        return
+    page, summed, plain, live, totals = asked
+    expected = {"reason": "Late invoice", "result": "Sent again.", "mood": "good"}
+    assert summed == unasked[1] | {"summary": expected}
+    assert {row["id"]: row for row in page["items"]} == {"summed": summed, "plain": plain}
+    assert [plain, live, totals] == unasked[2:]
 
 
 @pytest.mark.parametrize("path,params", [(BASE, RANGE), (BASE + "/c1", {})])

@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Allegro runtime conversation records",
-    "version": "1.3.0",
-    "description": "HTTPS, management workload only. Content-free operational records can be dropped, truncated or expired; never an audit trail. All responses use Cache-Control: no-store. Unknown, malformed or repeated parameters return 400. No partial results. Times are UTC. Filters are exact and conjunctive, all origins by default. Latency of turns is returned only for `Prefer: turn-latency` (since 1.1.0). A runtime without a record store answers valid requests with 503 `records_off` (since 1.2.0). The voice that answered is returned only for `Prefer: call-voice` (since 1.3.0). Channel switching is a future minor version."
+    "version": "1.4.0",
+    "description": "HTTPS, management workload only. Operational records have no content except an optional short summary. They can be dropped, truncated or expired; never an audit trail. All responses use Cache-Control: no-store. Unknown, malformed or repeated parameters return 400. No partial results. Times are UTC. Filters are exact and conjunctive, all origins by default. Latency of turns is returned only for `Prefer: turn-latency` (since 1.1.0). A runtime without a record store answers valid requests with 503 `records_off` (since 1.2.0). The voice that answered is returned only for `Prefer: call-voice` (since 1.3.0). The summary of a conversation is returned only for `Prefer: conversation-summary` (since 1.4.0). Channel switching is a future minor version."
   },
   "security": [{"managementWorkload": []}],
   "paths": {
@@ -90,7 +90,7 @@
     "parameters": {
       "Prefer": {
         "name": "Prefer", "in": "header", "required": false, "example": "turn-latency",
-        "description": "Send `turn-latency` to get `latency`. Send `call-voice` to get `voice` (since 1.3.0); a list such as `turn-latency, call-voice` gets both. Without them, the response has the same fields as in 1.0.0. Other preferences are ignored. Runtimes before 1.1.0 ignore this one too, so a missing `latency` means that the runtime can't report it.",
+        "description": "Send `turn-latency` to get `latency`. Send `call-voice` to get `voice` (since 1.3.0); send `conversation-summary` to get `summary` (since 1.4.0), which is missing while summaries are switched off; a list such as `turn-latency, call-voice` gets several. Without them, the response has the same fields as in 1.0.0. Other preferences are ignored. Runtimes before 1.1.0 ignore this one too, so a missing `latency` means that the runtime can't report it.",
         "schema": {"type": "string"}
       },
       "From": {"name": "from", "in": "query", "required": true, "schema": {"$ref": "#/components/schemas/Time"}},
@@ -212,9 +212,21 @@
           "reply": {"anyOf": [{"$ref": "#/components/schemas/TotalTurnLatency"}, {"type": "null"}]}
         }
       },
+      "SummaryText": {"type": "string", "minLength": 1, "maxLength": 160, "pattern": "^[^0-9\\r\\n]+$"},
+      "Summary": {
+        "type": "object", "additionalProperties": false, "required": ["reason", "result", "mood"],
+        "description": "Only for `Prefer: conversation-summary`. Written by a model after the end and checked before storage. Digits are replaced by \"…\". Missing if there is none, while summaries are switched off, and in records from before 1.4.0.",
+        "properties": {
+          "reason": {"type": "string", "minLength": 1, "maxLength": 60, "pattern": "^[^0-9\\s]+( [^0-9\\s]+){0,4}$"},
+          "result": {"$ref": "#/components/schemas/SummaryText"},
+          "nextStep": {"$ref": "#/components/schemas/SummaryText"},
+          "openQuestion": {"$ref": "#/components/schemas/SummaryText"},
+          "mood": {"enum": ["good", "neutral", "bad", "not_clear"]}
+        }
+      },
       "Record": {
         "$ref": "#/components/schemas/Position", "unevaluatedProperties": false,
-        "description": "At most 256 detail rows across all arrays and 32768 bytes including storage metadata. Counters survive truncation. End fields absent while active. Operational metadata only, not an audit trail.",
+        "description": "At most 256 detail rows across all arrays and 32768 bytes including storage metadata. Counters survive truncation. End fields absent while active. Operational metadata and an optional short summary, not an audit trail.",
         "required": ["schemaVersion", "status", "origin", "revision", "revisionsUsed", "entryAgentId", "firstCommunityId", "lastCheckpointAt", "handovers", "toolCalls", "interruptOffsetsMs", "switches", "handoverCount", "toolCallCount", "interruptCount", "switchCount", "truncated"],
         "properties": {
           "schemaVersion": {"const": "1.0.0"},
@@ -239,6 +251,7 @@
           "interruptCount": {"$ref": "#/components/schemas/Count"},
           "latency": {"$ref": "#/components/schemas/Latency"},
           "voice": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}$", "description": "Only for `Prefer: call-voice`. The catalog id of the voice that answered. Missing for text, and in records from before 1.3.0."},
+          "summary": {"$ref": "#/components/schemas/Summary"},
           "switchCount": {"const": 0},
           "failedTurnCount": {"$ref": "#/components/schemas/Count"},
           "reopenCount": {"$ref": "#/components/schemas/Count"},
@@ -252,7 +265,7 @@
           {
             "if": {"properties": {"status": {"const": "ended"}}},
             "then": {"required": ["endedAt", "lengthSeconds", "endReason", "outcome"]},
-            "else": {"properties": {"endedAt": false, "lengthSeconds": false, "endReason": false, "outcome": false}}
+            "else": {"properties": {"endedAt": false, "lengthSeconds": false, "endReason": false, "outcome": false, "summary": false}}
           },
           {
             "if": {"properties": {"origin": {"enum": ["production", "console_test"]}}},

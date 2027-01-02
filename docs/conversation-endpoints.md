@@ -1047,7 +1047,7 @@ status, so update the console before the runtime gets the setting.
 
 ## Conversation record reads
 
-The [OpenAPI 1.2.0 contract](../code/contracts/conversation-records.openapi.json) is for
+The [OpenAPI 1.4.0 contract](../code/contracts/conversation-records.openapi.json) is for
 the management **server**, using HTTPS and the same workload identity and role as
 `GET /v1/status`. A browser cookie or conversation permit is not sufficient. Responses use
 `Cache-Control: no-store`. The management client rejects redirects and invalid response shapes.
@@ -1196,6 +1196,15 @@ because older clients refuse unknown fields. `Prefer: turn-latency, call-voice` 
 conversations, records from before 1.3.0, `live` and the totals have no `voice`. A runtime from
 before 1.3.0 can't read a record with a voice; follow the
 [rollback steps](runbooks/conversation-records.md#roll-back-or-restore).
+
+An ended record can have a `summary`, its only content: `reason` (at most five words), `result`,
+`mood` (`good`, `neutral`, `bad` or `not_clear`) and, where they apply, `nextStep` and
+`openQuestion`. A model writes it after the end. The runtime checks it for secrets and personal
+data before it is stored and replaces digits by "…". The runtime sends it, in the detail and in the
+list, only with `Prefer: conversation-summary` (since 1.4.0) and only while summaries are switched
+on. Otherwise the field is missing, as it is in `live` and the totals. It is removed when the
+conversation goes on. A runtime from before 1.4.0 can't read a record with a summary; follow the same
+rollback steps.
 
 `handovers` give agent ids, community, path (`peer`, `direct`, `routing`, `lifecycle`),
 result (`applied` or refusal code) and offset. `toolCalls` give tool id, action name, start

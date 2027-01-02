@@ -193,10 +193,14 @@ class Query:
         )
 
 
-def public_record(record: Record, *, latency: bool = False, voice: bool = False) -> dict[str, Any]:
+def public_record(
+    record: Record, *, latency: bool = False, voice: bool = False, summary: bool = False
+) -> dict[str, Any]:
     fields = PUBLIC | TEXT if record.channels == ("text",) else PUBLIC
     if voice:
         fields = fields | {"voice"}
+    if summary:
+        fields = fields | {"summary"}
     data = record.model_dump(mode="json", by_alias=True, include=fields)
     if latency:
         data["latency"] = {
@@ -244,6 +248,7 @@ async def detail(
     *,
     latency: bool = False,
     voice: bool = False,
+    summary: bool = False,
 ) -> ReadResult | None:
     at = utc_now()
     try:
@@ -252,8 +257,9 @@ async def detail(
         return None
     if stored is None or utc_now() >= stored.expires_at:
         return None
+    record = stored.record.effective(at)
     return ReadResult(
-        public_record(stored.record.effective(at), latency=latency, voice=voice), stored.expires_at
+        public_record(record, latency=latency, voice=voice, summary=summary), stored.expires_at
     )
 
 
@@ -264,6 +270,7 @@ async def page(
     *,
     latency: bool = False,
     voice: bool = False,
+    summary: bool = False,
 ) -> ReadResult:
     at = utc_now()
     items: list[dict[str, Any]] = []
@@ -279,7 +286,7 @@ async def page(
             token = query.cursor(items[-1]["startedAt"], items[-1]["id"])
             break
         assert isinstance(record, Record)
-        items.append(public_record(record, latency=latency, voice=voice))
+        items.append(public_record(record, latency=latency, voice=voice, summary=summary))
     result = ReadResult(
         {"items": items, "continuationToken": token, "potentiallyIncomplete": incomplete}, expires
     )

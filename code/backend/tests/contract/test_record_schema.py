@@ -8,7 +8,7 @@ from jsonschema import Draft202012Validator
 
 ROOT = Path(__file__).resolve().parents[4]
 NAME = "conversation-records.openapi.json"
-SOURCE = ROOT / "specs/606-voice-per-language/contracts" / NAME
+SOURCE = ROOT / "specs/736-conversation-summary/contracts" / NAME
 PUBLISHED = ROOT / "code/contracts" / NAME
 BASE = "/v1/conversation-records"
 
@@ -41,7 +41,7 @@ def test_published_contract_matches_approved_source():
 
 def test_versioned_workload_reads_are_not_an_audit_trail(contract):
     assert contract["openapi"] == "3.1.0"
-    assert contract["info"]["version"] == "1.3.0"
+    assert contract["info"]["version"] == "1.4.0"
     assert "never an audit trail" in contract["info"]["description"]
     assert contract["security"] == [{"managementWorkload": []}]
     assert contract["components"]["securitySchemes"]["managementWorkload"]["scheme"] == "bearer"
@@ -157,6 +157,33 @@ def test_the_voice_is_optional_and_only_an_id(contract):
     detail.validate({**VOICE, "voice": "nuri"})
     for broken in (None, "", "Nuri", "x" * 65):
         assert not detail.is_valid({**VOICE, "voice": broken})
+
+
+def test_the_summary_is_optional_closed_and_only_in_ended_records(contract):
+    summary = {"reason": "Invoice … charged twice", "result": "Sent again.", "mood": "not_clear"}
+    full = summary | {"nextStep": "A refund follows.", "openQuestion": "When does it arrive?"}
+    detail = response_validator(contract, "/{id}")
+    for valid in (summary, full, summary | {"reason": "x" * 60, "result": "x" * 160}):
+        detail.validate({**VOICE, "summary": valid})
+    for broken in (
+        {"reason": "one two three four five six"},
+        {"reason": "x" * 61},
+        {"reason": "Invoice 12"},
+        {"result": "x" * 161},
+        {"result": "two\nlines"},
+        {"nextStep": None},
+        {"openQuestion": ""},
+        {"mood": "angry"},
+        {"name": "forbidden"},
+    ):
+        assert not detail.is_valid({**VOICE, "summary": full | broken})
+    for missing in summary:
+        rest = {key: value for key, value in summary.items() if key != missing}
+        assert not detail.is_valid({**VOICE, "summary": rest})
+    ended = ("endedAt", "lengthSeconds", "endReason", "outcome")
+    active = {k: v for k, v in VOICE.items() if k not in ended} | {"status": "active"}
+    detail.validate(active)
+    assert not detail.is_valid({**active, "summary": summary})
 
 
 def test_text_and_live_projections_are_closed(contract):
