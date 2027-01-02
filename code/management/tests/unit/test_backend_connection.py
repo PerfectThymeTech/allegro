@@ -221,6 +221,7 @@ def run_text_session(
     clock=None,
     skew=0,
     browser_factory=Browser,
+    conversation_id=None,
     **client_options,
 ):
     from management_app.adapters.backend_connection import TurnPermits
@@ -279,6 +280,7 @@ def run_text_session(
                 validate_current=validate
                 or (lambda: SimpleNamespace(expires_at=permit.auth_expires_at.timestamp())),
                 deadline=asyncio.get_running_loop().time() + 8,
+                **({"conversation_id": conversation_id} if conversation_id else {}),
             ),
             5,
         )

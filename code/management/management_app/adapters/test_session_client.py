@@ -12,6 +12,7 @@ import json
 import logging
 import math
 import re
+import secrets
 import ssl
 import struct
 from collections.abc import Awaitable, Callable
@@ -336,6 +337,8 @@ class TestSessionClient:
                     if len(seen) > 64:
                         seen.pop(next(iter(seen)))
 
+        refusal = secrets.token_hex(16)
+
         async def from_browser() -> None:
             while True:
                 message = await browser.receive()
@@ -354,6 +357,7 @@ class TestSessionClient:
                 value = parse_control(raw)
                 fields = {
                     "stop": set(),
+                    "switch": set(),
                     "ping": {"nonce"},
                     "pong": {"nonce"},
                     "audio.played": {"audioSequence", "generation"},
@@ -373,6 +377,10 @@ class TestSessionClient:
                 frames.from_browser(raw)
                 if kind != "stop":
                     current()
+                if kind == "switch" and browser.headers.getlist("authorization"):
+                    # Only a person may switch. The ping keeps the order of both directions, and
+                    # its answer becomes the refusal.
+                    raw = json.dumps(value | {"type": "ping", "nonce": refusal})
                 async with asyncio.timeout(1):
                     await runtime.send(raw)
                 if kind == "stop":
@@ -398,6 +406,10 @@ class TestSessionClient:
                 if value.get("type") == "error" and "sessionId" not in value:
                     raise BackendRefusal.from_message(value)
                 envelope(value, server=True)
+                if value.get("type") == "pong" and value.get("nonce") == refusal:
+                    del value["nonce"]
+                    value |= {"type": "switch.failed", "mayBeKept": False}
+                    raw = json.dumps(value)
                 kind = value.get("type")
                 if kind == "turn.timing" and self._settings is not None:
                     if (
@@ -429,7 +441,9 @@ class TestSessionClient:
                     "audio.credit": {"availableSamples", "acceptedAudioSequence"},
                     "transcript.delta": {"speaker", "fragment", "start_ms", "end_ms"},
                     "progress": {"state", "text"},
+                    "switch.failed": {"mayBeKept"},
                 }
+                named = {"error": "messageId", "ended": "conversationId"}.get(str(kind), "")
                 if self._settings is not None and permit.mode == "speech":
                     fields["request.status"] = {"state"}
                 if kind not in fields or set(value) != {
@@ -437,19 +451,17 @@ class TestSessionClient:
                     "sequence",
                     "sessionId",
                     "generation",
-                } | fields[kind] | (
-                    {"messageId"} if kind == "error" and "messageId" in value else set()
-                ) | ({"reason"} if kind == "error" and "reason" in value else set()):
+                } | fields[kind] | ({named} if named in value else set()) | (
+                    {"reason"} if kind == "error" and "reason" in value else set()
+                ):
                     raise PermissionError("invalid_test_control")
                 if (
-                    kind == "error"
-                    and "messageId" in value
+                    named in value
                     and (
-                        not isinstance(value["messageId"], str)
-                        or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}", value["messageId"])
-                        is None
+                        not isinstance(value[named], str)
+                        or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}", value[named]) is None
                     )
-                ):
+                ) or (kind == "switch.failed" and type(value["mayBeKept"]) is not bool):
                     raise PermissionError("invalid_test_control")
                 if (
                     type(value["generation"]) is not int
@@ -549,6 +561,7 @@ class TestSessionClient:
         signed_permit: str,
         validate_current: Callable[[], ServerSession],
         deadline: float,
+        conversation_id: str | None = None,
     ) -> None:
         if self._closed or self._active + len(self._cleanup) >= 5:
             await browser.close(code=1013, reason="test_unavailable")
@@ -570,6 +583,7 @@ class TestSessionClient:
                     validate_current=validate_current,
                     deadline=deadline,
                     current=lambda: self._current(permit, validate_current),
+                    conversation_id=conversation_id,
                 )
                 return
             async with asyncio.timeout_at(
