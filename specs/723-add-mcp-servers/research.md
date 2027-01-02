@@ -148,3 +148,35 @@ They are now replaced by spaces.
 - Cookies of a server weren't sent back in the experiment. The reviewer thinks that this follows from
   connecting to the checked address, and no rule of ours ensures it.
 - Not verified: real names and certificates, a real server, the pages in the browser and Terraform.
+
+### Size compared with the plan
+
+New lines of product code, before T010 (the states and **Allow again**):
+
+| File | Plan | Built |
+| --- | ---: | ---: |
+| `models/capabilities.py` | 70 | 184 |
+| `models/configuration.py` | 10 | 9 |
+| `services/capability_policy.py` | 55 | 65 |
+| `services/capability_gateway.py` | 40 | 88 |
+| `adapters/public_tools.py` | 35 | 62 |
+| `adapters/mcp.py` | 85 | 227 |
+| `services/configuration_validation.py` | 30 | 71 |
+| `services/configuration_publication.py` | 12 | 14 |
+| `services/drafts.py` and `api/configuration.py` | 25 | 18 |
+| `api/mcp_servers.py` | 75 | 100 |
+| `state/mcp_servers.py` | 165 | 258 |
+| `pages/studio_inspector/mcp_servers.py` | 170 | 280 |
+| `pages/studio_inspector/manage_tools.py` and `pages/tools.py` | 12 | 3 |
+| `state/agent_tools.py`, `state/editor_draft.py` and `state/configuration_editor.py` | 45 | 67 |
+| `services/agent_tools.py` | 25 | 0 |
+| `services/issue_wording.py` and `services/revision_changes.py` | 12 | 4 |
+| `settings.py`, `live.py` and `composition.py` | 20 | 24 |
+| `container_apps.tf` and `variables.tf` | 5 | 4 |
+| `bootstrap/variables.tf` | 4 | 5 |
+| Runtime: `domain/` | 5 | 5 |
+| Runtime: `services/conversation.py` and `adapters/capability_client.py` | 30 | 58 |
+| `reflex_security.py` | 0 | 2 |
+| **Together** | **930** | **1,548** |
+
+The reasons are in [questions.md](questions.md), Q11 and Q12.

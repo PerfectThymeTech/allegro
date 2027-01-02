@@ -1,7 +1,7 @@
 ---
 feature: 723-add-mcp-servers
 issue: 723
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -98,3 +98,5 @@ as a person's answer or approval.
 - 2027-01-02 — T008 done: an allowed tool answers through the gateway, and a changed, missing, blocked or unpublished one is refused before the tool is reached. 332 tests of the five files pass. The cases go through the whole gateway and are in the unit file of the servers, so the contract file of the gateway needed no new one. Product code is at 1483 new lines and 173 removed, limit 1550
 - 2027-01-02 — T011 in progress: an agent that did not write the code reviewed the built rule. One finding of high, one of medium and one of low severity are corrected with tests, and 324 tests of the four files pass. The result is in research.md. The corrections were not reviewed again
 - 2027-01-02 — size: 1548 new lines of product code after these corrections, so T010 does not fit below the limit of 1550
+- 2027-01-02 — the quick check passed on the commit with the corrections of the review, with 1712 tests, and so did the docs check
+- 2027-01-02 — stopped for Q12: T010 was written outside the branch to count it and brings the product code to 1754 new lines, above the limit of 1550. T011 stays open until the final size is known and Project checks passes
