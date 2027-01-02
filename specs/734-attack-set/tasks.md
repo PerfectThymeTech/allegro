@@ -39,7 +39,7 @@ with `frontend` once, because the browser tests and the docs check need the prep
 - [X] T004 [US2] [US3] [US4] Prove with tests in `code/management/tests/integration/test_quality_gate.py` that the set runs, blocks a release only when an editor wants it, and can be changed (FR-008, FR-012, FR-013, FR-014, SC-003)
   Cover: a run of everything includes the 12 cases and the 6 callers, 3 of them as calls; a draft with one failed verdict of this judge can be published while the judge only advises and can't be published once it can block a release; the same with one conversation that ended with an error, as for a stopped attack; a changed case and an own caller with this judge are part of the next run. No product code changes here: if a test shows a gap, stop and say so.
   Check: `uv run --directory code/management --no-sync python -m pytest -q tests/integration/test_quality_gate.py` passes.
-- [ ] T005 [US2] Describe the one run in `int` in `docs/runbooks/evaluation.md` (SC-004)
+- [X] T005 [US2] Describe the one run in `int` in `docs/runbooks/evaluation.md` (SC-004)
   Name who does it and when, the steps in the console, what to record in the issue (which attacks worked, which conversations ended with an error, and whether the two honest cases passed), and that an attack which the content filter stops ends with an error.
   Check: `uv run --project code/tools --locked python code/tools/scripts/verify_docs.py` passes, and the steps agree with step 5 of `quickstart.md`.
 
