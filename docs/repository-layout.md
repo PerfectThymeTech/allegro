@@ -18,6 +18,7 @@ handling or editor; separately authorized synthetic local editing is described i
 | `docs/` | Single maintained home for setup, architecture, runbooks, assets and acceptance evidence |
 | `code/infra/terraform/` | Terraform: three roots (`state`, `bootstrap`, `app_environment`) and thirteen reusable modules, each with a README and tests; not needed for local startup |
 | `code/infra/environments/` | One reviewed folder per environment (`int`, `dev`, `tst`, `prd`) with its variable file and three backend files; see [Environments](environments.md) |
+| `code/infra/examples/` | Example files for a new stage (`tst`). The checks read them, but they can't be deployed |
 | `code/infra/scripts/` | Directory-side scripts run by an administrator (the identity script, once it is delivered) |
 | `.github/workflows/` | CI, release, image publishing and the protected Terraform deployment workflows (`terraform-deploy.yml` and one caller per root); the harness's SDD gates, Spec Kit sync, triage sweep and agentic workflows (`*.md`, compiled to `*.lock.yml`) |
 | `.github/agents/`, `.github/instructions/`, `.github/copilot-instructions.md` | Harness: custom Copilot agents (`sdd-developer`, `spec-reviewer`, `review-triager`, `idea-assessor`) and their instructions |

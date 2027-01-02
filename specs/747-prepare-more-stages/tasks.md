@@ -28,7 +28,7 @@ Terraform files together get at most 200 new lines without tests.
 
 **Independent test**: The checks with the example beside the real `int`.
 
-- [ ] T004 [US4] Add the example in `code/infra/examples/tst/tst.tfvars.json`, `code/infra/examples/tst/bootstrap.azurerm.tfbackend.json` and `code/infra/examples/tst/app_environment.azurerm.tfbackend.json` (FR-011)
+- [X] T004 [US4] Add the example in `code/infra/examples/tst/tst.tfvars.json`, `code/infra/examples/tst/bootstrap.azurerm.tfbackend.json` and `code/infra/examples/tst/app_environment.azurerm.tfbackend.json` (FR-011)
   First add tests to `code/tools/tests/test_validate_environment.py`: the example is accepted in a copy of `code/infra/environments` and refused there after one wrong change; no GUID of the file of `int` occurs in it, except the subscription in the reference to the zones, so also none of its app registrations or groups; Console v2, quality checks, recordings and public access are off. In `code/tools/tests/test_terraform_delivery.py`: `load_inputs` refuses `tst` in the real tree. In `code/infra/terraform/bootstrap/tests/composition.tftest.hcl` and `code/infra/terraform/app_environment/tests/composition.tftest.hcl`, one plan each reads the example. Then add the files as part 4 of the plan describes, and the folder to `docs/repository-layout.md`.
   Check: the commands of T001 and T003 pass.
 

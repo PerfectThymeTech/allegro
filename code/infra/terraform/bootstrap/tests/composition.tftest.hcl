@@ -103,3 +103,17 @@ run "the_shared_zones_need_a_resource_group_id" {
 
   expect_failures = [var.bootstrap]
 }
+
+run "the_example_stage_plans_with_the_zones_of_int" {
+  command = plan
+
+  variables {
+    environment = jsondecode(file("../../examples/tst/tst.tfvars.json")).environment
+    bootstrap   = jsondecode(file("../../examples/tst/tst.tfvars.json")).bootstrap
+  }
+
+  assert {
+    condition     = module.network.resource_group_name == "rg-caller-tst-network" && alltrue([for id in values(output.private_dns_zone_ids) : startswith(id, "${var.bootstrap.shared_private_dns_resource_group_id}/")])
+    error_message = "The example stage must have its own network and the shared zones."
+  }
+}

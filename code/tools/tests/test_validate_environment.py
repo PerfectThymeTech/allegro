@@ -1084,6 +1084,49 @@ def test_no_real_stage_shares_yet():
         assert "shared_private_dns_resource_group_id" not in data["bootstrap"]
 
 
+EXAMPLE = validator.ENVIRONMENTS.parent / "examples/tst"
+
+
+@pytest.fixture
+def with_example(tmp_path):
+    """The real environments with the example beside them."""
+    shutil.copytree(validator.ENVIRONMENTS, tmp_path / "environments")
+    shutil.copytree(EXAMPLE, tmp_path / "environments/tst")
+    return tmp_path / "environments"
+
+
+def test_the_example_of_a_new_stage_is_valid_beside_the_real_ones(with_example):
+    assert validator.validate(None, base=with_example).errors == []
+    assert validator.validate("tst", base=with_example).errors == []
+    data = read(with_example, "tst")
+    data["state"]["storage_account_name"] = "callertststate0001"
+    write(with_example, data, "tst")
+    assert ("state.storage_account_name", "invalid_format") in problems(with_example, "tst")
+
+
+def test_the_example_is_no_real_stage_and_names_only_the_shared_resources_of_int():
+    assert not (validator.ENVIRONMENTS / "tst").exists()
+    owner = json.loads((INT / "int.tfvars.json").read_text())
+    subscription = owner["environment"]["subscription_id"].lower()
+    for path in EXAMPLE.iterdir():
+        text = path.read_text()
+        if path.name == "tst.tfvars.json":
+            zones = json.loads(text)["bootstrap"]["shared_private_dns_resource_group_id"]
+            assert subscription in zones
+            text = text.replace(zones, "")
+        real = {found.lower() for found in validator.GUID.findall(json.dumps(owner))}
+        assert len(real) > 5
+        assert not real & {found.lower() for found in validator.GUID.findall(text)}
+
+
+def test_the_example_keeps_the_features_of_int_and_public_access_off():
+    data = json.loads((EXAMPLE / "tst.tfvars.json").read_text())
+    assert data["environment"]["public_access"] == {"enabled": False, "allowed_cidrs": []}
+    app = data["app_environment"]
+    assert not {"evaluation", "recordings", "synthetic_evaluation"} & app.keys()
+    assert not {"management_shell", "shell_v2", "quality_gate_required"} & app["application"].keys()
+
+
 def test_evaluation_rejects_non_int_selection(base, distinct_dev):
     data = distinct_dev
     data["app_environment"]["evaluation"] = {"storage_account": "callerdevtest"}

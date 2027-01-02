@@ -131,6 +131,16 @@ def test_each_root_receives_only_the_environment_and_its_own_object(delivery_cas
     assert "evaluation" not in app.variables["app_environment"]
 
 
+@pytest.mark.parametrize("stack", ["state", "bootstrap", "app_environment"])
+def test_the_example_stage_can_not_be_delivered(monkeypatch, stack):
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    import terraform_delivery as module
+
+    assert (module.ENVIRONMENTS.parent / "examples/tst/tst.tfvars.json").is_file()
+    with pytest.raises(ValueError, match="terraform_delivery_inputs_invalid"):
+        module.load_inputs("tst", stack, "tfplans-tst")
+
+
 def test_invalid_environment_files_stop_the_delivery_before_any_command(delivery_case):
     module, directory, _backend, _variables = delivery_case
     path = directory / "dev" / "dev.tfvars.json"
