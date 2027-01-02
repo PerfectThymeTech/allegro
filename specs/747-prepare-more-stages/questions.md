@@ -2,7 +2,7 @@
 feature: 747-prepare-more-stages
 gate: analyze
 round: 5
-status: open
+status: answered
 ---
 
 # Open question: approval

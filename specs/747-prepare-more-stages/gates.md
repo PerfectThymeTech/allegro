@@ -1,7 +1,7 @@
 ---
 feature: 747-prepare-more-stages
 issue: 747
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 5
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -66,3 +66,5 @@ as a person's answer or approval.
 - 2027-01-02 — analyze pass 4, with an independent review agent: F5 and F7 are closed, 3 new findings. F10 MEDIUM: no task checked the limit of 200 lines. F11 HIGH by the rule of the harness: tasks did not name every field of the data model that has a rule, though the contract already covered each. F12 LOW: the proof for wrong values and for the way back was only implied. Each had one possible fix without a choice and is closed
 - 2027-01-02 — analyze pass 5, with an independent review agent: clean. Its 2 remarks are no gaps: T003 already has the check of a sharing stage in check_environment.py, and a destroy is a plan with one more option that takes the same path as the plans that T003 tests
 - 2027-01-02 — analyze passed after 5 passes, no accepted risk; waiting for approval with question Q9. The lists M747A and M747B are answered
+- 2027-01-02 — Q9 answered A: approved for implementation by marvinbuss. Design commit 65bdabd6, unchanged since. Source https://github.com/PerfectThymeTech/allegro/pull/765#issuecomment-8308603522. The picture, Q3, Q4, Q5 and Q8 are confirmed. Limit added in the answer: about 100 lines of Python for the checks; the plan has 88
+- 2027-01-02 — scope compared before T001 with the issue, the answers, the approved design and the diff: unchanged
