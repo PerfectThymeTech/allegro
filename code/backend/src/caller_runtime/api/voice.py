@@ -1515,6 +1515,8 @@ def create_router(
         finally:
             end_record("lost_client")
             terminate_local()
+            if session is not None:
+                session.forget_words()
             stopped.set()
             release_pre_auth()
             for task in tasks | greeters:

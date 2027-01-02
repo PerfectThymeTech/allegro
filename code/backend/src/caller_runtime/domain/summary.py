@@ -57,7 +57,10 @@ doesn't show it.
 Invent nothing.
 """
 # Some invisible characters are neither control nor format characters.
-INVISIBLE: Final = re.compile("[\u034f\u115f\u1160\u17b4\u17b5\ufe00-\ufe0f\U000e0100-\U000e01ef]")
+INVISIBLE: Final = re.compile(
+    "[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\ufe00-\ufe0f\uffa0\U00016fe4"
+    "\U0001d159\U000e0100-\U000e01ef]"
+)
 FORBIDDEN: Final = re.compile(
     r"-----BEGIN\b"
     r"|\b(?:password|pwd|accountkey|sharedaccesskey|sig|signature)\s*=\s*\S"

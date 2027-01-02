@@ -2287,6 +2287,24 @@ def test_a_call_gets_a_summary_and_its_words_are_kept_nowhere(
     wait_for(lambda: not kept_words())
 
 
+@pytest.mark.parametrize("endpoint", [recorded(True)], indirect=True)
+@pytest.mark.parametrize("ending", ["goodbye", "hangs_up", "lost"])
+def test_a_call_whose_record_is_lost_keeps_no_words(endpoint, admission_case, monkeypatch, ending):
+    """The session stays in memory until the next one starts; its words don't."""
+    from caller_runtime.services.record_writer import RecordWriter
+
+    enqueue = RecordWriter.enqueue
+
+    def lost(self, job):
+        if job.kind != "create":
+            raise RuntimeError("synthetic")
+        enqueue(self, job)
+
+    monkeypatch.setattr(RecordWriter, "enqueue", lost)
+    call(endpoint, ending, admission_case[3])
+    wait_for(lambda: not kept_words())
+
+
 @pytest.mark.parametrize("endpoint", [recorded(False)], indirect=True)
 def test_without_the_setting_no_words_of_a_call_are_handed_over(
     endpoint, admission_case, monkeypatch

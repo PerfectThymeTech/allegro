@@ -1238,6 +1238,10 @@ class ConversationExecutor:
 
         return words
 
+    def forget_words(self) -> None:
+        """After the end of the record, also if it was lost and never took them."""
+        self._last_words = ()
+
     def _introduced(self) -> bool:
         """Whether this conversation has said that it is an AI: a text greeting or answer has."""
         if not self.introduced and self.policy.slot.mode == "text":
@@ -2743,7 +2747,9 @@ class ConversationExecutor:
         self.end_waits("cancelled")
         for task in self._wait_tasks:
             task.cancel()
-        if self.policy.observer and self.policy.observer.summarize:
+        observer = self.policy.observer
+        spoken = self.policy.slot.mode == "speech"
+        if spoken and observer and observer.summarize and not observer.discard:
             # A stop forgets everything before the record gets its end.
             self.flush_speech()
             self._last_words = self.history.entries or self._last_words

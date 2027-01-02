@@ -91,6 +91,13 @@ def test_an_answer_becomes_a_summary_without_empty_values() -> None:
         "left\u202eright",
         "joined\u034fletters",
         "chosen\ufe0fform",
+        "hidden\u180bmark",
+        "hidden\u180fmark",
+        "hidden\u2800mark",
+        "hidden\u3164mark",
+        "hidden\uffa0mark",
+        "hidden\U00016fe4mark",
+        "hidden\U0001d159mark",
     ],
 )
 def test_a_secret_an_address_or_an_invisible_character_drops_everything(

@@ -124,7 +124,8 @@ TEXT_KEPT = (
 )
 VOICE_KEPT = (
     "No transcript is stored. A recording is kept only if you turned it on, for 30 days. "
-    "Only its owner can play it."
+    "Only its owner can play it. "
+    "If summaries are on, editors can see a short summary for 30 days."
 )
 
 
