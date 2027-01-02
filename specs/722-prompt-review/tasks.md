@@ -6,7 +6,7 @@ green. Write the tests of a task first. Run
 `uv run --project code/tools --locked python code/tools/scripts/ci.py frontend` once before T003. After
 each task, `uv run --project code/tools --locked python code/tools/scripts/ci.py check` passes too.
 Compare the new lines with the table in the [plan](plan.md#size) after each task, and stop and ask if
-all new lines together would pass 560. No setup or shared groundwork is needed.
+all new lines together would pass 750. No setup or shared groundwork is needed.
 
 ## Phase 1: US1 - See what to improve in a prompt, and why (P1)
 
@@ -94,22 +94,20 @@ draft after each step.
 
 - [ ] T004 [US2] Apply, undo and dismiss suggestions (FR-012, FR-014 to FR-018), per
   [Finding a passage](data-model.md#finding-a-passage) and with `Suggestion.newText`,
-  `Suggestion.state`, `Suggestion.start` and `Suggestion.applied` of
+  `Suggestion.state` and `Suggestion.before` of
   [data-model.md](data-model.md#suggestion). `code/management/management_app/state/prompt_review.py` finds the
-  passage in the current draft, follows the applied texts through every edit, says why a suggestion can't be applied or undone, and changes the draft
+  passage or the applied text in the current draft, says why a suggestion can't be applied or undone, and changes the draft
   only through the existing edit event. `code/management/management_app/pages/studio_inspector/prompt_review.py` gets the field for
   the new text, **Apply**, the word **Applied** with the old and the new text, **Undo**, **Dismiss**, **Apply all** and the
-  sentence that points to Test Lab and Quality. `code/management/management_app/pages/studio_inspector/instructions.py` tells the
-  review about each edit of the prompt and the description and about **Restore default**. Extend
+  sentence that points to Test Lab and Quality. Extend
   `code/management/tests/unit/test_prompt_suggestions.py` with one table for a passage that is there once,
-  twice, changed, inside an applied text, or across the place of a removed text, for both fields; an empty description; a new text that is
+  twice, twice with overlapping hits, or changed, for both fields; an empty description; a new text that is
   empty, already in the text, over the limit, at the limit or holds a secret, and one that is harmless alone but
-  joins two parts of the field to a secret, each on arrival, after an edit on the card and during **Apply all**; apply and undo, which give the exact text from before (SC-004); undo after typing before, right beside and after the
-  applied text, also for an empty new text; **Undo** off, with its sentence and nothing changed, after a change inside it,
-  after a change inside it with the same words typed elsewhere, after the same text typed right beside it, after typing at the
-  place of an empty new text, after typing before and after it in one edit, and after **Restore default**; **Undo**
-  that still works after the applied text was replaced by other words and the same words again in one edit; undo after another suggestion was
-  applied or undone before it; two neighbouring passages removed and undone in both orders; **Apply all** with overlapping passages and one that no longer fits;
+  joins two parts of the field to a secret, each on arrival, after an edit on the card and during **Apply all**; apply and undo, which give the exact text from before (SC-004), also for an empty new text; **Undo** after typing
+  elsewhere, which keeps that typing; **Undo** off, with its sentence and nothing changed, when the applied text
+  was changed, when it is there twice, and after a removal when the field changed; **Undo** on again when the
+  text is back; **Restore default**; no change of the new text once it is applied; **Apply all** with overlapping
+  passages and one that no longer fits;
   **Dismiss**; and a draft that is unsaved afterwards, with nothing saved or published. Extend
   `code/management/tests/browser/test_prompt_review.py` with a keyboard journey in both themes and at 320 px
   with the accessibility check: change a new text, apply, undo, dismiss, apply all; and the focus
@@ -123,26 +121,18 @@ draft after each step.
 
 Independent test: review the five good prompts of the fixed set.
 
-- [ ] T005 [US3] Add the fixed set and its command (FR-007, FR-010, FR-021, FR-022), with `Example.name`, `Example.group`,
-  `Example.request` and `Example.words` of [data-model.md](data-model.md#example). The new
-  `code/management/management_app/review_examples.json` has at least ten prompts with one fault each, which cover the
+- [ ] T005 [US3] Add the fixed set (FR-007, FR-010, FR-021, FR-022), with `Example.name`, `Example.group`,
+  `Example.prompt`, `Example.description`, `Example.setup` and `Example.expected` of [data-model.md](data-model.md#example).
+  The new `code/management/tests/prompt_review_examples.json` has ten prompts with one fault each, which cover the
   seven groups of FR-007, one of them with the order to call everything fine, and five good ones. The new
-  `code/management/management_app/services/prompt_review_check.py` checks the reviewed settings like
-  `apply_default_prompts.py`, sends the examples one after the other through the client of T002, at most ten a minute, and
-  prints and returns what the [quickstart](quickstart.md#the-fixed-set-in-int) says. Cover in the new
-  `code/management/tests/unit/test_prompt_review_check.py`: the rules for the set itself, with no secret that the console
-  recognizes; and, with a stand-in for the runtime and a test clock, both goals just met and just missed, a fault that only an
-  optional suggestion names, an important suggestion about something else that only quotes a word of the fault in its
-  passage, a good prompt with an optional and with an important suggestion, a busy runtime, a review that fails, one that
-  takes longer than 30 seconds, never two requests at once, and the pace. Extend
-  `code/backend/tests/unit/test_prompt_review.py` with a check that the runtime accepts every example as a request. Extend
-  `code/management/tests/browser/test_prompt_review.py` with a review without suggestions: only the summary, no **Apply
-  all** and no empty list. Describe the set in `docs/testing.md`, and in
-  `docs/runbooks/evaluation.md` the command, its goals, and that the maintainer corrects the number of found faults before
-  it goes into the release record.
-  Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/unit/test_prompt_review.py` and
-  `uv run --directory code/management --no-sync python -m pytest -q tests/unit/test_prompt_review_check.py
-  tests/browser/test_prompt_review.py` pass, and the new cases fail before the change. For the proof that the merge
+  `code/management/tests/unit/test_prompt_review_examples.py` checks the rules for the set itself: the numbers, the
+  groups, unique names, no empty expectation, the limits of the fields, and no secret that the console recognizes.
+  Extend `code/management/tests/browser/test_prompt_review.py` with a review without suggestions: only the summary, no
+  **Apply all** and no empty list. Describe the set in `docs/testing.md`, and in `docs/runbooks/evaluation.md` how a
+  maintainer checks it by hand on the **Instructions** tab in `int`, counts both goals, notes the longest time
+  (SC-003) and writes them into the release record. A review that fails counts as missed, also for a good prompt.
+  Check: `uv run --directory code/management --no-sync python -m pytest -q tests/unit/test_prompt_review_examples.py
+  tests/browser/test_prompt_review.py` passes, and the new cases fail before the change. For the proof that the merge
   activates nothing, `git diff --exit-code origin/main...HEAD -- code/infra code/contracts/configuration.schema.json`
   shows nothing, and the diff of the existing tests for judges, **Try it** and the editor only adds cases. Record both
   results with `gates.py log`.

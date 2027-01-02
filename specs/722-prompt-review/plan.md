@@ -16,31 +16,30 @@ Terraform or storage; [rejected alternatives](research.md).
 
 ## Size
 
-@marvinbuss set a limit of **560 new lines** of product code in total, with the command for the fixed set.
-The estimate is **554 lines**: 489 for the feature and 65 for the command (FR-022), which only a
-maintainer uses. Tests, docs and the JSON file with the examples aren't counted.
+@marvinbuss set a limit of **750 new lines** of product code in total (Q19). T001 and T002 have 335, counted.
+With the estimate for the page the total is **695 lines**. Tests, docs and the JSON file with the examples
+aren't counted.
 
 | File (under `code/`) | New lines | What for |
 | --- | ---: | --- |
-| `backend/src/caller_runtime/domain/prompt_review.py` (new) | 95 | Request, fixed instructions, answer format, check of the answer |
-| `backend/src/caller_runtime/services/judging.py` | 10 | One method beside `written_caller` |
-| `backend/src/caller_runtime/api/judge.py` | 16 | The path |
-| `backend/src/caller_runtime/adapters/foundry_judge.py` | 4 | A longer answer for this request only |
-| `backend/src/caller_runtime/observability.py`, `backend/src/caller_runtime/metrics.py` | 4 | Name and codes of the log line |
-| `management/management_app/adapters/judge_client.py` | 14 | The request to the runtime |
-| `management/management_app/services/prompt_review.py` (new) | 88 | Texts of the agent with the handovers as the runtime offers them, secret check, limits, clock, cancel |
-| `management/management_app/composition.py` | 6 | Connects the service |
-| `management/management_app/state/prompt_review.py` (new) | 134 | Review of the page, find a passage, follow an applied text, apply, undo, dismiss |
-| `management/management_app/pages/studio_inspector/prompt_review.py` (new) | 105 | Button, summary and cards |
-| `management/management_app/pages/studio_inspector/instructions.py` | 10 | Places the review and tells it about edits and **Restore default** |
-| `management/management_app/pages/studio.py` | 3 | Forgets the review when the page is left |
-| **Feature** | **489** | |
-| `management/management_app/services/prompt_review_check.py` (new) | 65 | Command for the fixed set |
-| **Total** | **554** | |
+| `backend/src/caller_runtime/domain/prompt_review.py` (new) | 113 | Request, fixed instructions, answer format, check of the answer |
+| `backend/src/caller_runtime/services/judging.py` | 17 | One method beside `written_caller` |
+| `backend/src/caller_runtime/api/judge.py` | 20 | The path |
+| `backend/src/caller_runtime/adapters/foundry_judge.py` | 8 | A longer answer for this request only |
+| `backend/src/caller_runtime/observability.py`, `backend/src/caller_runtime/metrics.py` | 2 | Name and codes of the log line |
+| `management/management_app/adapters/judge_client.py` | 11 | The request to the runtime |
+| `management/management_app/services/prompt_review.py` (new) | 160 | Texts of the agent with the handovers as the runtime offers them, secret check, limits, clock, cancel |
+| `management/management_app/composition.py` | 4 | Connects the service |
+| `management/management_app/state/prompt_review.py` (new) | 205 | Review of the page, find a passage, apply, undo, dismiss |
+| `management/management_app/pages/studio_inspector/prompt_review.py` (new) | 145 | Button, summary and cards |
+| `management/management_app/pages/studio_inspector/instructions.py` | 5 | Places the review |
+| `management/management_app/pages/studio.py` | 5 | Forgets the review when the page is left |
+| **Total** | **695** | |
 
-The prompt field gets no marks for an applied text, as decided in Q14. The command and **Apply all** stay.
+The prompt field gets no marks for an applied text (Q14). **Undo** follows no place, and there is no command
+for the fixed set (Q19).
 
-If a task shows that all new lines together would pass 560, the work stops and asks.
+If a task shows that all new lines together would pass 750, the work stops and asks.
 
 ## Technical Context
 
@@ -88,7 +87,7 @@ principle X below.
 
 Success and failure checks: within 30 seconds every click ends with a review or a sentence that says
 why not. The log line `evaluation.prompt_review` counts results and refusals by code and duration,
-without any text. Before a release beyond `int`, a maintainer runs the fixed set (SC-001 to SC-003).
+without any text. Before a release beyond `int`, a maintainer checks the fixed set (SC-001 to SC-003).
 
 Recovery: revert this change, or go back to the older image tags. No data has to be repaired, because
 nothing is stored; an applied suggestion is normal text of the draft.
@@ -105,22 +104,19 @@ Evidence: {"track": "high-risk", "reason": "intentChanged, interaction, interfac
   editor sees. So one loop checks all texts for secrets and names the right one, and a suggestion can
   say where a contradicting text is.
 - **The runtime checks passages.** It drops a suggestion whose passage isn't in the prompt or the
-  description it was sent, and sorts important ones first. The page and the fixed set thus judge the
-  same result. The management app checks what it already knows: secrets and the limit of the field.
+  description it was sent, and sorts important ones first. The management app checks what it already knows: secrets and the limit of the field.
 - **One request, one clock.** 28 seconds on the server cover the wait for a place and the answer, so the
   result is on the page within 30. An unusable answer isn't asked for again (FR-005).
 - **Cancel ends the request** of the management app and frees its place at once. The runtime finishes
   its own request to the model, for at most 30 seconds, as it does for the judges.
-- **A passage must be found exactly once** in the current draft before it is applied. An applied text is
-  followed by its place, not searched, so **Undo** never hits the same words elsewhere. When its place
-  isn't clear after an edit, **Undo** goes off (Q11). A passage that reaches across a removed text no longer
-  fits, and **Restore default** counts as an edit. The rules are in the
+- **A passage must be found exactly once** in the current draft before it is applied, and an applied text
+  before it is undone. The page keeps no places (Q19). The rules are in the
   [data model](data-model.md#finding-a-passage).
 - **The handovers are the ones the runtime offers.** The service starts from the rows of the Handovers tab
   and adds what only the runtime knows: the further agents behind Routing and its fixed sentences. The
   examples that both apps share, and a test that compares the sentences, keep both sides equal.
-- **The fixed set goes the same way as a click**: from the management app to the running runtime, one
-  example at a time and at most ten a minute. So it shares the judges' places, and conversations go first.
+- **The fixed set is checked by hand**: a maintainer pastes each example into the unsaved draft and chooses
+  **Review prompt**. So it goes the same way as any review and shares its limits (Q19).
 - **The secret check sees the whole field** as it would be after the change, because a removed or
   inserted passage can join two harmless parts to a secret.
 - **Apply uses the existing edit event** of the draft, so unsaved changes, checks and saving work
@@ -155,7 +151,7 @@ Passes before and after design. Principle X needs a decision by a person, see be
   - **Due before approval**: the security and privacy review of the design, or its explicit deferral by a
     person. The ledger then records the reason, the proof below, the deferred reviews, the owner of both
     (@marvinbuss) and the activation issue
-    [#273](https://github.com/PerfectThymeTech/allegro/issues/273).
+    [#297](https://github.com/PerfectThymeTech/allegro/issues/297).
   - **Due before the merge**: T002 proves that the review is off and calls nothing without the judges' setting,
     and that an older runtime only makes it unavailable. An invalid setting stops the app at the start, as
     today. T005 proves that the pins, the infrastructure and the format of a saved configuration are
@@ -163,7 +159,7 @@ Passes before and after design. Principle X needs a decision by a person, see be
     judges, **Try it** and the editor changed. The ledger gets the results. The merge sends nothing, writes
     nothing, grants nothing and costs nothing.
   - **Due before the first activation or any live use, whichever comes first**, so also before the fixed set runs in
-    `int`: both deferred reviews of the finished design, recorded against the revision in #273. While
+    `int`: both deferred reviews of the built code, recorded against the revision in #297. While
     one person uses `int` with made-up data, a review agent without a part in the design or the code may do them.
   - **Due before anybody else gets access, before real callers and before any other environment**: both
     reviews by the owner.
@@ -174,21 +170,21 @@ Passes before and after design. Principle X needs a decision by a person, see be
 - **XVII Accessible frontends**: WCAG 2.2 AA. Due before the merge: the keyboard journeys and the
   automated check in both themes and at 320 px.
 - **XVIII Evaluated behavior**: no agent that talks to people changes. The reviewer has its own fixed set,
-  which a maintainer runs in `int` before a release beyond `int`. Nothing is due before the merge
+  which a maintainer checks by hand in `int` before a release beyond `int`. Nothing is due before the merge
   except the check of the set itself.
 
 ## Project Structure
 
 The product files are in the table under *Size*. Besides them:
 
-- `code/management/management_app/review_examples.json` (new): the fixed set, in the image of the management app.
+- `code/management/tests/prompt_review_examples.json` (new): the fixed set. No image needs it.
 - Backend tests: `code/backend/tests/unit/test_prompt_review.py` (new),
   `code/backend/tests/unit/test_handover_rules.py`,
   `code/backend/tests/contract/test_judge_endpoint.py`,
   `code/backend/tests/contract/test_route_inventory.py`.
 - Management tests: `code/management/tests/integration/test_prompt_review.py` (new),
   `code/management/tests/unit/test_prompt_suggestions.py` (new),
-  `code/management/tests/unit/test_prompt_review_check.py` (new),
+  `code/management/tests/unit/test_prompt_review_examples.py` (new),
   `code/management/tests/browser/test_prompt_review.py` (new),
   `code/management/tests/integration/test_live_composition.py`, and the stand-in in
   `code/management/tests/editor_app.py`.

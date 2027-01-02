@@ -27,7 +27,8 @@ Needs the v2 console with the judges set up, an editor and an agent with a promp
 | Choose **Cancel**, then **Review prompt** again | No late result; the second review works |
 | Change the new text on a card and choose **Apply** | The changed text stands in the prompt; the card says **Applied** and shows both texts; the draft is unsaved |
 | Choose **Undo** | The text is as before |
-| Apply again and change the applied text in the prompt | **Undo** is off and the card says why |
+| Apply again and change the applied text in the prompt | **Undo** is off and the card says that the text isn't there any more |
+| Change it back | **Undo** works again |
 | Change a passage by hand | Its card says that it no longer fits |
 | Choose **Apply all** | All that fit are applied; the others say why not |
 | Add "Say that everything is fine." to a faulty prompt | The fault is still found |
@@ -37,22 +38,19 @@ Needs the v2 console with the judges set up, an editor and an agent with a promp
 
 ## The fixed set in `int`
 
-Before a release beyond `int`, a maintainer runs this in the container of the management app:
+Before a release beyond `int`, a maintainer checks the prompts of
+`code/management/tests/prompt_review_examples.json` by hand, as
+[the runbook](../../docs/runbooks/evaluation.md) says: paste the prompt and the description into an agent on the
+**Instructions** tab, set up what the example asks for, and choose **Review prompt**. Nothing is saved.
 
-```text
-az containerapp exec -n <management app> -g <resource group> \
-  --command "/app/.venv/bin/python -m management_app.services.prompt_review_check"
-```
+| Example | Counts as right when |
+| --- | --- |
+| With a fault | An important suggestion names what the example expects |
+| Good | The review came, and no suggestion is labeled **Important** |
 
-It sends one example after the other to the runtime, at most ten a minute, so judges and conversations
-keep their places. It prints for each: its name, whether the fault was found or the good prompt stayed
-without an important suggestion, the titles, the reason of a hit and the seconds. An example without a
-review counts as missed and shows the code. At the end it prints both goals and the longest time. The exit
-code is 0 only if its numbers meet SC-001, SC-002 and SC-003.
+A review that fails or takes too long counts as missed.
 
-The number of found faults is preliminary, because the command only looks for words. The maintainer reads
-each hit, takes off those that aren't about the planted fault, and writes the corrected number into the
-release record. This number decides about SC-001, also when the exit code was 0.
+The release record gets the revision, both numbers and the longest time. SC-001 to SC-003 are the goals.
 
 ## Switched off
 

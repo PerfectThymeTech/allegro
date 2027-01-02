@@ -57,25 +57,30 @@ assumptions below.
   counts the same label (Q3, FR-010, SC-001, SC-002).
 
 The same comment sets limits for the plan: a small design, reuse of what the judges and the prompt editor
-have, and no new storage. Q14 below sets the limit of lines.
+have, and no new storage. Q19 below sets the limit of lines.
 
 Answered by @marvinbuss for list P722B in [this comment](https://github.com/PerfectThymeTech/allegro/pull/724#issuecomment-8303383567). The
 [list](https://github.com/PerfectThymeTech/allegro/blob/51fcf02edda4b5bce8e080afb26ff98b220e7176/specs/722-prompt-review/questions.md) has the options.
 
 - Q: May **Undo** go off in two rare cases where the page can't tell for sure where the applied text
-  is? → A: Yes, and the card says so (Q11, FR-014).
+  is? → A: Yes, and the card says so (Q11). Replaced by the answer to Q19.
 - Q: Should the review also get the handover rules that the runtime adds by itself? → A: Yes, in short
   words (Q12, FR-006).
 - Q: When the maintainer finds that a counted hit isn't about the planted fault, is it enough to correct
-  the number in the release record? → A: Yes. The corrected number decides (Q13, SC-001).
+  the number in the release record? → A: Yes (Q13). Without the command, the maintainer counts directly.
 - Q: How large may the change be, and what is left out? → A: The marks in the prompt field are left out;
-  the card says **Applied** and shows both texts. The command for the fixed set and **Apply all** stay.
-  At most 560 new lines of product code in total, with the command and without tests (Q14, FR-014).
+  the card says **Applied** and shows both texts. **Apply all** stays (Q14, FR-014). The answer to Q19
+  replaces the limit of lines and takes out the command for the fixed set.
 
-Settled by the agent after the third analysis, as the same comment allows:
+Answered by @marvinbuss for Q19 in [this comment](https://github.com/PerfectThymeTech/allegro/pull/724#issuecomment-8304259814), which also approves both changes:
 
-- Q: If the editor removes the applied text and types the same words again within one short pause, was it
-  changed? → A: No. The text after the pause counts (FR-014, agent decision Q15).
+- Q: May the feature have more new lines, so that everything approved is built? → A: At most 750 new lines of
+  product code in total, without tests, and two parts become simpler (Q19):
+  - **Undo** follows no place. It works like **Apply**, the other way round: the applied text must be in the
+    field exactly once. After a suggestion that only removed a passage, the field must be exactly as it was
+    after **Apply** (FR-014). This replaces Q11, Q15, Q17 and the rule for a removed place.
+  - There is no command for the fixed set. The file with the prompts says what each should show, and a
+    maintainer checks them by hand (FR-021, FR-022, SC-001).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -134,8 +139,8 @@ and compare the draft after each step.
    exactly its passage in the draft, no other character changes, and the card says **Applied** and
    still shows the old and the new text.
 2. **Given** an applied suggestion, **when** the editor chooses **Undo**, **then** the old passage is
-   back at the same place, and all other typing since then stays. If the editor changed the applied
-   text in the prompt, or its place is no longer clear (FR-014), **Undo** is off and the card says why.
+   back where the applied text is now, and all other typing since then stays. If the applied text isn't in the field
+   any more or is there more than once (FR-014), **Undo** is off and the card says why.
 3. **Given** a suggestion, **when** the editor changes the new text on its card and chooses **Apply**,
    **then** the changed text is used.
 4. **Given** a suggestion, **when** the editor chooses **Dismiss**, **then** its card disappears and
@@ -167,18 +172,18 @@ An editor checks a prompt that already works well and doesn't want to read inven
 1. **Given** a good prompt, **when** it is reviewed, **then** the summary says that it is fine, and no
    suggestion is invented to fill the list. Optional suggestions are possible and say so.
 2. **Given** no suggestions, **then** there is no **Apply all** and no empty list.
-3. **Given** the fixed set, **when** a maintainer runs it in `int`, **then** they see per prompt
-   whether its fault was found or whether an important suggestion was made for a good prompt,
-   and whether both goals are met.
+3. **Given** the fixed set, **when** a maintainer reviews its prompts in `int`, **then** the file says for
+   each what the review should show, and they can tell whether both goals are met.
 
 ### Edge Cases
 
 - The same passage occurs more than once in the text: the suggestion applies to the occurrence it is
   about. If that can't be told, it can't be applied.
-- Two suggestions are about overlapping passages: after one is applied, the other no longer fits. The same
-  goes for a passage that reaches across the place where an applied suggestion removed text.
+- Two suggestions are about overlapping passages: after one is applied, the other fits only if its passage
+  is still there exactly once.
 - Something is missing, so there is no faulty passage: the suggestion names the sentence after which
-  the new text belongs, and the new text contains that sentence.
+  the new text belongs, and the new text contains that sentence. For an empty description the passage is
+  empty, and the new text becomes the description.
 - The model names a passage that isn't in the text: the suggestion isn't shown.
 - The fault is in a text outside the prompt and the description, for example in an addition: the
   suggestion changes the prompt or the description, or the summary mentions it. Other texts are never
@@ -247,12 +252,10 @@ An editor checks a prompt that already works well and doesn't want to read inven
 
 - **FR-014**: The editor MUST be able to change the new text on the card before **Apply**. **Apply** MUST
   replace exactly the passage in the draft. The card MUST then say **Applied** and show the old and the new
-  text; the prompt field has no marks. **Undo** on the card MUST bring the old passage back without touching
-  other typing. **Undo** MUST be off, and the card MUST say why, once the editor changed the applied text,
-  or when the page can't tell for sure where it is. That may happen in two cases only: after an edit the
-  applied text could stand in two places (for example, the same text was typed again directly beside it), or
-  the editor typed before and after it within one short pause. What counts is the text after each pause in
-  typing, so the same words typed again at once count as unchanged.
+  text; the prompt field has no marks. **Undo** on the card MUST replace the applied text by the old passage
+  without touching other typing, if the applied text is in the field exactly once. Otherwise **Undo** MUST be
+  off, and the card MUST say that the text isn't there any more or is there more than once. If the suggestion
+  only removed a passage, **Undo** MUST work as long as the field is exactly as it was after **Apply**.
 - **FR-015**: **Dismiss** MUST remove a suggestion. **Apply all** MUST apply all open suggestions that
   still fit.
 - **FR-016**: A suggestion whose passage has changed MUST say that it no longer fits and MUST NOT be
@@ -268,30 +271,30 @@ An editor checks a prompt that already works well and doesn't want to read inven
   MUST NOT be stored and MUST be gone when the page is left.
 - **FR-020**: The existing text model MUST do the review, without a new model or Azure resource.
 - **FR-021**: The repository MUST hold a fixed set of at least ten prompts with one planted fault each,
-  which together cover every group of FR-007, and five good prompts. It MUST hold no real secret or
-  personal data.
-- **FR-022**: A maintainer MUST be able to run the set in `int` with one documented command and get a
-  result per prompt and for both goals. CI MUST check the set itself, without a model.
+  which together cover every group of FR-007, and five good prompts, and MUST say for each what the review
+  should show. It MUST hold no real secret or personal data.
+- **FR-022**: The guide MUST say how a maintainer checks the set by hand on the **Instructions** tab in
+  `int` and counts both goals. CI MUST check the set itself, without a model.
 
 ### Key Entities
 
 - **Review**: one sentence and the suggestions for one agent's draft at one moment. Only on the open page.
 - **Suggestion**: important or optional, title, reason, field, passage, new text with the editor's
   changes, and whether it is open, applied or no longer fits.
-- **Example prompt**: an agent's texts with the one planted fault, or marked as good.
+- **Example prompt**: an agent's texts with the one planted fault, or marked as good, and what the review
+  should show.
 
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes
 
-- **SC-001**: In a run of the fixed set in `int`, the review finds at least eight of ten planted faults.
-  With more than ten, at least 80 percent. Only an important suggestion about the fault counts. The
-  maintainer takes wrong hits off the number of the command, and the corrected number in the release
-  record decides.
-- **SC-002**: In the same run, at least four of the five good prompts get no important suggestion.
-- **SC-003**: Every review in that run ends within 30 seconds.
-- **SC-004**: An editor applies a suggestion with one click and takes it back with one more, and the draft
-  then equals the text before.
+- **SC-001**: When a maintainer checks the fixed set in `int`, the review finds at least eight of ten planted
+  faults. With more than ten, at least 80 percent. Only an important suggestion about the fault counts. The
+  number that the maintainer writes into the release record decides.
+- **SC-002**: In the same check, at least four of the five good prompts get no important suggestion.
+- **SC-003**: Every review in that check ends within 30 seconds.
+- **SC-004**: An editor applies a suggestion with one click and, where FR-014 allows **Undo**, takes it back
+  with one more. Without other changes in between, the draft then equals the text before; other typing stays.
 - **SC-005**: No text of a prompt or suggestion is found in logs, metrics, audit records or stored data
   after a successful, a failed and a cancelled review.
 

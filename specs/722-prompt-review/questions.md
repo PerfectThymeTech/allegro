@@ -2,7 +2,7 @@
 feature: 722-prompt-review
 gate: implement
 round: 1
-status: open
+status: answered
 ---
 
 # The line limit: one decision
@@ -42,7 +42,9 @@ That would still be about 710.
 After A, I go on with T003 right away. B and C change the spec, so I update the design, check it again and ask you for a
 new approval first. In all cases I stop and ask again above the new limit.
 
-To answer, comment `@copilot Q19: A` on the pull request, or name another limit or other parts to leave out.
+**Answer** by @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/724#issuecomment-8304259814):
+at most 750 new lines. **Apply all** stays. **Undo** follows no place any more, and there is no command for the fixed
+set; a maintainer checks its prompts by hand. The comment approves both changes of the design.
 
 Your approval of the design (Q18) is recorded in
 [the gate ledger](https://github.com/PerfectThymeTech/allegro/blob/6c8c8110/specs/722-prompt-review/gates.md).

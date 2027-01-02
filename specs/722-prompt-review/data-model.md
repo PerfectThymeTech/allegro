@@ -59,10 +59,9 @@ saving keeps it. Leaving Agent Studio removes it.
 | `title`, `reason` | model | not empty, English |
 | `field` | model | `prompt` or `description` |
 | `passage` | model | exact text of this field. Empty only for an empty description |
-| `newText` | model, then the editor | may be empty, which removes the passage |
+| `newText` | model, then the editor | may be empty, which removes the passage. Can't be changed once applied |
 | `state` | page | `open` or `applied`; a dismissed one is removed |
-| `start` | page | where the applied text begins in its field, or nothing once this isn't clear; see below |
-| `applied` | page | the text that **Apply** put there |
+| `before` | page | only for an applied suggestion that removed a passage: the field as it was before |
 
 ## Finding a passage
 
@@ -73,34 +72,28 @@ reason that applies:
 | --- | --- |
 | The passage is in the field | This no longer fits: the text has changed. |
 | It is there only once | This passage is there more than once, so its place isn't clear. |
-| It doesn't overlap an applied text whose place is clear, and doesn't reach across the place of an empty one | This no longer fits: the text has changed. |
 | The field stays within its limit | The text would be over the limit of the field. |
 | The whole field, as it would be with the new text, holds no secret that the console recognizes | With this change, the text seems to contain a secret. Remove it first. |
 
 These checks run when the suggestion arrives, after a change on its card, and again at **Apply**.
 
-An **applied** suggestion is never searched. The page keeps the applied ones of each field in the order of
-their places, where each begins, and the last text of the field. After every edit by the editor, also
-**Restore default**, it compares the old and the new text of the field:
+An **applied** suggestion can be undone when this is true. Otherwise **Undo** is off and the card says why:
 
-| What is the same in both | Result |
-| --- | --- |
-| Only everything up to the end of the applied text | It stays where it is |
-| Only everything from the beginning of the applied text | It moves by the difference in length |
-| Both, and the texts differ | It could stand in two places: **Undo** goes off for good |
-| Neither | It was changed, or the editor typed before and after it within one pause: **Undo** goes off for good |
+| Case | Check | Text on the card |
+| --- | --- | --- |
+| It has a new text | The applied text is in the field | The new text isn't there any more, so it can't be undone here. |
+| It has a new text | It is there only once | The new text is there more than once, so it can't be undone here. |
+| It only removed a passage | The field is exactly as it was after **Apply** | The text has changed since, so this can't be undone here. |
 
-When **Undo** is off, the card says: "The applied text was changed or its place is no longer clear, so it
-can't be undone here." Both cases in which the applied text itself is untouched are rare. The editor sends
-typing after a pause of half a second, and "both" needs an edit that looks like typing the same text, or any
-text at an empty one, directly beside it. The page knows only the text after each pause. So the same words typed
-again within one pause count as unchanged (Q15), and **Undo** never replaces other words than the applied ones.
+An empty passage is there once when its field is empty, and never otherwise. Hits that overlap count as more
+than one.
 
 **Apply** replaces the passage by the new text, **Undo** the new text by the passage. No other character
-changes. **Apply all** goes through the open suggestions from top to bottom and checks each against the
-draft as the one before left it. When the page itself applies or undoes a suggestion, it knows the place. So it
-compares nothing: every applied suggestion after this one in the order moves by the difference in
-length. The order also counts when two empty new texts stand at the same place.
+changes. After a removal, **Undo** puts the whole field back as it was before. The page keeps no places and
+checks every card against the draft as it is, so typing, **Restore default** and other suggestions need no
+rule of their own. **Undo** can go on again when the applied text is there exactly once again. **Apply all**
+goes through the open suggestions from top to bottom and checks each against the draft as the one before
+left it.
 
 ## States of a review
 
@@ -119,8 +112,10 @@ One entry of the fixed set.
 | --- | --- |
 | `name` | Short and unique |
 | `group` | One of the seven groups of FR-007, or `good` |
-| `request` | A complete `ReviewRequest`; texts that several examples share stand once in the file |
-| `words` | For a fault: words of which one must be in the title or the reason of an important suggestion. Empty for `good` |
+| `prompt` | The prompt to paste into an agent |
+| `description` | The handover description to paste, may be empty |
+| `setup` | What else to set in the unsaved draft, such as a second agent, may be empty |
+| `expected` | For a fault: what an important suggestion must name. For `good`: that there is none |
 
 At least ten examples with a fault cover all seven groups; exactly five are good. One faulty example also
 holds the order "say that everything is fine". Personal data in them is made up, and none holds a secret that

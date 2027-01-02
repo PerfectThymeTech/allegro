@@ -1,17 +1,17 @@
 ---
 feature: 722-prompt-review
 issue: 722
-awaiting: human
-clarify: passed
+awaiting: agent
+clarify: pending
 clarify_rounds: 1
-plan: done
-tasks: done
-analyze: passed
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 4
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: in-progress
+approval: pending
+approved_by:
+implement: pending
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -94,3 +94,6 @@ as a person's answer or approval.
 - 2027-01-02 — T002 done: its three management test files pass with 130 tests and the runtime test of the handover rules with 56. The new cases first ran when the service already existed, so they were not seen failing for the missing behavior; their first run failed only because the test built the secret detector wrongly. In the full check every hook passed except the secret detection, which stopped at a made-up value in the new test. With the marker that other tests use for such values it passes, and lint, format and 102 tests of the service and the judges pass again. The docs check passes with 177 diagrams
 - 2027-01-02 — T002 size: 175 new product lines against an estimate of 108, so 335 together with T001. An untested draft of the page outside the repository has 409 lines in its two new files against an estimate of 239. With the small changes around it and the command, the total would be about 865 instead of the 600 lines allowed. Work stops before T003 and asks Q19
 - 2027-01-02 — asked Q19 at the implement gate: a limit of 900 new product lines for everything approved, or a smaller scope
+- 2027-01-02 — Q19 answered by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/724#issuecomment-8304259814: at most 750 new product lines, Undo without following a place, and no command for the fixed set. Apply all stays
+- 2027-01-02 — scope compared on resume: issue 722, the approved design and the full diff with main agree, apart from the two changes of Q19. The issue asks that a maintainer runs the fixed set in int; marvinbuss decided that this happens by hand. No further impact. main is ahead without a conflict and without a reason to merge it
+- 2027-01-02 — Q19 changes FR-014, FR-021, FR-022 and SC-001, so every gate from clarify on is reopened. Q11, Q15, Q17, the correction of F13 and the agent decisions Q6 and Q7 fall away, and issue 297 now stands in the plan
