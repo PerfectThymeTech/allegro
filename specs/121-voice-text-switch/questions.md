@@ -1,81 +1,45 @@
 ---
 feature: 121-voice-text-switch
 gate: clarify
-round: 1
-status: answered
-presentation_id: P121C1
+round: 2
+status: open
+presentation_id: P121C2
 ---
 
-# Open questions: clarify round 1
+# Open questions: clarify round 2
 
-Answered on 2027-01-02 with option A for Q1, Q2, Q3 and Q4 in
-[this comment](https://github.com/PerfectThymeTech/allegro/pull/729#issuecomment-8304865724).
+Answer with one pull request comment, for example `@copilot P121C2 Q5: A`.
+Nothing is built before you answer and approve the design.
 
 ## Ready
 
-## Q1: What the voice knows
+## Q5: Size and scope
 
-**Question:** How should the voice learn what was said before the switch to voice?
+**Question:** Which parts of the feature should be built now, as all of them together need about 885 new lines instead of 400?
 
-Why it matters: The issue says that the voice must not ask for anything again. The agents that do the work already get the whole history. Only the voice model that speaks with the person doesn't know it yet.
+Why it matters: You asked for the numbers without three parts before anyone asks for more lines. Even without all three, the feature needs slightly more than 400.
 
-**Recommended:** Option A: It needs no extra model call, can't get a summary wrong, starts faster and is less code. In a very long conversation, the voice may need a moment to look up something old.
+| Version | New lines of product code | Plan with |
+| --- | --- | --- |
+| Everything in the issue | about 885 (estimate) | 935 |
+| Without going on by text after a lost connection | about 775 (estimate) | 825 |
+| Also without one entry for both channels; two entries name each other | about 670 (estimate) | 720 |
+| Also without the switch from text to voice | 410 (counted in a trial copy) | 460 |
 
-| Option | Description |
-| --- | --- |
-| A | The latest exchanges word for word, up to a fixed size. For anything older, the voice asks the agents, which know everything. |
-| B | A summary of at most 1,000 characters that a text model writes at the switch, as decided in #191. It also covers the oldest part, but adds a model call, up to 4 seconds of waiting and the case that the summary fails. |
-| Short | A different short answer (at most 5 words) |
+The estimates can be wrong by more than the 50 lines on top. The [plan](plan.md) names the lines for each file.
 
-Depends on: none. Covers: FR-004 and FR-005 in the [spec](spec.md).
-
-## Q2: Spoken words before a switch
-
-**Question:** Where should spoken words be kept until the person goes on by text?
-
-Why it matters: Without a switch nothing may change, so the words of a normal call must not remain stored. But after a lost connection, the person must be able to go on with them.
-
-**Recommended:** Option A: No words are stored unless the person goes on by text, so a normal call stays exactly as it is. A restart during a call is rare. The same rule covers voice after text: the typed part stays stored, and the spoken words are added at the next switch to text.
+**Recommended:** Option A: It is the smallest version that keeps the two entries that name each other, which you named as the minimum, and it was written as a trial and counted. It brings the main case of the issue: going on by chat where the call ended.
 
 | Option | Description |
 | --- | --- |
-| A | Only in memory: during the call, and for up to 10 minutes after a lost connection. They are stored once the person goes on by text. If the service itself restarts during the call, they are lost and the conversation can't go on. |
-| B | Stored during every call, and deleted when it ends without a switch. This also survives a restart, but the words of every caller in Test Lab are stored for a while, and a failed deletion leaves them until they expire. |
+| A | Only the switch from voice to text, with two entries in Conversations that name each other. Plan with at most 460 new lines (410 counted, 50 for what the trial leaves out). |
+| B | Like A, but the two entries don't name each other. Plan with at most 385 new lines, so it fits into 400. |
+| C | Both directions, with two entries that name each other, but not after a lost connection. Plan with about 720 new lines. |
+| D | Everything in the issue. Plan with about 935 new lines. |
 | Short | A different short answer (at most 5 words) |
 
-Depends on: none. Covers: FR-008 and FR-011 in the [spec](spec.md).
-
-## Q3: After the service ends the voice
-
-**Question:** Can the person go on by text after the service itself ended the voice, because of silence or the time limit?
-
-Why it matters: The issue covers a lost connection and the button, but not this case. Today the agent says goodbye, and the test is over.
-
-**Recommended:** Option A: The goodbye closes the conversation, so its result and entry stay clear. It also keeps the change small, and #191 decided the same for the page.
-
-| Option | Description |
-| --- | --- |
-| A | No. The test ends as today. To go on by text, the person switches before. |
-| B | Yes. The button stays after the goodbye, and the agent from before the goodbye goes on. The goodbye then no longer ends the conversation, which needs extra rules for its result and its entry. |
-| Short | A different short answer (at most 5 words) |
-
-Depends on: none. Covers: FR-009 in the [spec](spec.md).
-
-## Q4: An answer that isn't finished
-
-**Question:** What happens to an answer that isn't finished when the person chooses Switch to text?
-
-Why it matters: An agent can still be working, for example looking up an order, while the person switches.
-
-**Recommended:** Option A: The button does what it says, at once. The person can simply ask again or write something else, and the agent still knows what was asked.
-
-| Option | Description |
-| --- | --- |
-| A | The switch happens at once, and the unfinished answer is dropped. The agent knows the question and that it is still open. A step that already ran isn't repeated on its own. |
-| B | The switch waits until the answer is there and shows it as text. Nothing is lost, but the person waits, in the worst case as long as the agent may work. |
-| Short | A different short answer (at most 5 words) |
-
-Depends on: none. Covers: FR-002, FR-003 and the edge cases in the [spec](spec.md).
+Depends on: none. Covers: FR-001, FR-004, FR-005, FR-008, FR-010, FR-013, SC-001 and SC-004 in the [spec](spec.md).
+Consequences: With A or B the switch goes only from voice to text, once in a conversation. The other parts then need an issue of their own. The spec and the plan follow your answer, and the trial copy isn't part of this pull request.
 
 ## Blocked
 
@@ -83,154 +47,63 @@ None.
 
 ## Settled
 
-None.
+Answered by marvinbuss on 2027-01-02 in [this comment](https://github.com/PerfectThymeTech/allegro/pull/729#issuecomment-8304865724). The full texts
+are in [round 1](https://github.com/PerfectThymeTech/allegro/blob/5406b7c7b0bc2ba6bbf93cd7df838c91d468aa28/specs/121-voice-text-switch/questions.md).
 
-## Superseded
+- Q1: option A. The latest exchanges word for word, up to a fixed size. For anything older, the voice asks the agents, which know everything.
+- Q2: option A. Only in memory: during the call, and for up to 10 minutes after a lost connection. They are stored once the person goes on by text. If the service itself restarts during the call, they are lost and the conversation can't go on.
+- Q3: option A. No. The test ends as today. To go on by text, the person switches before.
+- Q4: option A. The switch happens at once, and the unfinished answer is dropped. The agent knows the question and that it is still open. A step that already ran isn't repeated on its own.
 
-None.
-
-## Record for the agent
-
-The published list, kept unchanged until it is replaced.
+With option A or B of Q5, the answer to Q1 and the 10 minutes in Q2 aren't needed
+yet. They stay valid for the parts that are built later.
 
 ```json
 {
  "presentation": {
   "gate": "clarify",
-  "revision": "commit:4b212e9d10133cf05775c9c4479fc830361dbda5",
-  "presentation_id": "P121C1",
+  "revision": "commit:d0c59e37dd4e109fa00a843ec07c8e40c2c82040",
+  "presentation_id": "P121C2",
   "ready_ids": [
-   "Q1",
-   "Q2",
-   "Q3",
-   "Q4"
+   "Q5"
   ],
-  "prior_ids": []
+  "prior_ids": [
+   "P121C1"
+  ]
  },
  "choices": [
   {
    "feature": "121-voice-text-switch",
-   "id": "Q1",
-   "question": "How should the voice learn what was said before the switch to voice?",
-   "decision": "earlier-words-for-voice",
-   "scope": "Switch to voice.",
+   "id": "Q5",
+   "question": "Which parts of the feature should be built now, as all of them together need about 885 new lines instead of 400?",
+   "decision": "scope-of-the-first-version",
+   "scope": "The whole feature.",
    "premises": [
-    "The agents behind the voice get the whole stored history.",
-    "The issue limits the plan to about 400 new lines of production code.",
-    "The decisions of pull request 191 aren't binding."
+    "The limit is about 400 new lines of product code, tests not counted.",
+    "A trial copy of the smallest version has 410 new lines. The larger versions are estimates.",
+    "The smallest version leaves out the lost connection, the one entry for both channels and the switch from text to voice."
    ],
-   "consequences": "Decides whether a switch to voice needs another model call.",
+   "consequences": "With A or B the switch goes only from voice to text, once in a conversation. The other parts then need an issue of their own.",
    "prerequisites": [],
    "options": {
-    "A": "The latest exchanges word for word, up to a fixed size. For anything older, the voice asks the agents, which know everything.",
-    "B": "A summary of at most 1,000 characters that a text model writes at the switch, as decided in #191. It also covers the oldest part, but adds a model call, up to 4 seconds of waiting and the case that the summary fails.",
+    "A": "Only the switch from voice to text, with two entries in Conversations that name each other. Plan with at most 460 new lines (410 counted, 50 for what the trial leaves out).",
+    "B": "Like A, but the two entries don't name each other. Plan with at most 385 new lines, so it fits into 400.",
+    "C": "Both directions, with two entries that name each other, but not after a lost connection. Plan with about 720 new lines.",
+    "D": "Everything in the issue. Plan with about 935 new lines.",
     "Short": "A different short answer (at most 5 words)"
    },
    "recommendation": "A",
-   "rationale": "It needs no extra model call, can't get a summary wrong, starts faster and is less code. In a very long conversation, the voice may need a moment to look up something old.",
+   "rationale": "It is the smallest version that keeps the two entries that name each other, which you named as the minimum, and it was written as a trial and counted. It brings the main case of the issue: going on by chat where the call ended.",
    "requirements": [
-    "spec.md#functional-requirements"
+    "spec.md#functional-requirements",
+    "plan.md"
    ],
    "findings": [],
    "evidence": [],
    "presented": {
     "gate": "clarify",
-    "revision": "commit:4b212e9d10133cf05775c9c4479fc830361dbda5",
-    "presentation_id": "P121C1",
-    "status": "ready"
-   }
-  },
-  {
-   "feature": "121-voice-text-switch",
-   "id": "Q2",
-   "question": "Where should spoken words be kept until the person goes on by text?",
-   "decision": "spoken-words-before-switch",
-   "scope": "Voice conversations in Test Lab.",
-   "premises": [
-    "Today the words of a voice conversation are only in memory.",
-    "The issue says that nothing changes without a switch.",
-    "The runtime runs as one instance."
-   ],
-   "consequences": "Decides whether words of calls without a switch are ever stored, and what a restart costs.",
-   "prerequisites": [],
-   "options": {
-    "A": "Only in memory: during the call, and for up to 10 minutes after a lost connection. They are stored once the person goes on by text. If the service itself restarts during the call, they are lost and the conversation can't go on.",
-    "B": "Stored during every call, and deleted when it ends without a switch. This also survives a restart, but the words of every caller in Test Lab are stored for a while, and a failed deletion leaves them until they expire.",
-    "Short": "A different short answer (at most 5 words)"
-   },
-   "recommendation": "A",
-   "rationale": "No words are stored unless the person goes on by text, so a normal call stays exactly as it is. A restart during a call is rare. The same rule covers voice after text: the typed part stays stored, and the spoken words are added at the next switch to text.",
-   "requirements": [
-    "spec.md#functional-requirements"
-   ],
-   "findings": [],
-   "evidence": [],
-   "presented": {
-    "gate": "clarify",
-    "revision": "commit:4b212e9d10133cf05775c9c4479fc830361dbda5",
-    "presentation_id": "P121C1",
-    "status": "ready"
-   }
-  },
-  {
-   "feature": "121-voice-text-switch",
-   "id": "Q3",
-   "question": "Can the person go on by text after the service itself ended the voice, because of silence or the time limit?",
-   "decision": "after-automatic-end",
-   "scope": "Voice conversations that end by silence or at the time limit.",
-   "premises": [
-    "A voice conversation ends with a goodbye after silence and at the time limit.",
-    "The issue doesn't name this case."
-   ],
-   "consequences": "Decides whether a conversation can go on after its goodbye.",
-   "prerequisites": [],
-   "options": {
-    "A": "No. The test ends as today. To go on by text, the person switches before.",
-    "B": "Yes. The button stays after the goodbye, and the agent from before the goodbye goes on. The goodbye then no longer ends the conversation, which needs extra rules for its result and its entry.",
-    "Short": "A different short answer (at most 5 words)"
-   },
-   "recommendation": "A",
-   "rationale": "The goodbye closes the conversation, so its result and entry stay clear. It also keeps the change small, and #191 decided the same for the page.",
-   "requirements": [
-    "spec.md#functional-requirements"
-   ],
-   "findings": [],
-   "evidence": [],
-   "presented": {
-    "gate": "clarify",
-    "revision": "commit:4b212e9d10133cf05775c9c4479fc830361dbda5",
-    "presentation_id": "P121C1",
-    "status": "ready"
-   }
-  },
-  {
-   "feature": "121-voice-text-switch",
-   "id": "Q4",
-   "question": "What happens to an answer that isn't finished when the person chooses Switch to text?",
-   "decision": "unfinished-answer-at-switch",
-   "scope": "Switch to text while an agent works or speaks.",
-   "premises": [
-    "The issue says that the voice ends when the person chooses Switch to text.",
-    "An agent can work for several seconds before it answers."
-   ],
-   "consequences": "Decides how long a switch can take and whether an open answer is lost.",
-   "prerequisites": [],
-   "options": {
-    "A": "The switch happens at once, and the unfinished answer is dropped. The agent knows the question and that it is still open. A step that already ran isn't repeated on its own.",
-    "B": "The switch waits until the answer is there and shows it as text. Nothing is lost, but the person waits, in the worst case as long as the agent may work.",
-    "Short": "A different short answer (at most 5 words)"
-   },
-   "recommendation": "A",
-   "rationale": "The button does what it says, at once. The person can simply ask again or write something else, and the agent still knows what was asked.",
-   "requirements": [
-    "spec.md#edge-cases"
-   ],
-   "findings": [],
-   "evidence": [],
-   "presented": {
-    "gate": "clarify",
-    "revision": "commit:4b212e9d10133cf05775c9c4479fc830361dbda5",
-    "presentation_id": "P121C1",
+    "revision": "commit:d0c59e37dd4e109fa00a843ec07c8e40c2c82040",
+    "presentation_id": "P121C2",
     "status": "ready"
    }
   }

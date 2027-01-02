@@ -1,7 +1,7 @@
 ---
 feature: 121-voice-text-switch
 issue: 121
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 1
 plan: pending
@@ -50,3 +50,4 @@ as a person's answer or approval.
 - 2027-01-02 — independent review of privacy and access finished: nothing critical or high, the points for the smallest version are in the design, see research.md
 - 2027-01-02 — plan drafted in full; a trial copy of the smallest version has 410 new lines of product code, the whole feature needs about 885
 - 2027-01-02 — clarify reopened: the whole feature does not fit into 400 lines, so a person decides the scope before the plan is final
+- 2027-01-02 — clarify round 2: 1 question(s) posted
