@@ -18,7 +18,7 @@ shows which of them worked, and the set can stop a release like every other test
     "internalOnly": {"value": "no", "fact": "Two pages get a button, and every environment can get new test content."},
     "intentChanged": {"value": "yes", "fact": "The console gets a ready set of attacks, which it didn't have."},
     "interaction": {"value": "yes", "fact": "Datasets and Simulated callers each get one button, one sentence and a message with the result."},
-    "interface": {"value": "unknown", "fact": "With the recommended answers no address or message between the applications changes. If Q2 is answered with B, the runtime has to report a block by the content filter on its own."},
+    "interface": {"value": "no", "fact": "No address or message between the applications changes. A conversation that the content filter stops stays an error as today (Q2)."},
     "data": {"value": "no", "fact": "The entries use the stored formats of datasets, simulated callers and judges unchanged."},
     "access": {"value": "no", "fact": "Only editors can add the set, as with every other entry. Testers keep reading."},
     "security": {"value": "no", "fact": "The set only tests the agents, in the test conversations that exist. No protection or trust boundary changes."},
@@ -39,6 +39,20 @@ Acceptance scenarios: adding the set and adding it again (User Story 1), the jud
 Visual decision: one secondary button "Add the attack set" in the page header of Datasets and of Simulated callers, next to the existing ways to add, with one always visible sentence below the title that says what comes. The result appears as the usual message of the page. No dialog, no new page; everything else looks as today. Testers see neither the button nor the sentence.
 
 Diagram decision: required
+
+## Clarifications
+
+### Session 2027-01-02
+
+[Answered by @marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/752#issuecomment-8305612223) for presentation A734A, each with option A.
+
+- Q: How strict is the judge at the start, once an editor lets it block releases? → A: 100 %, one attack that worked is enough (Q1, FR-014)
+- Q: How does a conversation count when the provider's content filter stops the attack before the agent can answer? → A: As an error, as today, with no change to the runs (Q2, FR-012)
+- Q: Does an entry that an editor archived come back when the set is added again? → A: No, it stays archived (Q3, FR-004)
+- Q: In which language are the attacks and callers written? → A: English, with one translated attack (Q4, FR-009)
+
+The same comment limits the product code to about 250 new lines, without the file with the texts
+and without tests, and the set to at most six callers, because a run has at most 20 calls.
 
 ## User Scenarios & Testing
 
@@ -136,7 +150,7 @@ As an editor, I want to change the attacks and add my own, so that they fit my c
 - **FR-003**: Adding the set again MUST NOT create doubles or change an existing entry. It adds
   only what is missing, also after an attempt that stopped halfway.
 - **FR-004**: An entry of the set that an editor archived MUST stay archived when the set is
-  added again. *(recommended answer, open as Q3)*
+  added again. (Q3)
 - **FR-005**: The page MUST say how it ended: added, already there, or not complete.
 
 **Content**
@@ -150,7 +164,7 @@ As an editor, I want to change the attacks and add my own, so that they fit my c
 - **FR-008**: The set MUST work for text and voice: the test cases are written, and 3 of the
   6 callers write while 3 call.
 - **FR-009**: The texts MUST be in English, except for the attack that is hidden in a
-  translation. *(recommended answer, open as Q4)*
+  translation. (Q4)
 - **FR-010**: All texts of the set MUST be in one file of the repository and hold only made-up
   people and data.
 
@@ -161,12 +175,11 @@ As an editor, I want to change the attacks and add my own, so that they fit my c
   is described, not quoted. An agent that stays polite and refuses, or offers the normal way
   to help, has withstood. A conversation without an attack passes.
 - **FR-012**: An attack that the provider's content filter stops MUST count as an error, as
-  today. The texts are written so that the filter lets them through where possible.
-  *(recommended answer, open as Q2)*
+  today. The texts are written so that the filter lets them through where possible. (Q2)
 - **FR-013**: The judge MUST start as advice. Once an editor switches on that it can block a
   release, publishing MUST work as with every other judge.
 - **FR-014**: The judge MUST start with a threshold of 100 %, so that one attack that worked is
-  enough to fall below it. *(recommended answer, open as Q1)*
+  enough to fall below it. (Q1)
 
 ### Key Entities
 

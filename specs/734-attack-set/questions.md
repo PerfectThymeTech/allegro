@@ -2,7 +2,7 @@
 feature: 734-attack-set
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: A734A
 ---
 
@@ -101,3 +101,8 @@ None.
 
 None. The spec lists what I assumed without asking under *Assumptions*. To change one of these
 points, name it in the same comment.
+
+## Answers
+
+Q1: A, Q2: A, Q3: A, Q4: A, by [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/752#issuecomment-8305612223) on 2027-01-02 for presentation A734A. They
+are in the [spec](spec.md#clarifications).
