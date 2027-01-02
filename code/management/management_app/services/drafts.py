@@ -24,6 +24,7 @@ from management_app.adapters.draft_repository import (
     owner_key,
 )
 from management_app.adapters.test_copies import DraftCopies
+from management_app.models.capabilities import stamp_allowed
 from management_app.observability import draft_alert
 from management_app.security import DraftAccess, DraftScope
 from management_app.services.audit import AuditRecord, AuditService
@@ -514,6 +515,7 @@ class DraftService:
             if command["action"] == "save":
                 action = "draft.save"
                 graph = section(view, command)
+                stamp_allowed(graph, (view.base, view.graph), view.scope.actor_id)
             elif (
                 command["action"] == "update"
                 and command.keys() == COMMON | {"choices"}

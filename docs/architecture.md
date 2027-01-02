@@ -841,7 +841,7 @@ other behind it, and the session, its generation and its audio path stay as they
 
 ```mermaid
 flowchart LR
-    subgraph Settings["Published configuration (schema 2.6.0)"]
+    subgraph Settings["Published configuration (schema 2.7.0)"]
         VI["Voice conversation instructions"]
         AI["Own words for the introduction as an AI"]
         VR["Voice platform rules"]
@@ -853,6 +853,7 @@ flowchart LR
         TA["Agent text addition"]
         RD["Routing descriptions"]
         AM["Agent model: Thorough or Fast"]
+        MT["Allowed tools of MCP servers"]
     end
     VI --> Live["Speaking model (GPT-Live), one session per call"]
     AI --> Live
@@ -874,6 +875,8 @@ flowchart LR
     Live -. "transcripts" .-> History
     AM --> VoiceAgent
     AM --> TextAgent
+    MT --> VoiceAgent
+    MT --> TextAgent
     VoiceAgent --> Strong["Strong text model"]
     VoiceAgent --> Fast["Fast text model, optional"]
     TextAgent --> Strong
@@ -957,6 +960,7 @@ flowchart LR
     Live --> Registry
     Registry --> Capabilities[Authenticated management capability gateway]
     Capabilities --> Policy[Current reviewed public read-only policy]
+    Policy -- "same tool as the editor allowed" --> Servers[Public MCP servers from the console]
 ```
 
 Text and speech share the configured Welcome, Routing, ordinary and Goodbye definitions,

@@ -162,6 +162,63 @@ Where drafts are on and approval is required, only an approved draft can be publ
 Only the first configuration of a new environment needs no approval. The
 [diagram](#personal-drafts-in-the-disposable-host) shows request, approval and publish.
 
+## MCP Servers from the Console
+
+An environment can let editors add public MCP servers without a sign-in, whose tools only read. It
+is off by default, and no environment selects it yet.
+
+| Setting | Value |
+| --- | --- |
+| `CALLER_MCP_SERVERS` | Absent, or `enabled`. Terraform sets it when `app_environment.application.mcp_servers_enabled` is `true`. |
+
+The start is refused with `settings_invalid` for any other value. In the older console it changes
+nothing. The setting is part of the reviewed fingerprint, so switching it on or off needs a new
+review.
+
+To add a server, choose **Manage tools and connections** > **Add MCP server** in Agent Studio:
+
+1. **Address**: enter a name and the address, and choose **Connect**. The address must be public, start
+   with `https://` and contain no user, password or key. One sentence says what is wrong, and nothing
+   is saved.
+2. **Tools**: open a tool to see its description and inputs, and choose **Try it** to read a result.
+   Then choose the tools to allow. A tool that changes or deletes data can't be chosen.
+   Nor can one whose inputs could take too long to check: with a `pattern` or an `$id`, a reference
+   to itself or to another place than a definition or an input, five or more lists of unique
+   entries, a long list of fixed values that aren't all text, a whole number above 64 bits, or about
+   1,000 parts or more.
+3. **Save**: confirm that the chosen tools only read data, and choose **Save to draft**. The server and
+   its tools are then in your draft only. Give the tools to agents in the
+   [Tools tab](#tools-tab-console-v2), and publish.
+
+A try sends what you enter to the server, and so does each call of an agent. A call can contain what a
+caller said. The console records who allowed a tool and when, and replaces any other entry that a
+request contains. It never records inputs or results.
+
+If the address is already in your draft, the page says so and shows its allowed tools as chosen. Saving
+then replaces them: a tool that you no longer choose also leaves every agent that had it.
+
+The dialog lists the servers in your draft with name, host, number of allowed tools and state. The
+console asks each server when you open the dialog or the Tools tab, and never in the background:
+
+| State | Meaning | What to do |
+| --- | --- | --- |
+| **OK** | The server offers each allowed tool exactly as it was allowed | Nothing |
+| **Changed** | A tool has another description, mark or other inputs, or is gone. Each of its calls is refused | See below |
+| **Not reachable** | The server gave no list that can be used. Its calls may fail | Try again later, or remove the server |
+| **Off** | The setting is off, the connection is turned off, or a manager has blocked the server | Ask an operator or a manager, or turn the connection on |
+
+To allow a changed tool again, choose **Tools** next to the server. Open the tool to compare
+**Allowed** with **Offered now** side by side, and choose **Try it** if you like. Characters that you
+can't see are shown as a code such as `\u{200b}`. A changed tool stays chosen, and the page names each
+one. Clear the ones you don't want any more, which takes them from every agent. Then choose
+**Allow again**, confirm that the tools only read, and publish. Until then, the published version
+still refuses the tool. A tool that is gone or can't be chosen any more is named, and saving removes
+it from every agent.
+
+When the setting is off, a version that already has such a server can still be published unchanged or
+with fewer tools. A new or changed server is refused. The servers stay in the list as **Off**, and
+agents can't use their tools.
+
 ## Quality Result before Publishing
 
 An environment can require that a draft passed its run on the **Quality** page before it goes
@@ -496,13 +553,13 @@ nonempty and at most 128 characters; agent-name uniqueness is case-sensitive.
 | Community connection | `connectionId`, `sourceCommunityId`, `targetCommunityId`, `allowedContextFields`; distinct existing communities and a unique ordered pair, never an implied reverse path. A connection is a direct handover to the target's entry agent; its context names are kept but ignored |
 | Layout | `communities` positions and `agentsByCommunity`; each position has `nodeId`, finite `x`/`y` within -100000 through 100000, belongs to that view and grants no permission |
 | Tool | `toolId`, `name`, `description`, `schemaVersion`, `inputSchema`, `outputAllowlist`, `enabled`, `approvedDestinationRef`, optional `mcpConnectionId`, fixed `effect=read_only`, fixed `classification=public` |
-| MCP connection | `connectionId`, `name`, `approvedEndpointRef`, `enabled`, opaque `credentialRef`, `reviewedCapabilityCatalog` |
-| Reviewed action | `actionName`, `inputSchema`, `outputAllowlist`, fixed `effect=read_only`, fixed `classification=public` |
+| MCP connection | `connectionId`, `name`, `approvedEndpointRef`, `enabled`, `reviewedCapabilityCatalog`, and either an opaque `credentialRef` or, for a server added in the console (schema 2.7.0), its public `address` |
+| Reviewed action | `actionName`, `inputSchema`, `outputAllowlist`, fixed `effect=read_only`, fixed `classification=public`; for a server added in the console also `allowed`: the `description` the editor saw, `readOnly` if the server said so, `allowedBy` and `allowedAt` |
 | Assignment | `agentId`, `toolId`, exact `permittedActionNames`, JSON-object `allowedInputConstraints`; owner matches the enclosing ordinary agent, with no classification override |
 
 Input schemas use JSON Schema 2020-12 and cannot fetch external references. Output allowlists
-are nonempty. Approved destinations are administrator-owned HTTPS references, not arbitrary
-URLs entered by managers. Input constraints configure a desired restriction object; the later
+are nonempty. Approved destinations are administrator-owned HTTPS references. The only
+addresses that editors enter are those of public MCP servers (schema 2.7.0); they have no credential. Input constraints configure a desired restriction object; the later
 capability gateway must interpret/enforce them before live attempts. Catalog editing alone
 does not execute a tool or grant permission to private/mutating data.
 
@@ -730,8 +787,9 @@ This tab, too, exists only in the v2 shell. It lists the tools of the selected a
 | State | Meaning |
 |---|---|
 | **Blocked** | Calls are refused because of a security decision. One blocked action is enough; the open row names it. Publishing never adds or lifts a block, but publications before this rule stored blocks that remain |
-| **Not reviewed** | The tool, its constraints or its destination don't pass the runtime's checks: for example, the tool no longer matches its review. Calls are refused |
+| **Not reviewed** | The tool, its constraints or its destination don't pass the runtime's checks: for example, the tool no longer matches its review, or it belongs to a server from the console and [that setting](#mcp-servers-from-the-console) is off. Calls are refused |
 | **Off** | The tool or its connection is turned off |
+| **Not reachable**, **Changed** | Only for a tool of a server from the console, see [its states](#mcp-servers-from-the-console). A changed tool is refused; the open row says how to allow it again |
 | **Reviewed** | None of these. Each call still checks its input against the constraints |
 
 If the server can't read what is blocked, every tool shows **State unknown** and **Retry** reads it
@@ -1111,8 +1169,8 @@ then uses one of the two:
 - If a request to the fast model fails, it ends as with the strong one. The strong one doesn't step
   in.
 - Every other value is refused, also `null`.
-- A revision is written as `2.5.0` only when an agent has the field, or as `2.6.0` if it also has a
-  language or voice for calls. Users with only the tester role don't receive it. A changed choice
+- A revision is written as `2.5.0` only when an agent has the field, as `2.6.0` if it also has a
+  language or voice for calls, or as `2.7.0` if it also has an MCP server from the console. Users with only the tester role don't receive it. A changed choice
   applies to conversations started after publication.
 - Before you go back to an earlier release, follow the
   [rollback order](runbooks/configuration.md#schema-250-rollback-order).

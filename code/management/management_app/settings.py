@@ -108,6 +108,7 @@ class LiveSettings:
     approver_role: str | None = None
     draft_approval: str | None = None
     quality_gate: str | None = None
+    mcp_servers: str | None = None
     display: Display | None = field(default=None, repr=False)
 
     @property
@@ -200,6 +201,7 @@ class Settings(BaseSettings):
     approver_role: str | None = Field(default=None, repr=False)
     draft_approval: str | None = Field(default=None, repr=False)
     quality_gate: str | None = Field(default=None, repr=False)
+    mcp_servers: str | None = Field(default=None, repr=False)
     management_shell: str = Field(default="legacy", repr=False)
     environment_code: str | None = Field(default=None, repr=False)
     environment_name: str | None = Field(default=None, repr=False)
@@ -222,11 +224,12 @@ class Settings(BaseSettings):
             raise StartupError("settings_invalid")
         return V2
 
-    def _check_optional_storage(self) -> None:
+    def _check_optional_settings(self) -> None:
         evaluation = self.evaluation_storage
         if (
             self.notification_storage not in {None, "enabled"}
             or self.draft_storage not in {None, "enabled"}
+            or self.mcp_servers not in {None, "enabled"}
             or (
                 evaluation not in {None, "enabled"}
                 and BLOB_ORIGIN.fullmatch(evaluation or "") is None
@@ -297,7 +300,7 @@ class Settings(BaseSettings):
                 r"[a-z0-9]{3,24}", account
             ):
                 raise StartupError("settings_invalid")
-        self._check_optional_storage()
+        self._check_optional_settings()
         self._check_approval()
         selected = registry if registry is not None else self.release_registry()
         # The older console has no drafts, so it can't require the result.
@@ -329,12 +332,13 @@ class Settings(BaseSettings):
             recording_account=account,
             recording_environment=environment,
             evaluation_storage=self.evaluation_storage,
-            # The older console has neither, so there these settings change nothing.
+            # The older console has none of these, so there these settings change nothing.
             notification_storage=self.notification_storage if selected.v2 else None,
             draft_storage=self.draft_storage if selected.v2 else None,
             approver_role=self.approver_role if selected.v2 else None,
             draft_approval=self.draft_approval,
             quality_gate=self.quality_gate,
+            mcp_servers=self.mcp_servers if selected.v2 else None,
             display=self._display() if selected.v2 else None,
         )
 
@@ -348,7 +352,7 @@ class Settings(BaseSettings):
         if self.mode == "live":
             self.live()
         else:
-            self._check_optional_storage()
+            self._check_optional_settings()
             self._check_approval()
             self._check_quality_gate(drafts=False)
             self.release_registry()
