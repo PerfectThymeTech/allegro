@@ -4360,3 +4360,182 @@ def test_a_second_voice_attempt_is_recorded_only_in_place_of_the_named_first(adm
         assert stored.resources["live"].attempt == second and stored.attempted_through == 2
 
     asyncio.run(scenario())
+
+
+@pytest.fixture
+def running(admission_case):
+    """Calls that have begun, and a store whose next reads answer as the test says."""
+    from types import SimpleNamespace
+
+    from caller_runtime.domain.conversation import WorkBudget
+
+    service, repository, container, clock, permit, _cache = admission_case
+    stored = container.read_item
+    calls = SimpleNamespace(
+        service=service, container=container, clock=clock, reads=0, next=[], always=None
+    )
+
+    async def read_item(**options):
+        calls.reads += 1
+        answer = calls.next.pop(0) if calls.next else calls.always
+        if answer is not None:
+            await answer()
+        return await stored(**options)
+
+    async def begin(number=1):
+        if not container.records:
+            await repository.initialize(
+                now=clock.utc_now(), deadline=asyncio.get_running_loop().time() + 1
+            )
+        slot = await service.reserve(permit(number, actor=f"manager-{number}", mode="speech"))
+        return await service.mark_ready(slot.session_id, slot.owner_epoch)
+
+    def media(slot, generation=1):
+        return service.check_media(slot.session_id, slot.owner_epoch, generation=generation)
+
+    def budget():
+        return WorkBudget(clock.utc_now(), clock.utc_now() + timedelta(seconds=10))
+
+    container.read_item = read_item
+    for function in (begin, media, budget):
+        setattr(calls, function.__name__, function)
+    return calls
+
+
+async def silent():
+    await asyncio.Event().wait()
+
+
+async def failed():
+    raise RuntimeError("synthetic-private-store-detail")
+
+
+def test_the_last_confirmed_state_counts_for_less_than_five_seconds(running):
+    from caller_runtime.services.admission import AdmissionError
+
+    async def scenario():
+        slot, loop = await running.begin(), asyncio.get_running_loop()
+        running.clock.advance(0.5)
+        running.always, reads, started = silent, running.reads, loop.time()
+        assert await running.media(slot) == slot
+        assert 0.25 <= loop.time() - started < 0.8
+        # For half a second, the next pieces of sound don't wait for the store.
+        running.clock.advance(0.25)
+        assert await running.media(slot) == slot
+        assert running.reads == reads + 1
+        running.always = failed
+        running.clock.advance(4.125)
+        assert await running.media(slot) == slot
+        # Using the state doesn't make it newer.
+        running.clock.advance(0.125)
+        with pytest.raises(AdmissionError, match="^authority_unavailable$"):
+            await running.media(slot)
+        running.always = None
+        assert await running.media(slot) == slot
+
+    asyncio.run(scenario())
+
+
+def test_a_call_that_the_runtime_has_stopped_is_refused_without_a_read(running):
+    from caller_runtime.services.admission import AdmissionError
+
+    async def scenario():
+        slot = await running.begin()
+        running.clock.advance(0.5)
+        reads = running.reads
+        running.service.fence_local(slot.session_id)
+        with pytest.raises(AdmissionError, match="^terminal$"):
+            await running.media(slot)
+        with pytest.raises(AdmissionError, match="^terminal$"):
+            await running.service.watch(
+                slot.session_id, slot.owner_epoch, stopped=asyncio.Event(), observed=AsyncMock()
+            )
+        assert running.reads == reads
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("read", ["check", "perform"])
+def test_a_failed_read_in_the_work_of_an_agent_is_repeated_for_five_seconds(running, read):
+    from caller_runtime.services.admission import AdmissionError
+
+    async def scenario():
+        slot, loop = await running.begin(), asyncio.get_running_loop()
+        work, sent = running.budget(), AsyncMock(return_value="sent")
+        intent = await running.service.begin_attempt(
+            slot.session_id,
+            slot.owner_epoch,
+            kind="model",
+            binding_hash="e" * 64,
+            generation=slot.generation,
+            work=work,
+        )
+
+        async def act():
+            if read == "perform":
+                return await running.service.perform(intent, sent, work=work)
+            return await running.service.check_work(
+                slot.session_id, slot.owner_epoch, generation=slot.generation, work=work
+            )
+
+        running.always, started = failed, loop.time()
+        with pytest.raises(AdmissionError, match="^authority_unavailable$"):
+            await act()
+        assert 4.5 <= loop.time() - started < 5.5
+        assert not sent.called
+        running.always, running.next, reads = None, [failed], running.reads
+        await act()
+        assert running.reads >= reads + 2
+        assert sent.called == (read == "perform")
+
+    asyncio.run(scenario())
+
+
+def test_a_failed_read_at_the_start_of_a_call_is_not_repeated(running):
+    from caller_runtime.services.admission import AdmissionError
+
+    async def scenario():
+        await running.begin(1)
+        running.next, reads = [failed], running.reads
+        with pytest.raises(AdmissionError, match="^authority_unavailable$"):
+            await running.begin(2)
+        assert running.reads == reads + 1
+
+    asyncio.run(scenario())
+
+
+def test_a_late_answer_of_an_older_own_write_does_not_replace_a_newer_state(running):
+    async def scenario():
+        first, second = await running.begin(1), await running.begin(2)
+        write, written, answer = running.container.replace_item, asyncio.Event(), asyncio.Event()
+        confirmed = asyncio.Event()
+
+        async def late_answer(*arguments, **options):
+            document = await write(*arguments, **options)
+            if not written.is_set():
+                written.set()
+                await answer.wait()
+                # The read that confirms this write also comes late.
+                running.next, running.always = [confirmed.wait], failed
+            return document
+
+        def interrupt(slot):
+            return running.service.retire_generation(
+                slot.session_id, slot.owner_epoch, generation=1, work=running.budget()
+            )
+
+        running.container.replace_item = late_answer
+        interruption = asyncio.create_task(interrupt(first))
+        await written.wait()
+        await interrupt(second)
+        answer.set()
+        async with asyncio.timeout(3):
+            while running.always is None or running.next:  # noqa: ASYNC110 - state of the service
+                await asyncio.sleep(0.01)
+        for slot in (first, second):
+            assert (await running.media(slot, generation=2)).generation == 2
+        running.always = None
+        confirmed.set()
+        assert (await interruption).generation == 2
+
+    asyncio.run(scenario())
