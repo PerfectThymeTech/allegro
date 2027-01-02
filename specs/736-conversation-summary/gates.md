@@ -87,3 +87,4 @@ as a person's answer or approval.
 - 2027-01-02 — T005: scope compared with the issue, the approved design and the diff, unchanged. The new tests failed first because the setting was unknown. Then 206 backend tests, 248 tools tests, the Terraform checks and the quick check passed. 306 of 700 new product lines
 - 2027-01-02 — before T006: issue, approved design and full diff compared, scope unchanged
 - 2027-01-02 — T006: a text conversation gets its summary after the end. The tests failed first because the module did not exist. The named check passes with 356 tests, the two files that depend on time passed ten times beside other tests, and the quick check passes. 490 new lines of product code so far.
+- 2027-01-02 — scope before T007: the issue, the approved design and the diff agree, and the scope is unchanged

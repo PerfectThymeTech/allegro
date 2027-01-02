@@ -18,7 +18,7 @@ import math
 import re
 import time
 from collections import deque
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping, Sequence
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
@@ -318,6 +318,7 @@ class ConversationExecutor:
         self._leaving = asyncio.Lock()
         # Voice orders entries by session time; text by insertion (contracts/shared-history.md).
         self.history = SharedHistory(timeline=policy.slot.mode == "speech")
+        self._last_words: tuple[HistoryEntry, ...] = ()
         # The running work item's entries; they join the history when the item ends.
         self._item_entries: list[HistoryEntry] = []
         # Whether somebody was told that this is an AI (feature 604); text also reads its history.
@@ -1226,6 +1227,16 @@ class ConversationExecutor:
             self._request_speech.append(self.history.record_caller_speech(content, at_ms=at_ms))
         else:
             self.history.record_assistant_speech(content, at_ms=at_ms)
+
+    def spoken_words(self) -> Callable[[], Awaitable[Sequence[HistoryEntry]]]:
+        """What was said until now, for the one request of the summary after the call."""
+        self.flush_speech()
+        entries, self._last_words = self.history.entries or self._last_words, ()
+
+        async def words() -> Sequence[HistoryEntry]:
+            return entries
+
+        return words
 
     def _introduced(self) -> bool:
         """Whether this conversation has said that it is an AI: a text greeting or answer has."""
@@ -2732,6 +2743,10 @@ class ConversationExecutor:
         self.end_waits("cancelled")
         for task in self._wait_tasks:
             task.cancel()
+        if self.policy.observer and self.policy.observer.summarize:
+            # A stop forgets everything before the record gets its end.
+            self.flush_speech()
+            self._last_words = self.history.entries or self._last_words
         self.history.clear()
         self._item_entries.clear()
         self._open_speech = None

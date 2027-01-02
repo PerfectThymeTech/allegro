@@ -22,14 +22,17 @@ from caller_runtime.api import caller_voice
 from caller_runtime.services import judging
 from tests.contract.test_permit_vector import CONTRACT, PERMITS
 from tests.contract.test_recording_media import window
+from tests.contract.test_text_endpoint import SUMMARY, recorded
 from tests.contract.test_voice_endpoint import (
     WORKLOAD,
     authority_slots,
+    call,
     expire_in_relay,
     general_commentary,
     provider_event,
     refusal,
     stop,
+    summaries_of,
     wait_for,
 )
 from tests.contract.test_voice_endpoint import endpoint as endpoint
@@ -887,3 +890,21 @@ def test_the_wait_for_the_first_message_and_the_open_connections_are_limited(end
             with connect(endpoint):
                 pytest.fail("one connection too many")
     assert failure.value.code == 4503
+
+
+@pytest.mark.parametrize("endpoint", [recorded(True)], indirect=True)
+@pytest.mark.parametrize("source", ["simulated_caller", "quality_run"])
+def test_a_simulated_call_gets_one_summary_from_its_answering_side(
+    endpoint, asked, admission_case, monkeypatch, source
+):
+    documents, finished = summaries_of(endpoint, monkeypatch)
+    with connect(endpoint) as socket:
+        ready = opened(endpoint, socket, number=2)
+        send(socket, ready, 1, "stop")
+        until(socket, "ended")
+    wait_for(lambda: not authority_slots(endpoint))
+    assert not endpoint.runtime.summaries._tasks and not documents
+    endpoint.provider_sockets.clear()
+    permit = {name: PERMITS[source][name] for name in ("mode", "origin")}
+    record = finished(call(endpoint, "hangs_up", admission_case[3], permit))
+    assert record["summary"] == SUMMARY and len(documents) == 1

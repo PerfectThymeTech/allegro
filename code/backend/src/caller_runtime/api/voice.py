@@ -931,6 +931,12 @@ def create_router(
                 observer = session.policy.observe(
                     getattr(service, "records", None), slot.session_id, new=True
                 )
+                summaries, call = getattr(service, "summaries", None), session
+                if observer and summaries:
+                    # The words are taken when the call ends, before the session forgets them.
+                    observer.summarize = lambda turn, at: summaries.ended(
+                        call.spoken_words(), turn, at
+                    )
             closing = False
             playback = PlaybackQueue(PLAYBACK_QUEUE_BYTES)
             # The newest slot the authority watcher saw, and a server-side end asked for by the

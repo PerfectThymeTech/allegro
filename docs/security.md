@@ -833,6 +833,8 @@ executed writes (#170).
     the model service. No tool calls, results or instructions are sent. Independently of this, the model service
     may keep flagged text for its abuse monitoring, as with agents and judges. This must be settled in
     [#297](https://github.com/PerfectThymeTech/allegro/issues/297) before real callers.
+  - **Words of a voice call:** they stay in memory for this one request, for at most 30 seconds after the end, and
+    are stored nowhere. With the setting off, nothing is handed over.
   - **Check before storing:** a secret, an e-mail address, a web link or an invisible character drops the whole
     summary. Each group of digits becomes "…". The check can't recognize a name, an address without digits, a
     number in words, a spelled-out e-mail address or a sensitive reason such as an illness. Only the instructions
