@@ -1,13 +1,13 @@
 ---
 feature: 764-tool-failure-goes-on
 issue: 764
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -54,3 +54,5 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q5 (F1, MEDIUM): an interrupted call of a tool that only reads is closed like a failed one — the spec already asks that it works again in the next answer, and a trial showed that it was refused without this
 - 2027-01-02 — agent decision Q6 (F2, MEDIUM and F4, LOW): the tasks name the restored chapter and the stories, and run the two changed voice tests by name — this changes no scope and shows a fault before the push
 - 2027-01-02 — agent decision Q7 (F3, LOW): a call of a tool that the agent was not offered still ends the turn, as documented today, and the plan says so — no tool runs there, and features 582 and 660 set that rule
+- 2027-01-02 — analyze pass 2 on commit 77ec6af4: no findings. Every requirement has a task and a check, 3 tasks, no size limit exceeded, 136 of 250 product lines in the trial
+- 2027-01-02 — analyze passed after 2 passes; waiting for approval
