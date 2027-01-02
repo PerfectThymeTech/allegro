@@ -426,7 +426,7 @@ def test_sound_that_still_waits_at_the_end_counts_with_its_delay_so_far(monkeypa
     async def behave(_number, socket):
         holding = asyncio.create_task(hold(socket))
         (models,) = made
-        while models.window.start == float("inf"):
+        while models.window.start == float("inf"):  # noqa: ASYNC110 - the condition is a value
             await asyncio.sleep(0.01)
         # The voice spoke once, and nothing of either side ever arrived.
         call = peers.Call(models, None, 0)
