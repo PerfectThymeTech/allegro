@@ -47,7 +47,34 @@ Diagram decision: required. The runbook's diagrams of a tool call change, becaus
 
 ## Clarifications
 
-No answers yet. The questions of round 1 are in [questions.md](questions.md).
+### Session 2027-01-02
+
+The answers Q1 to Q7 and the instructions are from
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/777#issuecomment-8312393663).
+
+- Q1: What should happen when an editor deletes a key that the live version uses? → A: The page names the
+  agents that use it and asks. Then the key is deleted, and the calls are refused at once (FR-004).
+- Q2: May a version be published while the key of one of its servers is missing in this environment? → A: Yes,
+  after the page has named each server without a key and the editor has confirmed it (FR-017).
+- Q3: Which headers may an editor choose for a key? → A: `Authorization: Bearer` is preset, and another header
+  name can be entered. Names that control the connection, such as Host or Cookie, are refused (FR-001).
+- Q4: Should the client ID, the address of the sign-in service and the scope belong to the environment or to the
+  version? → A: To the environment, entered with the secret. They can change without a new version, and the
+  audit names each change. The sign-in address passes the same check as the address of a server, when it is
+  entered and before each use. The secret goes only there, and a redirect is never followed (FR-008 to FR-010, FR-019).
+- Q5: Should a server also be able to have another address in each environment? → A: Not in this feature: same
+  address, own key. The own address is [#778](https://github.com/PerfectThymeTech/allegro/issues/778) (FR-016).
+- Q6: What should happen to a key when no server uses it? → A: If the editor cancels while adding, it is deleted.
+  All others stay in the list "Keys without a server", which has only the name of the server, who entered the
+  key and when, and **Delete** (FR-005).
+- Q7: Should the audit also record each call that uses a key? → A: No. It records each time a key is entered,
+  replaced or deleted, with person, time and server. The page shows the last change next to the server (FR-019).
+- Instruction for the plan: at most 650 new lines of product code, counted file by file, with what could be left
+  out if it gets larger.
+- Instruction for the review: before the approval, an agent that wrote nothing of the design reads it for
+  security and answers the named questions. Its findings and what was done about them are in `research.md` (FR-022).
+- Instruction for the setting: everything stays behind a setting that is off in every environment. Without it, the
+  plan of Terraform has no change (FR-021).
 
 ## User Scenarios & Testing
 
@@ -94,6 +121,11 @@ after each step.
 4. **Given** I deleted a key, **When** I enter a new one for the same server, **Then** it works right away.
 5. **Given** a key was entered, replaced or deleted, **When** somebody reads the audit, **Then** it says
    who did it, when and for which server, without the key.
+6. **Given** a key that agents of the live version use, **When** I choose **Delete key**, **Then** the page names these
+   agents and asks before it deletes the key.
+7. **Given** I cancel while adding a server, **When** I had already entered its key, **Then** the key is deleted.
+8. **Given** a key whose server is neither in the draft nor in the live version, **When** I open the list of servers,
+   **Then** "Keys without a server" shows the name of the server, who entered the key and when, and **Delete**.
 
 ---
 
@@ -148,7 +180,7 @@ As an editor of another environment, I use the same version with the key of my e
 1. **Given** the same version in two environments, **When** agents call the tool, **Then** each environment uses
    its own key.
 2. **Given** a server whose key is missing here, **When** I review the draft before publishing, **Then** the page
-   names the server and the missing key.
+   names the server and the missing key, and I can publish only after I confirmed it.
 3. **Given** the file of an exported version, **When** I read it, **Then** it has the kind of sign-in and the name
    of the key, but no key, no secret and no name of who entered it.
 
@@ -171,6 +203,10 @@ As an editor, I add a server that wants OAuth with client credentials.
    **Key refused**, as for a key.
 4. **Given** a sign-in address that isn't HTTPS or isn't public, **When** I enter it, **Then** it is refused, and
    the secret isn't sent.
+5. **Given** a sign-in service that answers with a redirect, **When** the gateway signs in, **Then** the redirect
+   isn't followed and the sign-in fails.
+6. **Given** a stored secret, **When** I change the client ID, the sign-in address or the scope, **Then** I have to enter the
+   secret again, no new version is needed, and the audit names the change.
 
 ### Edge Cases
 
@@ -181,6 +217,10 @@ As an editor, I add a server that wants OAuth with client credentials.
 - Two drafts use the same address: both use the one key of this server in this environment.
 - The key has line breaks, blanks at its ends or is too long: it is refused before it is stored.
 - An editor types a key into the name or the address: it is refused, as today.
+- An editor enters a header name that controls the connection, such as Host or Cookie: it is refused, and nothing
+  is stored.
+- The page is closed while adding: the key stays and is in "Keys without a server".
+- The name of the sign-in service leads to an inner address after the secret was stored: the secret isn't sent.
 - A server that is saved without a sign-in now needs one, or the other way round: an editor changes the
   kind in the draft, and it counts from the next publishing.
 - An older version that is published again uses the key that the environment has now.
@@ -194,16 +234,19 @@ As an editor, I add a server that wants OAuth with client credentials.
 **Enter a key**
 
 - **FR-001 Kinds**: For each MCP server an editor MUST be able to choose one sign-in: none, a key in a header,
-  or OAuth client credentials. Which headers are possible is open (Q3).
+  or OAuth client credentials. For a key, `Authorization: Bearer` MUST be preset, and another header name MUST be
+  possible. Names that control the connection or the protocol, such as Host or Cookie, MUST be refused.
 - **FR-002 Stored at once**: A key or secret MUST go straight into a Key Vault that holds only keys of tools.
   It MUST NOT be kept in the draft, the stored state of the page or the browser.
 - **FR-003 Never shown**: No page and no request MUST return a key, also not a part of it or its length. The console
   MUST show only whether there is one, who entered or replaced it, and when.
 - **FR-004 Replace and delete**: An editor MUST be able to replace and delete a key. This MUST work from the next
-  call on, without a new version, and the page MUST say so before the editor confirms. What happens when the
-  live version uses a key that is deleted is open (Q1).
-- **FR-005 Unused keys**: No key MUST stay without an editor being able to find and delete it. What happens to
-  a key that no server uses is open (Q6).
+  call on, without a new version, and the page MUST say so before the editor confirms. Before it deletes a key, the
+  page MUST name the agents of the live version that use it. After that, every call that needs it MUST be refused at once.
+- **FR-005 Unused keys**: No key MUST stay without an editor being able to find and delete it. If an editor cancels
+  while adding a server, a key entered in these steps MUST be deleted. Every other key whose server is neither in the draft
+  nor in the live version MUST be in the list "Keys without a server", with only the name of the server, who entered it
+  and when, and **Delete**. No such key is deleted by itself.
 - **FR-006 Roles**: Only editors MUST be able to enter, replace or delete a key. The server MUST check the role for
   each request, and a refused attempt MUST be recorded.
 
@@ -214,11 +257,11 @@ As an editor, I add a server that wants OAuth with client credentials.
 - **FR-008 Bound to the address**: A key MUST be sent only to the exact address it was entered for, and a secret only
   to the sign-in address it was entered with. If one of them changes, the editor MUST enter the key again.
 - **FR-009 Protected connection**: The sign-in service MUST follow the same rules as a server: public HTTPS
-  addresses, checked right before each connection, no redirects, and limits for time and size. Sign-in and call
+  addresses, checked when its address is entered and right before each connection, no redirects, and limits for time and size. Sign-in and call
   together MUST end within the 10 seconds that a call has today.
 - **FR-010 Client credentials**: The gateway MUST sign in by itself and again when the access has expired. It MUST NOT
-  store the access anywhere permanently. To which environment or version the client ID and the sign-in address
-  belong is open (Q4).
+  store the access anywhere permanently. The client ID, the sign-in address and the scope MUST belong to the
+  environment: they are entered with the secret and can change without a new version. They MUST NOT be in a version.
 - **FR-011 Repeated keys**: If an answer, a description or an error of a server contains the key, it MUST NOT reach
   an agent, a page, a version or a log.
 - **FR-012 Existing checks**: All checks of a call stay: published version, security blocks, a changed tool, and
@@ -235,25 +278,30 @@ As an editor, I add a server that wants OAuth with client credentials.
 
 - **FR-015 Only the name**: A version, a draft, an exported file, a log, an audit record and a prompt MUST have at most
   the kind of sign-in and the name of the key.
-- **FR-016 Own key**: Each environment MUST use its own key for the same version. Whether it can also have its own
-  address is open (Q5).
+- **FR-016 Own key**: Each environment MUST use its own key for the same version. The address
+  of the server is the same in each environment.
 - **FR-017 Named before publishing**: Before publishing, the page MUST name each server whose key is missing in this
-  environment. Whether publishing is then still possible is open (Q2).
+  environment. Publishing MUST be possible only after the editor confirmed it.
 - **FR-018 Existing versions**: Versions and drafts without a sign-in MUST stay valid and behave as before.
 
 **Audit and protection**
 
 - **FR-019 Audit**: Entering, replacing and deleting a key MUST be recorded with the person, the time, the server and
-  the result, never with the key. Without the record, nothing MUST change. What is recorded for each call is
-  open (Q7).
+  the result, never with the key. A change of the client ID, the sign-in address or the scope MUST be recorded as
+  well. Without the record, nothing MUST change. The page MUST show the last change next to the server. The record
+  of a call stays as it is today.
 - **FR-020 Second Key Vault**: The Key Vault for tools MUST be separate from the one of the platform and reachable only
-  by a private connection. Only the gateway's application MUST be able to read or write its keys. The plan for
-  `int` MUST show only additions.
+  by a private connection. Only the gateway's application MUST be able to read or write its keys. When it
+  is switched on, the plan for `int` MUST show only additions.
 - **FR-021 Setting**: An environment setting of its own MUST decide whether servers may have a sign-in. It MUST be
-  off by default. While it is off, no key can be entered, every call that needs one is refused, and servers
+  off in every environment. Without it, the plan of Terraform MUST show no change. While it is off, no key can be entered, every call that needs one is refused, and servers
   without a sign-in work as before.
 - **FR-022 Review**: An independent agent MUST review the security of the design before it is approved, and of the
-  built code before it is switched on in `int`. The results go into the pull request and #297.
+  built code before it is switched on in `int`. It MUST answer: whether anybody can read a key again, in the console, a log,
+  an error, a trace or the plan of Terraform; whether a key can reach another address than its own, also after a
+  redirect or a change of the address; whether a tester, a caller, the text of an agent or an answer of a server can
+  cause any of this; and who can read the new Key Vault. The findings and what was done about them go into
+  `research.md`, the pull request and #297.
 - **FR-023 Use without a mouse**: Every step MUST work by keyboard and at 320 px. Results and problems MUST be
   announced to screen readers, and no state MUST be shown by colour alone.
 
@@ -263,6 +311,8 @@ As an editor, I add a server that wants OAuth with client credentials.
 - **Key of an environment**: The secret value, for one server in one environment. It is only in the Key Vault
   for tools.
 - **Details of a key**: For which address it was entered, by whom and when. They have no part of the key.
+- **Details of client credentials**: The client ID, the address of the sign-in service and the scope. They belong to the
+  environment and are kept together with the secret.
 
 ## Success Criteria
 
@@ -277,7 +327,8 @@ As an editor, I add a server that wants OAuth with client credentials.
   the editor role, is refused.
 - **SC-005**: In tests, a refused and a missing key each show their state, and the agent says by text and by voice that it
   can't look this up right now.
-- **SC-006**: The plan for `int` adds resources and changes or deletes none.
+- **SC-006**: Without the setting, the plan of Terraform has no change in any environment. With it, the plan for `int` adds
+  resources, adds the setting to the console, and deletes or replaces nothing.
 - **SC-007**: A version from before this feature loads, publishes and answers as before.
 
 ## Assumptions
@@ -294,10 +345,14 @@ As an editor, I add a server that wants OAuth with client credentials.
 - [#771](https://github.com/PerfectThymeTech/allegro/issues/771) brings servers with their address into the exported file.
   This feature adds only the kind of sign-in and the name of the key. User Story 5 needs #771 to be merged.
 - The setting is turned on in `int` by a later change, after the second review.
+- This feature has at most 650 new lines of product code.
 
 ## Out of Scope
 
 - Servers inside a private network, a sign-in as the caller, and tools that change data
   ([#170](https://github.com/PerfectThymeTech/allegro/issues/170)).
 - Client certificates, signed assertions, more than one key for a server, and a reminder before a key expires.
+- An own address of a server for each environment
+  ([#778](https://github.com/PerfectThymeTech/allegro/issues/778)).
+- A record of each call that says whose key it used.
 - Checking who the caller is ([#731](https://github.com/PerfectThymeTech/allegro/issues/731), #761).

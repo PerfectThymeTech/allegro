@@ -2,7 +2,7 @@
 feature: 739-mcp-server-keys
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P739-1
 ---
 
@@ -151,4 +151,15 @@ None.
 
 ## Settled
 
-None. The decisions of #719 that this feature builds on are in the spec's [assumptions](spec.md#assumptions).
+Source of all answers: [comment](https://github.com/PerfectThymeTech/allegro/pull/777#issuecomment-8312393663) by @marvinbuss, 2027-01-02. They answer list P739-1, written for spec revision `8a4d0e79`, and apply
+to this feature only.
+
+| Question | Answer | Where |
+| --- | --- | --- |
+| Q1 | A, name the agents, ask, delete, refuse at once | FR-004 |
+| Q2 | A, publish after confirming each missing key | FR-017 |
+| Q3 | A, the Authorization header is preset, another name can be entered, controlling ones are refused | FR-001 |
+| Q4 | A, belongs to the environment; same address check as #723 when entered and before each use, secret only there, no redirect | FR-008 to FR-010, FR-019 |
+| Q5 | A, same address; the own address is #778 | FR-016 |
+| Q6 | A, deleted on cancel, others in a small list: server name, who and when, Delete | FR-005 |
+| Q7 | A, entering, replacing and deleting only | FR-019 |

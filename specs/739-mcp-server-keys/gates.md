@@ -1,9 +1,9 @@
 ---
 feature: 739-mcp-server-keys
 issue: 739
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -45,3 +45,7 @@ as a person's answer or approval.
 - 2027-01-02 — scope comparison: new feature, no earlier design; the issue, the decisions in issue 719 and the merged issue 723 match the spec; issue 771 covers the export of servers, so only the kind of sign-in and the name of the key are added here
 - 2027-01-02 — agent decision (visual): the existing dialog gets a choice of the sign-in and its fields, and a saved server gets Replace key and Delete key; no mockup
 - 2027-01-02 — clarify round 1: 7 question(s) posted
+- 2027-01-02 — scope comparison on resume: issue 739 unchanged, no approved design yet, branch has only documents; the answers of the maintainer to Q1 to Q7 and his conditions change the spec, so every later gate stays pending
+- 2027-01-02 — the maintainer set the size to at most 650 new lines of product code and asked for an independent security review before the approval
+- 2027-01-02 — clarify round 1: 7 answered, 0 deferred
+- 2027-01-02 — clarify passed after 1 round(s); fresh scan found no remaining questions
