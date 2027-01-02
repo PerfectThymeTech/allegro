@@ -11,7 +11,7 @@ write the store stops the turn instead of answering without context.
 import asyncio
 import json
 import time
-from collections.abc import Awaitable, Callable, Coroutine
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import partial
@@ -218,7 +218,7 @@ class TextConversationService:
                 recording.attach(observer)
             if closed:
                 await emit({"type": "conversation", "conversationId": identifier})
-                await self._while_allowed(controller, controller.open_text(emit, started=started))
+                await controller.open_text(emit, started=started)
             await controller.submit_text("text-" + uuid4().hex, text)
             if not closed:
                 await emit({"type": "conversation", "conversationId": identifier})
@@ -233,7 +233,7 @@ class TextConversationService:
                     observer.waiting(cast(Failure, public_error(str(event.get("code"))).code))
                 await emit(event)
 
-            while await self._while_allowed(controller, controller.process_next(emit=watch)):
+            while await controller.process_next(emit=watch):
                 pass
             if completed:
                 # A failed or cut-short turn writes nothing, so history never holds a half turn.
@@ -277,7 +277,7 @@ class TextConversationService:
                 await emit(event)
 
             await emit({"type": "conversation", "conversationId": identifier})
-            await self._while_allowed(controller, controller.open_text(watch, started=started))
+            await controller.open_text(watch, started=started)
             await self._save(controller, permit.actor_key, identifier, None)
             if recording.observer:
                 recording.observer.waiting()
@@ -288,12 +288,6 @@ class TextConversationService:
             raise
         finally:
             await asyncio.shield(controller.close(failure=failure))
-
-    @staticmethod
-    async def _while_allowed(controller: ConversationExecutor, work: Coroutine[Any, Any, T]) -> T:
-        """Wait for the model, but not longer than the call may go on without a check."""
-        policy = controller.policy
-        return await policy.admission.while_allowed(policy.slot.session_id, work)
 
     async def _resume(
         self, controller: ConversationExecutor, conversation: TextConversation

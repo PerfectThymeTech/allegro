@@ -2,17 +2,17 @@
 feature: 709-slow-state-read
 issue: 709
 awaiting: agent
-clarify: passed
+clarify: pending
 clarify_rounds: 1
-plan: done
-tasks: done
-analyze: passed
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 3
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: done
-converge: in-progress
+approval: pending
+approved_by:
+implement: pending
+converge: pending
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2027-01-02
@@ -102,3 +102,6 @@ as a person's answer or approval.
 - 2027-01-02 — regression {"requirement":"specs/002-multimodal-agent-management/contracts/conversation.md#service-boundary-and-admission","test":"code/backend/tests/integration/test_slow_state_read.py::test_one_bad_check_leaves_the_whole_answer","revision":"snapshot:6243f7ed1243583ab2c9c9e39408f74bf3346f33f32a773fe73a996212a06b88","expected":"A slow or failed read of the stored state doesn't end a running call. The call ends only when no check has succeeded for 5 seconds, or at once after a confirmed refusal, and the log names the cause.","actual":"A slow or failed read of the stored state doesn't end a running call. The call ends only when no check has succeeded for 5 seconds, or at once after a confirmed refusal, and the log names the cause.","result":"pass"}
 - 2027-01-02 — T005 done: the architecture, the scaling runbook and the conversation endpoints describe the new rule, and the command for the documents passed. docs/security.md does not mention the check or its end, so it stays as it is. The load test test_staggered_two_replica_pressure failed since T002 because its stand-in of a text call lacked the new call; it has it now, its assertions are unchanged, and both overload cases pass. The tick and the ledger line of T004 are in this commit, because the push of T004 ran before they were written.
 - 2027-01-02 — paused before converge pass 1: session time budget. Converge needs the full run of Project checks on this commit.
+- 2027-01-02 — resumed: marvinbuss stopped the work before converge and replaced the design with a smaller one in https://github.com/PerfectThymeTech/allegro/pull/710#issuecomment-8298159838
+- 2027-01-02 — design reset: his five points change approved requirements. Q11, Q12 and Q13, agent decisions Q6 and Q14 and the check before a tool no longer apply, and the 5 seconds count from the last success. So clarify and every later gate are reopened, and the approval of 1b4c4f5c no longer counts
+- 2027-01-02 — as he asked, all code, tests and documents outside this directory are back at the state of main. The former solution stays in the history at 3b516733

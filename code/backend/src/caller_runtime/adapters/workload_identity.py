@@ -57,10 +57,6 @@ class EntraSigningKeys:
             return copy.deepcopy(document)
 
 
-class IdentityUnavailable(PermissionError):
-    """The sign-in service gave no keys, so the identity is neither confirmed nor refused."""
-
-
 class EntraWorkloadIdentity:
     """Implements `WorkloadIdentity`: returns the verified caller's object ID."""
 
@@ -96,14 +92,10 @@ class EntraWorkloadIdentity:
             header = jwt.get_unverified_header(token)
             if header.get("alg") != "RS256" or not isinstance(header.get("kid"), str):
                 raise ValueError("invalid_header")
-            try:
-                keys = await self._signing_keys()
-            except Exception:
-                raise IdentityUnavailable("unverified_workload") from None
             key = next(
                 (
                     item
-                    for item in keys["keys"]
+                    for item in (await self._signing_keys())["keys"]
                     if isinstance(item, dict) and item.get("kid") == header["kid"]
                 ),
                 None,
@@ -127,7 +119,5 @@ class EntraWorkloadIdentity:
             ):
                 raise ValueError("invalid_claims")
             return self._principal
-        except IdentityUnavailable:
-            raise
         except Exception:
             raise PermissionError("unverified_workload") from None

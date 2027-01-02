@@ -932,9 +932,6 @@ def text_service(store, records, calls, *, session=None, release=None, goodbye=T
     class Controller:
         timing = conversation_service.TurnTiming("text", log=lambda *_, **__: None)
 
-        async def while_allowed(self, identifier, work):
-            return await work
-
         def observe(self, records, key, *, new):
             if records:
                 if session:
@@ -956,8 +953,7 @@ def text_service(store, records, calls, *, session=None, release=None, goodbye=T
 
     async def admit(permit, emit, *, text_id=None):
         controller = Controller()
-        controller.policy = controller.admission = controller
-        controller.slot = SimpleNamespace(session_id="synthetic-call")
+        controller.policy = controller
         controller.at_goodbye = goodbye
         return controller
 
