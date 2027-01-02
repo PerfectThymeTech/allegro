@@ -146,8 +146,8 @@ was checked on it is in [research.md](research.md#limits-of-the-trial). It is no
 | `state/conversation_timeline.py` | 21 |
 | `state/conversation_export.py` | 1 |
 | **Console** | **136** |
-| Terraform (estimate, not in the trial) | 8 |
-| **Total** | **605** |
+| Terraform 8, `check_environment.py` 3 (estimates, not in the trial) | 11 |
+| **Total** | **608** |
 
 Tests, documents and the JSON contract (about 20 lines) aren't counted. Tests and reviews usually add
 lines, so **600 to 700** is realistic. The limit is about 500. What could be left out (estimates):
@@ -209,6 +209,7 @@ code/management/management_app/
   components/conversation_panel.py, pages/conversations.py
 code/contracts/conversation-records.openapi.json, README.md
 code/infra/terraform/app_environment/container_apps.tf, variables.tf, tests/
+code/tools/scripts/check_environment.py
 docs/architecture.md, security.md, conversation-endpoints.md, management-frontend.md, environments.md
 docs/runbooks/conversation-records.md, monitoring.md
 ```

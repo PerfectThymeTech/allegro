@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -55,3 +55,6 @@ as a person's answer or approval.
 - 2027-01-02 — clarify rechecked: Q10 and Q11 only name what the edge cases already said, the two assumptions point to the plan, no requirement changed and a fresh scan found no question
 - 2027-01-02 — disabled increment exception (constitution X), to be confirmed with the approval. Rationale: one setting, off in every environment before the merge, and reversible. Planned proof: tests that nothing is asked or written while it is off and that no environment switches it on. Deferred: the reviews of security and privacy by the affected owner, due before anybody else, real callers or another environment use it. Owner: marvinbuss; activation issue 297. Not deferred: the privacy review of this design before the approval, the one of the code before the activation, and the pull request reviews
 - 2027-01-02 — plan created or updated
+- 2027-01-02 — plan corrected: the environment check needs the new setting, and version 1.4.0 of the record contract is part of the design, because a contract test compares the published copy with it
+- 2027-01-02 — tasks created or updated
+- 2027-01-02 — independent privacy review of the design at 8aa8eccc by a separate review agent: OK after changes, four MEDIUM and two LOW findings P1 to P6, none critical or high; not applied yet, the follow-up is offered to the maintainer

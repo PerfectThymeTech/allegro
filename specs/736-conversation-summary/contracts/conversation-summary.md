@@ -23,6 +23,8 @@ details then have the field:
 | not asked for | the field is missing, also if the record has a summary |
 | numbers and running conversations | never have it |
 
+The whole contract is [version 1.4.0](conversation-records.openapi.json).
+
 Compatibility: The contract goes from 1.3.0 to 1.4.0, and everything in it is an addition. An older console doesn't ask and gets the same answers as today. An older runtime ignores the unknown value, and the page says "No summary". The description of the contract no longer calls the records content-free.
 
 ## Exported file
