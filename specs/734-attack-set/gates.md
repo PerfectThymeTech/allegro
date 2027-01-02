@@ -1,8 +1,8 @@
 ---
 feature: 734-attack-set
 issue: 734
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2027-01-02 — agent decision (visual): one secondary button and one always visible sentence in the two page headers, no dialog, because the issue asks for one click and everything else as today
+- 2027-01-02 — clarify round 1: 4 question(s) posted as presentation A734A
