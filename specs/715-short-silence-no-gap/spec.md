@@ -21,10 +21,10 @@ a short silence, so most complete requests get the mark.
   "repair": true,
   "expected": "The caller's words count as cut off only if the last transcribed word ends more than 1.5 seconds before the handover. A complete request reaches the agent without the mark and without waiting.",
   "source": {
-    "kind": "spec",
-    "revision": "commit:cec3b28d5abb2c361cf2a81a458b760bdc7bec11",
-    "reference": "specs/007-shared-conversation-history/spec.md#FR-024",
-    "authority": "The approved requirement FR-024 of feature 007 asks for the wait and the mark only if the caller's latest speech is still being transcribed. A short silence after complete words is not that case."
+    "kind": "contract",
+    "revision": "cec3b28d5abb2c361cf2a81a458b760bdc7bec11",
+    "reference": "specs/007-shared-conversation-history/contracts/voice-live.md#delegation-handling",
+    "authority": "The implemented contract of feature 007 records the caller's words as partial if the transcript hasn't caught up at the end of the wait. It details FR-024 of 007, which asks for the wait and the mark only if the latest speech is still being transcribed. Issue 715 decides when that is the case."
   },
   "impact": {
     "internalOnly": {"value": "no", "fact": "Operators see one more field in a log event, and the share of marked requests is counted by the new rule."},
@@ -46,10 +46,13 @@ a short silence, so most complete requests get the mark.
 
 **Input**: "Agents ask for the rest of a number that was complete"
 
-**Restores**: [FR-024 of specs/007-shared-conversation-history](../007-shared-conversation-history/spec.md).
+**Restores**: FR-024 of [specs/007-shared-conversation-history](../007-shared-conversation-history/spec.md),
+with its contract for the [handling of a delegation](../007-shared-conversation-history/contracts/voice-live.md#delegation-handling).
 The mark itself stays as [#556](../556-partial-voice-request/spec.md) describes it.
 
 ## User Scenarios & Testing
+
+Acceptance scenarios: the numbered cases under the two user stories cover complete requests, requests with missing words, words that arrive during the wait, the log and the query.
 
 ### User Story 1 - A complete request is answered at once (Priority: P1)
 

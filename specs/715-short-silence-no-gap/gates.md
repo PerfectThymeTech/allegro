@@ -4,8 +4,8 @@ issue: 715
 awaiting: agent
 clarify: passed
 clarify_rounds: 0
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -45,3 +45,4 @@ as a person's answer or approval.
 - 2027-01-02 — specified from issue 715 as a repair of FR-024 of feature 007. A search of the shared history, the log fields and the documents found the places that the rule touches
 - 2027-01-02 — clarify passed after 0 round(s): the full scan found no open choice. Issue 715 decides the limit, the wait, the mark, the log and the documents. Assumptions, to be confirmed with the approval: a request without any transcribed word is waited for and counted as today, exactly 1.5 seconds is not marked, and the limit is fixed in the code
 - 2027-01-02 — agent decision: no diagram or mock-up, because no page or flow between services changes
+- 2027-01-02 — plan and tasks done: standard track, one rule for the wait, the mark and the log, two tasks; the source of the restored behavior is the implemented contract of feature 007
