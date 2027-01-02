@@ -2,7 +2,7 @@
 feature: 721-move-version-stages
 gate: analyze
 round: 2
-status: open
+status: answered
 presentation_id: A721-1
 ---
 
@@ -139,3 +139,8 @@ None.
 
 None from this check. Q1 to Q5 are answered in [this comment](https://github.com/PerfectThymeTech/allegro/pull/773#issuecomment-8311412561), and Q6 to Q10
 are agent decisions in the [ledger](gates.md#history).
+
+## Answers
+
+Q11 to Q15: A, by @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/773#issuecomment-8312221750), which also approves the design
+if the fresh check finds nothing above MEDIUM, and raises the limit to 580 lines.

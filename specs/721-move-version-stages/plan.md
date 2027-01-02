@@ -46,6 +46,8 @@ Diagram index: `docs/runbooks/move-version.md`, in the section *How it works*. `
    exist only if the setting is there, also in the list of paths that the console lets in.
    `verify_move` uses the existing token check and adds: an application only, exactly this role,
    at most 30 minutes old. `MoveAccess` takes the place of a session for one request.
+   A wrong value stops the start of the console, as with its other switches. Terraform refuses
+   it before that, and a revision that doesn't start gets no calls, so the running one stays.
 3. **The service** (`services/version_move.py`). It calls `DraftService` with this access and
    the address of the run. `check` stores only its audit record. `publish` checks again, refuses
    another result or live version, imports into the draft of the publish access and publishes
@@ -66,7 +68,7 @@ Diagram index: `docs/runbooks/move-version.md`, in the section *How it works*. `
 The maintainer chose option A for Q2 (a passed check of the same content counts) as long as
 the feature stays within 500 lines. A working sketch with A had 526 lines; the same sketch
 without it, after more savings, has 499. About 15 lines for A don't fit. So **option B** applies,
-as the answer says: if a stage requires a quality check, the workflow never publishes
+as the answer says, and it stays with the later limit of 580: if a stage requires a quality check, the workflow never publishes
 there, and an editor does it in the console.
 
 Consequence: the issue's criterion "An editor starts the check on the page, and then the
@@ -107,8 +109,9 @@ Its Terraform, PowerShell and workflow file haven't run anywhere yet.
 The generated `code/contracts/configuration.schema.json` gets about 14 lines and isn't
 counted, because nobody writes them.
 
-There is almost no room left, and #720 grew from 611 planned to 954 real lines. So each task
-counts again. If the code would pass 500, work stops and the maintainer decides. What could
+#720 grew from 611 planned to 954 real lines. So each task
+counts again. The maintainer raised the limit to 580, as room for the findings of the reviews. If
+the code would pass 580, work stops and the maintainer decides. What could
 be left out then, each with a change of the spec:
 
 1. The link to the run on **Releases** (about 7 lines; the audit still has it).
@@ -122,7 +125,7 @@ Rollout: The merge switches nothing on, in `int` or elsewhere. `int.tfvars.json`
 
 Success and failure checks: The quickstart lists them by user story. Above all: without the publish access nothing is published; a changed live version, file or result publishes nothing; each access is refused on all other routes; no output has a text of the version; without the setting the console, the Terraform plan and the reviewed fingerprint are the same as before.
 
-Recovery: To undo a move, start the workflow with the same stage as source and target and the earlier version. To stop new runs, disable the workflow in GitHub. To close the routes, remove `version_move` and apply, which starts a new revision of the console; this also refuses tokens that are already out. Removing only the role assignments leaves such a token valid for up to 30 minutes. An older console can't read a version with the field `run`. Before going back to older images, an editor publishes live once more in the console without an import, as for [release notes](../../docs/runbooks/configuration-updates.md). If a run ends without an answer, its last check says whether the version is live, and starting it again publishes nothing twice.
+Recovery: To undo a move, start the workflow with the same stage as source and target and the earlier version. To stop new runs, disable the workflow in GitHub. To close the routes, remove `version_move` and apply, which starts a new revision of the console; this also refuses tokens that are already out. Removing only the role assignments leaves such a token valid for up to 30 minutes. An older console can't read a version with the field `run`. Before going back to older images, an editor publishes live once more in the console without an import (tested in T003), as for [release notes](../../docs/runbooks/configuration-updates.md). If a run ends without an answer, its last check says whether the version is live, and starting it again publishes nothing twice.
 
 Checks: pytest unit, contract and integration tests for access, routes, service, client and origin; one integration test that runs the client between two local consoles; a test of the workflow file; `terraform test` and Pester for the setup; Ruff, mypy and the other checks of `ci.py check`; `verify_docs.py`; CI. See [quickstart](quickstart.md).
 
@@ -135,9 +138,13 @@ Before and after design, no exception is needed:
 - **Test first (IX)** and **documents with the code (III)**: each task starts with its tests
   and brings its guides. The runbook with the diagram is the last task, because it describes
   the workflow and the setup together; until then no stage can be switched on.
-- **Enhanced track (X)**: an independent agent reviewed the two accesses before the approval
-  is asked, as the maintainer wants. Reviews by another person stay due before other people
-  or stages (#297).
+- **Enhanced track (X)**: changed trust and rights. Before the approval, an independent agent
+  reviewed the two accesses, as the maintainer wants ([findings](research.md#independent-review-of-the-two-accesses)).
+  The security and privacy review by the owner uses the exception for a disabled increment: it is
+  deferred to #297, with @marvinbuss as owner of both areas (answer Q12). Due then: an
+  independent agent's review of the built code before a stage is switched on in `int`, and the
+  owner's own review before other people, real callers or another stage. Before the merge, tests
+  show that nothing is on without the setting (T001, T005, T006), also after going back.
 - **Humans decide (XI)**: no product code before the approval, and nothing starts by itself.
 - **Scope (XIII, XVI)**: XIII wants changes of `.github/` in their own pull request.
   [The process](../../docs/process.md) lets a feature that is about such a file bring it, and

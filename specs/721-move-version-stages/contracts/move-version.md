@@ -94,5 +94,5 @@ never an output, an artifact or a line of the log.
 | No `stops`, and nothing would change, also with `needs` | Success without a publish |
 | No `stops`, with **check only**, also with `needs` | Success |
 | `needs`, and a publish of a change is wanted | Failure, before anybody is asked for an approval |
-| Published, and the next check finds no change | Success |
+| After the publish, the next check finds no change and no `stops` | Success. It compares the content, so it also holds if the answer of the publish got lost |
 | Anything else | Failure with one sentence that also says whether the version is live |

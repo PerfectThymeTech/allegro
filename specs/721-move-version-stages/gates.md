@@ -1,13 +1,13 @@
 ---
 feature: 721-move-version-stages
 issue: 721
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 2
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -58,3 +58,7 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q10 (M5 and M6, MEDIUM): T006 names its folders, and the plan says why the runbook comes last — the order of the tasks stays
 - 2027-01-02 — analyze pass 2 on 329e145e, a full read of all documents: the two CRITICAL and nine HIGH findings of pass 1 are still there as expected, nothing new, and the corrections of the MEDIUM ones hold
 - 2027-01-02 — analyze pass 2: 11 finding(s) posted as questions, grouped into Q11 to Q15
+- 2027-01-02 — analyze round 2: Q11 to Q15 answered with the recommended option A by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/773#issuecomment-8312221750. The comment also raises the limit to 580 lines, defers the reviews of the owner for security and privacy to 297 and says that the workflow file belongs to this feature
+- 2027-01-02 — scope comparison: the issue is unchanged, main has nothing new, and the answers add no new impact. The spec changed in FR-008, FR-013 and SC-007, so all design gates were opened again
+- 2027-01-02 — clarify scan 3: the whole spec was read again with the answers Q11 to Q15, no open clarify question
+- 2027-01-02 — agent decision Q19 (K5, MEDIUM): the quickstart also wants nothing missing in the check after a publish, as Q14 says — only one sentence was behind the contract

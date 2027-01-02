@@ -159,6 +159,20 @@ The answers Q1 to Q5 and the instructions are in [this comment](https://github.c
   version, as the import suggests it. The summary doesn't show it, because it is a
   text (agent decision Q7).
 
+The answers Q11 to Q15 and the approval are in [this comment](https://github.com/PerfectThymeTech/allegro/pull/773#issuecomment-8312221750).
+
+- Q: What happens with a wrong value of the setting that switches the access on? → A: It
+  stops the start of the console, like its other settings (Q11, FR-013).
+- Q: Is the owner's review of security and privacy deferred? → A: Yes, to #297, with
+  @marvinbuss as owner of both areas. Before a stage is switched on in `int`, an independent
+  agent reviews the built code, and its result goes into #297 (Q12, FR-013).
+- Q: Is it enough that the runbook confirms what GitHub names in its sign-in, before a stage
+  is switched on? → A: Yes (Q13, FR-012, FR-017).
+- Q: When does a move count as live? → A: Only if the last check finds no change and nothing
+  missing (Q14, FR-008).
+- Q: How many new lines may the product code have? → A: 580 instead of 500, as room for the
+  findings of the reviews, not for the other option of Q2 (SC-007).
+
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
@@ -188,7 +202,7 @@ The answers Q1 to Q5 and the instructions are in [this comment](https://github.c
   live, the version or the result of the check changed since then, nothing is
   published. Drafts of people are never read or changed.
 - **FR-008 Live**: After the publish, the run reads the live version of the target
-  and succeeds only if it is the one it published.
+  and succeeds only if it is the one it published and nothing is missing (Q14).
 - **FR-009 Quality**: If the target requires a passed quality check, the run stops
   before the publish and says that an editor has to check and publish the version
   there. It never starts a check, and a check in the console doesn't count for the
@@ -207,8 +221,9 @@ The answers Q1 to Q5 and the instructions are in [this comment](https://github.c
   branch of this repository, and the second one only in the GitHub environment of its
   stage. The server checks the access for each call (Q4).
 - **FR-013 Off by default**: A stage accepts the workflow only after it is switched on
-  there. An independent agent reviews the design of the accesses before the
-  implementation is approved, and this feature switches nothing on in `int`.
+  there. A wrong value of the setting stops the start of the console (Q11). An independent agent reviews the design of the accesses before the
+  implementation is approved and the built code before a stage is switched on in `int`
+  (Q12). This feature switches nothing on.
 - **FR-014 Setup**: The identity script and Terraform set up the access. Running them
   again changes nothing, and a preview shows what they would change.
 - **FR-015 Audit**: Each completed export, check and publish is recorded in its stage
@@ -241,7 +256,7 @@ The answers Q1 to Q5 and the instructions are in [this comment](https://github.c
   workflow and, where set up, one approval.
 - **SC-006**: No summary, log or download of a run in the tests contains a secret or
   the exported file.
-- **SC-007**: The product code has at most 500 new lines, without tests and
+- **SC-007**: The product code has at most 580 new lines, without tests and
   documents. The plan counts them file by file.
 
 ## Assumptions

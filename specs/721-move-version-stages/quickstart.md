@@ -14,10 +14,11 @@ uv run --directory code/tools --no-sync python -m pytest -q tests/test_move_vers
 - **Check** (US1): two local consoles that differ in one prompt give the same changes as
   **Releases**; only the audit record is new in the target. Live gives "nothing changes".
 - **Publish** (US2): the version is live, **Releases** has source and run, the next check
-  finds no change. A changed live version, version or result publishes nothing. A required
+  finds no change and nothing missing. A changed live version, version or result publishes nothing. A required
   quality check or second person stops before the publish job.
 - **Going back** (US3): one console as source and target publishes the first version again.
-  A run after a publish whose answer got lost changes nothing.
+  A run after a publish whose answer got lost changes nothing. After a move, publishing live
+  again in the console leaves a version that an older console can read.
 - **Access** (US4): each access is refused on every other route of the console and by the
   conversation service. Refused, too: a person's token, both roles at once, a token of
   another stage, one older than 30 minutes, a cookie, a stage that isn't switched
