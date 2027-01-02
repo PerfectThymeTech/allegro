@@ -1,7 +1,7 @@
 ---
 feature: 722-prompt-review
 issue: 722
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -93,3 +93,4 @@ as a person's answer or approval.
 - 2027-01-02 — T002 scope compared before and after the work: issue 722, the approved design and the full diff with the uncommitted changes agree, with the two terms that the approval changed
 - 2027-01-02 — T002 done: its three management test files pass with 130 tests and the runtime test of the handover rules with 56. The new cases first ran when the service already existed, so they were not seen failing for the missing behavior; their first run failed only because the test built the secret detector wrongly. In the full check every hook passed except the secret detection, which stopped at a made-up value in the new test. With the marker that other tests use for such values it passes, and lint, format and 102 tests of the service and the judges pass again. The docs check passes with 177 diagrams
 - 2027-01-02 — T002 size: 175 new product lines against an estimate of 108, so 335 together with T001. An untested draft of the page outside the repository has 409 lines in its two new files against an estimate of 239. With the small changes around it and the command, the total would be about 865 instead of the 600 lines allowed. Work stops before T003 and asks Q19
+- 2027-01-02 — asked Q19 at the implement gate: a limit of 900 new product lines for everything approved, or a smaller scope

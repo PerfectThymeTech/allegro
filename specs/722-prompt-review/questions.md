@@ -1,54 +1,48 @@
 ---
 feature: 722-prompt-review
-gate: analyze
-round: 4
-status: answered
+gate: implement
+round: 1
+status: open
 ---
 
-# Approval: analyze round 4
+# The line limit: one decision
 
-The fourth analysis pass found nothing. The design to approve is `73928dd7`:
-[spec](https://github.com/PerfectThymeTech/allegro/blob/73928dd79e346f869a46059484734007e9e21e09/specs/722-prompt-review/spec.md), [plan](https://github.com/PerfectThymeTech/allegro/blob/73928dd79e346f869a46059484734007e9e21e09/specs/722-prompt-review/plan.md) and [tasks](https://github.com/PerfectThymeTech/allegro/blob/73928dd79e346f869a46059484734007e9e21e09/specs/722-prompt-review/tasks.md).
+T001 and T002 are done and pushed: the server part of the review works. Before the page (T003) I stop,
+because everything you approved doesn't fit into 600 new lines of product code.
 
-### Analysis scan
+My estimates in the plan were too low. T001 and T002 are counted. For T003 and T004 I wrote a draft of
+the page to count it; it isn't tested and isn't in this pull request.
 
-```json
-{"revision": "commit:73928dd79e346f869a46059484734007e9e21e09", "pass": 4, "finding_ids": []}
-```
+| Part | Plan | Now |
+| --- | ---: | ---: |
+| T001, runtime | 129 | 160, counted |
+| T002, service | 108 | 175, counted |
+| T003 and T004, page | 252 | about 430, from the draft |
+| T005, command for the fixed set | 65 | about 100, like the command it follows |
+| **Total** | **554** | **about 865** |
 
-## Q18: Implementation approval
+The function hasn't grown. Most of the difference is on the page: following applied texts for **Undo**, and
+the states, the focus and the announcements of the cards.
 
-**Question:** Do you approve the spec, plan, and tasks for implementation? Approving also confirms these agent decisions: Visual: cards below the prompt field, without marks in the field (the issue and your answer to Q14); Q4: the secret check sees the whole field as it would be after the change (two harmless parts can join to a secret); Q5: the review gets the real handover texts and whole descriptions (the agent chooses by them); Q6: the command for the fixed set runs in the management app, one example at a time and at most ten a minute (so it shares the places of the judges); Q7: a fault counts as found only by words in the title or the reason (a quoted passage can contain them by chance); Q8: the contract names the error format that the judges really use (the first draft had another one); Q15: if somebody removes an applied text and types the same words again within half a second, it counts as unchanged (the page sees only the text after each pause); Q17: Restore default counts as an edit (otherwise Undo would use an old place). It also defers the security and privacy review of the design until before the first use in int, with you as the owner and issue 273 for the activation.
+## Q19: Line limit
 
-**Recommended:** Option A: the design follows your answers, stays within 560 lines, and an independent review agent found nothing more in the last pass.
+**Question:** May the feature have up to 900 new lines of product code, so that everything you approved is built?
 
-Why it matters: implementation starts automatically once you approve. T001 and T002 add the review on
-the server, T003 and T004 the cards, and T005 the fixed set with its command.
+Why it matters: 600 lines aren't enough even if the command, **Apply all** and the exact **Undo** are all left out.
+That would still be about 710.
 
 | Option | Description |
 | --- | --- |
-| A | Approve: start implementation |
-| B | Request changes (describe them, or name an agent decision to overturn) |
+| A | Up to 900 lines. Everything is built as approved |
+| B | Up to 800 lines, without the command for the fixed set. The prompts of the set stay, and the command gets its own issue. Until it exists, nobody can measure the quality of the reviews, which the issue asks for before a release beyond `int` |
+| C | Up to 750 lines: like B, also without **Apply all**, and **Undo** works only until the next change of the field. The issue asks for **Apply all** |
 
-To approve, comment `@copilot approve` on the pull request. Approval doesn't authorize a merge.
+**Recommended:** Option A: the lines are needed for what the issue asks for, and B and C only move that work to later.
 
-Worth knowing before you decide:
+After A, I go on with T003 right away. B and C change the spec, so I update the design, check it again and ask you for a
+new approval first. In all cases I stop and ask again above the new limit.
 
-- **Findings since your answers**: the third pass found three points, and all are fixed. You allowed me to
-  settle medium and low ones, but one was high (F13): applying a passage across the place of a removed text could
-  make **Undo** put text in the wrong place. I fixed it without asking, because the spec left only one way:
-  such a passage no longer fits. The other two are Q15 and Q17.
-- **A different opinion on Q15**: the independent review agent rated it high, I rate it medium. **Undo** can then
-  replace words that were typed again, but only if they are the same words in that place.
-- **Two earlier high findings** had only one way too: the review deferral below (F1, a rule of the constitution)
-  and **Undo** following the place of a text (F2, your answer to Q2).
-- **Deferred reviews**: merging activates nothing, because `int` runs pinned images. The button appears there
-  with the next change of the image tags. Before that, a review agent without a part in this work
-  does the security and privacy review, also before the fixed set runs. You do both before anybody
-  else gets access, before real callers and before any other environment.
-- **Size**: the estimate is 554 lines, 489 for the feature and 65 for the command. That leaves only 6 lines
-  to your limit of 560. If the code needs more, I stop and ask.
-- **Quality of the reviews**: no test in CI can show it. You see it only when the fixed set runs in `int`.
+To answer, comment `@copilot Q19: A` on the pull request, or name another limit or other parts to leave out.
 
-Your answers to Q11 to Q14 (P722B) are in
-[the questions of the second analysis round](https://github.com/PerfectThymeTech/allegro/blob/51fcf02edda4b5bce8e080afb26ff98b220e7176/specs/722-prompt-review/questions.md).
+Your approval of the design (Q18) is recorded in
+[the gate ledger](https://github.com/PerfectThymeTech/allegro/blob/6c8c8110/specs/722-prompt-review/gates.md).
