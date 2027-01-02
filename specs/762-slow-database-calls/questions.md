@@ -2,7 +2,7 @@
 feature: 762-slow-database-calls
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P762-1
 ---
 

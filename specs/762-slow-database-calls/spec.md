@@ -54,6 +54,15 @@ a slow store doesn't end a running call, and its sound doesn't stop.
 
 Diagram decision: not required in this spec. The plan decides about the maintained diagrams.
 
+## Clarifications
+
+### Session 2027-01-02
+
+- Q1: May checks for text and around an agent's tool call also use a known state of up to 5 seconds? → A: yes, the same rule everywhere (FR-001, FR-008). Answered by @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/768#issuecomment-8308307179).
+- Q2: Should the call go on if the caller speaks but the silence clock can't be stored until its stored limit has passed? → A: yes, as long as the store still confirms the call. All other limits stay (FR-005). Answered by @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/768#issuecomment-8308307179).
+- Q3: How is the limit of 200 ms checked? → A: CI checks that all five calls hold and 99 % of the sound is at most 1 second late. A recorded run on a named computer shows the 200 ms (SC-001). Answered by @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/768#issuecomment-8308307179).
+- Both assumptions shown with these questions were confirmed in the same comment: a failed write of the silence clock never ends a call, whatever caused it (FR-006), and the 200 ms count in both directions (SC-001).
+
 ## Words used here
 
 - **Copy**: one running instance of the conversation runtime. It carries several calls.
@@ -137,14 +146,16 @@ weaken this protection.
 
 - **FR-001**: While a known state younger than 5 seconds exists, sound in both directions MUST NOT wait
   for the store. If that state is older than half a second, it MUST be read again next to the sound,
-  with at most one such read at a time in a copy.
+  with at most one such read at a time in a copy. The same MUST hold for the checks of text and the
+  checks around an agent's tool call (Q1).
 - **FR-002**: Of two confirmed states, the one with the later stored time MUST count, whether it came
   from a read or from a write of this copy. An older state MUST NOT replace a newer one.
 - **FR-003**: A confirmed refusal MUST end the call as soon as this copy knows it, as in feature 709.
 - **FR-004**: While the caller speaks, the silence clock MUST be written at most every 2 seconds and next
   to the conversation. A failed write MUST NOT end the call, and the next words MUST try again.
 - **FR-005**: A call MUST end as silent only if the caller was silent for the agreed time, counted from
-  the last words. All other time limits of the call stay.
+  the last words. If the stored limit has passed but this copy knows of later words, the call MUST go
+  on as long as the store still confirms it (Q2). All other time limits of the call stay.
 - **FR-006**: FR-004's rule that a failed write doesn't end the call MUST hold for every renewal
   of the silence clock: while an answer is prepared or spoken, for simulated callers, before the
   question whether the caller is still there, and for a message in a text conversation.
@@ -162,7 +173,8 @@ weaken this protection.
 ### Measurable Outcomes
 
 - **SC-001**: With a database that is 0.1 seconds slower, five of five calls hold for 30 seconds, and
-  99 % of the sound in each direction is at most 200 ms late.
+  99 % of the sound in each direction is at most 200 ms late. A recorded run on a named computer shows
+  this. CI checks that all five calls hold and that 99 % of the sound is at most 1 second late (Q3).
 - **SC-002**: In an automated test with a write that is always going on, no piece of sound waits
   for a read. The test fails before the change.
 - **SC-003**: In an automated test with two answers in the wrong order, the older one never
