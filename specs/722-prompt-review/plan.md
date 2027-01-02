@@ -17,7 +17,7 @@ Terraform or storage; [rejected alternatives](research.md).
 ## Size
 
 @marvinbuss set a limit of about 500 new lines of product code, without tests. The estimate is
-**500 lines** for the feature. The command that runs the fixed set (FR-022) adds **50 lines** that only
+**510 lines** for the feature. The command that runs the fixed set (FR-022) adds **65 lines** that only
 a maintainer uses. Tests, docs and the JSON file with the examples aren't counted.
 
 | File (under `code/`) | New lines | What for |
@@ -28,21 +28,21 @@ a maintainer uses. Tests, docs and the JSON file with the examples aren't counte
 | `backend/src/caller_runtime/adapters/foundry_judge.py` | 4 | A longer answer for this request only |
 | `backend/src/caller_runtime/observability.py`, `backend/src/caller_runtime/metrics.py` | 4 | Name and codes of the log line |
 | `management/management_app/adapters/judge_client.py` | 14 | The request to the runtime |
-| `management/management_app/services/prompt_review.py` (new) | 75 | Texts of the agent, secret check, limits, clock, cancel |
+| `management/management_app/services/prompt_review.py` (new) | 78 | Texts of the agent, secret check, limits, clock, cancel |
 | `management/management_app/composition.py` | 6 | Connects the service |
-| `management/management_app/state/prompt_review.py` (new) | 125 | Review of the page, find a passage, apply, undo, dismiss |
+| `management/management_app/state/prompt_review.py` (new) | 131 | Review of the page, find a passage, follow an applied text, apply, undo, dismiss |
 | `management/management_app/pages/studio_inspector/prompt_review.py` (new) | 105 | Button, summary and cards |
-| `management/management_app/pages/studio_inspector/instructions.py` | 43 | Places the review (8), marks applied text in the field (35) |
+| `management/management_app/pages/studio_inspector/instructions.py` | 44 | Places the review and tells it about edits (9), marks applied text in the field (35) |
 | `management/management_app/pages/studio.py` | 3 | Forgets the review when the page is left |
-| **Feature** | **500** | |
-| `backend/src/caller_runtime/prompt_review_check.py` (new) | 50 | Command for the fixed set |
+| **Feature** | **510** | |
+| `management/management_app/services/prompt_review_check.py` (new) | 65 | Command for the fixed set |
 
 What could be left out, if the code gets larger or should be smaller. Each needs a change of the spec:
 
 - **Marks in the prompt field** (35 lines, FR-014). The card would still say **Applied** and show old
   and new text. This is the first candidate, because the browser can't mark text in such a field by
   itself.
-- **The command** (50 lines, FR-022). A maintainer would review the examples by hand in the console.
+- **The command** (65 lines, FR-022). A maintainer would review the examples by hand in the console.
 - **Apply all** (about 15 lines, FR-015).
 
 If a task shows that the feature would pass 550 lines, the work stops and asks.
@@ -88,9 +88,8 @@ calls send and get what they do today. No new Azure resource.
 Rollout: merging activates nothing. `int` runs the images whose tags are pinned in
 `code/infra/environments/int/int.tfvars.json`, and this change doesn't touch them. The button first
 appears when somebody changes these tags. The runtime is deployed before the management app. The
-independent security and privacy review is due before that change, tracked in
-[#273](https://github.com/PerfectThymeTech/allegro/issues/273), and the reviews by people before
-anybody else gets access.
+independent security and privacy review is due before that change, and the owner's reviews later; see
+principle X below.
 
 Success and failure checks: within 30 seconds every click ends with a review or a sentence that says
 why not. The log line `evaluation.prompt_review` counts results and refusals by code and duration,
@@ -117,9 +116,13 @@ Evidence: {"track": "high-risk", "reason": "intentChanged, interaction, interfac
   result is on the page within 30. An unusable answer isn't asked for again (FR-005).
 - **Cancel ends the request** of the management app and frees its place at once. The runtime finishes
   its own request to the model, for at most 30 seconds, as it does for the judges.
-- **A passage must be found exactly once** in the current draft. That covers a changed, a repeated
-  and an overlapping passage without positions that typing would shift. The rules are in the
-  [data model](data-model.md#finding-a-passage).
+- **A passage must be found exactly once** in the current draft before it is applied. An applied text is
+  followed by its place, not searched, so **Undo** never hits the same words elsewhere. The rules are
+  in the [data model](data-model.md#finding-a-passage).
+- **The fixed set goes the same way as a click**: from the management app to the running runtime, one
+  example at a time and at most ten a minute. So it shares the judges' places, and conversations go first.
+- **The secret check sees the whole field** as it would be after the change, because a removed or
+  inserted passage can join two harmless parts to a secret.
 - **Apply uses the existing edit event** of the draft, so unsaved changes, checks and saving work
   unchanged.
 
@@ -146,13 +149,24 @@ Passes before and after design. Principle X needs a decision by a person, see be
 - The runtime keeps the model call, the management app the draft and its rules (IV). Conversations
   keep their capacity (VI). No text is logged (VII). Tests come first (IX).
 - **X Specification**: Enhanced track, because prompts go to the model for a new purpose. Threats,
-  failures, cost and recovery are in this plan. Due before approval: the security and privacy review of
-  the design, or its deferral by a person. This plan asks for the deferral, as in
-  [#659](../659-return-to-own-team/gates.md): the increment can be reverted and stays inactive until
-  the image tags of `int` change. Due before the merge: proof that the pins are unchanged, and the
-  tests of T001 to T005. Due before activation: the review by an agent without a part in the
-  design or the code, recorded in #273, because one person uses `int` with made-up data. Owner:
-  @marvinbuss.
+  failures, cost and recovery are in this plan. This plan asks for the *disabled increment exception*, as
+  in [#659](../659-return-to-own-team/gates.md): the change is reversible, and it stays inactive
+  everywhere, because the only environment, `int`, runs the image tags that it pins.
+  - **Due before approval**: the security and privacy review of the design, or its explicit deferral by a
+    person. The ledger then records the reason, the proof below, the deferred reviews, the owner of both
+    (@marvinbuss) and the activation issue
+    [#273](https://github.com/PerfectThymeTech/allegro/issues/273).
+  - **Due before the merge**: T002 proves that the review is off and calls nothing without the judges' setting,
+    and that an older runtime only makes it unavailable. An invalid setting stops the app at the start, as
+    today. T005 proves that the pins, the infrastructure and the format of a saved configuration are
+    unchanged, so an upgrade and a rollback need no step, and that no existing expectation of the tests for
+    judges, **Try it** and the editor changed. The ledger gets the results. The merge sends nothing, writes
+    nothing, grants nothing and costs nothing.
+  - **Due before the first activation or any live use, whichever comes first**, so also before the fixed set runs in
+    `int`: both deferred reviews of the finished design, recorded against the revision in #273. While
+    one person uses `int` with made-up data, a review agent without a part in the design or the code may do them.
+  - **Due before anybody else gets access, before real callers and before any other environment**: both
+    reviews by the owner.
 - A person approves before any code (XI).
 - **XIV Separation of duties**: Copilot code review and the spec-conformance review are due before the
   merge. Nothing is due before approval.
@@ -167,13 +181,13 @@ Passes before and after design. Principle X needs a decision by a person, see be
 
 The product files are in the table under *Size*. Besides them:
 
-- `code/backend/src/caller_runtime/review_examples.json` (new): the fixed set, in the image of the runtime.
+- `code/management/management_app/review_examples.json` (new): the fixed set, in the image of the management app.
 - Backend tests: `code/backend/tests/unit/test_prompt_review.py` (new),
-  `code/backend/tests/unit/test_prompt_review_check.py` (new),
   `code/backend/tests/contract/test_judge_endpoint.py`,
   `code/backend/tests/contract/test_route_inventory.py`.
 - Management tests: `code/management/tests/integration/test_prompt_review.py` (new),
   `code/management/tests/unit/test_prompt_suggestions.py` (new),
+  `code/management/tests/unit/test_prompt_review_check.py` (new),
   `code/management/tests/browser/test_prompt_review.py` (new),
   `code/management/tests/integration/test_live_composition.py`, and the stand-in in
   `code/management/tests/editor_app.py`.

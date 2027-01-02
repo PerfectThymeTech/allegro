@@ -41,17 +41,18 @@ suggestions.
 - [ ] T002 [US1] Let the management app ask for a review, with the texts of `ReviewRequest.context` as
   [data-model.md](data-model.md#reviewrequest) lists them (FR-002, FR-004 to FR-006, FR-009, FR-012, FR-013,
   FR-019). The new `code/management/management_app/services/prompt_review.py` checks role and setting, builds the
-  labeled texts from the draft, checks each for secrets before it is shortened or sent, counts the try,
+  labeled texts from the draft, checks each for secrets before anything is sent, counts the try,
   takes a place of the judges, asks once within 28 seconds including the wait, and can cancel the running request
   of a page. `code/management/management_app/adapters/judge_client.py` sends the request and
   `code/management/management_app/composition.py` connects the service. Cover in the new
   `code/management/tests/integration/test_prompt_review.py`, with a stand-in for the runtime: the exact
   texts for an agent with tools, handovers and additions, for one without, and for a pre-defined agent;
-  a tool or handover that is off; unsaved changes of the draft; a secret in each kind of text, also after the
-  300th character of another agent's description, which sends nothing and names the label but not the secret; a
-  tester and no evaluation setting, which call no runtime; the tries shared with the judges; a full
-  place; too slow while waiting and while answering; each refusal of the contract and an older runtime that
-  answers 404, each with one request; cancel, which frees the place; and no text in logs or audit records
+  a tool or handover that is off; a handover to an agent, to a community and to Routing, each with the description or
+  routing description that the agent chooses by; the longest allowed description of another agent, which is sent
+  whole; unsaved changes of the draft; a secret in each kind of text, which sends nothing and names the label but
+  not the secret; a tester and no evaluation setting, which call no runtime; the tries shared with the judges; a full
+  place; too slow while waiting and while answering; each refusal of the contract, with the real body and through the
+  real client, and an older runtime that answers 404, each with one request; cancel, which frees the place; and no text in logs or audit records
   after a result, an error and a cancel (SC-005). Use events and a test clock, not real waits. Follow
   the new wiring in `code/management/tests/integration/test_live_composition.py`. Describe the rules in
   `docs/security.md`.
@@ -88,18 +89,20 @@ draft after each step.
 
 - [ ] T004 [US2] Apply, undo and dismiss suggestions (FR-012, FR-014 to FR-018), per
   [Finding a passage](data-model.md#finding-a-passage) and with `Suggestion.newText`,
-  `Suggestion.state`, `Suggestion.before` and `Suggestion.after` of
+  `Suggestion.state`, `Suggestion.start` and `Suggestion.applied` of
   [data-model.md](data-model.md#suggestion). `code/management/management_app/state/prompt_review.py` finds the
-  passage in the current draft, says why a suggestion can't be applied, and changes the draft only through the existing
+  passage in the current draft, follows an applied text through every edit, says why a suggestion can't be applied, and changes the draft only through the existing
   edit event. `code/management/management_app/pages/studio_inspector/prompt_review.py` gets the field for
   the new text, **Apply**, **Undo**, **Dismiss**, **Apply all** and the sentence that points to Test Lab
-  and Quality. `code/management/management_app/pages/studio_inspector/instructions.py` marks applied
-  texts in the fields of the prompt and the description. Extend
+  and Quality. `code/management/management_app/pages/studio_inspector/instructions.py` tells the
+  review about each edit and marks applied texts in the fields of the prompt and the description. Extend
   `code/management/tests/unit/test_prompt_suggestions.py` with one table for a passage that is there once,
   twice, changed, or inside an applied text, for both fields; an empty description; a new text that is
-  empty, already in the text, over the limit, at the limit or holds a secret, on arrival and after an edit on the
-  card; apply and undo, which give the exact text from before (SC-004); undo after typing before and after the applied
-  text, and after a change inside it; **Apply all** with overlapping passages and one that no longer fits;
+  empty, already in the text, over the limit, at the limit or holds a secret, and one that is harmless alone but
+  joins two parts of the field to a secret, each on arrival, after an edit on the card and during **Apply all**; apply and undo, which give the exact text from before (SC-004); undo after typing before, right beside and after the
+  applied text, also for an empty and a repeated new text; after a change inside it; after a change inside it and the
+  same words typed elsewhere, where **Undo** stays off and nothing changes; after another suggestion was applied or
+  undone before it; **Apply all** with overlapping passages and one that no longer fits;
   **Dismiss**; and a draft that is unsaved afterwards, with nothing saved or published. Extend
   `code/management/tests/browser/test_prompt_review.py` with a keyboard journey in both themes and at 320 px
   with the accessibility check: change a new text, apply, undo, dismiss, apply all; the focus and the
@@ -116,27 +119,30 @@ Independent test: review the five good prompts of the fixed set.
 
 - [ ] T005 [US3] Add the fixed set and its command (FR-007, FR-010, FR-021, FR-022), with `Example.name`, `Example.group`,
   `Example.request` and `Example.words` of [data-model.md](data-model.md#example). The new
-  `code/backend/src/caller_runtime/review_examples.json` has at least ten prompts with one fault each, which cover the
+  `code/management/management_app/review_examples.json` has at least ten prompts with one fault each, which cover the
   seven groups of FR-007, one of them with the order to call everything fine, and five good ones. The new
-  `code/backend/src/caller_runtime/prompt_review_check.py` reviews them one after the other with the
-  runtime's own instructions, model access and check, and prints and returns what the
-  [quickstart](quickstart.md#the-fixed-set-in-int) says. Cover in the new
-  `code/backend/tests/unit/test_prompt_review_check.py`: the rules for the set itself and that every example is a valid
-  request; and, with a stand-in for the model, both goals just met and just missed, a fault that only an optional suggestion
-  names, a good prompt with an optional and with an important suggestion, a review that fails, and one
-  that takes longer than 30 seconds. Extend
+  `code/management/management_app/services/prompt_review_check.py` checks the reviewed settings like
+  `apply_default_prompts.py`, sends the examples one after the other through the client of T002, at most ten a minute, and
+  prints and returns what the [quickstart](quickstart.md#the-fixed-set-in-int) says. Cover in the new
+  `code/management/tests/unit/test_prompt_review_check.py`: the rules for the set itself, with no secret that the console
+  recognizes; and, with a stand-in for the runtime and a test clock, both goals just met and just missed, a fault that only an
+  optional suggestion names, an important suggestion about something else that only quotes a word of the fault in its
+  passage, a good prompt with an optional and with an important suggestion, a busy runtime, a review that fails, one that
+  takes longer than 30 seconds, never two requests at once, and the pace. Extend
+  `code/backend/tests/unit/test_prompt_review.py` with a check that the runtime accepts every example as a request. Extend
   `code/management/tests/browser/test_prompt_review.py` with a review without suggestions: only the summary, no **Apply
   all** and no empty list. Describe the set in `docs/testing.md` and the command with its goals in
   `docs/runbooks/evaluation.md`.
-  Check: `uv run --directory code/backend --no-sync python -m pytest -q
-  tests/unit/test_prompt_review_check.py tests/unit/test_prompt_review.py` and
-  `uv run --directory code/management --no-sync python -m pytest -q tests/browser/test_prompt_review.py` pass,
-  the new backend cases fail before the change, and `git diff --exit-code origin/main...HEAD -- code/infra`
-  shows nothing, so `int` keeps its pinned images.
+  Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/unit/test_prompt_review.py` and
+  `uv run --directory code/management --no-sync python -m pytest -q tests/unit/test_prompt_review_check.py
+  tests/browser/test_prompt_review.py` pass, and the new cases fail before the change. For the proof that the merge
+  activates nothing, `git diff --exit-code origin/main...HEAD -- code/infra code/contracts/configuration.schema.json`
+  shows nothing, and the diff of the existing tests for judges, **Try it** and the editor only adds cases. Record both
+  results with `gates.py log`.
 
 ## Order and delivery
 
-- T001 → T002 → T003 → T004. T005 needs T001 and, for its page test, T003. They share files, so
+- T001 → T002 → T003 → T004. T005 needs T002 and, for its page test, T003. They share files, so
   none runs in parallel.
 - US1 alone already helps: the editor reads the suggestions and changes the text by hand. US2 adds
   the clicks, US3 the proof of quality.

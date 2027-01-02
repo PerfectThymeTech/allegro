@@ -36,16 +36,18 @@ Needs the v2 console with the judges set up, an editor and an agent with a promp
 
 ## The fixed set in `int`
 
-Before a release beyond `int`, a maintainer runs this in the container of the runtime:
+Before a release beyond `int`, a maintainer runs this in the container of the management app:
 
 ```text
-az containerapp exec -n <runtime app> -g <resource group> \
-  --command "/app/.venv/bin/python -m caller_runtime.prompt_review_check"
+az containerapp exec -n <management app> -g <resource group> \
+  --command "/app/.venv/bin/python -m management_app.services.prompt_review_check"
 ```
 
-It reviews one example after the other and prints for each: its name, whether the fault was found or the
-good prompt stayed without an important suggestion, the titles and the seconds. At the end it prints both
-goals and the longest time. The exit code is 0 only if SC-001, SC-002 and SC-003 are met. The result goes
+It sends one example after the other to the runtime, at most ten a minute, so judges and conversations
+keep their places. It prints for each: its name, whether the fault was found or the good prompt stayed
+without an important suggestion, the titles, the reason of a hit and the seconds. An example without a
+review counts as missed and shows the code. The maintainer reads the hits and confirms that each is about
+the planted fault. At the end it prints both goals and the longest time. The exit code is 0 only if SC-001, SC-002 and SC-003 are met. The result goes
 into the release record.
 
 ## Switched off

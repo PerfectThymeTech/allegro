@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -50,3 +50,13 @@ as a person's answer or approval.
 - 2027-01-02 — plan created or updated. Estimate: 500 new lines for the feature and 50 for the command of the fixed set, named per file
 - 2027-01-02 — tasks created or updated
 - 2027-01-02 — analysis started
+- 2027-01-02 — analyze pass 1 on commit 85de81ff: 7 findings, F1 and F2 HIGH, F3 to F7 MEDIUM, no CRITICAL. An independent review agent without a part in the design read it against the code, and each finding was checked in the code. All hold
+- 2027-01-02 — analyze F1 (HIGH), no choice in it: principle X of the constitution fixes what a deferral of the security and privacy review needs, so the plan now names every condition, the proof before the merge and the time of each review. The approval question names this
+- 2027-01-02 — analyze F2 (HIGH), no choice in it: the answer of marvinbuss to Q2 says that Undo touches only its own passage and is off once the applied text was changed (https://github.com/PerfectThymeTech/allegro/pull/724#issuecomment-8302775144). The design could hit the same words elsewhere, so it now follows the applied text by its place. The approval question names this
+- 2027-01-02 — agent decision Q4 (F3, MEDIUM): the secret check sees the whole field as it would be after the change — a replaced passage can join two harmless parts to a secret
+- 2027-01-02 — agent decision Q5 (F4, MEDIUM): the review gets the real handover texts and whole descriptions of the other agents — FR-006 asks for what the agent really gets, and a cut could hide an overlap
+- 2027-01-02 — agent decision Q6 (F5, MEDIUM): the command for the fixed set runs in the management app and asks the running runtime, one example at a time and at most ten a minute — FR-005 wants the limits of the judges shared, and a second process in the runtime would have its own places. This costs about 15 more lines
+- 2027-01-02 — agent decision Q7 (F6, MEDIUM): a fault counts as found only by words in the title or the reason, and the maintainer confirms the hits — a passage can quote the fault by chance
+- 2027-01-02 — agent decision Q8 (F7, MEDIUM): the contract names the real body of a refusal, as for the judges — the existing client reads it
+- 2027-01-02 — plan created or updated
+- 2027-01-02 — tasks created or updated

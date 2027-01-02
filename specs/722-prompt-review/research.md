@@ -22,18 +22,21 @@
 
 - **Decision**: the runtime checks the structure, the passage and the order. The management app checks
   secrets and sizes.
-- **Rationale**: the runtime has the text that was sent, and the fixed set runs there. The secret check
-  and the limits of the fields exist only in the management app.
-- **Alternatives considered**: everything in the management app (the fixed set would need a second
-  copy of the passage check); everything in the runtime (a second secret check).
+- **Rationale**: the runtime has the text that was sent, so the page and the command for the fixed set get the
+  same checked result. The secret check and the limits of the fields exist only in the management app.
+- **Alternatives considered**: everything in the management app (the page and the command would both have to
+  check passages); everything in the runtime (a second secret check).
 
 ## Finding the passage
 
-- **Decision**: search the exact text, and accept only one hit.
-- **Rationale**: positions shift with every key press. One hit is easy to explain and never changes the wrong
-  place. The instructions ask for a passage that is long enough to be unique.
+- **Decision**: search the exact passage of an open suggestion, and accept only one hit. Once it is applied,
+  remember its place and move it with each edit.
+- **Rationale**: one hit is easy to explain and never changes the wrong place, and the instructions ask for a
+  passage that is long enough to be unique. For **Undo** a search isn't enough: somebody can change the
+  applied text and type the same words elsewhere. Two comparisons per edit tell whether it is untouched.
 - **Alternatives considered**: positions from the model (models count badly); a similar text (could
-  replace something the editor didn't see); tracking every edit (much code).
+  replace something the editor didn't see); a search with the text around it for **Undo** (fails after typing
+  nearby, and can hit the wrong place).
 
 ## Marking an applied text
 
@@ -55,18 +58,20 @@
 
 ## Place of the fixed set
 
-- **Decision**: a JSON file and a command in the runtime's image, like `caller_runtime.recovery`.
-- **Rationale**: only the runtime may use the model, and the command then uses the same instructions, model
-  and check as the page. No new permission is needed.
-- **Alternatives considered**: a command in the management app (goes through permits and the limit of ten
-  a minute); a dataset of Quality (it judges conversations, not prompts); by hand (slow, and results
-  can't be compared).
+- **Decision**: a JSON file and a command in the management app's image, like
+  `management_app.services.apply_default_prompts`. It asks the running runtime on the same path as the page.
+- **Rationale**: the examples then share the two places of the runtime with the judges, and conversations go
+  first (FR-005). The measured time includes the whole way. No new permission is needed.
+- **Alternatives considered**: a command in the runtime (about 15 lines less, but a second process
+  has its own two places, so reviews and judges could together exceed the limit); a dataset of Quality (it judges
+  conversations, not prompts); by hand (slow, and results can't be compared).
 
 ## When a fault counts as found
 
 - **Decision**: an important suggestion names it. Each example lists words for its fault, and one of them
-  must be in the title, the reason or the passage.
-- **Rationale**: simple, and the same for every run. The command also prints the titles, so the maintainer sees a
-  hit by chance.
+  must be in the title or the reason.
+- **Rationale**: simple, and the same for every run. The passage doesn't count, because a suggestion about
+  something else can quote the fault by chance. The command prints the title and the reason of each hit, and
+  the maintainer confirms them.
 - **Alternatives considered**: a second model as judge (costs, and its own errors); the exact
   passage (a missing rule has none).

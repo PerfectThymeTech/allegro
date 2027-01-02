@@ -55,8 +55,8 @@ If the model made suggestions and none is left, the answer counts as unusable.
 | `capacity_unavailable` | 503 | busy, try again shortly |
 | `upstream_unavailable` | 503 | unavailable |
 
-The body of a refusal is only its code. The log line `evaluation.prompt_review` has the code and the
-duration, never a text, an agent or a person.
+The body of a refusal is `{"error": {"code": "<code>"}}`, as for the judges, and has no other text. The log line
+`evaluation.prompt_review` has the code and the duration, never a text, an agent or a person.
 
 Compatibility: this path is new, and the paths for judges and simulated callers keep their requests,
 answers, limits and refusals. An older runtime answers `404`, which the tab shows as unavailable, so
