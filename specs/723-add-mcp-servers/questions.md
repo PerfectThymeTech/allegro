@@ -2,7 +2,7 @@
 feature: 723-add-mcp-servers
 gate: implement
 round: 1
-status: open
+status: answered
 ---
 
 # Question during implementation: size
@@ -52,6 +52,10 @@ Why it is more than planned:
   that listing and calling share one way to a server.
 - **The runtime.** The model takes at most 1,024 characters as the description of a tool, and
   `microsoft_docs_fetch` has 1,065. The rest now goes into the description of the inputs, so nothing is cut.
+
+**Answer:** A, but at most 1,550 new lines ([comment](https://github.com/PerfectThymeTech/allegro/pull/725#issuecomment-8304555795) by @marvinbuss).
+**Try it** stays. Where T006 to T010 allow two ways, take the one with fewer states on the page; one sentence
+is enough for everything that can go wrong during a try. Ask again only above 1,550.
 
 ## How to answer
 

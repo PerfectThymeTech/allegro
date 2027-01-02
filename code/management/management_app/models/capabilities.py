@@ -34,6 +34,7 @@ RESULT_FIELDS = ("result", "note")
 SERVER_TOOL_LIMIT = 128
 TOOL_INPUT_LIMIT = 16 * 1024
 TOOL_DESCRIPTION_LIMIT = 4096
+RESULT_LENGTH, RESULT_BYTES = 16_000, 48 * 1024
 
 
 # One spelling for each host: small ASCII labels, and a last label that can't be a number.
@@ -113,6 +114,10 @@ def server_identifier(address: str) -> str:
     return "mcp-" + hashlib.sha256(address.encode()).hexdigest()[:32]
 
 
+def tool_identifier(address: str, name: str) -> str:
+    return "mcp-tool-" + hashlib.sha256(f"{address}\n{name}".encode()).hexdigest()[:32]
+
+
 def allowed_action(
     name: str, input_schema: dict[str, Any], allowed: dict[str, Any]
 ) -> dict[str, Any]:
@@ -129,9 +134,8 @@ def allowed_action(
 def console_tool(connection: Mapping[str, Any], action: Mapping[str, Any]) -> dict[str, Any]:
     """The tool for one allowed action; its inputs are checked against those of the action."""
     name = action["actionName"]
-    identity = f"{connection['address']}\n{name}"
     return {
-        "toolId": "mcp-tool-" + hashlib.sha256(identity.encode()).hexdigest()[:32],
+        "toolId": tool_identifier(connection["address"], name),
         "name": name,
         "description": action["allowed"]["description"],
         "schemaVersion": "1.0.0",

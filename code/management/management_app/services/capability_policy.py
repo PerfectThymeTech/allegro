@@ -16,7 +16,12 @@ from typing import Any
 
 from jsonschema import Draft202012Validator
 
-from management_app.models.capabilities import ApprovedCapabilities, public_destination
+from management_app.models.capabilities import (
+    RESULT_FIELDS,
+    ApprovedCapabilities,
+    public_destination,
+    server_identifier,
+)
 from management_app.models.configuration import ConfigurationGraph
 from management_app.models.permissions import CapabilityAttempt, PermissionAuthority
 from management_app.services.configuration_validation import GRAPH_FIELDS, encoded, invalid_schema
@@ -68,6 +73,13 @@ class AuthorizedCapability:
     def inputs(self) -> dict[str, Any]:
         result: dict[str, Any] = json.loads(self._inputs)
         return result
+
+
+def editor_request(address: str) -> AuthorizedCapability:
+    """An editor's own request to a server, which no published version has to allow."""
+    return AuthorizedCapability(
+        "", "", address, server_identifier(address), None, RESULT_FIELDS, b"{}"
+    )
 
 
 class CapabilityPolicy:

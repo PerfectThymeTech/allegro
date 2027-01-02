@@ -1,6 +1,6 @@
-"""MCP server API: `POST /v2/mcp-servers/tools`, for editors in the console's own pages.
+"""MCP server API: `POST /v2/mcp-servers/tools` and `/try`, for editors in the console's own pages.
 
-It contacts a server by its address and saves nothing. Every problem is one fixed code without text
+Both contact a server by its address and save nothing. Every problem is one fixed code without text
 from the server, and a name that leads to an inner address gets the same answer as an unknown one.
 """
 
@@ -9,7 +9,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any, Protocol
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import Field, ValidationError
+from pydantic import Field, JsonValue, ValidationError
 from starlette.responses import JSONResponse
 
 from management_app.api.capabilities import payload
@@ -31,9 +31,19 @@ class IdentityPort(Protocol):
 class ServersPort(Protocol):
     async def server_tools(self, address: str) -> list[dict[str, Any]]: ...
 
+    async def try_tool(
+        self, address: str, name: str, inputs: dict[str, Any], *, confirmed: bool
+    ) -> dict[str, Any]: ...
+
 
 class ServerAddress(ConfigurationModel):
     address: str = Field(max_length=2048)
+
+
+class ServerTry(ServerAddress):
+    tool: str = Field(max_length=128)
+    inputs: dict[str, JsonValue]
+    confirmed: bool
 
 
 def create_router(*, gateway: ServersPort, identity: IdentityPort, audit: DenialAudit) -> APIRouter:
@@ -76,5 +86,15 @@ def create_router(*, gateway: ServersPort, identity: IdentityPort, audit: Denial
             return {"tools": await gateway.server_tools(address)}
 
         return await answer(request, "mcp_address_refused", work)
+
+    @router.post("/v2/mcp-servers/try")
+    async def try_tool(request: Request) -> JSONResponse:
+        async def work(body: bytes) -> dict[str, Any]:
+            asked = ServerTry.model_validate_json(body)
+            return await gateway.try_tool(
+                asked.address, asked.tool, asked.inputs, confirmed=asked.confirmed
+            )
+
+        return await answer(request, "mcp_inputs_invalid", work)
 
     return router

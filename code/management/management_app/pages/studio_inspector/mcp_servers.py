@@ -90,19 +90,79 @@ def _address() -> rx.Component:
     )
 
 
+def _input(field: Any) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.text(
+            rx.el.strong(field["name"]), f" ({field['kind']}) ", field["description"], size="2"
+        ),
+    )
+
+
+def _filled_in(field: Any) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.label(
+            _input(field),
+            rx.el.input(name=field["field"], required=field["needed"] != "", **INPUT),
+        ),
+    )
+
+
+def _try(tool: Any) -> rx.Component:
+    """The form to try the open tool, and the result as an agent would get it."""
+    return cast(
+        rx.Component,
+        rx.el.form(
+            rx.foreach(tool["inputs"].to(list[dict[str, str]]), _filled_in),
+            rx.cond(
+                tool["unmarked"].to(bool),
+                rx.el.label(
+                    rx.el.input(type="checkbox", name="confirmed", required=True),
+                    "I have checked that this tool only reads data.",
+                    display="flex",
+                    gap=GAP,
+                ),
+            ),
+            _button("Try it", type="submit"),
+            rx.el.span(
+                rx.cond(Servers.trying, "Trying…", Servers.tried["time"]),
+                " ",
+                Servers.tried["note"],
+                role="status",
+            ),
+            rx.cond(
+                Servers.tried["problem"],
+                rx.text(Servers.tried["problem"], role="alert", color=var("danger-ink")),
+            ),
+            rx.cond(
+                Servers.tried["time"],
+                rx.text(
+                    Servers.tried["result"],
+                    role="region",
+                    aria_label="Result",
+                    custom_attrs={"tabIndex": 0},
+                    white_space="pre-wrap",
+                    max_height="20rem",
+                    overflow="auto",
+                    size="2",
+                ),
+            ),
+            on_submit=Servers.try_tool,
+            **STACK,
+        ),
+    )
+
+
 def _details(tool: Any) -> rx.Component:
     return cast(
         rx.Component,
         rx.el.div(
             rx.text(tool["description"].to(str), white_space="pre-wrap", size="2"),
-            rx.foreach(
-                tool["inputs"].to(list[dict[str, str]]),
-                lambda field: rx.text(
-                    rx.el.strong(field["name"]),
-                    f" ({field['kind']}) ",
-                    field["description"],
-                    size="2",
-                ),
+            rx.cond(
+                tool["reason"].to(str) == "",
+                _try(tool),
+                rx.foreach(tool["inputs"].to(list[dict[str, str]]), _input),
             ),
             overflow_wrap="anywhere",
             **STACK,

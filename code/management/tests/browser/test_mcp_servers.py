@@ -173,3 +173,69 @@ def test_the_steps_fit_320_pixels(page: Page):
     expect(details).to_have_attribute("aria-expanded", "true")
     assert dialog.evaluate("element => element.scrollWidth <= element.clientWidth")
     check_axe(page, "[role=dialog]")
+
+
+def test_an_editor_tries_a_tool_and_reads_the_result_by_keyboard(page: Page):
+    dialog = connect(page)
+    search = row(dialog, "search_docs")
+    search.get_by_role("button", name="Details of search_docs", exact=True).click()
+    query = search.get_by_role("textbox", name=re.compile("^query"))
+    attempt = search.get_by_role("button", name="Try it", exact=True)
+    attempt.click()
+    expect(query).to_be_focused()  # The browser asks for the required input.
+    page.keyboard.type("123")
+    page.keyboard.press("Tab")
+    page.keyboard.type("5")
+    page.keyboard.press("Enter")
+    result = search.get_by_role("region", name="Result", exact=True)
+    expect(result).to_have_text('{"found": "<b>1</b>", "inputs": {"limit": 5, "query": "123"}}')
+    expect(search.get_by_role("status")).to_have_text(re.compile(r"Took \d+\.\d seconds\."))
+    check_axe(page, "[role=dialog]")
+
+    query.fill("FAIL")
+    attempt.click()
+    expect(search.get_by_role("alert")).to_have_text(
+        "The tool gave no result. Check what you entered, or try again in a moment."
+    )
+    expect(result).to_have_count(0)
+    expect(query).to_have_value("FAIL")
+
+
+def test_a_tool_without_a_mark_needs_a_confirmation_and_a_changing_one_has_no_form(page: Page):
+    dialog = connect(page)
+    for name in ("delete_page", "long_page"):
+        refused = row(dialog, name)
+        refused.get_by_role("button", name=f"Details of {name}", exact=True).click()
+        expect(refused.get_by_role("button", name=re.compile("^Try"))).to_have_count(0)
+    read = row(dialog, "read_page")
+    read.get_by_role("button", name="Details of read_page", exact=True).click()
+    confirmed = read.get_by_role("checkbox", name="I have checked that this tool only reads data.")
+    read.get_by_role("button", name="Try it", exact=True).click()
+    expect(confirmed).to_be_focused()
+    expect(read.get_by_role("region", name="Result", exact=True)).to_have_count(0)
+    page.keyboard.press("Space")
+    read.get_by_role("button", name="Try it", exact=True).click()
+    expect(read.get_by_role("region", name="Result", exact=True)).to_contain_text('"inputs": {}')
+
+
+def test_only_one_try_runs_and_a_late_result_is_ignored(page: Page, servers_host):
+    dialog = connect(page)
+    search = row(dialog, "search_docs")
+    details = search.get_by_role("button", name="Details of search_docs", exact=True)
+    details.click()
+    query = search.get_by_role("textbox", name=re.compile("^query"))
+    query.fill("WAIT")
+    query.press("Enter")
+    expect(search.get_by_role("status")).to_contain_text("Trying…")
+    query.fill("second")
+    query.press("Enter")
+    details.click()
+    details.click()
+    servers(servers_host, "release")
+    query.fill("third")
+    query.press("Enter")
+    result = search.get_by_role("region", name="Result", exact=True)
+    expect(result).to_contain_text("third")
+    with api_client(servers_host, next(iter(servers_host["sessions"]))) as client:
+        tried = client.get("/_test/mcp-servers/tried").json()["tried"]
+    assert sorted(tried) == ["WAIT", "third"]

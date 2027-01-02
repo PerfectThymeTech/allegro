@@ -5,6 +5,8 @@ problem is one of the fixed sentences here.
 """
 
 import asyncio
+import json
+from contextlib import suppress
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -30,6 +32,8 @@ PROBLEMS = {
     "permission_denied": "Only editors can add servers.",
 }
 FAILED = "The console can't do this right now. Try again."
+# One sentence for everything that can go wrong during a try.
+NO_RESULT = "The tool gave no result. Check what you entered, or try again in a moment."
 MARKS = {"reads": "Only reads", "changes": "Changes data", "unknown": "Not stated"}
 REASONS = {
     "changes_data": "Can't be chosen. The server says that this tool changes or deletes data.",
@@ -42,18 +46,35 @@ KINDS = {"string": "text", "integer": "whole number", "boolean": "true or false"
 def _inputs(schema: Document) -> list[dict[str, str]]:
     properties, required = schema.get("properties"), schema.get("required")
     found = []
-    for name, value in properties.items() if isinstance(properties, dict) else ():
+    fields = properties.items() if isinstance(properties, dict) else ()
+    for index, (name, value) in enumerate(fields):
         field = value if isinstance(value, dict) else {}
         kind = str(field.get("type", "any value"))
         needed = isinstance(required, list) and name in required
         found.append(
             {
+                "field": str(index),
+                "needed": "yes" if needed else "",
                 "name": name,
                 "kind": KINDS.get(kind, kind) + (", required" if needed else ""),
                 "description": str(field.get("description", "")),
             }
         )
     return found
+
+
+def _entered(schema: Document, form: dict[str, Any]) -> Document:
+    """Text stays text; other kinds are read as JSON, and the server's schema decides the rest."""
+    inputs: Document = {}
+    for field in _inputs(schema):
+        value = str(form.get(field["field"], ""))
+        if not value:
+            continue
+        inputs[field["name"]] = value
+        if not field["kind"].startswith("text"):
+            with suppress(ValueError):
+                inputs[field["name"]] = json.loads(value)
+    return inputs
 
 
 class McpServersState(Editor):
@@ -64,6 +85,9 @@ class McpServersState(Editor):
     connected: bool = False
     server_problem: str = ""
     open_offer: str = ""
+    trying: bool = False
+    # The result, note and time of the latest try of the open tool, or its problem.
+    tried: dict[str, str] = {}
     _chosen: list[str] = []
     _offers: list[Document] = []
     # Only the answer to the latest request counts.
@@ -78,6 +102,7 @@ class McpServersState(Editor):
                 "index": str(index),
                 "name": tool["name"],
                 "mark": MARKS[tool["mark"]],
+                "unmarked": tool["mark"] == "unknown",
                 "reason": REASONS.get(tool.get("problem", ""), ""),
                 "chosen": tool["name"] in self._chosen,
                 "open": tool["name"] == self.open_offer,
@@ -93,9 +118,13 @@ class McpServersState(Editor):
         return urlsplit(self.server_address).hostname or "" if self.connected else ""
 
     def _forget_offers(self) -> None:
-        self._server_request += 1
         self.connecting, self.connected, self.server_problem = False, False, ""
-        self._offers, self._chosen, self.open_offer = [], [], ""
+        self._offers, self._chosen = [], []
+        self._open("")
+
+    def _open(self, name: str) -> None:
+        self._server_request += 1
+        self.open_offer, self.trying, self.tried = name, False, {}
 
     @rx.event
     def toggle_server(self) -> None:
@@ -156,7 +185,35 @@ class McpServersState(Editor):
 
     @rx.event
     def open_tool(self, name: str) -> None:
-        self.open_offer = "" if self.open_offer == name else name
+        self._open("" if self.open_offer == name else name)
+
+    @rx.event(background=True)
+    async def try_tool(self, form: dict[str, Any]) -> None:
+        async with self:
+            tool = next((tool for tool in self._offers if tool["name"] == self.open_offer), None)
+            if self.trying or tool is None:
+                return
+            self.trying, self.tried, number = True, {}, self._server_request
+            body = {
+                "address": self.server_address,
+                "tool": tool["name"],
+                "inputs": _entered(tool["inputSchema"], form),
+                "confirmed": "confirmed" in form,
+            }
+        answer, problem = await self._ask("try", body)
+        async with self:
+            if number != self._server_request:
+                return
+            self.trying = False
+            self.tried = (
+                {"problem": NO_RESULT}
+                if problem
+                else {
+                    "result": answer["result"],
+                    "note": answer.get("note", ""),
+                    "time": f"Took {answer['durationMs'] / 1000:.1f} seconds.",
+                }
+            )
 
     @rx.event
     def choose_offer(self, name: str, chosen: bool) -> None:

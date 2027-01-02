@@ -97,6 +97,7 @@ from management_app.services.audit import AuditService
 from management_app.services.caller_runs import CallerConversation, Latest, Overview, Score
 from management_app.services.caller_tries import Conversation
 from management_app.services.capability_gateway import CapabilityGateway
+from management_app.services.capability_policy import CapabilityPolicy
 from management_app.services.configuration_publication import runtime_projection
 from management_app.services.configuration_validation import ConfigurationValidator
 from management_app.services.conversation_insights import Finding as Insight
@@ -502,13 +503,30 @@ MCP_TOOLS = [
 ]
 
 
+mcp_tried = []
+
+
+def mcp_server():
+    """A server that answers a call with its inputs, and fails for the word FAIL."""
+
+    def call(payload):
+        inputs = payload["params"].get("arguments") or {}
+        mcp_tried.append(inputs.get("query"))
+        if inputs.get("query") == "FAIL":
+            return httpx2.Response(500)
+        result = {"content": [], "structuredContent": {"found": "<b>1</b>", "inputs": inputs}}
+        return httpx2.Response(200, json={"jsonrpc": "2.0", "id": payload["id"], "result": result})
+
+    return FakeServer(tools=copy.deepcopy(MCP_TOOLS), **{"tools/call": call})
+
+
 class McpPages:
     def __init__(self):
-        self.server = FakeServer(tools=copy.deepcopy(MCP_TOOLS))
+        self.server = mcp_server()
 
     async def __call__(self, request):
         path = request.url.path
-        if path == "/slow":
+        if path == "/slow" or b"WAIT" in request.content:
             await mcp_release.wait()
         if path == "/sign-in":
             return httpx2.Response(401)
@@ -525,8 +543,10 @@ class McpPages:
 
 mcp_pages = McpPages()
 mcp_gateway = CapabilityGateway(
-    repository=None,
-    policy=None,
+    repository=repository,
+    policy=CapabilityPolicy(
+        reviewed=ApprovedCapabilities(), destinations={}, detector=validator.detector
+    ),
     transport=None,
     telemetry=None,
     servers=McpTransport(resolver=mcp_resolver(), network=httpx2.MockTransport(mcp_pages)),
@@ -542,12 +562,15 @@ api.include_router(
 
 @api.get("/_test/mcp-servers/{mode}")
 async def fixture_mcp_servers(mode: str):
-    """Switch the setting, or let the slow address answer."""
+    """Switch the setting, let the slow address answer, or return what was tried."""
+    if mode == "tried":
+        return {"tried": mcp_tried}
     if mode == "release":
         mcp_release.set()
     elif mode in {"on", "off"}:
+        mcp_tried.clear()
         mcp_release.clear()
-        mcp_pages.server = FakeServer(tools=copy.deepcopy(MCP_TOOLS))
+        mcp_pages.server = mcp_server()
         api.state.editor_services = replace(api.state.editor_services, mcp_servers=mode == "on")
     else:
         raise HTTPException(400, "unknown_fixture_mcp_servers")
@@ -2127,6 +2150,7 @@ def serve():
                 "/v1/security/revocations",
                 "/v1/security/revocations/lift",
                 "/v2/mcp-servers/tools",
+                "/v2/mcp-servers/try",
             }
         ),
     )

@@ -45,7 +45,7 @@ the ledger, not here. No test contacts a real server.
 
 **Independent test**: **Try it** shows the result and its duration, before and after saving.
 
-- [ ] T006 [US2] Add **Try it** in `code/management/management_app/services/capability_gateway.py`, `code/management/management_app/adapters/mcp.py`, `code/management/management_app/api/mcp_servers.py`, `code/management/management_app/state/mcp_servers.py` and `code/management/management_app/pages/studio_inspector/mcp_servers.py` (FR-005, FR-006, FR-008, FR-013, FR-018, SC-005)
+- [X] T006 [US2] Add **Try it** in `code/management/management_app/services/capability_gateway.py`, `code/management/management_app/adapters/mcp.py`, `code/management/management_app/api/mcp_servers.py`, `code/management/management_app/state/mcp_servers.py` and `code/management/management_app/pages/studio_inspector/mcp_servers.py` (FR-005, FR-006, FR-008, FR-013, FR-018, SC-005)
   A call and a try share the code that makes one text of a result, cuts it and adds the note. Tests go to the files of T004 and T005: JSON, nested JSON, plain text, several texts, an exact and a longer result, an error of the tool, a missing confirmation, a tool that changes data, a block, a timeout, a second try while one is running, and a marked input and result that appear in no log and no audit record.
   Check: `<management> tests/unit/test_mcp_servers.py tests/contract/test_mcp_servers_api.py` and `<management> tests/browser/test_mcp_servers.py` pass; before the change, the request doesn't exist.
 

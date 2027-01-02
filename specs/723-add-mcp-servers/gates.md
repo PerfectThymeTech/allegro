@@ -1,7 +1,7 @@
 ---
 feature: 723-add-mcp-servers
 issue: 723
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -88,3 +88,6 @@ as a person's answer or approval.
 - 2027-01-02 — T009: the runtime counts each byte of a request as one token, so an environment with such tools needs a high input limit. The document says so. One comment in the judge was corrected too, a file that the task does not name
 - 2027-01-02 — Size after T009: 1010 new lines and 147 removed in product code
 - 2027-01-02 — Stopped after T009 to ask about the size (Q11): the feature would end at about 1480 new lines, and the approval asks for a question above 1050
+- 2027-01-02 — Q11 answered by marvinbuss: option A with at most 1550 new lines. Try it stays. Of two ways in T006 to T010, take the one with fewer states on the page, and one sentence is enough for all problems of a try
+- 2027-01-02 — resumed: T006. Scope check: same issue, approved design and impacts; the answer changes no requirement so far
+- 2027-01-02 — T006 done: an editor tries a tool before and without saving. 206 unit and contract tests and all 14 browser tests of the servers pass, the late result and keyboard tests pass 10 times each, and the quick check passes. Product code is at 1251 new lines and 148 removed, limit 1550.

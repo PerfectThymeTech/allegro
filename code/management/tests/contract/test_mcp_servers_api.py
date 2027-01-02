@@ -1,4 +1,4 @@
-"""`POST /v2/mcp-servers/tools`: contracts/mcp-servers-api.md of #723."""
+"""`POST /v2/mcp-servers/tools` and `/try`: contracts/mcp-servers-api.md of #723."""
 
 # ruff: noqa: F811 - pytest injects the fixtures imported from test_security
 
@@ -10,7 +10,15 @@ from fastapi.testclient import TestClient
 
 from tests.contract.test_configuration_api import problem
 from tests.contract.test_releases_api import Audit
-from tests.unit.test_mcp_servers import ADDRESS, INNER, PUBLIC, FakeServer, resolver, tool
+from tests.unit.test_mcp_servers import (
+    ADDRESS,
+    INNER,
+    PUBLIC,
+    FakeServer,
+    texts,
+    tool,
+    trial_gateway,
+)
 from tests.unit.test_security import (  # noqa: F401 - shared fixtures
     ORIGIN,
     security,
@@ -20,30 +28,23 @@ from tests.unit.test_security import (  # noqa: F401 - shared fixtures
 from tests.unit.test_session_profile import TESTER, complete, sign_in_app
 
 EDITOR, TOOLS = "Configuration.Manager", "/v2/mcp-servers/tools"
+TRY = "/v2/mcp-servers/try"
+TRIAL = {"address": ADDRESS, "tool": "lookup", "inputs": {}, "confirmed": True}
 
 
 @pytest.fixture
-def console(security, signing_key):
+def console(security, signing_key, validator):
     """Return a signed-in browser client for the given roles and server."""
-    from management_app.adapters.mcp import McpTransport
     from management_app.api.mcp_servers import create_router
-    from management_app.services.capability_gateway import CapabilityGateway
 
     identity, _keys = security
     clients = []
 
     def start(server=None, *rounds, roles=(EDITOR,), enabled=True, signed_in=True):
-        transport = McpTransport(
-            resolver=resolver(*rounds), network=httpx.MockTransport(server or FakeServer())
-        )
         app = sign_in_app(identity, signing_key, roles=list(roles))
-        gateway = CapabilityGateway(
-            repository=None,
-            policy=None,
-            transport=None,
-            telemetry=None,
-            servers=transport if enabled else None,
-        )
+        gateway = trial_gateway(server or FakeServer(), validator.detector, *rounds)
+        if not enabled:
+            gateway._servers = None
         client = TestClient(app, base_url=ORIGIN)
         client.audit = Audit()
         app.include_router(create_router(gateway=gateway, identity=identity, audit=client.audit))
@@ -112,21 +113,82 @@ def test_a_problem_of_the_server_shows_none_of_its_text(console, caplog):
 
 def test_with_the_setting_off_no_server_is_contacted(console):
     server = FakeServer()
-    response = console(server, enabled=False).post(TOOLS, json={"address": ADDRESS})
-    assert problem(response, 403)["code"] == "mcp_servers_off" and not server.seen
+    client = console(server, enabled=False)
+    for path, body in ((TOOLS, {"address": ADDRESS}), (TRY, TRIAL)):
+        assert problem(client.post(path, json=body), 403)["code"] == "mcp_servers_off"
+    assert not server.seen
 
 
-def test_only_an_editor_in_the_console_gets_an_answer(console, signing_key):
-    server, body = FakeServer(), {"address": ADDRESS}
+@pytest.mark.parametrize("path,body", [(TOOLS, {"address": ADDRESS}), (TRY, TRIAL)])
+def test_only_an_editor_in_the_console_gets_an_answer(console, signing_key, path, body):
+    server = FakeServer()
     token = {"Authorization": "Bearer " + signed(signing_key)}
     tester = console(server, roles=(TESTER,))
-    assert problem(tester.post(TOOLS, json=body), 403)["code"] == "permission_denied"
+    assert problem(tester.post(path, json=body), 403)["code"] == "permission_denied"
     assert tester.audit.revisions == [("authorization.check", "denied", "anonymous")]
-    off = console(server, roles=(TESTER,), enabled=False).post(TOOLS, json=body)
+    off = console(server, roles=(TESTER,), enabled=False).post(path, json=body)
     assert problem(off, 403)["code"] == "permission_denied"
-    problem(console(server, signed_in=False).post(TOOLS, json=body), 401)
-    problem(console(server, signed_in=False).post(TOOLS, json=body, headers=token), 401)
-    problem(console(server).post(TOOLS, json=body, headers=token), 401)
+    problem(console(server, signed_in=False).post(path, json=body), 401)
+    problem(console(server, signed_in=False).post(path, json=body, headers=token), 401)
+    problem(console(server).post(path, json=body, headers=token), 401)
     for forged in ({"Origin": "https://other.invalid"}, {"X-CSRF-Token": "x" * 43}):
-        problem(console(server).post(TOOLS, json=body, headers=forged), 403)
+        problem(console(server).post(path, json=body, headers=forged), 403)
     assert not server.seen
+
+
+@pytest.fixture
+def logged(monkeypatch):
+    """Every line that leaves the process. caplog also hooks into loggers that pass nothing on."""
+    lines, root = [], logging.getLogger()
+
+    class Lines(logging.Handler):
+        def emit(self, record):
+            lines.append(self.format(record))
+
+    monkeypatch.setattr(root, "handlers", [*root.handlers, Lines()])
+    before = root.level
+    root.setLevel(logging.DEBUG)
+    yield lines
+    root.setLevel(before)
+
+
+def test_a_try_shows_the_result_and_the_time_and_leaves_no_trace(console, logged):
+    """A marked input and result appear in no log and no audit record (FR-018, SC-005)."""
+    server = FakeServer(result=texts("MARKED-RESULT"))
+    client = console(server)
+    response = client.post(TRY, json=TRIAL | {"inputs": {"query": "MARKED-INPUT"}})
+    answer = response.json()
+    assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+    assert answer.pop("durationMs") >= 0 and answer == {"result": "MARKED-RESULT"}
+    assert b"MARKED-INPUT" in server.requests[server.seen.index("tools/call")].content
+    assert logged and "MARKED" not in str(logged) and not client.audit.revisions
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        httpx.Response(500, text="MARKED-RESULT"),
+        httpx.Response(200, text="MARKED-RESULT", headers={"content-type": "application/json"}),
+        httpx.Response(
+            200, text="data: MARKED-RESULT", headers={"content-type": "text/event-stream"}
+        ),
+        {"content": "MARKED-RESULT"},
+        {"content": [], "structuredContent": {"count": "MARKED-RESULT"}},
+    ],
+)
+def test_a_failed_try_shows_and_logs_none_of_the_result(console, logged, answer):
+    schema = {"type": "object", "properties": {"count": {"type": "integer"}}}
+    server = FakeServer(tools=[tool(outputSchema=schema)], **{"tools/call": answer})
+    response = console(server).post(TRY, json=TRIAL | {"inputs": {"query": "MARKED-INPUT"}})
+    assert problem(response, 503)["code"] == "mcp_not_reachable"
+    assert logged and "MARKED" not in response.text + str(logged)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"confirmed": False}, {"confirmed": "yes"}, {"inputs": []}, {"tool": 1}, {"more": 1}],
+)
+def test_a_try_with_wrong_fields_or_without_confirmation_is_refused(console, change):
+    server = FakeServer()
+    refused = problem(console(server).post(TRY, json=TRIAL | change), 422)
+    assert refused["code"] == "mcp_inputs_invalid" and "tools/call" not in server.seen

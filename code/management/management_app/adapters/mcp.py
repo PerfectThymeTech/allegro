@@ -5,8 +5,8 @@ advertised tool; an unlisted, duplicated or paginated-away action fails with
 `reviewed_mcp_action_unavailable`. What a server advertises never grants authority: the call runs
 only after the capability policy authorized it. Server log output is discarded and results are
 decoded under the same size and shape limits as plain public reads. A refused request, also one in
-the background, fails the call when the client closes. An editor's list opens the connection in the
-same way; the server's own instructions are never read.
+the background, fails the call when the client closes. An editor's list and try open the connection
+in the same way; the server's own instructions are never read.
 """
 
 import asyncio
@@ -17,9 +17,10 @@ from contextlib import asynccontextmanager
 from typing import Any, cast
 
 import httpx2 as httpx
+from jsonschema import Draft202012Validator
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
-from mcp.types import PaginatedRequestParams, RequestParamsMeta, Tool
+from mcp.types import CallToolResult, PaginatedRequestParams, RequestParamsMeta, Tool
 from pydantic import ValidationError
 
 from management_app.adapters.public_tools import (
@@ -28,14 +29,18 @@ from management_app.adapters.public_tools import (
     decode_result,
 )
 from management_app.models.capabilities import (
+    RESULT_BYTES,
+    RESULT_LENGTH,
     SERVER_TOOL_LIMIT,
     TOOL_DESCRIPTION_LIMIT,
     TOOL_INPUT_LIMIT,
-    server_identifier,
 )
 from management_app.services.capability_gateway import McpProblem
-from management_app.services.capability_policy import AuthorizedCapability
+from management_app.services.capability_policy import AuthorizedCapability, editor_request
 from management_app.services.configuration_validation import encoded, invalid_schema
+
+# The inputs of a try, and whether the editor confirmed that the tool only reads.
+type Attempt = tuple[dict[str, Any], bool]
 
 
 def offered(tool: Tool) -> dict[str, Any]:
@@ -59,6 +64,46 @@ def offered(tool: Tool) -> dict[str, Any]:
         problem = "invalid_inputs"
     shown = {"name": tool.name, "description": description, "inputSchema": tool.input_schema}
     return shown | {"mark": mark} | ({"problem": problem} if problem else {})
+
+
+def list_problem(tools: list[Tool] | None) -> str | None:
+    if tools is None or len(tools) > SERVER_TOOL_LIMIT:
+        return "mcp_too_many_tools"
+    if not tools:
+        return "mcp_no_tools"
+    return None if len({tool.name for tool in tools}) == len(tools) else "mcp_not_a_server"
+
+
+def try_problem(
+    tools: list[Tool], name: str, inputs: dict[str, Any], confirmed: bool
+) -> str | None:
+    """Why an editor can't try this tool, decided before the tool is reached."""
+    tool = next((offered(tool) for tool in tools if tool.name == name), None)
+    if tool is None:
+        return "mcp_tool_gone"
+    if tool["mark"] == "changes":
+        return "mcp_tool_changes_data"
+    try:
+        fits = Draft202012Validator(tool["inputSchema"]).is_valid(inputs)
+    except Exception:  # A reference in the schema that leads nowhere or back to itself.
+        fits = False
+    valid = fits and "problem" not in tool and (confirmed or tool["mark"] == "reads")
+    return None if valid else "mcp_inputs_invalid"
+
+
+def one_text(result: CallToolResult) -> dict[str, str]:
+    """A result as an agent gets it: one text, cut at the limit, and a note if a part is missing."""
+    texts = [part.text for part in result.content if part.type == "text"]
+    text = "\n".join(texts)
+    notes = ["The tool reported an error."] if result.is_error else []
+    if result.structured_content is not None:
+        text = json.dumps(result.structured_content, ensure_ascii=False)
+    elif len(texts) < len(result.content):
+        notes.append("Parts of the result that aren't text are missing.")
+    cut = text[:RESULT_LENGTH].encode("utf-8", "ignore")[:RESULT_BYTES].decode("utf-8", "ignore")
+    if cut != text:
+        notes.append("The result was longer. The rest is missing.")
+    return {"result": cut} | ({"note": " ".join(notes)} if notes else {})
 
 
 class McpTransport(PublicReadTransport):
@@ -114,28 +159,27 @@ class McpTransport(PublicReadTransport):
             seen.add(cursor)
         return None
 
-    async def tools(self, address: str, *, deadline: float) -> list[dict[str, Any]]:
-        """What a server offers now, or an `McpProblem` with the reason why there is no list."""
-        selected = AuthorizedCapability(
-            tool_id="",
-            action_id="",
-            destination=address,
-            connection_id=server_identifier(address),
-            credential_ref=None,
-            output_allowlist=(),
-            _inputs=b"{}",
-        )
+    async def _ask(
+        self, address: str, deadline: float, name: str = "", attempt: Attempt | None = None
+    ) -> tuple[list[dict[str, Any]], CallToolResult | None]:
+        """An editor's request: the tools, and a result if one is tried, or an `McpProblem`."""
         statuses: list[int] = []
-        connected = False
+        connected, found, result = False, None, None
+        code: str | None = None
         try:
             async with asyncio.timeout_at(deadline):
-                async with self._session(selected, deadline, statuses) as session:
+                async with self._session(editor_request(address), deadline, statuses) as session:
                     connected = True
                     try:
-                        tools = await self._catalog(session)
+                        found = await self._catalog(session)
                     except ValidationError:
                         connected = False
                         raise
+                    code = list_problem(found)
+                    if code is None and attempt is not None:
+                        code = try_problem(found or [], name, *attempt)
+                        if code is None:
+                            result = await session.call_tool(name, arguments=attempt[0])
         except Exception as error:
             if isinstance(error, TimeoutError) or asyncio.get_running_loop().time() >= deadline:
                 code = "mcp_too_slow"
@@ -145,14 +189,20 @@ class McpTransport(PublicReadTransport):
                 code = "mcp_not_reachable"
             else:
                 code = "mcp_not_a_server"
-            raise McpProblem(code) from None
-        if tools is None or len(tools) > SERVER_TOOL_LIMIT:
-            raise McpProblem("mcp_too_many_tools")
-        if not tools:
-            raise McpProblem("mcp_no_tools")
-        if len({tool.name for tool in tools}) != len(tools):
-            raise McpProblem("mcp_not_a_server")
-        return [offered(tool) for tool in tools]
+        # Raised here, because the session would wrap it in an error of its own.
+        if code is not None:
+            raise McpProblem(code)
+        return [offered(tool) for tool in found or []], result
+
+    async def tools(self, address: str, *, deadline: float) -> list[dict[str, Any]]:
+        """What a server offers now, or an `McpProblem` with the reason why there is no list."""
+        return (await self._ask(address, deadline))[0]
+
+    async def try_tool(
+        self, address: str, name: str, inputs: dict[str, Any], *, confirmed: bool, deadline: float
+    ) -> dict[str, str]:
+        result = (await self._ask(address, deadline, name, (inputs, confirmed)))[1]
+        return one_text(cast(CallToolResult, result))
 
     async def execute(
         self, selected: AuthorizedCapability, *, request_id: str, deadline: float

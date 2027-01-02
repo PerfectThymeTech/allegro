@@ -535,3 +535,177 @@ def test_a_fifth_request_at_the_same_time_is_refused_and_the_next_one_works():
         assert await gateway.server_tools(ADDRESS) == [ADDRESS]
 
     asyncio.run(run())
+
+
+class Blocks:
+    """The stored blocks of a manager."""
+
+    def __init__(self, **blocked):
+        self.blocked = blocked
+
+    async def read_authority(self):
+        empty = {"disabledToolIds": [], "disabledConnectionIds": [], "revokedAssignments": []}
+        return {
+            **empty,
+            **self.blocked,
+            "id": "security-authority",
+            "organizationId": "default",
+            "policyVersion": 1,
+            "admissionSequence": 0,
+            "updatedAt": "2027-01-01T00:00:00Z",
+            "updatedBy": "synthetic-manager",
+            "_etag": "synthetic",
+        }
+
+
+def trial_gateway(server, detector, *rounds, blocks=None):
+    from management_app.adapters.mcp import McpTransport
+    from management_app.models.capabilities import ApprovedCapabilities
+    from management_app.services.capability_gateway import CapabilityGateway
+    from management_app.services.capability_policy import CapabilityPolicy
+
+    return CapabilityGateway(
+        repository=blocks or Blocks(),
+        policy=CapabilityPolicy(
+            reviewed=ApprovedCapabilities(), destinations={}, detector=detector
+        ),
+        transport=None,
+        telemetry=None,
+        servers=McpTransport(resolver=resolver(*rounds), network=httpx.MockTransport(server)),
+    )
+
+
+@pytest.fixture
+def attempt(validator):
+    """Try a tool as an editor; a problem is returned as its code."""
+    from management_app.services.capability_gateway import McpProblem
+
+    def start(server, inputs=None, *, name="lookup", confirmed=True, blocks=None):
+        gateway = trial_gateway(server, validator.detector, blocks=blocks)
+        try:
+            return asyncio.run(gateway.try_tool(ADDRESS, name, inputs or {}, confirmed=confirmed))
+        except McpProblem as problem:
+            return problem.code
+
+    return start
+
+
+def texts(*values):
+    return {"content": [{"type": "text", "text": value} for value in values]}
+
+
+PICTURE = {"type": "image", "data": "AAAA", "mimeType": "image/png"}
+CUT = "The result was longer. The rest is missing."
+FAILED = "The tool reported an error."
+PARTIAL = "Parts of the result that aren't text are missing."
+
+
+@pytest.mark.parametrize(
+    "result,text,note",
+    [
+        ({"content": [], "structuredContent": {"name": "Fünf"}}, '{"name": "Fünf"}', None),
+        (
+            {**texts("ignored"), "structuredContent": {"a": {"b": [1, None]}}},
+            '{"a": {"b": [1, null]}}',
+            None,
+        ),
+        (texts("Plain text"), "Plain text", None),
+        (texts('{"kept": "as it is"}'), '{"kept": "as it is"}', None),
+        (texts("one", "two"), "one\ntwo", None),
+        (texts("x" * 16_000), "x" * 16_000, None),
+        (texts("x" * 16_001), "x" * 16_000, CUT),
+        (texts("語" * 16_000), "語" * 16_000, None),
+        (texts("😀" * 13_000), "😀" * 12_288, CUT),
+        ({**texts("No such page"), "isError": True}, "No such page", FAILED),
+        ({"content": [*texts("one")["content"], PICTURE]}, "one", PARTIAL),
+        ({"content": []}, "", None),
+    ],
+)
+def test_a_result_becomes_one_text_with_a_note_if_something_is_missing(attempt, result, text, note):
+    tried = attempt(FakeServer(result=result))
+    assert tried.pop("durationMs") >= 0
+    assert tried == {"result": text} | ({"note": note} if note else {})
+
+
+NEEDS_QUERY = {
+    "type": "object",
+    "properties": {"query": {"type": "string"}},
+    "required": ["query"],
+    "additionalProperties": False,
+}
+
+
+@pytest.mark.parametrize(
+    "fields,inputs,confirmed,code",
+    [
+        ({}, {}, False, "mcp_inputs_invalid"),
+        ({"inputSchema": NEEDS_QUERY}, {}, True, "mcp_inputs_invalid"),
+        ({"inputSchema": NEEDS_QUERY}, {"query": 1}, True, "mcp_inputs_invalid"),
+        (
+            {"inputSchema": {"type": "object", "$ref": "#/$defs/none"}},
+            {},
+            True,
+            "mcp_inputs_invalid",
+        ),
+        ({"description": "x" * 5000}, {}, True, "mcp_inputs_invalid"),
+        ({"annotations": {"readOnlyHint": False}}, {}, True, "mcp_tool_changes_data"),
+        ({"annotations": {"destructiveHint": True}}, {}, True, "mcp_tool_changes_data"),
+        ({"name": "other"}, {}, True, "mcp_tool_gone"),
+    ],
+)
+def test_a_refused_try_never_reaches_the_tool(attempt, fields, inputs, confirmed, code):
+    server = FakeServer(tools=[tool(**fields)])
+    assert attempt(server, inputs, confirmed=confirmed) == code
+    assert "tools/list" in server.seen and "tools/call" not in server.seen
+
+
+def test_a_tool_that_only_reads_needs_no_confirmation_and_gets_the_inputs(attempt):
+    server = FakeServer(tools=[tool(inputSchema=NEEDS_QUERY, annotations={"readOnlyHint": True})])
+    assert attempt(server, {"query": "Seiten"}, confirmed=False)["result"] == '{"name": "Found"}'
+    sent = json.loads(server.requests[server.seen.index("tools/call")].content)
+    assert sent["params"]["arguments"] == {"query": "Seiten"}
+
+
+def test_a_blocked_server_or_tool_is_not_contacted(attempt):
+    from management_app.models.capabilities import server_identifier, tool_identifier
+
+    for blocked in (
+        {"disabledConnectionIds": [server_identifier(ADDRESS)]},
+        {"disabledToolIds": [tool_identifier(ADDRESS, "lookup")]},
+    ):
+        server = FakeServer()
+        assert attempt(server, blocks=Blocks(**blocked)) == "mcp_blocked" and not server.seen
+    other = Blocks(disabledToolIds=[tool_identifier(ADDRESS, "other")])
+    assert "result" in attempt(FakeServer(), blocks=other)
+
+
+def test_a_result_that_looks_like_a_secret_is_not_shown(attempt):
+    secret = texts("https://user:" + "synthetic-word@docs.example.invalid/page")
+    assert attempt(FakeServer(result=secret)) == "mcp_not_reachable"
+
+
+def test_a_try_that_takes_too_long_ends_with_its_own_code():
+    from management_app.adapters.mcp import McpTransport
+    from management_app.services.capability_gateway import McpProblem
+
+    class Waits(FakeServer):
+        async def __call__(self, request):
+            answer = await super().__call__(request)
+            if self.seen[-1] == "tools/call":
+                await asyncio.sleep(30)
+            return answer
+
+    async def run():
+        server = Waits()
+        transport = McpTransport(resolver=resolver(), network=httpx.MockTransport(server))
+        with pytest.raises(McpProblem, match="^mcp_too_slow$"):
+            await transport.try_tool(
+                ADDRESS,
+                "lookup",
+                {},
+                confirmed=True,
+                deadline=asyncio.get_running_loop().time() + 0.3,
+            )
+        assert server.seen[-1] != "initialize"
+
+    asyncio.run(run())

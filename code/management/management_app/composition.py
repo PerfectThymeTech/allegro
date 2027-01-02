@@ -1161,6 +1161,7 @@ async def compose_management(
                         "/v1/security/revocations/lift",
                         "/v1/evaluation/clips",
                         "/v2/mcp-servers/tools",
+                        "/v2/mcp-servers/try",
                     }
                 )
                 | (frozenset({"/v1/console/tickets"}) if request.tests is not None else frozenset())
