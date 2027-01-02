@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -51,3 +51,8 @@ as a person's answer or approval.
 - 2027-01-02 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2027-01-02 — plan created or updated: 410 new product lines counted in a draft, 410 to 430 expected, and what could be left out
 - 2027-01-02 — tasks created or updated: six tasks, one for each part of the plan
+- 2027-01-02 — agent decision Q4 (F1, MEDIUM): in the recordings both made-up names have no language and stand in the greeting and in an answer, because SC-001 asks for that in both languages
+- 2027-01-02 — agent decision Q5 (F2, MEDIUM): T002 also tests a draft, an earlier version and a change during a call, because the spec has these edge cases and no task covered them
+- 2027-01-02 — agent decision Q6 (F3, LOW): the tasks say that the research already answers FR-019, so every requirement has its place
+- 2027-01-02 — agent decision Q7 (F4, LOW): the plan and T001 describe the line in the visibility module and the length of the style correctly. The plan changed only in wording, so the tasks stay
+- 2027-01-02 — analyze pass 1: 4 findings, all settled as agent decisions Q4 to Q7

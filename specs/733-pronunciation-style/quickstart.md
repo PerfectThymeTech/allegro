@@ -25,17 +25,16 @@ Then the commands in [tasks.md](tasks.md). They need no Azure and no real voice.
 A maintainer with access records the calls and links them in the pull request or the release record.
 "Before" can be recorded now, "after" once the merge is deployed.
 
-1. Choose two made-up names that the voice says wrong today, for example "Querzola" and "Nuviaq". Let an agent
-   mention both, and the greeting one of them.
+1. Choose two made-up names that the voice says wrong today, for example "Querzola" and "Nuviaq". Let the
+   greeting and an answer of an agent mention both.
 2. **Before**: record one call in English and one in German.
-3. On Channels, write both names into **Pronunciation**, one of them only for German. Choose an example under
+3. On Channels, write both names into **Pronunciation**, without a language. Choose an example under
    **Speaking style**. Publish.
 4. **After**: record the same two calls.
 5. Interrupt the voice once in each call, and let an agent hand over to another.
 
 The change passes if all of this is true. Otherwise the release waits, or both settings stay empty.
 
-- Both names are said as written, in the greeting, in an answer and after the handover. In the English call, the
-  name that is only for German isn't expected to change.
+- In both calls, both names are said as written, in the greeting, in an answer and after the handover.
 - The style can be heard.
 - The voice still stops when it is interrupted, and still says that it is an AI.

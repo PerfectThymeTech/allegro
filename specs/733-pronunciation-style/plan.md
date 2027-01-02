@@ -4,7 +4,7 @@
 
 ## Summary
 
-Two optional settings join the others of Channels in a version: a list of names and one sentence about the
+Two optional settings join the others of Channels in a version: a list of names and a short text about the
 style. When a call starts, the runtime adds them to the instructions of the voice, for the language of the
 call. The console checks both when a draft is saved, and shows how many names still fit.
 
@@ -67,7 +67,7 @@ documents and the generated schema file aren't counted. 12 existing lines go.
 | `services/brand_voice.py` (new) | 35 | the text for one call |
 | `domain/configuration.py` | 10 | accept 2.8.0 |
 | `composition.py` | 3 | add the text to the instructions |
-| `domain/visibility.py` | 1 | hide both from people who only test |
+| `domain/visibility.py` | 1 | accept 2.8.0 when someone tests in the browser |
 | **Console: data and rules**, `code/management/management_app/` | **129** | |
 | `services/brand_voice.py` (new) | 55 | limits, examples, room, repeated words |
 | `models/configuration.py` | 34 | both fields, version 2.8.0 |
