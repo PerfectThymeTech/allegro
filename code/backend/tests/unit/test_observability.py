@@ -816,6 +816,34 @@ def test_handover_history_and_delegation_events_use_closed_fields(caplog):
         telemetry.close()
 
 
+def test_a_repeated_check_names_a_fixed_cause(caplog):
+    """Issue 709: `test.check` has closed values and no text of the store."""
+    telemetry = Telemetry("caller-runtime", "local")
+    try:
+        for cause in ("state_slow", "state_refused", "sign_in_unavailable"):
+            for outcome, reason in (("success", "recovered"), ("failure", "ended")):
+                telemetry.event(
+                    "test.check",
+                    outcome,
+                    mode="speech",
+                    reason=reason,
+                    fields={"cause": cause, "check_seconds": 1.25},
+                )
+        assert [(e["reason_code"], e["cause"]) for e in telemetry.events][:2] == [
+            ("recovered", "state_slow"),
+            ("ended", "state_slow"),
+        ]
+        assert len(telemetry.events) == 6
+        for fields in ({"cause": "synthetic-private"}, {"message": "synthetic-private"}):
+            with pytest.raises(ValueError, match="unsafe_test_field"):
+                telemetry.event(
+                    "test.check", "failure", mode="speech", reason="ended", fields=fields
+                )
+        assert "synthetic-private" not in caplog.text
+    finally:
+        telemetry.close()
+
+
 def test_slot_release_and_unconfirmed_cleanup_events_use_closed_sets(caplog):
     """Feature 008 (FR-029): `test.slot` and the `unconfirmed` cleanup reason, without content."""
     from caller_runtime.observability import SLOT_FAILURES, slot_failure

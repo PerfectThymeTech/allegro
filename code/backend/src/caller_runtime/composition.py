@@ -521,6 +521,18 @@ class ConversationRuntime:
             except TimeoutError:
                 continue
 
+    def _check_report(self, session_id: str, outcome: str, cause: str, seconds: float) -> None:
+        controller, telemetry = self._sessions.get(session_id), self._telemetry
+        if controller is not None and telemetry is not None:
+            telemetry.event(
+                "test.check",
+                "success" if outcome == "recovered" else "failure",
+                correlation_id=controller.policy.correlation_id,
+                mode=controller.policy.slot.mode,
+                reason=outcome,
+                fields={"cause": cause, "check_seconds": round(seconds, 3)},
+            )
+
     async def sweep_slots(self) -> list[Released]:
         """Release slots fenced 20 s ago and slots whose owner was not seen for 20 s."""
         admission, telemetry = self.admission, self._telemetry
@@ -904,6 +916,7 @@ class ConversationRuntime:
                         observe=self.observations.observe, utc_now=self._utc_now
                     ),
                     settlement_observer=self.observations,
+                    check_report=self._check_report,
                 )
                 self._telemetry = telemetry
                 for retained in initial_authority.authority.slots:

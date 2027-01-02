@@ -14,7 +14,7 @@ import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Any, Final
+from typing import Any, Final, Literal
 
 from azure.core import MatchConditions
 from azure.core.exceptions import HttpResponseError
@@ -45,9 +45,16 @@ OWNER_RETENTION: Final = timedelta(hours=1)
 OWNER_STALE: Final = timedelta(seconds=20)
 
 
+# Why a check got no answer: the store was slow, its read failed, or the sign-in service was silent.
+CheckCause = Literal["state_slow", "state_refused", "sign_in_unavailable"]
+
+
 class AuthorityUnavailable(RuntimeError):
-    def __init__(self) -> None:
+    """No usable answer; `cause` is a fixed code for the log and never text of the store."""
+
+    def __init__(self, cause: CheckCause = "state_refused") -> None:
         super().__init__("test_authority_unavailable")
+        self.cause = cause
 
 
 class AuthorityConflict(RuntimeError):
@@ -412,6 +419,8 @@ class TestAdmissionRepository:
                     initial_headers={"x-ms-consistency-level": "Strong"},
                 )
                 return self._snapshot(document)
+        except TimeoutError:
+            raise AuthorityUnavailable("state_slow") from None
         except Exception:
             raise AuthorityUnavailable() from None
 

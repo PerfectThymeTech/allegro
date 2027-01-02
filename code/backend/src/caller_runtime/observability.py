@@ -68,6 +68,7 @@ TEST_OPERATIONS = frozenset(
         "test.handover",
         "test.history",
         "test.slot",
+        "test.check",
         "test.session.end",
         "test.wait",
         "test.idle.question",
@@ -164,6 +165,7 @@ TEST_REASONS = frozenset(
         "limit",
         "limited",
         "recovered",
+        "ended",
         "released",
         "unconfirmed",
         "inactivity",
@@ -201,6 +203,7 @@ SLOT_FAILURES = frozenset(
         "other",
     }
 )
+CHECK_CAUSES = frozenset({"state_slow", "state_refused", "sign_in_unavailable"})
 SLOT_RELEASERS = frozenset({"close", "sweep_fenced", "sweep_owner"})
 UNCONFIRMED_SETS = frozenset({"live", "model", "live+model"})
 GOODBYES = frozenset({"delivered", "fallback", "not_delivered"})
@@ -215,6 +218,7 @@ TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool] | type[float] | typ
         "longest_start_seconds": float,
         "refusal": frozenset(get_args(RefusalCode)),
     },
+    "test.check": {"cause": CHECK_CAUSES, "check_seconds": float},
     "test.handover": {"source_role": ROLES, "destination_role": ROLES, "path": HANDOVER_PATHS},
     "test.delegation": {
         "first_role": ROLES,

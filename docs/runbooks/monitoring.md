@@ -79,14 +79,36 @@ level, so the container logs hold the structured application events and library 
 ## Slot Release Events
 
 Since feature 008 every failed test frees its slot within 30 s (see
-[slot release](scaling.md#slot-release-after-a-failure)). Two content-free events record it:
+[slot release](scaling.md#slot-release-after-a-failure)). `test.slot` and `test.cleanup` record it. They and
+the other events of a running test carry no content:
 
 | Event | Outcome and reason | Fields | Meaning |
 |-------|--------------------|--------|---------|
 | `test.slot` | `success`, `released` | `failure` (`live_start`, `live_connection`, `live_unconfirmed`, `model`, `state_store`, `browser`, `restart`, `cleanup`, `other`), `unconfirmed` (`true`/`false`), `by` (`close`, `sweep_fenced`, `sweep_owner`); measurement `slot_release_seconds` from the failure to the release | A failed test's slot was released |
+| `test.check` | `success`, `recovered`; `failure`, `ended` | `cause` of the first bad check (`state_slow`, `state_refused`, `sign_in_unavailable`); `check_seconds` from the start of that check to the end of the disturbance | A check of a running voice call was slow or failed and had to be repeated (see [repeated checks](#repeated-checks)) |
 | `test.cleanup` | `failure`, `unconfirmed` | `unconfirmed` (`live`, `model`, `live+model`) | A release used `released_unconfirmed` evidence: GPT-Live did not confirm the close within 5 s, or a model request was cancelled at the close deadline |
 | `test.idle.question` | `success`, `asked`; `failure`, `unavailable` | `moment` (`true`/`false`): whether the caller had asked for a moment, so the question came after at least 60 s | A silent caller was asked whether they are still there (see [idle time](../conversation-endpoints.md#idle-time)). `unavailable`: GPT-Live did not take the question, so the call ends without it after another idle limit |
 | `test.session.end` | `success` when the goodbye was heard, `failure` when not; reason `inactivity`, `time_limit` or `other` | `goodbye` (`delivered`, `fallback`, `not_delivered`), `cancelled_wait` (`true`/`false`); measurement `goodbye_seconds` from the start of `closing` to the end of the goodbye | The service ended a voice call after a goodbye (see [server-side end](../conversation-endpoints.md#server-side-end)). Many `fallback` or `not_delivered` mean the Goodbye agent is slow or GPT-Live did not speak in time |
+
+### Repeated checks
+
+Once per second, the runtime checks a voice call or a simulated caller against the stored state and the
+sign-in service. A check that is slow or gets no answer doesn't end the call: the runtime repeats it until
+one succeeds, or until the last success is 5 seconds ago. Each such disturbance writes one `test.check`
+line with the correlation ID of the call:
+
+- `recovered`: a check succeeded, and the call went on.
+- `ended` (`ERROR`): the call ended during the disturbance. That doesn't say why: a caller can also hang up
+  at that moment. If the disturbance was the reason, the `test.slot` line of the same call says
+  `state_store`, also if the cause was the sign-in service.
+
+`state_slow` means that the store gave no answer within the limit. `state_refused` is every other failed
+read, also a broken connection or an unreadable answer. `sign_in_unavailable` means that the sign-in
+service gave no answer. Single `recovered` lines need no action. If they become frequent, or if calls end
+with `state_store`, check the store or the sign-in service at that time.
+
+There is no line for a text conversation, for a start, or for a slow read that only the sound met. A
+call that ends while its first slow check is still waiting for an answer has none either.
 
 ### Slow slot release
 
