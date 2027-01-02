@@ -145,7 +145,9 @@ async def test_only_a_confirmed_write_is_a_switch(call, monkeypatch, answer):
         await call.save(store)
     assert failed.value.may_be_kept is True
     assert (store.writes, [c for c in store.calls if c[0] == "read"]) == (1, [])
-    assert len(store.records) == (answer == "loses its answer")
+    # A copy that a failed try left expires like every text conversation (FR-011).
+    kept = [document["ttl"] for document in store.records.values()]
+    assert kept == ([TTL] if answer == "loses its answer" else [])
 
 
 @pytest.mark.anyio
@@ -284,6 +286,7 @@ async def test_a_call_that_never_rests_fails_after_the_limit_for_everything(call
         await call.save(store)
     assert failed.value.may_be_kept is True
     assert store.writes > 1
+    assert [document["ttl"] for document in store.records.values()] == [TTL]
 
 
 @pytest.mark.anyio
@@ -627,7 +630,9 @@ def test_after_a_failed_switch_the_call_goes_on(both, monkeypatch, answer):
         answered(both, provider)
         browser.command({"type": "stop"})
         assert "conversationId" not in browser.until_ended()[-1]
-    assert [event["outcome"] for event in switch_events(both)] == ["failure"]
+    (event,) = switch_events(both)
+    assert (event["outcome"], event["measurement"]) == ("failure", "switch_seconds")
+    assert float(event["value"]) >= 0
 
 
 def test_words_that_arrive_directly_before_the_end_are_stored_too(held):

@@ -13,8 +13,8 @@ approval: approved
 approved_by: marvinbuss
 implement: done
 converge: in-progress
-converge_passes: 0
-converge_gap_passes: 0
+converge_passes: 1
+converge_gap_passes: 1
 updated: 2027-01-02
 ---
 
@@ -117,3 +117,8 @@ as a person's answer or approval.
 - 2027-01-02 — scope compared for the final diff: the issue, the approved design and the answers of the maintainer up to the limit of 600 lines against all changed files. Only voice to text with two entries that name each other is built. Scope and impacts are unchanged, no gate reopens
 - 2027-01-02 — implementation complete
 - 2027-01-02 — paused after T008: session time budget. Next is the first converge pass, which needs the result of the full suite in Project checks
+- 2027-01-02 — resumed: first converge pass. The maintainer set the limit to 640 new lines and confirmed the two points that stay as they are, PR comment of 2 January
+- 2027-01-02 — scope reassessed before converge pass 1: the issue, the approved design at 9f8aed08 and the answers of marvinbuss up to the limit of 640 new lines were compared with the full diff; the design has no drift and the scope is unchanged
+- 2027-01-02 — converge pass 1 on 4e4b911f: two gaps, both only missing tests, next is repair. HIGH for US1 AC1: no test runs the switch through both real applications, now T009. LOW for FR-014: no test proves the time of a failed switch, now T010. Project checks still running, no job failed
+- 2027-01-02 — T009 done: a journey through both real applications speaks, switches and writes. It passed 15 times, 9 of them under load, and fails if the words of the call get lost or if text says a second time that it is an AI
+- 2027-01-02 — T010 done: a failed switch is checked for its time in the log. Also added before pass 2: the copy that a failed try leaves is checked for its expiry per FR-011, which no test had proved

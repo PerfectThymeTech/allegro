@@ -81,3 +81,8 @@ rollout there and before the release, as the [quickstart](quickstart.md) says: t
 console. They pass if nobody has to repeat anything, and if typing is possible within 2 seconds in 9 of
 10 switches. The maintainer links the result in the pull request. They aren't a task here, because every
 task has to be done before the merge.
+
+## Phase 4: Convergence
+
+- [X] T009 Run the switch from voice to text through both real applications in `code/e2e/tests/test_live_journey.py` per US1/AC1 (missing). A signed-in person speaks, switches, and writes. Expected: the call ends with the id of the conversation, text starts without a greeting, the same agent and version answer, the model gets the words of the call, and only one conversation is stored. Check: `uv run --directory code/e2e --no-sync python -m pytest -q tests/test_live_journey.py`.
+- [X] T010 Check in `code/backend/tests/integration/test_channel_switch.py` that a failed switch also logs how long it took per FR-014 (partial). Expected: the event `test.switch` of a failure has `switch_seconds` and a value. Check: `uv run --directory code/backend --no-sync python -m pytest -q tests/integration/test_channel_switch.py`.
