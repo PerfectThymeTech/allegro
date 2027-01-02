@@ -31,5 +31,4 @@
 
 ## Notes
 
-- The two open items wait for the answers to Q1 to Q6 in [questions.md](../questions.md): FR-001, FR-005,
-  FR-007, FR-009 and FR-013 name the question that settles them.
+- All items hold after the answers to Q1 to Q6 and Q12, which the [spec](../spec.md#clarifications) lists.

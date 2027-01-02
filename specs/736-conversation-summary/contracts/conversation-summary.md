@@ -20,6 +20,7 @@ details then have the field:
 | --- | --- |
 | asked for, and the record has a summary | the field as above |
 | asked for, and there is none | the field is missing |
+| asked for, but the setting is off | the field is missing, also if the record has a summary |
 | not asked for | the field is missing, also if the record has a summary |
 | numbers and running conversations | never have it |
 

@@ -25,14 +25,18 @@ What I read in the code, and what I tried in a trial outside the repository on 2
 
 ## The limits of the judges
 
-- **Decision**: a summary never waits in the queue of the judges. It looks each second for a free
-  place, and it ends if a judge needs its place.
-- **Rationale**: a request in the queue would go before the next judge. In the trial, a judge got the
-  place of a running summary at once.
-- **Found in the trial**: after the deadline, the place stayed taken for one more step, and a judge at
-  this moment would be refused. So a place counts as free only when the request has ended, and a
-  test covers it.
-- **Alternatives**: own limits for summaries. Rejected, because the issue asks for those of the judges.
+- **Decision**: a summary looks each second for a free place. It isn't stopped for a judge, as the answer
+  to Q12 says.
+- **Found in the code**: the runtime has no queue. It refuses a judge at once if both places are taken, and
+  the console decides what happens next. A quality run asks again after 5, 10, 20 and 40 seconds, then
+  each minute, for up to an hour; a message of a simulated caller is tried again in the same steps until
+  the time of its conversation is over. Trying a judge by hand and having a caller written don't ask
+  again: the editor sees at once that the runtime is busy.
+- **Found in the trial**: after the deadline, the place stayed taken for one more step. So a place counts
+  as free only when the request has ended, and a test covers it.
+- **Alternatives**: own limits for summaries, rejected, because the issue asks for those of the judges;
+  a judge that stops a running summary, left out by the answer to Q12, because a summary is over after a
+  few seconds.
 
 ## The check before storage
 
@@ -58,10 +62,21 @@ What I read in the code, and what I tried in a trial outside the repository on 2
   an editor.
 - **Alternatives**: send it always and hide it on the page. Rejected by the answer to Q1.
 
+## The log entry
+
+- **Decision**: a random correlation id and a trace of its own.
+- **Found in the code**: without a correlation id, the log already makes a random one. A new span
+  belongs to the current trace, so it would link the entry to the conversation. I tried it with the
+  tracing library: with an empty parent, the span starts a new trace.
+- **Alternatives**: the usual ids, rejected by finding P5 of the privacy review.
+
 ## Limits of the trial
+
+- It was written before the answer to Q12. It still had both parts that are now left out, and none of the
+  changes for the privacy review. It no longer exists.
 
 - Formatted and type-checked: both applications, without an error. The linter still has three
   findings: one long line, and two loops that wait with a short sleep. The implementation solves them.
-- Tried: the check and the place of a judge, as described above, and the existing backend tests for
+- Tried: the check, as described above, a judge that takes the place of a summary (now left out), and the existing backend tests for
   records, which found the error with the goodbye.
 - Not tried: a model, a browser, the tests of the console and Azure. New tests don't exist yet.

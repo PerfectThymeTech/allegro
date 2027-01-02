@@ -1,12 +1,12 @@
 ---
 feature: 736-conversation-summary
 issue: 736
-awaiting: human
-clarify: passed
+awaiting: agent
+clarify: pending
 clarify_rounds: 1
-plan: done
-tasks: done
-analyze: in-progress
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 1
 accepted_risks: 0
 approval: pending
@@ -59,3 +59,8 @@ as a person's answer or approval.
 - 2027-01-02 — tasks created or updated
 - 2027-01-02 — independent privacy review of the design at 8aa8eccc by a separate review agent: OK after changes, four MEDIUM and two LOW findings P1 to P6, none critical or high; not applied yet, the follow-up is offered to the maintainer
 - 2027-01-02 — analyze pass 1 at db587832: 8 findings posted as one question (round 1, P736A1), which replaces the answered clarify round 1 kept at 25cd9c1b
+- 2027-01-02 — resumed: answer to analyze round 1, P736A1. Q12: A by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/751 (comment 8306319256), given on the design at db587832: all eight findings as described, without a judge stopping a running summary, without the second try, and with a limit of 650 new lines of product code; above it, stop and ask
+- 2027-01-02 — scope comparison: the issue is unchanged and the branch has only documents. The answer changes the spec (what is promised about personal data, stored summaries while the setting is off, the note on the card, the log entry, judges), so clarify and every later gate are open again. No evidence item is dropped
+- 2027-01-02 — the agent decision Q8 is replaced by the answer of marvinbuss in comment 8306319256: a running summary is not stopped, and a judge or a simulated caller without a free place waits and tries again, as today
+- 2027-01-02 — checked in the code: quality runs and their simulated callers try again when the runtime is full, but an editor who tries a judge or writes a caller by hand is told at once to try again. This is today's behavior, and a running summary can now cause it for a few seconds; named in the plan and for the approval
+- 2027-01-02 — Q12 integrated: all eight findings, the two parts left out and the limit of 650 lines are in the spec, plan, tasks and supporting documents. The second review counts names only after the switch, because no model writes a summary before

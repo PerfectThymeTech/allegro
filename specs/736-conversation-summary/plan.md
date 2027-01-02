@@ -5,8 +5,8 @@
 ## Summary
 
 When a conversation is over, the runtime asks the fast text model once for five short values, checks
-them and adds them to the record of the conversation. Conversations shows them to editors. Nothing
-waits for a summary, and a failed one changes nothing else.
+them and adds them to the record of the conversation. Conversations shows them to editors. No
+conversation waits for a summary, and a failed one changes nothing else.
 
 Rationale: Every end of a conversation already passes through one place, the writer of its record, so one hook there covers voice, text, simulated callers and runs. The summary is a field of the record, so it expires, is exported and is read with it, without a second store.
 
@@ -38,8 +38,9 @@ configured. Limits: one request for each end of a conversation, one summary at a
    of this has 30 seconds from the end. If the conversation has gone on, the task stops.
 4. **The limits.** `judging.py` lets two requests run at once. A summary takes one of these places
    only if it is free and a conversation could start too; otherwise it looks again each second. Only
-   one summary runs at a time. A judge or simulated caller that finds no free place stops the running
-   summary and gets its place. A place counts as free only when the request on it has really ended.
+   one summary runs at a time, and a running one isn't stopped. A quality run that finds no free place
+   tries again after 5, 10, 20 and 40 seconds, as today. A place counts as free only when the request
+   on it has really ended.
    If the model says "too many requests", the summary ends and isn't asked again.
 5. **The request.** The fast text model, as agents set to "Fast" use it, with one strict answer
    format and without storage at the model service (`store` is off, as for judges). The conversation
@@ -50,57 +51,73 @@ configured. Limits: one request for each end of a conversation, one summary at a
    letter. An error says only that the answer was unusable, without its cause, which could quote the
    conversation.
 7. **The storage.** The summary is added to the record if it still has the same end. A goodbye record
-   accepts this one change and no other. If the sweep wrote the record in between, the write is tried
-   again on the new version. Going on with the conversation removes the summary.
+   accepts this one change and no other. There is one try: if the record changed in between, the
+   conversation has no summary. Going on with the conversation removes the summary, also while the
+   setting is off.
 8. **The log.** One entry `conversation_record.summary` with `written` or `failed`, the duration and
-   the number of tokens. It has no id of the conversation.
-9. **Reading.** The runtime sends a summary only if the console asks for it by name. See the
-   [contract](contracts/conversation-summary.md).
+   the number of tokens. It has an id of its own and starts a trace of its own, so nothing in it leads
+   to the conversation. Only its time does, if few conversations run. In the numbers of the service, a
+   failed summary doesn't count as a failure of the record store.
+9. **Reading.** The runtime sends a summary only if the setting is on and the console asks for it by
+   name. So switching off also hides the stored ones. See the [contract](contracts/conversation-summary.md).
 
 ### Console
 
 The server of the console asks for summaries only if the signed-in person is an editor, in the list,
-the details and the export. It checks the role again after the answer has arrived. For everyone else
+the details and the export. It checks the role again after the answer has arrived. Both checks return
+yes or no for a tester instead of refusing, so the code uses the result of each. For everyone else
 it doesn't ask, so the runtime doesn't send any. The numbers on Overview don't ask either.
 
 ### Page
 
 Flow: Open Conversations and read down the column "Reason". Open a conversation and read the summary, then its timeline. Nothing new can be operated.
 
-Layout: "Reason" is the second column, after "Started". In the details, a card "Summary" stands above the timeline with up to five lines, each with its label: Reason, Result, Next step, Open question, Mood at the end. A line without a value is missing. Without a summary, the cell and the card say "No summary". Long texts wrap; at 320 px the table scrolls as today. A tester sees the page as today.
+Layout: "Reason" is the second column, after "Started". In the details, a card "Summary" stands above the timeline with up to five lines, each with its label: Reason, Result, Next step, Open question, Mood at the end. A line without a value is missing. Below them stands the note "Written by a model. It can be wrong." Without a summary, there is no note, and the cell and the card say "No summary". While the setting is off, every cell says so. Long texts wrap; at 320 px the table scrolls as today. A tester sees the page as today.
 
-Reading order: The title, the summary line by line, then the timeline. In a row, the reason follows the start. That is also the order for a screen reader.
+Reading order: The title, the summary line by line, the note, then the timeline. In a row, the reason follows the start. That is also the order for a screen reader.
 
 Accessible use: The card is a description list with a heading, so a screen reader reads each label with its value. The mood is a word, never only a color. The texts are shown as plain text, never as markup. Checked with the keyboard, at 320 px and with the existing WCAG test in light and dark.
 
-Diagram: A Mermaid flow from the end of a conversation to the stored summary, with every way that ends in "No summary": no word of the person, no free place, a judge that needs the place, a failed or unusable answer, a conversation that went on, a restart.
+Diagram: A Mermaid flow from the end of a conversation to the stored summary, with every way that ends in "No summary": no word of the person, no free place, a failed or unusable answer, a conversation that went on, a record that changed, a restart.
 
 Diagram index: The flow goes under "Conversation records" in `docs/architecture.md`, in the same commit as the service. The repository has no separate index for product diagrams.
 
 ### What can't be promised
 
-- **The check can't recognize a name, an address without digits, a number in words, or a password
-  that somebody simply says.** Only the instructions forbid them. If the model breaks them, the text
-  is stored and can't be deleted by hand.
+- **The check can't recognize** a name, an address without digits, a number in words, an e-mail address
+  that is spelled out ("anna at example dot com"), a password that somebody simply says, or a sensitive
+  reason such as an illness or a debt. Only the instructions forbid them. If the model breaks them, the
+  text is stored. Switching off hides it with the next deployment. Before it expires, only the exceptional
+  deletion in the [runbook](../../docs/runbooks/conversation-records.md#roll-back-or-restore) removes it,
+  with a written approval. Backups keep it until they end.
+- **The text of a summary can be wrong**, and a caller can try to steer it. The note on the card says so.
 - **Letters of a mixed code stay.** "AB12CD" becomes "AB…CD", because only digits are replaced.
 - **A restart** during a request, or during the waiting time of a text conversation, means "No
-  summary". So does a quality run that keeps both places busy.
+  summary". So does a quality run that keeps both places busy, and a record that changes while its
+  summary is stored.
+- **A summary isn't stopped for a judge.** While it runs, usually for a few seconds and at most until its
+  30 seconds are over, only one place is left. A quality run waits and tries again. An editor who tries a
+  judge by hand, or has a caller written from a test conversation, doesn't wait: if the other place is
+  taken too, the console says at once "The runtime is busy with conversations. Try again in a moment."
+  That is today's behavior when both places are taken; a summary can now be the cause.
 - **The exported file** has the summaries, leaves the system and doesn't expire.
 
 ## Impact and recovery
 
-Impact: For the first time a record holds content about a caller. Editors, people with direct access to the database and holders of an exported file can read it. The model service gets the words of each conversation once more, as it does for judges. Each conversation costs one short request to the fast model, which may share its capacity with live agents in `int`. If the summary fails, only the summary is missing.
+Impact: For the first time a record holds content about a caller. Editors and holders of an exported file can read it, and so can operators who restore a backup. Neither a browser nor an operator gets access to the database. The text of a text conversation expires one day after its last message, but its summary stays 90 days, or 30 for tests. The model service gets the words of each conversation once more, as it does for judges. Each conversation costs one short request to the fast model, which may share its capacity with live agents in `int`. If the summary fails, only the summary is missing.
 
-Rollout: This pull request leaves the setting off in every environment. After its merge, an independent agent reviews the privacy of the merged code and records the result here and in #297. Only then does a second small pull request set `summaries_enabled` in `int`, followed by the calls of the [quickstart](quickstart.md). The runtime is deployed before the console.
+Rollout: This pull request leaves the setting off in every environment. After its merge, an independent agent reviews the privacy of the merged code, checks whether the model service may keep flagged text of this account (abuse monitoring), and records the result here and in #297. Only then does a second small pull request set `summaries_enabled` in `int`, followed by the made-up conversations of the [quickstart](quickstart.md). The same agent counts how many of their summaries have a name and adds that to the result. This can't happen earlier, because no model writes a summary before the switch. The runtime is deployed before the console.
 
 Success and failure checks: After the switch, each conversation of the quickstart with content has a summary within 30 seconds, and the log shows `written`. Switch it off if more than one of ten ends with `failed` while no quality run is going, if a caller is refused or waits longer, or if a summary has any personal data.
 
-Recovery: Setting `summaries_enabled` to false stops new requests with the next deployment. Stored summaries expire with their records, after 90 days, or 30 for tests. An older runtime can't read a record with a summary, so the runbook names this feature as the oldest version to go back to. Going further back needs the steps for records there.
+Recovery: Setting `summaries_enabled` to false stops new requests with the next deployment, and the runtime no longer sends stored summaries to the page or into an export. Files that were exported before stay. Stored summaries expire with their records, after 90 days, or 30 for tests. An older runtime can't read a record with a summary, so the runbook names this feature as the oldest version to go back to. Going further back needs the steps for records there.
 
 | Threat or failure | What happens |
 | --- | --- |
 | The conversation gives instructions to the summary | It is passed as data, the answer has a fixed form, and the check applies to every text |
 | The answer has a secret of a known form, an e-mail address or a link | The whole summary is dropped |
+| The model writes something wrong, or the caller steers it | The note on the card says that a model wrote it and that it can be wrong; nothing acts on a summary |
+| A summary with personal data was stored | Switching off hides all summaries; the exceptional deletion of the runbook removes one |
 | The answer has markup or control characters | Markup is shown as plain text; control characters drop the summary |
 | The model is slow, refuses or is full | "No summary" after at most 30 seconds |
 | An error of a library quotes the text | The error is caught, and only `failed` is logged |
@@ -113,55 +130,69 @@ Recovery: Setting `summaries_enabled` to false stops new requests with the next 
 | What | Where | Who | How long |
 | --- | --- | --- | --- |
 | Words of a voice call | Memory of the runtime | nobody | until the request is over, at most 30 seconds after the end |
-| Words of a text conversation | Saved conversation | as today | as today; this feature doesn't change it |
-| Words of both | Request to the model service | the service, as for judges | not stored by the request (`store` is off) |
-| Summary | Record in Cosmos DB | editors on the page; people with access to the database | 90 days, tests 30 |
+| Words of a text conversation | Saved conversation | as today | one day after the last message, as today |
+| Words of both | Request to the model service | the service, as for judges | `store` is off. The service may still keep flagged text for its [abuse monitoring](https://learn.microsoft.com/en-us/azure/foundry/responsible-ai/openai/data-privacy), as it may today for live agents and judges; the status of our account isn't checked yet |
+| Summary | Record in Cosmos DB | the runtime, which alone has standing access | 90 days, tests 30, also if the text of the conversation expired after one day |
+| Summary | Memory of the console and open pages | editors | until the page is closed or loads again |
 | Summary | Backups of the database | operators who restore it | until the backup ends, also after the record has expired |
 | Summary | Exported file | the editor and whoever gets the file | until somebody deletes it |
 | Success, duration, tokens | Logs | as today | as today |
 
 ## Size
 
-I wrote the feature as a trial outside the repository, formatted it and counted the added lines. What
-was checked on it is in [research.md](research.md#limits-of-the-trial). It is not the final code.
+The limit is **650** new lines. I wrote the feature as a trial outside the repository, formatted it and
+counted 608 added lines ([what was checked on it](research.md#limits-of-the-trial)). The numbers below
+start from that count. The changes since then are estimates, because the trial no longer exists: about 25
+lines less for the two parts that are left out, and about 12 more for the findings of the review.
 
 | File | New lines |
 | --- | --- |
 | `domain/summary.py` (new): form, instructions, input, check | 140 |
-| `services/conversation_summary.py` (new): a task for each end | 146 |
-| `services/judging.py`: free place, judges first | 46 |
-| `composition.py` | 28 |
+| `services/conversation_summary.py` (new): a task for each end | 137 |
+| `services/judging.py`: free place | 31 |
+| `composition.py` | 29 |
 | `adapters/foundry_judge.py`: tokens of an answer | 17 |
 | `services/record_writer.py`: the hook at the end | 15 |
 | `services/conversation.py`: words of a call | 15 |
 | `services/text_conversation.py`: words of a text | 11 |
-| `services/record_queries.py` 10, `api/records.py` 10: reading | 20 |
-| `settings.py` 8, `observability.py` 2, `live.py` 1, `api/voice.py` 1 | 12 |
+| `services/record_queries.py` 10, `api/records.py` 12: reading, only with the setting | 22 |
+| `settings.py` 8, `observability.py` 5, `live.py` 1, `api/voice.py` 1 | 15 |
 | `adapters/record_repository.py` 6, `domain/records.py` 5 | 11 |
-| **Runtime** | **461** |
+| **Runtime** | **443** |
 | `state/conversations.py` | 31 |
 | `adapters/record_client.py` | 28 |
-| `components/conversation_panel.py`: the card | 31 |
+| `components/conversation_panel.py`: the card and its note | 36 |
 | `pages/conversations.py`: the column | 24 |
 | `state/conversation_timeline.py` | 21 |
 | `state/conversation_export.py` | 1 |
-| **Console** | **136** |
+| **Console** | **141** |
 | Terraform 8, `check_environment.py` 3 (estimates, not in the trial) | 11 |
-| **Total** | **608** |
+| **Total** | **595** |
 
-Tests, documents and the JSON contract (about 20 lines) aren't counted. Tests and reviews usually add
-lines, so **600 to 700** is realistic. The limit is about 500. What could be left out (estimates):
+Tests, documents and the JSON contract (about 20 lines) aren't counted. That leaves about 55 lines.
+Tests and reviews usually add some, so the limit can still be reached. The lines are counted after each
+task, as added lines against `main` in the files above. Above 650, the work stops and a person is asked.
 
-| Left out | Saves about | Then |
-| --- | --- | --- |
-| Tokens in the log | 22 | the log has only success and duration |
-| Own table for testers | 18 | testers see an empty column "Reason" |
-| A judge stops a running summary | 15 | a judge can be refused for the seconds that a summary takes |
-| Beginning and end of a long conversation | 12 | only the end is used, and the reason of a long call may be wrong |
-| Second try if the record changed in between | 10 | a few more conversations have no summary |
+Left out by the answer to Q12: a judge doesn't stop a running summary, and a summary that can't be stored
+isn't tried a second time. What could still be left out (estimates): tokens in the log (22), the separate
+table for testers (18), and the beginning of a long conversation (12). @marvinbuss wants to keep these three.
 
-All five together save about 77 lines, and the feature would still have about 530. The first three
-would also break a sentence of the issue or of the answers. I recommend keeping all five.
+## Privacy review
+
+An independent review agent read the design at `8aa8eccc`, before the approval: OK after changes, four
+MEDIUM and two LOW findings, none critical or high. This is how each one is followed up:
+
+| Finding | Follow-up |
+| --- | --- |
+| P1: switching off left stored summaries readable | The runtime doesn't send them while the setting is off (*Runtime* 9, *Recovery*) |
+| P2: the spec promised too much | The spec says what is certain and what depends on the model; the gaps are under [What can't be promised](#what-cant-be-promised) |
+| P3: the model service may keep flagged text | Named in the table of access; checked before the switch (*Rollout*) |
+| P4: a summary lives longer than its text | Named under *Impact*, in the table of access and in `docs/security.md` |
+| P5: access described inexactly, and a log entry with the usual ids | The table names each place; the entry has an id and a trace of its own (*Runtime* 8) |
+| P6: nothing says that a model wrote the text | A note on the card (*Layout*) |
+
+Not checked by the review: the real settings in `int` (abuse monitoring, backups, log retention, access to
+the database), and how often the model lets a name through. Both belong to the second review.
 
 ## Fit with other issues
 
@@ -174,20 +205,21 @@ would also break a sentence of the issue or of the answers. I recommend keeping 
 Checked before and after the design. One point needs the approval: the deferral under X.
 
 - **II**: threats, access and retention are in the tables above, and the answer of the model isn't
-  trusted. Before approval: the privacy review of this design. Before activation: the one of the code.
+  trusted. The [privacy review](#privacy-review) of this design is done. Before activation: the one of
+  the code.
 - **III**: each task changes the documents and the diagram of its part in the same commit.
 - **VI**: no conversation waits for a summary or is refused because of one; tests prove it.
 - **VII**: one structured log entry; a test proves that it has no text of a conversation.
 - **VIII**: one switch in Terraform, off by default, with a validation and its tests.
 - **IX**: every task writes its tests first and sees them fail.
-- **X**: Enhanced. Threat, failure, cost and recovery are above. Before approval: the review by an
-  independent agent, which @marvinbuss asked for. To be confirmed with the approval: the reviews by
+- **X**: Enhanced. Threat, failure, cost and recovery are above. The review by an independent
+  agent, which @marvinbuss asked for before the approval, is under [Privacy review](#privacy-review). To be confirmed with the approval: the reviews by
   the affected owners are deferred (disabled increment exception) until before anybody else, real
   callers or another environment use it. Owner @marvinbuss, activation issue #297. Before the merge:
   tests prove that the setting is off everywhere and that nothing is asked or written then.
 - **XI, XIII, XIV**: a person approves before any code, other agents review, and a person merges. No
   shared asset changes.
-- **XVI**: one place, one field, one request. More lines than the limit, see [Size](#size).
+- **XVI**: one place, one field, one request. About 595 of 650 lines, see [Size](#size).
 - **XVII**: existing components, checked with the keyboard, at 320 px and with the WCAG test.
 - **XVIII**: the instructions are new agent behavior. Before the switch is kept on: the conversations
   of the quickstart in `int`, with their results linked from the pull request that switches it on.

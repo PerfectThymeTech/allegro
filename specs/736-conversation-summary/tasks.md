@@ -10,7 +10,7 @@ Run the commands from the repository root; `<ci>` is
 `uv run --project code/tools --locked python code/tools/scripts/verify_docs.py`. Every task writes the
 named tests first and sees them fail for the named reason, changes the documents in the same commit,
 and ends with `<ci> check` and, after a change of documents, `<docs>`. Browser tests need `<ci> frontend`
-once. All names, numbers and addresses in tests are made up. Record observed results in the ledger, not here.
+once. After each task, count the new lines of product code as in the plan, *Size*. Above 650, stop and ask. All names, numbers and addresses in tests are made up. Record observed results in the ledger, not here.
 
 ## Phase 1: Foundation
 
@@ -26,20 +26,20 @@ once. All names, numbers and addresses in tests are made up. Record observed res
   Documents: the field and the oldest version to go back to in `docs/runbooks/conversation-records.md`, *Roll back or restore*.
   Check: `<backend> tests/unit/test_record_model.py tests/unit/test_record_repository.py tests/unit/test_record_lifecycle.py tests/contract/test_record_reads.py` passes.
 - [ ] T003 Send a summary only on request (FR-007) in `code/backend/src/caller_runtime/services/record_queries.py`, `api/records.py` and `code/contracts/conversation-records.openapi.json`
-  As in the contract, *Runtime to console*. The published contract is a copy of [version 1.4.0](contracts/conversation-records.openapi.json), and `SOURCE` in the contract test points to it.
-  First extend `code/backend/tests/contract/test_record_reads.py` with each row of that table, and `code/backend/tests/contract/test_record_schema.py` with the new field. Expected failure: the answer has no summary.
+  As in the contract, *Runtime to console*. The reads are told whether the setting is on; until T005 it is off. The published contract is a copy of [version 1.4.0](contracts/conversation-records.openapi.json), and `SOURCE` in the contract test points to it.
+  First extend `code/backend/tests/contract/test_record_reads.py` with each row of that table, also with the setting on and off for a record that has a summary, and `code/backend/tests/contract/test_record_schema.py` with the new field. Expected failure: the answer has no summary.
   Documents: `docs/conversation-endpoints.md`, *Conversation record reads* and *Record fields and compatibility*; `code/contracts/README.md`.
   Check: `<backend> tests/contract/test_record_reads.py tests/contract/test_record_schema.py tests/contract/test_record_aggregates.py` and `<console> tests/contract/test_record_client.py` pass.
-- [ ] T004 Give a summary a free place, and judges first (FR-003, FR-009) in `code/backend/src/caller_runtime/services/judging.py` and `adapters/foundry_judge.py`
+- [ ] T004 Give a summary only a free place (FR-003, FR-009) in `code/backend/src/caller_runtime/services/judging.py` and `adapters/foundry_judge.py`
   As in the plan, *Runtime* 4 and 5. The adapter also returns the tokens of an answer. The answer of a judge stays as it is.
-  First extend `code/backend/tests/unit/test_judging.py`: one free place; both taken until the deadline; a place for which no conversation could start; two summaries at once; a judge and a simulated caller that need the place of a running summary; a judge right after the deadline, who isn't refused; "too many requests" without a second request; and the request with the fast model, the strict format and `store` off. Expected failure: there is no way to ask for a summary.
-  Documents: the order of judges and summaries in `docs/conversation-endpoints.md`, *Judge a test conversation*.
+  First extend `code/backend/tests/unit/test_judging.py`: one free place; both taken until the deadline; a place for which no conversation could start; two summaries at once; a judge and a simulated caller while a summary runs, who get the other place or, if it is taken, the same refusal as today, and a place after the summary; a running summary that isn't stopped; a judge right after the deadline of a summary, who gets the place; "too many requests" without a second request; and the request with the fast model, the strict format and `store` off. Expected failure: there is no way to ask for a summary.
+  Documents: how summaries share the places of the judges in `docs/conversation-endpoints.md`, *Judge a test conversation*.
   Check: `<backend> tests/unit/test_judging.py tests/contract/test_judge_endpoint.py` passes, with the existing cases unchanged.
-- [ ] T005 Add the setting, off everywhere (FR-011) in `code/backend/src/caller_runtime/settings.py` and `live.py`, `code/infra/terraform/app_environment/container_apps.tf` and `variables.tf`, and `code/tools/scripts/check_environment.py`
-  As in the data model, *Setting*. No file in `code/infra/environments/` changes.
-  First extend `code/backend/tests/unit/test_settings.py` and `test_live_settings.py` with a missing, an invalid and a true value with and without records; `code/tools/tests/test_application_settings_contract.py` with the name in all places and with no environment that switches it on; `code/tools/tests/test_check_environment.py`; and `code/infra/terraform/app_environment/tests/records.tftest.hcl` with off by default, on, and on without records. Expected failure: the setting is unknown.
-  Documents: the setting in `docs/runbooks/conversation-records.md`, *The two values*, *Switch on* and *Switch off*, and that it is off in `int` in `docs/environments.md`.
-  Check: `<backend> tests/unit/test_settings.py tests/unit/test_live_settings.py` and `uv run --project code/tools --no-sync python -m pytest -q code/tools/tests/test_application_settings_contract.py code/tools/tests/test_check_environment.py` pass, and `uv run --project code/tools --locked python code/tools/scripts/verify_terraform.py check` (a job of `Project checks`) passes.
+- [ ] T005 Add the setting, off everywhere (FR-011) in `code/backend/src/caller_runtime/settings.py`, `composition.py` and `live.py`, `code/infra/terraform/app_environment/container_apps.tf` and `variables.tf`, and `code/tools/scripts/check_environment.py`
+  As in the data model, *Setting*. The reads of T003 get it here. No file in `code/infra/environments/` changes.
+  First extend `code/backend/tests/unit/test_settings.py` and `test_live_settings.py` with a missing, an invalid and a true value with and without records; `code/backend/tests/contract/test_record_reads.py` with the composed application, which sends a stored summary only while the setting is on; `code/tools/tests/test_application_settings_contract.py` with the name in all places and with no environment that switches it on; `code/tools/tests/test_check_environment.py`; and `code/infra/terraform/app_environment/tests/records.tftest.hcl` with off by default, on, and on without records. Expected failure: the setting is unknown.
+  Documents: the setting in `docs/runbooks/conversation-records.md`, *The two values*, *Switch on* and *Switch off*, which also hides the stored summaries, and that it is off in `int` in `docs/environments.md`.
+  Check: `<backend> tests/unit/test_settings.py tests/unit/test_live_settings.py tests/contract/test_record_reads.py` and `uv run --project code/tools --no-sync python -m pytest -q code/tools/tests/test_application_settings_contract.py code/tools/tests/test_check_environment.py` pass, and `uv run --project code/tools --locked python code/tools/scripts/verify_terraform.py check` (a job of `Project checks`) passes.
 
 ## Phase 2: User Story 1 - Understand a conversation in ten seconds (P1)
 
@@ -49,8 +49,8 @@ once. All names, numbers and addresses in tests are made up. Record observed res
 
 - [ ] T006 [US1] Write the summary of a text conversation after its end (FR-001, FR-003, FR-008, FR-009, FR-011, FR-012) in the new `code/backend/src/caller_runtime/services/conversation_summary.py`, and in `services/record_writer.py`, `services/text_conversation.py`, `composition.py` and `observability.py`
   As in the plan, *Runtime* 1 to 3, 7 and 8. Log entry: data-model.md, *Log entry*. It is the only place that logs a summary.
-  First write `code/backend/tests/unit/test_conversation_summary.py` with a clock that the test moves: a goodbye; an end after the waiting time; two notices of one end and one request; a conversation that goes on before, during and after the summary; a record that arrives late, never arrives or is changed in between; no word of the person; an unusable answer and a model that fails or hangs; the 257th waiting summary; a shutdown; and the setting off with no request and no write. Every case compares the rest of the record with the same case without a summary. Extend `code/backend/tests/unit/test_record_telemetry.py` with the log entry. For each failure, search all log entries, spans and metrics for the words of the conversation and of the answer. Expected failure: no record gets a summary.
-  Documents: the diagram of the plan under *Conversation records* in `docs/architecture.md`; what is stored, sent to the model and kept, who can read it, and the limits of the check in `docs/security.md`, *Conversation records and model last calls*; the log entry in `docs/runbooks/monitoring.md`, *Diagnostic Events*; "No summary" in `docs/runbooks/conversation-records.md`, *Diagnose and recover*.
+  First write `code/backend/tests/unit/test_conversation_summary.py` with a clock that the test moves: a goodbye; an end after the waiting time; two notices of one end and one request; a conversation that goes on before, during and after the summary; a record that arrives late, never arrives or is changed in between, which means no summary and no second write; no word of the person; an unusable answer and a model that fails or hangs; the 257th waiting summary; a shutdown; and the setting off with no request and no write. Every case compares the rest of the record with the same case without a summary. Extend `code/backend/tests/unit/test_record_telemetry.py` with the log entry: a correlation id and a trace that no other entry of the conversation has, and a `failed` that doesn't count as a failure of `record_store`. For each failure, search all log entries, spans and metrics for the words of the conversation and of the answer. Expected failure: no record gets a summary.
+  Documents: the diagram of the plan under *Conversation records* in `docs/architecture.md`; what is stored, sent to the model and kept, also by its abuse monitoring, who can read it, that a summary lives longer than the text of its conversation, and the limits of the check in `docs/security.md`, *Conversation records and model last calls*; the log entry in `docs/runbooks/monitoring.md`, *Diagnostic Events*; "No summary" in `docs/runbooks/conversation-records.md`, *Diagnose and recover*.
   Check: `<backend> tests/unit/test_conversation_summary.py tests/unit/test_record_telemetry.py tests/unit/test_record_writer.py tests/contract/test_text_endpoint.py` passes.
 - [ ] T007 [US1] Write the summary of a voice call, a simulated call and a run (FR-001, FR-006) in `code/backend/src/caller_runtime/services/conversation.py` and `api/voice.py`
   As in the plan, *Runtime* 2: the words are handed over before they are forgotten, and only if the setting is on.
@@ -58,8 +58,8 @@ once. All names, numbers and addresses in tests are made up. Record observed res
   Documents: voice words in `docs/security.md`, *Conversation records and model last calls*.
   Check: `<backend> tests/contract/test_voice_endpoint.py tests/contract/test_caller_voice_endpoint.py tests/unit/test_conversation_summary.py` passes.
 - [ ] T008 [US1] Show the card "Summary" in the details (FR-007, FR-008) in `code/management/management_app/adapters/record_client.py`, `state/conversations.py`, `state/conversation_timeline.py`, `components/conversation_panel.py` and `pages/conversations.py`
-  As in the plan, *Console* and *Page*. Fields: data-model.md `Summary.nextStep`, `Summary.openQuestion` and `Summary.mood`. The sentence "Events, timings and outcomes only" changes here.
-  First extend `code/management/tests/contract/test_record_client.py` with a request with and without summaries; `code/management/tests/unit/test_conversation_timeline.py` with the lines for two, four and five values and each mood; `code/management/tests/unit/test_conversations_state.py` with an editor, a tester for whom the server doesn't ask, and an editor who loses the role while reading; and `code/management/tests/browser/test_conversations.py` with a whole summary, "No summary", markup as plain text, the reading order, 320 px, and a tester without the card. Expected failure: the details have no card.
+  As in the plan, *Console* and *Page*, with the note that a model wrote the summary. The code uses the result of both checks of the role, which return no for a tester instead of refusing. Fields: data-model.md `Summary.nextStep`, `Summary.openQuestion` and `Summary.mood`. The sentence "Events, timings and outcomes only" changes here.
+  First extend `code/management/tests/contract/test_record_client.py` with a request with and without summaries; `code/management/tests/unit/test_conversation_timeline.py` with the lines for two, four and five values and each mood; `code/management/tests/unit/test_conversations_state.py` with an editor, a tester for whom the server doesn't ask, and an editor who loses the role while reading; and `code/management/tests/browser/test_conversations.py` with a whole summary and its note, "No summary" without the note, markup as plain text, the reading order, 320 px, and a tester without the card. Expected failure: the details have no card.
   Documents: `docs/management-frontend.md`, *Conversations*.
   Check: `<console> tests/contract/test_record_client.py tests/unit/test_conversation_timeline.py tests/unit/test_conversations_state.py tests/browser/test_conversations.py tests/browser/test_wcag.py` passes.
 
@@ -75,9 +75,9 @@ once. All names, numbers and addresses in tests are made up. Record observed res
   Documents: `docs/management-frontend.md`, *Conversations*.
   Check: `<console> tests/unit/test_conversations_state.py tests/browser/test_conversations.py tests/browser/test_wcag.py` passes.
 
-## Phase 4: User Story 3 - Nothing personal is kept (P1)
+## Phase 4: User Story 3 - As little personal data as possible (P1)
 
-**Goal**: The export has the checked summary, and nothing else gets out.
+**Goal**: The export has the checked summary, and no dropped text gets out.
 
 **Independent test**: Export conversations whose answers had each forbidden kind of text, and search the file.
 
@@ -98,9 +98,9 @@ once. All names, numbers and addresses in tests are made up. Record observed res
 
 ## Phase 6: Finish
 
-- [ ] T012 Check the whole feature against its limits in `docs/` and `code/contracts/README.md`
-  Search the documents for sentences that still say that records never hold content, and correct them. Count the new lines of product code for each file as in the plan, *Size*, and log both numbers with `gates.py log`. If there are more than 700, stop and ask before converge. Add screenshots of the list and the details with made-up data to the pull request.
-  Check: `<docs>` passes, and the search finds no such sentence.
+- [ ] T012 Check the whole feature against its limits and hand over the second privacy review (FR-014) in `docs/` and `code/contracts/README.md`
+  Search the documents for sentences that still say that records never hold content, and correct them. Count the new lines of product code for each file as in the plan, *Size*, and log both numbers with `gates.py log`. Above 650, stop and ask before converge. In the pull request, hand the second privacy review over to #297 with its points from the plan, *Rollout* and *Privacy review*: the code, the abuse monitoring, backups, log retention and access in `int`, and the count of summaries with a name. Add screenshots of the list and the details with made-up data to the pull request.
+  Check: `<docs>` passes, the search finds no such sentence, and the pull request names each point of the second review.
 
 ## Dependencies
 
@@ -111,6 +111,5 @@ because one agent does them in this order, and most share a file with the task b
 ## Strategy
 
 The smallest useful part is Phase 1 and Phase 2. Every push leaves the setting off, so nothing changes
-for anybody until the separate pull request switches `int` on. Of the [possible cuts](plan.md#size), tokens
-would change T004 and T006, the table for testers T009, stopping for a judge T004, the beginning of a long
-conversation T001, and the second try T006.
+for anybody until the separate pull request switches `int` on. If the limit of 650 lines gets close, stop
+and ask; what could still be left out is in the plan, [Size](plan.md#size).
