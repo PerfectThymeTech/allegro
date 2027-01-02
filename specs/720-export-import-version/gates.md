@@ -102,3 +102,5 @@ as a person's answer or approval.
 - 2027-01-02 — T005 checked: quick check and docs check pass, 5318 unit and contract tests passed, 1 found the missing schema and passes now, 10 need the prepared frontend and run in CI; 25 affected browser and integration tests pass; the journey by keyboard passed 10 times in both themes, partly while other tests ran; the page was looked at in both themes
 - 2027-01-02 — the product code has 950 new lines, as many as the answer to Q16 allows
 - 2027-01-02 — implementation complete
+- 2027-01-02 — converge pass 1 was begun and not finished, so it isn't counted: no gap found so far in the product diff; the 148 tests of the feature and the quick check pass on the final code. Only editors can open Releases, so its buttons need no check of their own, and the server checks the role for each step. Still open for the pass: the docs check on the final head
+- 2027-01-02 — paused in converge after pass 0: session time budget
