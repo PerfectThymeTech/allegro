@@ -11,8 +11,8 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2027-01-02
@@ -95,3 +95,5 @@ as a person's answer or approval.
 - 2027-01-02 — First full run with half a processor and 1 GB on fd652217, clean, AMD EPYC 7763 with 4 processors, five steps in 17 minutes and 8 seconds. 5 calls are carried, with 0.16 processors and 99 percent of the caller sound at most 27 ms late. 10 calls are held, but their sound is 102 ms late, just above the limit of 100. With 20, 50 and 100 calls none lasted to the end. The table and the list with the issues 762 and 767 are in docs/capacity.md. T007 stays open until the docs check has run, because it would disturb the second run.
 - 2027-01-02 — Second full run with two processors and 1 GB on fd652217, same computer, five steps in 15 minutes and 7 seconds; only the constant for the processors was changed for the start and is restored. 5 and 10 calls are carried, 10 only just, with 0.31 processors and sound of the callers at most 83 ms late against 102 with half a processor. With 20, 50 and 100 calls none lasted to the end. In the first run the step with 10 calls took about 2 minutes and 23 seconds, so the four steps of the issue took about 14 minutes and 45 seconds, below the limit of 15.
 - 2027-01-02 — T007 and T008 done: docs/capacity.md has both tables with five steps, as saved by the command, with the limits, the commit, the computer, what breaks first and the list with the issues 762 and 767. The docs check passed on this state with 1,788 documents and 178 diagrams.
+- 2027-01-02 — quick check passed with 1712 tests and 12 skipped, tests of the command, the report and the admission passed with 226, docs check passed, all on the code and documents of this push
+- 2027-01-02 — paused in converge after pass 0: session time budget
