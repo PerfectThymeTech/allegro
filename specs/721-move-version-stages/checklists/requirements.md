@@ -12,8 +12,8 @@
 
 ## Requirement Completeness
 
-- [ ] No open decisions remain in the requirements
-- [ ] Requirements are testable and unambiguous
+- [x] No open decisions remain in the requirements
+- [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable and technology-agnostic
 - [x] Acceptance scenarios and edge cases are defined
 - [x] Scope is bounded, with dependencies and assumptions identified
@@ -25,6 +25,6 @@
 
 ## Notes
 
-FR-004, FR-005, FR-006, FR-009 and FR-010 each wait for one answer of clarify
-round 1 (Q1 to Q5). Both open items are checked again after it. GitHub Actions and
-Entra are named because the issue sets them.
+Round 1 (Q1 to Q5) is answered and in the requirements. A fresh scan found two smaller
+choices, decided by the agent (Q6, Q7). GitHub Actions and Entra are named because the
+issue sets them.

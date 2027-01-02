@@ -2,7 +2,7 @@
 feature: 721-move-version-stages
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: C721-1
 ---
 
@@ -114,3 +114,9 @@ None.
 ## Settled
 
 None.
+
+## Answers
+
+Q1 to Q5: A, by @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/773#issuecomment-8311412561), with further instructions for Q2,
+Q4, the line count, the runbook and the stages document. They are in the
+[spec](spec.md#clarifications).

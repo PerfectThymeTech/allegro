@@ -130,6 +130,34 @@ the console and the conversation service.
   plain text, and the workflow never runs them.
 - A new version of the workflow on another branch can't use the access.
 
+## Clarifications
+
+### Session 2027-01-02
+
+The answers Q1 to Q5 and the instructions are in [this comment](https://github.com/PerfectThymeTech/allegro/pull/773#issuecomment-8311412561).
+
+- Q: What may the public summary show? → A: Names and kinds of changes, for example
+  "Agent Billing: prompt changed", and no texts (Q1, FR-004).
+- Q: Which passed quality check counts? → A: The latest check of exactly the same
+  content in the target, whoever started it. If this makes the feature larger than
+  500 new lines, the workflow stops wherever a stage requires a check, and the plan
+  says so (Q2, FR-009).
+- Q: What if something that the version uses is missing in the target? → A: The run
+  fails and names it (Q3, FR-005).
+- Q: Is the access divided? → A: Yes. One access only exports and checks, without an
+  approval. The other can publish and works only in the GitHub environment with the
+  approval. Both work only from the main branch. An independent agent reviews the
+  design before the approval (Q4, FR-006, FR-012, FR-013).
+- Q: Does the approval in GitHub count for the confirmations of the console? → A: For
+  platform rules, and the summary names them. If a stage requires a second person,
+  the run stops and an editor publishes there (Q5, FR-010).
+- Q: What does **check only** do if the publish would stop later, for example without a
+  quality check? → A: It ends successfully and the summary says what is still needed.
+  Otherwise the run fails before anyone is asked for an approval (agent decision Q6).
+- Q: Which release note does the published version get? → A: The one of the moved
+  version, as the import suggests it. The summary doesn't show it, because it is a
+  text (agent decision Q7).
+
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
@@ -145,32 +173,40 @@ the console and the conversation service.
   stages come from the target.
 - **FR-004 Summary**: Before any publish, the summary names source, version and
   target, the changes compared with live in the target, and what is missing
-  there. What it may show in this public repository is open (Q1).
+  there. This repository is public, so it shows names and kinds of changes and no
+  texts of the version (Q1).
 - **FR-005 Problem**: If the check finds a problem, the run fails with one plain
-  sentence and publishes nothing. Whether a missing part is a problem is open (Q3).
+  sentence and publishes nothing. A part that is missing in the target is a problem,
+  and the run names each one. A tool with another address or sign-in there isn't
+  missing: the target uses its own, and the summary names the tool (Q3).
 - **FR-006 Approval**: The publish waits for the approval of the target in GitHub,
-  if one is set up. The check never waits for it. How the access is divided is
-  open (Q4).
+  if one is set up. The check never waits for it. Nobody is asked for an approval if
+  the publish would stop anyway. A run without the approval can't publish, even if
+  the workflow has a mistake (Q4, Q6).
 - **FR-007 Publish**: The target publishes exactly the version that was checked. If
   live, the version or the result of the check changed since then, nothing is
   published. Drafts of people are never read or changed.
 - **FR-008 Live**: After the publish, the run reads the live version of the target
   and succeeds only if it is the one it published.
 - **FR-009 Quality**: If the target requires a passed quality check, the run stops
-  before the publish without one. It never starts a check. Which result counts
-  is open (Q2).
+  before the publish without one. It never starts a check. The latest check of
+  exactly the same content in the target counts, whoever started it (Q2).
 - **FR-010 Rules of the console**: The run can't skip a rule that holds for editors.
-  How a change of platform rules is confirmed, and what happens where a second
-  person must approve in the console, is open (Q5).
+  The approval in GitHub confirms a change of platform rules, and the summary names it
+  clearly. If the target requires a second person in the console, the run stops and
+  says that an editor has to publish there (Q5).
 - **FR-011 Origin and run**: The published version keeps the source, its number and
-  the run. **Releases** shows them with a link to the run. It doesn't name the
-  person who started or approved it, because GitHub has this.
+  the run, and the release note of the moved version (Q7). **Releases** shows source,
+  number and a link to the run. It doesn't name the person who started or approved it, because GitHub has this.
 - **FR-012 Access**: The workflow signs in with GitHub's sign-in to Entra, without a
-  password or stored key. Its access is its own, apart from the one that deploys
-  Azure resources. It can only export, check and publish a version and read which
-  version is live. The server checks this for each call.
+  password or stored key. Each stage has two accesses, both apart from the one that
+  deploys Azure resources: one can only export and check a version and read which one
+  is live, the other can also publish. Both work only for this workflow on the main
+  branch of this repository, and the second one only in the GitHub environment of its
+  stage. The server checks the access for each call (Q4).
 - **FR-013 Off by default**: A stage accepts the workflow only after it is switched on
-  there. An independent agent reviews the role and the access before that in `int`.
+  there. An independent agent reviews the design of the accesses before the
+  implementation is approved, and this feature switches nothing on in `int`.
 - **FR-014 Setup**: The identity script and Terraform set up the access. Running them
   again changes nothing, and a preview shows what they would change.
 - **FR-015 Audit**: Each export, check and publish is recorded in its stage with the
@@ -179,13 +215,14 @@ the console and the conversation service.
 - **FR-016 Nothing left behind**: The file isn't stored in the repository, in the logs
   or as a download of the run.
 - **FR-017 Runbook**: One runbook says how to set up the access, move a version, go
-  back, read each refusal, and switch the access off.
+  back, read each refusal, and switch the access off. It names each step that an
+  administrator does once.
 
 ### Key Entities
 
 - **Run**: one start of the workflow with source, version, target and result. GitHub
   keeps it.
-- **Access of the workflow**: the narrow role in a stage, off by default.
+- **Access of the workflow**: two narrow roles in a stage, off by default.
 - **Origin**: source and number from #720, newly with the run that published it.
 
 ## Success Criteria *(mandatory)*
@@ -202,8 +239,8 @@ the console and the conversation service.
   workflow and, where set up, one approval.
 - **SC-006**: No summary, log or download of a run in the tests contains a secret or
   the exported file.
-- **SC-007**: The product code has at most about 500 new lines, without tests and
-  documents.
+- **SC-007**: The product code has at most 500 new lines, without tests and
+  documents. The plan counts them file by file.
 
 ## Assumptions
 
@@ -212,7 +249,7 @@ the console and the conversation service.
   only**.
 - Other stages can't take a version yet: Console v2 and with it **Releases** is
   only open in `int`. The points in #297 come first. The stages document of #765
-  says what moves and what stays, and the images move before the version.
+  says what moves and what stays. This feature links it and doesn't repeat it.
 - Whoever may start workflows in the repository may start this one. The approval of a
   stage decides who can publish there.
 - Going back follows the same rules as going forward, also the quality check.

@@ -1,9 +1,9 @@
 ---
 feature: 721-move-version-stages
 issue: 721
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -45,3 +45,8 @@ as a person's answer or approval.
 - 2027-01-02 — spec created from the issue, with the enhanced evidence because a sign-in from outside can publish a version
 - 2027-01-02 — agent decision (visual): the summary goes from the result to changes, missing parts and the next step, and Releases shows the run next to the origin — both use places that exist already
 - 2027-01-02 — clarify round 1: 5 question(s) posted
+- 2027-01-02 — resumed after the answers. Scope comparison: the issue is unchanged, main has newly the MCP servers of 725 in the version file and the attack set of 752, and was merged because the design builds on both; the answer adds five instructions and no new impact
+- 2027-01-02 — clarify round 1: 5 answered, 0 deferred, all with the recommended option A by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/773#issuecomment-8311412561; also a review of the two accesses before the approval, nothing set up in int, a limit of 500 lines counted by file, and a link to the stages document
+- 2027-01-02 — agent decision Q6 (scope of check only): it ends successfully and names what a publish still needs, otherwise the run fails before an approval is asked, because the issue ends check only after the summary
+- 2027-01-02 — agent decision Q7 (release note): the published version gets the note of the moved version, because the import suggests the same
+- 2027-01-02 — clarify scan 2: no open question; the whole spec was read again against the issue and the answers
