@@ -143,6 +143,19 @@ def allowed_offer(action: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+def same_offer(first: object, second: object) -> bool:
+    """Whether both are equal. For Python alone, `True` is 1 and `False` is 0."""
+    if isinstance(first, dict) and isinstance(second, dict):
+        return first.keys() == second.keys() and all(
+            same_offer(value, second[key]) for key, value in first.items()
+        )
+    if isinstance(first, list) and isinstance(second, list):
+        return len(first) == len(second) and all(
+            same_offer(*pair) for pair in zip(first, second, strict=True)
+        )
+    return isinstance(first, bool) == isinstance(second, bool) and first == second
+
+
 def console_tool(connection: Mapping[str, Any], action: Mapping[str, Any]) -> dict[str, Any]:
     """The tool for one allowed action; its inputs are checked against those of the action."""
     name = action["actionName"]

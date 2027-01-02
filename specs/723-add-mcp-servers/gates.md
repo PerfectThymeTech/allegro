@@ -1,7 +1,7 @@
 ---
 feature: 723-add-mcp-servers
 issue: 723
-awaiting: human
+awaiting: none
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -102,3 +102,6 @@ as a person's answer or approval.
 - 2027-01-02 — stopped for Q12: T010 was written outside the branch to count it and brings the product code to 1754 new lines, above the limit of 1550. T011 stays open until the final size is known and Project checks passes
 - 2027-01-02 — the same agent checked the corrections: two findings are closed, and it found three more of medium and one of low severity in the third. They are corrected with tests, 338 tests of the four files pass, and the size is 1550 new lines. Nobody has reviewed these last corrections
 - 2027-01-02 — the quick check passed again on the commit with the last corrections, with 1712 tests. Waiting for the answer to Q12
+- 2027-01-02 — resumed: T010. marvinbuss answered Q12 with A, at most 1850 new lines. Scope check: the issue, the approved design, the answers and the diff agree, nothing new; all runs of Foundation CI on this branch were cancelled on purpose
+- 2027-01-02 — T010 done: the dialog lists the servers with their states, the Tools tab says Changed, and an editor compares both versions and allows the tool again. 394 unit, contract and integration tests and the 17 browser tests of the servers pass
+- 2027-01-02 — T011 in progress: the same independent agent checked twice more and found ten more points, 8 to 17, among them three of high severity. All are corrected with tests in this commit. The agent has closed 8 to 12 apart from long numbers, which are point 13; it has not seen the corrections of 13 to 17 yet. Product code is at 1837 new lines and 192 removed, limit 1850

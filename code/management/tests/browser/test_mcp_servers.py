@@ -10,6 +10,7 @@ from tests.browser.test_frame import DISPLAY, signed_in
 from tests.browser.test_releases import check_axe
 from tests.browser.test_studio import studio_graph
 from tests.browser.test_studio_inspector import node, open_tab
+from tests.conftest import with_console_server
 
 pytestmark = pytest.mark.browser
 
@@ -32,8 +33,8 @@ def servers(host: dict, mode: str) -> None:
 
 
 @pytest.fixture
-def page(browser: Browser, servers_host):
-    publish_graph(servers_host, studio_graph(), EDITOR)
+def page(browser: Browser, servers_host, request):
+    publish_graph(servers_host, getattr(request, "param", studio_graph)(), EDITOR)
     servers(servers_host, "on")
     context, page = signed_in(browser, servers_host, user=EDITOR, target="/studio")
     page.set_viewport_size({"width": 1440, "height": 900})
@@ -288,3 +289,116 @@ def test_an_editor_saves_a_server_and_gives_its_tool_to_an_agent(page: Page):
     offered = tools.get_by_role("list", name="Reviewed tools").get_by_role("listitem")
     offered.get_by_role("button", name="search_docs").click()
     expect(tools.get_by_role("checkbox", name="search_docs", exact=True)).to_be_checked()
+
+
+def graph_with_servers() -> dict:
+    """One server with the first tool of `/mcp` and three that show the other states."""
+    from management_app.models.capabilities import console_tool
+
+    graph = studio_graph()
+    for path in ("/mcp", "/down", "/none", "/off"):
+        graph = with_console_server(
+            graph, SERVER + path, search_docs="Searches the <b>public</b> documentation."
+        )
+    graph["mcpConnections"][-1]["enabled"] = False
+    for connection, name in zip(
+        graph["mcpConnections"][-4:], ("Docs", "Down", "Empty", "Old"), strict=True
+    ):
+        connection["name"] = name
+    schema = {
+        "type": "object",
+        "properties": {
+            "query": {"type": "string", "description": "What to look for"},
+            "limit": {"type": "integer"},
+        },
+        "required": ["query"],
+    }
+    docs = graph["mcpConnections"][-4]
+    docs["reviewedCapabilityCatalog"][0]["inputSchema"] = schema
+    graph["tools"][-4] = console_tool(docs, docs["reviewedCapabilityCatalog"][0])
+    return graph
+
+
+@pytest.mark.parametrize("page", [graph_with_servers], indirect=True)
+def test_a_changed_tool_is_compared_allowed_again_and_published(page: Page, servers_host):
+    dialog = open_dialog(page)
+    listed = dialog.get_by_role("list", name="MCP servers", exact=True).get_by_role("listitem")
+    expect(listed).to_have_count(4)
+    states = ["OK", "Not reachable", "Not reachable", "Off"]
+    for item, name, state in zip(
+        listed.all(), ("Docs", "Down", "Empty", "Old"), states, strict=True
+    ):
+        for text in (name, "docs.example.invalid", "Allowed tools: 1", state):
+            expect(item.get_by_text(text, exact=True)).to_be_visible()
+    check_axe(page, "[role=dialog]")
+    page.keyboard.press("Escape")
+
+    servers(servers_host, "changed")
+    node(page, "a-agent-alpha").click()
+    tools = open_tab(page, "Tools")
+    changed = tools.get_by_role("listitem").filter(has_text="search_docs").first
+    expect(changed.get_by_text("Changed", exact=True)).to_be_visible()
+    page.keyboard.press("Escape")
+
+    dialog = open_dialog(page)
+    expect(listed.first.get_by_text("Changed", exact=True)).to_be_visible()
+    button = listed.first.get_by_role("button", name="Tools of Docs", exact=True)
+    button.focus()
+    page.keyboard.press("Enter")
+    offer = row(dialog, "search_docs")
+    expect(offer.get_by_text("Changed", exact=True)).to_be_visible()
+    offer.get_by_role("button", name="Details of search_docs").click()
+    before, after = (offer.get_by_role("region", name=name) for name in ("Allowed", "Offered now"))
+    expect(before).to_contain_text("Searches the <b>public</b> documentation.")
+    expect(after).to_contain_text("Searches everything.")
+    expect(after).to_contain_text("What to look for")
+    check_axe(page, "[role=dialog]")
+    page.set_viewport_size({"width": 320, "height": 800})
+    assert dialog.evaluate("element => element.scrollWidth <= element.clientWidth")
+    page.set_viewport_size({"width": 1440, "height": 900})
+
+    expect(offer.get_by_role("checkbox", name="search_docs", exact=True)).to_be_checked()
+    expect(dialog.get_by_text("Changed since they were allowed: search_docs")).to_be_visible()
+    dialog.get_by_role("button", name="Allow again", exact=True).click()
+    page.keyboard.press("Space")
+    page.keyboard.press("Enter")
+    expect(listed.first.get_by_text("OK", exact=True)).to_be_visible()
+    page.keyboard.press("Escape")
+    page.get_by_role("button", name="Publish", exact=True).click()
+    page.get_by_role("alertdialog").get_by_role("button", name="Publish").click()
+    expect(page.get_by_role("button", name="Publish", exact=True)).to_be_disabled()
+    with api_client(servers_host, EDITOR) as client:
+        found = client.get("/v2/configuration").json()
+    saved = next(row for row in found["mcpConnections"] if row.get("address") == SERVER + "/mcp")
+    [action] = saved["reviewedCapabilityCatalog"]
+    assert action["allowed"]["description"] == "Searches everything."
+    # The same agent keeps the tool.
+    assert graph_with_servers()["tools"][-4]["toolId"] in {
+        item["toolId"] for agent in found["agents"] for item in agent["capabilityAssignments"]
+    }
+
+
+def graph_with_a_missing_tool() -> dict:
+    return with_console_server(studio_graph(), SERVER + "/mcp", old="Reads", search_docs="Old")
+
+
+@pytest.mark.parametrize("page", [graph_with_a_missing_tool], indirect=True)
+def test_a_tool_that_is_gone_is_named_and_a_server_stays_listed_if_the_setting_is_off(
+    browser: Browser, page: Page, servers_host
+):
+    dialog = open_dialog(page)
+    listed = dialog.get_by_role("list", name="MCP servers", exact=True)
+    expect(listed.get_by_text("Changed", exact=True)).to_be_visible()
+    listed.get_by_role("button", name="Tools of Synthetic docs").click()
+    expect(dialog.get_by_text("The server no longer offers: old", exact=True)).to_be_visible()
+
+    servers(servers_host, "off")
+    context, other = signed_in(browser, servers_host, user=EDITOR, target="/studio")
+    try:
+        dialog = open_dialog(other)
+        listed = dialog.get_by_role("list", name="MCP servers", exact=True)
+        expect(listed.get_by_text("Off", exact=True)).to_be_visible()
+        expect(listed.get_by_role("button", name="Tools of Synthetic docs")).to_be_disabled()
+        expect(dialog.get_by_role("button", name="Add MCP server", exact=True)).to_have_count(0)
+    finally:
+        context.close()

@@ -20,6 +20,14 @@ def _button(*children: Any, **props: Any) -> rx.Component:
     return cast(rx.Component, rx.button(*children, **(defaults | props)))
 
 
+def _state(word: Any) -> rx.Component:
+    """Every state needs attention, except these. They are words, not only colours."""
+    plain = (word == "OK") | (word == "Off") | (word == "Checking")
+    return cast(
+        rx.Component, rx.cond(plain, chip(word, size="sm"), chip(word, variant="warn", size="sm"))
+    )
+
+
 def _step(element: str, title: Any, *children: rx.Component) -> rx.Component:
     """A new step gets the focus on its heading."""
     return cast(
@@ -154,11 +162,33 @@ def _try(tool: Any) -> rx.Component:
     )
 
 
+def _side(title: str, text: Any) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.section(
+            rx.heading(title, as_="h4", size="2"),
+            rx.text(text.to(str), white_space="pre-wrap", size="2"),
+            aria_label=title,
+            flex="1 1 16rem",
+            min_width="0",
+        ),
+    )
+
+
 def _details(tool: Any) -> rx.Component:
     return cast(
         rx.Component,
         rx.el.div(
-            rx.text(tool["description"].to(str), white_space="pre-wrap", size="2"),
+            rx.cond(
+                tool["changed"].to(bool),
+                rx.flex(
+                    _side("Allowed", tool["was"]),
+                    _side("Offered now", tool["now"]),
+                    wrap="wrap",
+                    gap=GAP,
+                ),
+                rx.text(tool["description"].to(str), white_space="pre-wrap", size="2"),
+            ),
             rx.cond(
                 tool["reason"].to(str) == "",
                 _try(tool),
@@ -191,13 +221,14 @@ def _tool(tool: Any) -> rx.Component:
                     flex="1 1 12rem",
                     min_width="0",
                 ),
+                rx.cond(tool["changed"].to(bool), _state("Changed")),
                 chip(tool["mark"].to(str), size="sm"),
                 _button(
                     "Details",
                     size="1",
                     aria_label="Details of " + name,
                     aria_expanded=tool["open"].to(bool),
-                    on_click=cast(Any, Servers.open_tool)(name),
+                    on_click=cast(Any, Servers.toggle_offer)(name),
                 ),
                 wrap="wrap",
                 align="center",
@@ -236,7 +267,13 @@ def _save() -> rx.Component:
                     display="flex",
                     gap=GAP,
                 ),
-                _button("Save to draft", type="submit"),
+                rx.cond(
+                    Servers.changed_tools,
+                    rx.text("Changed since they were allowed: " + Servers.changed_tools, size="2"),
+                ),
+                _button(
+                    rx.cond(Servers.changed_tools, "Allow again", "Save to draft"), type="submit"
+                ),
                 on_submit=Servers.save_server,
                 **STACK,
             ),
@@ -245,16 +282,52 @@ def _save() -> rx.Component:
     )
 
 
+def _server(server: Any) -> rx.Component:
+    name = server["name"].to(str)
+    return cast(
+        rx.Component,
+        rx.el.li(
+            rx.flex(
+                rx.el.strong(name),
+                rx.text(server["host"].to(str), size="2"),
+                rx.text(server["tools"].to(str), size="2"),
+                _state(server["state"].to(str)),
+                _button(
+                    "Tools",
+                    size="1",
+                    aria_label="Tools of " + name,
+                    disabled=Servers.adding_server | ~Servers.mcp_servers,
+                    on_click=cast(Any, Servers.open_server)(name, server["address"].to(str)),
+                ),
+                wrap="wrap",
+                align="center",
+                gap=GAP,
+                overflow_wrap="anywhere",
+            ),
+            key=server["address"].to(str),
+        ),
+    )
+
+
 def mcp_servers() -> rx.Component:
     return cast(
         rx.Component,
         rx.el.div(
-            _button(
-                rx.icon("plus", size=16),
-                "Add MCP server",
-                id="mcp-add",
-                on_click=Servers.toggle_server,
-                aria_expanded=Servers.adding_server,
+            rx.cond(
+                cast(Any, Servers.server_rows).length() > 0,
+                row_group(
+                    "MCP servers", rx.foreach(Servers.server_rows, _server), variant="bordered"
+                ),
+            ),
+            rx.cond(
+                Servers.mcp_servers,
+                _button(
+                    rx.icon("plus", size=16),
+                    "Add MCP server",
+                    id="mcp-add",
+                    on_click=Servers.toggle_server,
+                    aria_expanded=Servers.adding_server,
+                ),
             ),
             rx.cond(Servers.adding_server, _address()),
             rx.cond(
@@ -267,6 +340,10 @@ def mcp_servers() -> rx.Component:
                         "read.",
                         size="2",
                     ),
+                    rx.cond(
+                        Servers.gone_tools,
+                        rx.text("The server no longer offers: " + Servers.gone_tools, size="2"),
+                    ),
                     row_group(
                         "Tools of this server",
                         rx.foreach(Servers.offers, _tool),
@@ -275,6 +352,7 @@ def mcp_servers() -> rx.Component:
                     _save(),
                 ),
             ),
+            on_mount=Servers.check_servers,
             **STACK,
         ),
     )

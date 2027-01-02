@@ -1,4 +1,5 @@
-"""When the Tools tab may show a state: only for the latest answer, never without the role."""
+"""When the Tools tab and the list of servers may show a state: only for the latest answer, never
+without the role."""
 
 import asyncio
 from types import SimpleNamespace
@@ -51,4 +52,48 @@ def test_without_the_editor_role_there_are_no_rows():
     root = rx.State(_reflex_internal_init=True)
     state = root.get_substate(AgentToolsState.get_full_name().split("."))
     assert not state.authorized
-    assert state.agent_tool_rows == []
+    assert state.agent_tool_rows == state.server_rows == state.offers == []
+
+
+def test_the_list_of_servers_shows_only_the_latest_check(monkeypatch, capability_graph):
+    """One server after the other; a later check ends an earlier one."""
+    from management_app.models.capabilities import ApprovedCapabilities
+    from management_app.state.editor_draft import EditorDraft
+    from management_app.state.mcp_servers import PROBLEMS, McpServersState
+    from tests.conftest import with_console_server
+
+    graph = capability_graph
+    for name in ("one", "two", "three"):
+        graph = with_console_server(graph, f"https://{name}.example.invalid/mcp")
+    root = rx.State(_reflex_internal_init=True)
+    state = root.get_substate(McpServersState.get_full_name().split("."))
+    state._draft = EditorDraft(graph, '"etag"', listed=ApprovedCapabilities(), v2=True)
+    state.authorized = state.mcp_servers = True
+    assert [row["state"] for row in state.server_rows] == ["Checking"] * 3
+    reader = Reader(_checks=0, server_rows=state.server_rows, asked=[])
+
+    async def check():
+        gate = asyncio.Event()
+
+        async def ask(_path, body):
+            reader.asked.append(body["address"])
+            if len(reader.asked) == 1:
+                await gate.wait()
+                return {"tools": ["late"]}, ""
+            if "one" in body["address"]:
+                return {"tools": []}, ""
+            return {}, PROBLEMS["mcp_blocked" if "two" in body["address"] else "mcp_sign_in_needed"]
+
+        reader._ask = ask
+        late = asyncio.create_task(McpServersState.check_servers.fn(reader))
+        await asyncio.sleep(0)
+        await McpServersState.check_servers.fn(reader)
+        gate.set()
+        await late
+
+    asyncio.run(check())
+    assert len(reader.asked) == 4
+    state._now = reader._now
+    assert [row["state"] for row in state.server_rows] == ["Changed", "Off", "Not reachable"]
+    assert [row["host"] for row in state.server_rows][0] == "one.example.invalid"
+    assert state.server_rows[0]["tools"] == "Allowed tools: 1"

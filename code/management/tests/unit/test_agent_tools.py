@@ -2,6 +2,7 @@
 
 import copy
 import itertools
+import time
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -506,3 +507,63 @@ def test_without_the_editor_role_nothing_changes(editor, monkeypatch, event, arg
     with pytest.raises(PermissionError):
         change(editor, event, *arguments)
     assert editor._draft.graph == before
+
+
+@pytest.mark.parametrize(
+    ("known", "on", "enabled", "state"),
+    [
+        ("Changed", False, True, "Off"),
+        ("Changed", True, False, "Off"),
+        ("Not reachable", True, False, "Off"),
+        ("Off", True, True, "Off"),
+        ("Not reachable", True, True, "Not reachable"),
+        ("Changed", True, True, "Changed"),
+        ("OK", True, True, "OK"),
+        (None, True, True, "Checking"),
+    ],
+)
+def test_a_server_has_the_first_state_that_applies_and_its_tools_show_it(
+    capability_graph, known, on, enabled, state
+):
+    from management_app.models.capabilities import ApprovedCapabilities, allowed_offer
+    from management_app.services import agent_tools
+    from management_app.state.editor_draft import EditorDraft
+    from tests.conftest import with_console_server
+
+    graph = with_console_server(capability_graph)
+    server = graph["mcpConnections"][-1]
+    server["enabled"] = enabled
+    offer = allowed_offer(server["reviewedCapabilityCatalog"][0])
+    offers = {"OK": [offer], "Changed": [offer | {"description": "New"}]}
+    found = {server["connectionId"]: offers.get(known, known)} if known else {}
+    states = agent_tools.server_states(graph, found, on)
+    # A server from the list in the program has no such state.
+    assert states == dict.fromkeys((server["connectionId"], graph["tools"][-1]["toolId"]), state)
+
+    listed = ApprovedCapabilities.from_reviewed(capability_graph)
+    shown = agent_tools.rows(
+        graph,
+        "agent-alpha",
+        reviewed=EditorDraft(graph, "", listed=listed, v2=True).reviewed,
+        destinations=frozenset({REF}),
+        blocks=blocks(),
+        servers=states,
+    )
+    assert [row["state"] for row in shown] == ["Reviewed", "Reviewed" if state == "OK" else state]
+
+
+def test_the_rows_of_many_large_tools_are_read_quickly(capability_graph):
+    from management_app.models.capabilities import ApprovedCapabilities
+    from tests.conftest import with_console_server
+
+    names = {f"t{n}": "Reads" for n in range(100)}
+    graph = with_console_server(capability_graph, **names)
+    server = graph["mcpConnections"][-1]
+    fields = {f"field_{n}": {"type": "string", "description": "x" * 40} for n in range(40)}
+    for action in server["reviewedCapabilityCatalog"]:
+        action["inputSchema"] = {"type": "object", "properties": fields}
+    reviewed = ApprovedCapabilities().including(graph)
+    started = time.perf_counter()
+    found = rows(graph, reviewed, blocks())
+    assert [row["state"] for row in found if row["name"] in names] == ["Reviewed"] * 100
+    assert time.perf_counter() - started < 2

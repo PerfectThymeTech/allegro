@@ -33,7 +33,7 @@ def manage_tools(opener: rx.Component | None = None) -> rx.Component:
                     Editor.error != "",
                     rx.text(Editor.error, role="alert", color=var("danger-ink")),
                 ),
-                rx.cond(Editor.mcp_servers & Editor.authorized, mcp_servers()),
+                rx.cond(Editor.authorized, mcp_servers()),
                 tools(),
                 # The badges of today's section have too little contrast on the light dialog.
                 style={

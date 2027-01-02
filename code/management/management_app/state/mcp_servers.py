@@ -7,13 +7,16 @@ problem is one of the fixed sentences here.
 import asyncio
 import copy
 import json
+import re
 from contextlib import suppress
-from typing import Any
+from typing import Any, cast
 from urllib.parse import urlsplit
 
 import reflex as rx
 from reflex.event import EventSpec
 
+from management_app.models.capabilities import allowed_offer, same_offer, server_identifier
+from management_app.services import agent_tools
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
 from management_app.state.editor_draft import Document
 
@@ -24,6 +27,7 @@ PROBLEMS = {
     "mcp_address_refused": (
         "This address can't be used. Enter a public https address without a key."
     ),
+    "mcp_blocked": "A manager has blocked this server.",
     "mcp_sign_in_needed": "The server needs a sign-in. Only servers without one can be added.",
     "mcp_not_a_server": "There is no MCP server at this address.",
     "mcp_no_tools": "The server offers no tools.",
@@ -43,7 +47,29 @@ REASONS = {
     "too_large": "Can't be chosen. Its description or inputs are too long.",
     "invalid_inputs": "Can't be chosen. Its inputs are no valid JSON Schema or too complex.",
 }
+# Shown as a code, because an editor can't see them but a model reads them.
+UNSEEN = re.compile(
+    "[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\ufe00-\ufe0f\uffa0\U000e0000-\U000e0fff]"
+)
 KINDS = {"string": "text", "integer": "whole number", "boolean": "true or false"}
+
+
+def _shown(text: str) -> str:
+    return "".join(
+        char
+        if char == "\n" or (char.isprintable() and not UNSEEN.match(char))
+        else f"\\u{{{ord(char):x}}}"
+        for char in text
+    )
+
+
+def _text(offer: Document) -> str:
+    """All that is compared, so that no difference stays hidden."""
+    # A plain copy, because the state's proxies can't be written as JSON.
+    schema = json.dumps(
+        copy.deepcopy(offer["inputSchema"]), indent=2, sort_keys=True, ensure_ascii=False
+    )
+    return _shown("\n\n".join((MARKS[offer["mark"]], offer["description"], schema)))
 
 
 def _inputs(schema: Document) -> list[dict[str, str]]:
@@ -60,7 +86,7 @@ def _inputs(schema: Document) -> list[dict[str, str]]:
                 "needed": "yes" if needed else "",
                 "name": name,
                 "kind": KINDS.get(kind, kind) + (", required" if needed else ""),
-                "description": str(field.get("description", "")),
+                "description": _shown(str(field.get("description", ""))),
             }
         )
     return found
@@ -93,6 +119,9 @@ class McpServersState(Editor):
     tried: dict[str, str] = {}
     _chosen: list[str] = []
     _offers: list[Document] = []
+    # What each server of the draft offers now, or the state that says why that isn't known.
+    _now: dict[str, list[Document] | str] = {}
+    _checks: int = 0
     # Only the answer to the latest request counts.
     _server_request: int = 0
 
@@ -100,6 +129,7 @@ class McpServersState(Editor):
     def offers(self) -> list[dict[str, Any]]:
         if not self.authorized:
             return []
+        saved = {item["actionName"]: allowed_offer(item) for item in self._saved().get(CATALOG, [])}
         return [
             {
                 "index": str(index),
@@ -109,8 +139,15 @@ class McpServersState(Editor):
                 "reason": REASONS.get(tool.get("problem", ""), ""),
                 "chosen": tool["name"] in self._chosen,
                 "open": tool["name"] == self.open_offer,
+                "changed": not same_offer(tool, saved.get(tool["name"], tool)),
+                "was": _text(saved[tool["name"]])
+                if tool["name"] == self.open_offer and tool["name"] in saved
+                else "",
+                "now": _text(tool) if tool["name"] == self.open_offer else "",
                 # Only for the open tool, because all of them can be half a megabyte.
-                "description": tool["description"] if tool["name"] == self.open_offer else "",
+                "description": _shown(tool["description"])
+                if tool["name"] == self.open_offer
+                else "",
                 "inputs": _inputs(tool["inputSchema"]) if tool["name"] == self.open_offer else [],
             }
             for index, tool in enumerate(self._offers)
@@ -128,6 +165,38 @@ class McpServersState(Editor):
     def saved_name(self) -> str:
         """The name of the server in the draft that has this address."""
         return str(self._saved().get("name", "")) if self.authorized and self.connected else ""
+
+    @rx.var(cache=False)
+    def server_rows(self) -> list[dict[str, str]]:
+        """The servers from the console in the draft."""
+        if not self.authorized or self._draft is None:
+            return []
+        states = self.server_states()
+        return [
+            {
+                "name": row["name"],
+                "address": row["address"],
+                "host": urlsplit(row["address"]).hostname or "",
+                "tools": f"Allowed tools: {len(row[CATALOG])}",
+                "state": states[row["connectionId"]],
+            }
+            for row in self._draft.graph["mcpConnections"]
+            if "address" in row
+        ]
+
+    @rx.var(cache=False)
+    def gone_tools(self) -> str:
+        offered = {tool["name"] for tool in self._offers}
+        names = [item["actionName"] for item in self._saved().get(CATALOG, [])]
+        return ", ".join(name for name in names if self.connected and name not in offered)
+
+    @rx.var(cache=False)
+    def changed_tools(self) -> str:
+        return ", ".join(tool["name"] for tool in self.offers if tool["changed"] and tool["chosen"])
+
+    def server_states(self) -> dict[str, str]:
+        graph = self._draft.graph if self._draft is not None else {"mcpConnections": []}
+        return agent_tools.server_states(graph, self._now, self.mcp_servers)
 
     def _saved(self) -> Document:
         servers = self._draft.graph["mcpConnections"] if self._draft is not None else []
@@ -148,6 +217,29 @@ class McpServersState(Editor):
         self._forget_offers()
         self.adding_server = not self.adding_server
         self.server_name, self.server_address = "", ""
+
+    @rx.event
+    def open_server(self, name: str, address: str) -> EventSpec:
+        """Open the steps with a server of the draft, to compare its tools and allow them again."""
+        McpServersState.toggle_server.fn(self)
+        connect = cast(Any, McpServersState.connect_server)
+        return cast("EventSpec", connect({"name": name, "address": address}))
+
+    # In the background, one server after the other.
+    @rx.event(background=True)
+    async def check_servers(self) -> None:
+        async with self:
+            self._checks, self._now = self._checks + 1, {}
+            number, addresses = self._checks, [row["address"] for row in self.server_rows]
+        for address in addresses:
+            answer, problem = await self._ask("tools", {"address": address})
+            blocked = problem == PROBLEMS["mcp_blocked"]
+            async with self:
+                if number != self._checks:
+                    return
+                self._now[server_identifier(address)] = answer.get(
+                    "tools", agent_tools.OFF if blocked else "Not reachable"
+                )
 
     @rx.event
     def change_address(self) -> None:
@@ -177,6 +269,8 @@ class McpServersState(Editor):
                 self.connecting, self.server_problem = False, problem
                 self.connected = not problem
                 self._offers = answer.get("tools", [])
+                if self.connected:
+                    self._now[server_identifier(self.server_address)] = self._offers
                 names = {item["actionName"] for item in self._saved().get(CATALOG, [])}
                 self._chosen = [
                     tool["name"]
@@ -207,7 +301,7 @@ class McpServersState(Editor):
         return {}, PROBLEMS.get(answer.get("code"), FAILED)
 
     @rx.event
-    def open_tool(self, name: str) -> None:
+    def toggle_offer(self, name: str) -> None:
         self._open("" if self.open_offer == name else name)
 
     @rx.event(background=True)

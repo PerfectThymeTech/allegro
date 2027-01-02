@@ -127,7 +127,9 @@ class CapabilityGateway:
         self._metrics = metrics
 
     @asynccontextmanager
-    async def _server(self, address: str) -> AsyncIterator[tuple[ServerTransport, float]]:
+    async def _server(
+        self, address: str, name: str = ""
+    ) -> AsyncIterator[tuple[ServerTransport, float]]:
         """The editor's role and the setting allow this request, not a published version."""
         if self._servers is None:
             raise McpProblem("mcp_servers_off")
@@ -138,8 +140,16 @@ class CapabilityGateway:
         if self._server_requests >= SERVER_REQUESTS:
             raise McpProblem("mcp_busy")
         self._server_requests += 1
+        deadline = asyncio.get_running_loop().time() + 10
         try:
-            yield self._servers, asyncio.get_running_loop().time() + 10
+            document = await self._repository.read_authority()
+            blocks = PermissionAuthority.model_validate_json(json.dumps(document))
+            if (
+                server_identifier(address) in blocks.disabled_connection_ids
+                or tool_identifier(address, name) in blocks.disabled_tool_ids
+            ):
+                raise McpProblem("mcp_blocked")
+            yield self._servers, deadline
         finally:
             self._server_requests -= 1
 
@@ -152,15 +162,8 @@ class CapabilityGateway:
         self, address: str, name: str, inputs: dict[str, Any], *, confirmed: bool
     ) -> dict[str, Any]:
         """What an agent would get from this tool, and how long it took."""
-        async with self._server(address) as (servers, deadline):
+        async with self._server(address, name) as (servers, deadline):
             started = time.perf_counter()
-            document = await self._repository.read_authority()
-            blocks = PermissionAuthority.model_validate_json(json.dumps(document))
-            if (
-                server_identifier(address) in blocks.disabled_connection_ids
-                or tool_identifier(address, name) in blocks.disabled_tool_ids
-            ):
-                raise McpProblem("mcp_blocked")
             result = await servers.try_tool(
                 address, name, inputs, confirmed=confirmed, deadline=deadline
             )

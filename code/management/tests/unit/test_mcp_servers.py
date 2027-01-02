@@ -425,6 +425,15 @@ TEXT = {"type": "string"}
 CHAIN = {f"d{n}": {"allOf": [{"$ref": f"#/$defs/d{n + 1}"}] * 2} for n in range(18)} | {"d18": {}}
 REFERENCE = "http://inner.example.invalid/schema"
 MANY = [{"n": n} for n in range(1300)]
+OLD = "http://json-schema.org/draft-04/schema#"
+LONG = {
+    "number": {"const": 10**4200},
+    "text": {"const": "x" * 4000},
+    "name": {"required": [], "properties": {"y" * 4000: {}}},
+}
+DEEP: dict = {"type": "string"}
+for _ in range(150):
+    DEEP = {"not": DEEP}
 SLOW = {
     "a name": {"pattern": TEXT, "$id": TEXT},
     "pattern": {"type": "object", "properties": {"q": TEXT | {"pattern": "^(a+)+$"}}},
@@ -439,6 +448,25 @@ SLOW = {
     "types": {"type": "object", "properties": {"q": {"type": MANY}}},
     "required": {"type": "object", "properties": {"q": {"required": MANY}}},
     "unique": {"type": "object", "properties": {"q": {"allOf": [{"uniqueItems": True}] * 10}}},
+    "unique by a number": {
+        "type": "object",
+        "properties": {"q": {"allOf": [{"uniqueItems": 1}] * 10}},
+    },
+    "place without a check": {
+        "type": "object",
+        "default": {"allOf": [{"type": "array"}]},
+        "properties": {"q": {"$ref": "#/default"}},
+    },
+    "older part": {"type": "object", "$defs": {"d0": {"$schema": OLD, "id": "#x/$defs/d0"}}},
+    **{
+        f"long {key}": {
+            "type": "object",
+            "properties": {"q": {"anyOf": [{"$ref": f"#/$defs/{key}"}] * 30}},
+            "$defs": LONG,
+        }
+        for key in LONG
+    },
+    "deep": {"type": "object", "properties": {"q": DEEP}},
     "reference": {"type": "object", "$ref": REFERENCE},
     "hidden reference": {
         "type": "object",
@@ -485,9 +513,35 @@ def test_a_schema_that_could_take_long_cannot_be_published(validator, configurat
 
     graph = with_console_server(configuration_graph, ADDRESS)
     graph["mcpConnections"][-1]["reviewedCapabilityCatalog"][0]["inputSchema"] = SLOW[key]
-    assert "input_schema" in {
-        issue["rule_id"] for issue in validator.validate(graph, publishing=True)
-    }
+    rules = {issue["rule_id"] for issue in validator.validate(graph, publishing=True)}
+    assert rules & {"input_schema", "document_depth"}
+
+
+@pytest.mark.parametrize(
+    "first,second,same",
+    [
+        ({"a": [1, {"b": "x"}]}, {"a": [1, {"b": "x"}]}, True),
+        ({"const": 1}, {"const": True}, False),
+        ({"default": [False]}, {"default": [0]}, False),
+        ({"maximum": 1}, {"maximum": 1.0}, True),
+        ({"a": 1}, {"a": 1, "b": 1}, False),
+        ({"enum": [1]}, {"enum": [1, 2]}, False),
+    ],
+)
+def test_two_offers_are_the_same_only_if_json_says_so(first, second, same):
+    from management_app.models.capabilities import same_offer
+
+    assert same_offer(first, second) is same
+
+
+def test_characters_that_an_editor_cannot_see_are_shown_as_codes():
+    from management_app.state.mcp_servers import _inputs, _text
+
+    hidden = "Find\U000e0061\u200b\u202e\ufe0f \xfcber\nall"
+    shown = "Find\\u{e0061}\\u{200b}\\u{202e}\\u{fe0f} \xfcber\nall"
+    schema = {"type": "object", "properties": {"q": {"description": hidden}}}
+    assert shown in _text({"mark": "reads", "description": hidden, "inputSchema": {}})
+    assert _inputs(schema)[0]["description"] == shown
 
 
 def test_usual_inputs_with_references_and_lists_can_be_chosen():
@@ -506,6 +560,42 @@ def test_a_long_list_of_costly_tools_is_read_quickly():
     found = offers(FakeServer(tools=[tool(f"t{n}", inputSchema=s) for n, s in enumerate(schemas)]))
     assert {item["problem"] for item in found} == {"invalid_inputs"}
     assert time.perf_counter() - started < 2
+
+
+def test_reading_many_tools_ends_in_time_and_lets_others_go_on(monkeypatch):
+    from management_app.adapters.mcp import McpTransport
+    from management_app.services.capability_gateway import McpProblem
+
+    turns, during = [], []
+
+    def offered(tool):
+        time.sleep(0.02)
+        during.append(len(turns))
+        return {}
+
+    monkeypatch.setattr("management_app.adapters.mcp.offered", offered)
+
+    async def other():
+        while True:
+            turns.append(1)
+            await asyncio.sleep(0)
+
+    async def scenario():
+        task = asyncio.create_task(other())
+        transport = McpTransport(
+            resolver=resolver(),
+            network=httpx.MockTransport(FakeServer(tools=[tool(f"t{n}") for n in range(100)])),
+        )
+        deadline = asyncio.get_running_loop().time() + 0.5
+        try:
+            with pytest.raises(McpProblem, match="^mcp_too_slow$"):
+                await transport.tools(ADDRESS, deadline=deadline)
+        finally:
+            task.cancel()
+        assert asyncio.get_running_loop().time() < deadline + 0.5
+
+    asyncio.run(scenario())
+    assert during == sorted(set(during))  # Another task had a turn between each two tools.
 
 
 @pytest.mark.parametrize(
@@ -613,7 +703,7 @@ def test_a_fifth_request_at_the_same_time_is_refused_and_the_next_one_works():
                 return [address]
 
         gateway = CapabilityGateway(
-            repository=None, policy=None, transport=None, telemetry=None, servers=Servers()
+            repository=Blocks(), policy=None, transport=None, telemetry=None, servers=Servers()
         )
         tasks = [asyncio.create_task(gateway.server_tools(ADDRESS)) for _ in range(4)]
         for _ in tasks:
@@ -932,12 +1022,29 @@ def test_a_tool_that_did_not_say_that_it_reads_can_be_called(agent_call):
     ],
     ids=["description", "inputs", "changes", "deletes", "no mark", "gone", "twice"],
 )
-def test_a_changed_tool_is_refused_and_another_one_still_works(agent_call, offer):
+def test_a_changed_tool_is_refused_and_another_one_still_works(
+    agent_call, configuration_graph, offer
+):
+    from management_app.models.capabilities import server_identifier, tool_identifier
+    from management_app.services.agent_tools import server_states
+    from tests.conftest import with_console_server
+
     two = {"search": "Search the docs", "fetch": "Read a page"}
     server = FakeServer(tools=[*offer, says("fetch", description="Read a page")])
     assert agent_call(server, **two) == 403
     assert "tools/call" not in server.seen
     assert agent_call(server, "fetch", **two) == {"result": '{"name": "Found"}'}
+    if len(offer) == 2:
+        # Two tools with one name aren't a list that can be read.
+        assert no_list(server) == "mcp_not_a_server"
+        return
+    # The console says the same about the same offers.
+    graph, known = with_console_server(configuration_graph, ADDRESS, **two), offers(server)
+    assert server_states(graph, {server_identifier(ADDRESS): known}, True) == {
+        server_identifier(ADDRESS): "Changed",
+        tool_identifier(ADDRESS, "search"): "Changed",
+        tool_identifier(ADDRESS, "fetch"): "OK",
+    }
 
 
 def without_server(graph):

@@ -35,6 +35,7 @@ from management_app.models.capabilities import (
     SERVER_TOOL_LIMIT,
     TOOL_DESCRIPTION_LIMIT,
     TOOL_INPUT_LIMIT,
+    same_offer,
 )
 from management_app.services.capability_gateway import McpProblem
 from management_app.services.capability_policy import AuthorizedCapability, editor_request
@@ -176,6 +177,7 @@ class McpTransport(PublicReadTransport):
         """An editor's request: the tools, and a result if one is tried, or an `McpProblem`."""
         statuses: list[int] = []
         connected, found, result = False, None, None
+        offers: list[dict[str, Any]] = []
         code: str | None = None
         try:
             async with asyncio.timeout_at(deadline):
@@ -191,6 +193,9 @@ class McpTransport(PublicReadTransport):
                         code = try_problem(found or [], name, *attempt)
                         if code is None:
                             result = await session.call_tool(name, arguments=attempt[0])
+                for tool in found or [] if code is None and attempt is None else []:
+                    offers.append(offered(tool))
+                    await asyncio.sleep(0)  # Others go on between the checks, and the time counts.
         except Exception as error:
             if isinstance(error, TimeoutError) or asyncio.get_running_loop().time() >= deadline:
                 code = "mcp_too_slow"
@@ -203,7 +208,7 @@ class McpTransport(PublicReadTransport):
         # Raised here, because the session would wrap it in an error of its own.
         if code is not None:
             raise McpProblem(code)
-        return [offered(tool) for tool in found or []], result
+        return offers, result
 
     async def tools(self, address: str, *, deadline: float) -> list[dict[str, Any]]:
         """What a server offers now, or an `McpProblem` with the reason why there is no list."""
@@ -229,7 +234,9 @@ class McpTransport(PublicReadTransport):
                         raise ValueError("oversized_mcp_catalog")
                     found = [tool for tool in tools if tool.name == selected.action_id]
                     if selected.allowed is not None:
-                        changed = len(found) != 1 or offered(found[0]) != selected.allowed
+                        changed = len(found) != 1 or not same_offer(
+                            offered(found[0]), selected.allowed
+                        )
                     if changed or len(found) != 1:
                         raise ValueError("reviewed_mcp_action_unavailable")
                     meta = cast(RequestParamsMeta, {"requestId": request_id})

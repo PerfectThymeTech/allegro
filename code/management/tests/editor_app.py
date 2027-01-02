@@ -563,11 +563,14 @@ api.include_router(
 
 @api.get("/_test/mcp-servers/{mode}")
 async def fixture_mcp_servers(mode: str):
-    """Switch the setting, let the slow address answer, or return what was tried."""
+    """Switch the setting, change the tools, let the slow address answer, or list what was tried."""
     if mode == "tried":
         return {"tried": mcp_tried}
     if mode == "release":
         mcp_release.set()
+    elif mode == "changed":
+        mcp_pages.server.tools[0]["description"] = "Searches everything."
+        del mcp_pages.server.tools[1]
     elif mode in {"on", "off"}:
         mcp_tried.clear()
         mcp_release.clear()

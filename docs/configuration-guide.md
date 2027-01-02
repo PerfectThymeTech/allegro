@@ -182,8 +182,10 @@ To add a server, choose **Manage tools and connections** > **Add MCP server** in
    is saved.
 2. **Tools**: open a tool to see its description and inputs, and choose **Try it** to read a result.
    Then choose the tools to allow. A tool that changes or deletes data can't be chosen.
-   Nor can one whose inputs could take too long to check, for example with a `pattern` or a
-   description that refers to itself.
+   Nor can one whose inputs could take too long to check: with a `pattern` or an `$id`, a reference
+   to itself or to another place than a definition or an input, five or more lists of unique
+   entries, a long list of fixed values that aren't all text, a whole number above 64 bits, or about
+   1,000 parts or more.
 3. **Save**: confirm that the chosen tools only read data, and choose **Save to draft**. The server and
    its tools are then in your draft only. Give the tools to agents in the
    [Tools tab](#tools-tab-console-v2), and publish.
@@ -195,8 +197,26 @@ request contains. It never records inputs or results.
 If the address is already in your draft, the page says so and shows its allowed tools as chosen. Saving
 then replaces them: a tool that you no longer choose also leaves every agent that had it.
 
+The dialog lists the servers in your draft with name, host, number of allowed tools and state. The
+console asks each server when you open the dialog or the Tools tab, and never in the background:
+
+| State | Meaning | What to do |
+| --- | --- | --- |
+| **OK** | The server offers each allowed tool exactly as it was allowed | Nothing |
+| **Changed** | A tool has another description, mark or other inputs, or is gone. Each of its calls is refused | See below |
+| **Not reachable** | The server gave no list that can be used. Its calls may fail | Try again later, or remove the server |
+| **Off** | The setting is off, the connection is turned off, or a manager has blocked the server | Ask an operator or a manager, or turn the connection on |
+
+To allow a changed tool again, choose **Tools** next to the server. Open the tool to compare
+**Allowed** with **Offered now** side by side, and choose **Try it** if you like. Characters that you
+can't see are shown as a code such as `\u{200b}`. A changed tool stays chosen, and the page names each
+one. Clear the ones you don't want any more, which takes them from every agent. Then choose
+**Allow again**, confirm that the tools only read, and publish. Until then, the published version
+still refuses the tool. A tool that is gone is named, and saving removes it from every agent.
+
 When the setting is off, a version that already has such a server can still be published unchanged or
-with fewer tools. A new or changed server is refused.
+with fewer tools. A new or changed server is refused. The servers stay in the list as **Off**, and
+agents can't use their tools.
 
 ## Quality Result before Publishing
 
@@ -747,8 +767,9 @@ This tab, too, exists only in the v2 shell. It lists the tools of the selected a
 | State | Meaning |
 |---|---|
 | **Blocked** | Calls are refused because of a security decision. One blocked action is enough; the open row names it. Publishing never adds or lifts a block, but publications before this rule stored blocks that remain |
-| **Not reviewed** | The tool, its constraints or its destination don't pass the runtime's checks: for example, the tool no longer matches its review. Calls are refused |
+| **Not reviewed** | The tool, its constraints or its destination don't pass the runtime's checks: for example, the tool no longer matches its review, or it belongs to a server from the console and [that setting](#mcp-servers-from-the-console) is off. Calls are refused |
 | **Off** | The tool or its connection is turned off |
+| **Not reachable**, **Changed** | Only for a tool of a server from the console, see [its states](#mcp-servers-from-the-console). A changed tool is refused; the open row says how to allow it again |
 | **Reviewed** | None of these. Each call still checks its input against the constraints |
 
 If the server can't read what is blocked, every tool shows **State unknown** and **Retry** reads it

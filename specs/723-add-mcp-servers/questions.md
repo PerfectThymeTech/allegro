@@ -2,7 +2,7 @@
 feature: 723-add-mcp-servers
 gate: implement
 round: 2
-status: open
+status: answered
 ---
 
 # Question during implementation: size
@@ -47,7 +47,10 @@ Why it is more than I said for Q11:
 - **The independent review needed 67 lines, not 20.** Most of them refuse descriptions of inputs that open an
   address or keep the program busy. See *Independent review of the built rule* in [research.md](research.md).
 
-**Answer:** open
+**Answer:** A, at most 1,850 new lines ([comment](https://github.com/PerfectThymeTech/allegro/pull/725#issuecomment-8306307644) by @marvinbuss).
+The list of servers, the states and **Allow again** belong to the feature, because an editor has to be able to
+manage the servers. The independent review goes into the pull request with its findings and what was done about
+each of them.
 
 ## How to answer
 

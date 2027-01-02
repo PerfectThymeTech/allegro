@@ -8,6 +8,7 @@ always gives the same issues.
 """
 
 import json
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -85,10 +86,16 @@ def encoded(value: object) -> bytes:
     ).encode("utf-8")
 
 
+# The library checks the form of these parts. Any other target of a reference could hide costs.
+SCHEMA_PLACE = re.compile(
+    r"#(/(\$defs|definitions|properties)/[^/~%]+|/(items|additionalProperties))+"
+)
+
+
 def invalid_schema(schema: Mapping[str, object]) -> bool:
     try:
         Draft202012Validator.check_schema(schema)
-    except SchemaError:
+    except SchemaError, RecursionError:
         return True
     pending: list[object] = [schema]
     while pending:
@@ -118,20 +125,27 @@ def slow_schema(schema: Mapping[str, Any]) -> bool:
             return False
         item = pending.pop()
         if isinstance(item, dict):
-            # As the name of an input, each of these has a schema and not a text.
+            # As the name of an input, each of these has a schema and not a text. The library reads
+            # a part with a `$schema` of its own by other rules.
             slow = {"patternProperties", "unevaluatedItems", "unevaluatedProperties"}
-            texts = (item.get(key) for key in ("pattern", "$id", "$dynamicRef", "$recursiveRef"))
-            if slow & item.keys() or any(isinstance(text, str) for text in texts):
+            texts = {"pattern", "$id", "$dynamicRef", "$recursiveRef"}
+            texts |= {"$schema"} if item is not schema else set()
+            if slow & item.keys() or any(isinstance(item.get(key), str) for key in texts):
                 return True
             # Costly parts use up more of the steps. The library compares each pair of a mixed list.
-            pending += [*item.values(), *[None] * 200 * (item.get("uniqueItems") is True)]
+            unique = item.get("uniqueItems") not in (None, False)
+            pending += [*item.values(), "".join(item), *[None] * 200 * unique]
             if isinstance(reference := item.get("$ref"), str):
                 target: Any = schema
                 for part in reference.split("/")[1:]:
                     target = target.get(part) if isinstance(target, dict) else None
-                if target is None or "~" in reference or "%" in reference:  # Both are decoded.
+                if target is None or not SCHEMA_PLACE.fullmatch(reference):
                     return True
                 pending.append(target)
+        elif isinstance(item, str):
+            pending += [None] * (len(item) // 100)  # Each error contains the whole text.
+        elif isinstance(item, int) and item.bit_length() > 64:
+            return True  # Each error writes it out, which is slow for thousands of digits.
         elif isinstance(item, list):
             mixed = not all(isinstance(entry, str) for entry in item)
             pending += item + [None] * min(len(item) ** 2 // 10 * mixed, 1000)
