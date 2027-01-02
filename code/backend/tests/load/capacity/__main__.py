@@ -115,7 +115,8 @@ class Caller:
         kind = event["type"]
         if event.get("generation", self.generation) != self.generation:
             self.generation, self.sent, self.room = event["generation"], 0, 0
-        if kind in ("error", "ended"):
+        # After an error that leaves the call active, only one answer is missing.
+        if kind == "ended" or (kind == "error" and event.get("cleanupStatus") != "active"):
             self.lost = f"{stage}: {event.get('reason') or event['code']}"
         elif kind == "ready":
             self.session = event["sessionId"]

@@ -315,11 +315,16 @@ def test_a_refused_call_and_one_that_ends_too_early_are_named():
             await socket.send_json({"type": "ended", "reason": "provider_failure"})
         elif number == 2:
             await socket.send_json({"type": "ready", "sessionId": "one"})
+        elif number == 3:
+            # Only one answer failed: the runtime and the browser keep this call.
+            failed = {"code": "upstream_unavailable", "cleanupStatus": "active"}
+            await socket.send_json({"type": "error", **failed})
+            await hold(socket)
         else:
             await hold(socket)
 
-    step = measured(behave, 4)
-    assert step["held"] == 1 and "lost calls" in step["broken"]
+    step = measured(behave, 5)
+    assert step["held"] == 2 and "lost calls" in step["broken"]
     assert step["lost"] == {
         "ended: connection closed": 1,
         "ended: provider_failure": 1,
