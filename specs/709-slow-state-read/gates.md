@@ -1,12 +1,12 @@
 ---
 feature: 709-slow-state-read
 issue: 709
-awaiting: none
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
+analyze: passed
 analyze_passes: 3
 accepted_risks: 0
 approval: pending
@@ -82,3 +82,4 @@ as a person's answer or approval.
 - 2027-01-02 — F12 (LOW) corrected: the list of decisions still showed Q5 as valid, although Q13 and the simpler rule replaced it. The approval question leaves it out
 - 2027-01-02 — a second simulation, again of the rule and not of the code, compared the reads with the rule of today in 60000 random sequences. The plan before Q14 needed more reads in many of them. With Q14 none did, and no call fell back to an older state
 - 2027-01-02 — design reset: plan, contract, data model, research and T003 changed after pass 3, the spec did not. Tasks and analyze were reopened. Issue, answers, scope and impacts are unchanged, no code has changed, and high-risk stays
+- 2027-01-02 — analyze passed after 3 pass(es); waiting for approval. All three findings are settled. The agent reread the corrections itself, and no further independent check followed, because marvinbuss asked for only one. Q16 asks for the approval of the design at commit 1b4c4f5c
