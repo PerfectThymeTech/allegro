@@ -537,7 +537,7 @@ class ConfigurationValidator:
         servers: set[str] = set()
         known = [self.reviewed.including(item) for item in (previous_revision, saved) if item]
         for index, connection in enumerate(graph.mcp_connections):
-            path = f"mcpConnections[{index}]"
+            path, fits_review = f"mcpConnections[{index}]", True
             if connection.address is not None:
                 broken = console_server_issue(connection)
                 if broken is None:
@@ -551,7 +551,8 @@ class ConfigurationValidator:
                 else:
                     reject(path, rule="console_server")
             else:
-                if not reviewed.permits_connection(connection):
+                fits_review = reviewed.permits_connection(connection)
+                if not fits_review:
                     reject(path, rule="capability_review")
                 errors.extend(
                     self.detector.reference(
@@ -563,7 +564,8 @@ class ConfigurationValidator:
             actions = [item.action_name for item in connection.reviewed_capability_catalog]
             if len(actions) != len(set(actions)):
                 reject(path, rule="reviewed_actions")
-            for item in connection.reviewed_capability_catalog:
+            # Only the inputs of a server that fits: any others could make the check take very long.
+            for item in connection.reviewed_capability_catalog if fits_review else ():
                 if (connection.address is not None and slow_schema(item.input_schema)) or (
                     invalid_schema(item.input_schema)
                 ):
@@ -572,10 +574,11 @@ class ConfigurationValidator:
             path = f"tools[{index}]"
             if not reviewed.permits_tool(tool):
                 reject(path, rule="capability_review")
+            # Only of a tool that fits: any other one could make the check take very long.
+            elif invalid_schema(tool.input_schema):
+                reject(path + ".inputSchema", rule="input_schema")
             if tool.approved_destination_ref not in {*self.destinations, *servers}:
                 reject(path + ".approvedDestinationRef", rule="approved_destination")
             if tool.mcp_connection_id is not None and tool.mcp_connection_id not in connections:
                 reject(path + ".mcpConnectionId", rule="connection_reference")
-            if invalid_schema(tool.input_schema):
-                reject(path + ".inputSchema", rule="input_schema")
         return errors

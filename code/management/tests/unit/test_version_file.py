@@ -5,6 +5,7 @@ import hashlib
 import json
 import re
 import subprocess
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -26,6 +27,7 @@ from management_app.services.version_file import (
     read,
     written,
 )
+from tests.conftest import CONSOLE_ADDRESS, with_console_server
 
 # CI runs a copy of this project inside the checkout, and the copy has no docs directory.
 NAME = "docs/version-file.md"
@@ -622,6 +624,116 @@ def test_address_and_sign_in_always_come_from_this_environment(full, offered):
     here["mcpConnections"][0]["credentialRef"] = "secret://fixture-connection"
     graph, _missing, _differs = fit(full, here, offered)
     assert graph["mcpConnections"][0]["credentialRef"] == "secret://fixture-connection"
+
+
+def with_docs(graph):
+    """The graph with a server that an editor added in the console."""
+    # The fixture gives the tools to the fourth agent, which is agent-alpha in its usual order.
+    graph = graph | {"agents": graph["agents"][::-1]}
+    graph = with_console_server(graph, search="Search the docs", fetch="Read a page")
+    return graph | {"agents": graph["agents"][::-1]}
+
+
+def test_a_server_from_the_console_travels_without_who_allowed_its_tools(full, offered):
+    data = written(version(with_docs(full)), "INT")
+    file = json.loads(data)
+    server = file["configuration"]["mcpConnections"][-1]
+    assert server["address"] == CONSOLE_ADDRESS and "approvedEndpointRef" not in server
+    allowed = [action["allowed"] for action in server["reviewedCapabilityCatalog"]]
+    assert allowed == [
+        {"description": "Search the docs", "readOnly": True},
+        {"description": "Read a page", "readOnly": True},
+    ]
+    assert b"editor-fixture" not in data and b"2027-01-02" not in data
+    # Its values are the same everywhere, so there is nothing to compare.
+    assert [len(file["environmentValues"][name]) for name in ("tools", "mcpConnections")] == [1, 1]
+    assert read(data)[0]["changed"] is False
+
+
+def test_such_a_server_comes_with_its_tools_if_it_is_allowed_here(full, offered):
+    docs, here = with_docs(full), without(full)
+    offered.console_servers = True
+    graph, missing, differs = fit(docs, here, offered)
+    assert missing == differs == []
+    assert not origin_of(docs).version(graph).changed
+    assert not offered.validate(graph, previous_revision=here, publishing=True)
+    alpha = next(agent for agent in graph["agents"] if agent["agentId"] == "agent-alpha")
+    assert len(alpha["capabilityAssignments"]) == 3
+    # The same file always gives the same graph, so that the result of its check can be confirmed.
+    assert fit(docs, here, offered)[0] == graph
+    # Live already has it: nothing changes, also not who allowed the tools.
+    graph, _missing, _differs = fit(docs, docs, offered)
+    assert changed(docs, graph) == [] and graph["mcpConnections"] == docs["mcpConnections"]
+
+
+@pytest.mark.parametrize("live", [without, with_docs], ids=["new here", "known here"])
+def test_such_a_server_is_named_if_it_is_not_allowed_here(full, offered, live):
+    offered.console_servers = False
+    graph, missing, _differs = fit(with_docs(full), live(full), offered)
+    assert len(graph["mcpConnections"]) == 1 and len(graph["tools"]) == 1
+    # The tools are in the order of their IDs.
+    assert (
+        missing[0] == 'The MCP server "Synthetic docs" isn\'t approved here. Used by agent-alpha.'
+    )
+    assert sorted(missing[1:]) == [
+        'The tool "fetch" isn\'t approved here. Used by agent-alpha.',
+        'The tool "search" isn\'t approved here. Used by agent-alpha.',
+    ]
+
+
+def test_a_server_that_was_changed_by_hand_follows_the_rules_of_this_environment(full, offered):
+    offered.console_servers = True
+    file = parsed(with_docs(full))
+    server = file["configuration"]["mcpConnections"][-1]
+    for name, value in (
+        ("credentialRef", "secret://fixture-connection"),
+        ("approvedEndpointRef", "fixture-endpoint"),
+    ):
+        assert refusal(sealed(change(file, server | {name: value}))) == "file_damaged"
+    action = server["reviewedCapabilityCatalog"][0]
+    forged = action | {"allowed": action["allowed"] | {"allowedBy": "somebody"}}
+    assert refusal(sealed(change(file, server | {"address": None}))) == "file_damaged"
+    for broken in (forged, {key: action[key] for key in action if key != "allowed"}):
+        catalog = [broken, *server["reviewedCapabilityCatalog"][1:]]
+        found = refusal(sealed(change(file, server | {"reviewedCapabilityCatalog": catalog})))
+        assert found == "file_damaged"
+    for address in ("https://10.0.0.4/mcp", "http://docs.example.invalid/mcp"):
+        other = sealed(change(file, server | {"address": address}))
+        graph, _missing, _differs = fitted(*read(other), without(full), offered)
+        issues = offered.validate(graph, previous_revision=without(full), publishing=True)
+        assert "public_address" in {issue["rule_id"] for issue in issues}
+
+
+def test_a_server_that_does_not_say_that_its_tools_only_read_is_named(full, offered):
+    offered.console_servers = True
+    docs = with_docs(full)
+    del docs["mcpConnections"][-1]["reviewedCapabilityCatalog"][1]["allowed"]["readOnly"]
+    _graph, missing, _differs = fit(docs, without(full), offered)
+    assert missing == [
+        'The MCP server "Synthetic docs" doesn\'t say whether these tools only read: fetch. '
+        "Check that before you use this version."
+    ]
+    # An editor here has confirmed it already.
+    assert fit(docs, docs, offered)[1] == []
+
+
+def test_inputs_of_a_prepared_tool_can_not_make_the_check_slow(full, offered):
+    offered.console_servers = True
+    file = parsed(with_docs(full))
+    tool = next(tool for tool in file["configuration"]["tools"] if tool["name"] == "search")
+    tool["inputSchema"] = {"type": [{"k": number} for number in range(4000)]}
+    graph, _missing, _differs = fitted(*read(sealed(file)), without(full), offered)
+    started = time.perf_counter()
+    issues = offered.validate(graph, previous_revision=without(full), publishing=True)
+    assert "capability_review" in {issue["rule_id"] for issue in issues}
+    assert time.perf_counter() - started < 1
+
+
+def change(file, server):
+    """A copy of the file with this last server."""
+    file = copy.deepcopy(file)
+    file["configuration"]["mcpConnections"][-1] = server
+    return file
 
 
 def test_a_later_field_of_a_server_leaves_only_that_server_out(full, offered):

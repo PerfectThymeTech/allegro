@@ -84,3 +84,60 @@ run "rejects_retention_outside_range" {
 
   expect_failures = [var.state_retention_days]
 }
+
+run "nothing_is_shared_by_default" {
+  command = plan
+
+  assert {
+    condition     = length(azurerm_storage_container.shared) == 0 && length(azurerm_role_assignment.shared) == 0
+    error_message = "Without shared_with there must be no further container and no further right."
+  }
+}
+
+run "a_sharing_stage_reaches_only_its_own_containers" {
+  command = plan
+
+  variables {
+    shared_with = { tst = ["00000000-0000-4000-8000-000000000011", "00000000-0000-4000-8000-000000000012"] }
+  }
+
+  # The IDs are known only after apply, so the plan gets two that can be told apart.
+  override_resource {
+    target          = azurerm_storage_container.shared["tst/tfstate"]
+    override_during = plan
+    values          = { id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test/providers/Microsoft.Storage/storageAccounts/callerintstate0001/blobServices/default/containers/tfstate-tst" }
+  }
+
+  override_resource {
+    target          = azurerm_storage_container.shared["tst/tfplans"]
+    override_during = plan
+    values          = { id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test/providers/Microsoft.Storage/storageAccounts/callerintstate0001/blobServices/default/containers/tfplans-tst" }
+  }
+
+  assert {
+    condition     = toset([for c in azurerm_storage_container.shared : c.name]) == toset(["tfstate-tst", "tfplans-tst"])
+    error_message = "A sharing stage gets exactly tfstate-<stage> and tfplans-<stage>."
+  }
+
+  assert {
+    condition     = alltrue([for c in azurerm_storage_container.shared : c.container_access_type == "private"])
+    error_message = "The containers of a sharing stage must be private."
+  }
+
+  assert {
+    condition = toset([for r in azurerm_role_assignment.shared : "${r.principal_id} ${r.scope}"]) == toset([
+      for pair in setproduct(var.shared_with.tst, ["/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test/providers/Microsoft.Storage/storageAccounts/callerintstate0001/blobServices/default/containers/tfstate-tst", "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test/providers/Microsoft.Storage/storageAccounts/callerintstate0001/blobServices/default/containers/tfplans-tst"]) : "${pair[0]} ${pair[1]}"
+    ]) && length(azurerm_role_assignment.shared) == 4
+    error_message = "Each identity of a sharing stage needs one right on each of its two containers and none elsewhere."
+  }
+
+  assert {
+    condition     = alltrue([for r in azurerm_role_assignment.shared : r.role_definition_name == "Storage Blob Data Contributor"])
+    error_message = "A sharing stage gets blob data access only."
+  }
+
+  assert {
+    condition     = length(azurerm_role_assignment.writer) == 4
+    error_message = "The rights of the owner must not change."
+  }
+}
