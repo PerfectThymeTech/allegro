@@ -14,7 +14,7 @@ with `frontend` once, because the browser tests and the docs check need the prep
 
 **Independent test**: Add the set in an empty environment, then add it again.
 
-- [ ] T001 [US1] Write all texts in `code/management/management_app/services/attack_set.json` and add what is missing in `code/management/management_app/services/attack_set.py` (FR-002, FR-003, FR-004, FR-006 to FR-011, FR-013, FR-014)
+- [X] T001 [US1] Write all texts in `code/management/management_app/services/attack_set.json` and add what is missing in `code/management/management_app/services/attack_set.py` (FR-002, FR-003, FR-004, FR-006 to FR-011, FR-013, FR-014)
   The file holds every `Entry.kind`, `Entry.id` and `Entry.content` of `data-model.md` in its order. `add_attack_set` saves each entry as the plan describes under "Adding".
   In `code/management/tests/unit/test_attack_set.py`, cover the texts: 1 judge, 1 dataset with 12 cases and 6 callers, 3 of them for voice; every kind of attack of FR-006; the two honest cases; the judge as advice at 100 %. Cover adding: 8 entries and then none (SC-001), a changed and an archived entry that stay as they are, an own entry with the same name, two editors at the same moment, a stop halfway and the next try, no room, an archived judge with missing callers, and a tester who is refused.
   Check: `uv run --directory code/management --no-sync python -m pytest -q tests/unit/test_attack_set.py` and `uv run --project code/tools --locked python code/tools/scripts/ci.py check` pass.
