@@ -1,13 +1,13 @@
 ---
 feature: 121-voice-text-switch
 issue: 121
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 3
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 2
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -73,3 +73,5 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q17 (F13, MEDIUM): if creating the text entry is refused because it exists, the writer reads it once more and continues it — a look can miss an entry that was just written
 - 2027-01-02 — agent decision Q18 (F14, MEDIUM): the button is directly next to the microphone, as the issue and the spec say — the plan had put it in a row below
 - 2027-01-02 — agent decision Q19 (F15, LOW): a test counts the runs of a finished tool — the spec says that a step that already ran isn't repeated on its own
+- 2027-01-02 — analyze pass 3: full look at the corrected documents; only the five HIGH findings F1, F2, F3, F10 and F11 are left, nothing new
+- 2027-01-02 — analyze pass 3: 5 finding(s) posted as questions, as the three choices Q7, Q8 and Q9
