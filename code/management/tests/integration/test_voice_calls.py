@@ -1043,6 +1043,32 @@ def test_a_cancel_ends_both_calls_within_two_seconds_and_no_other_begins(elsewhe
     play(scenario)
 
 
+def test_a_call_that_is_still_prepared_at_a_cancel_never_opens_its_connections():
+    async def scenario():
+        calls = parallel(endless)
+        await together(calls, record=True)
+        recordable, waiting, released = calls.service.recordable, [], asyncio.Event()
+
+        async def asked():
+            waiting.append(1)
+            if len(waiting) == 2:
+                await released.wait()
+            return await recordable()
+
+        calls.service.recordable = asked
+        async with calls.working():
+            await calls.until(lambda: len(waiting) == 2 and calls.voices.speaking())
+            assert calls.item(1) == ("running", None)
+            await calls.service.cancel(EDITOR, 1)
+            released.set()
+            assert await calls.ended() == ("cancelled", None)
+            await asyncio.sleep(120)
+        assert len(calls.voices.sessions) == 2 and calls.free() == 3
+        assert calls.items() == [("cancelled", None)] * 3
+
+    play(scenario)
+
+
 def test_a_restart_fails_both_running_calls_and_the_others_go_on():
     async def scenario():
         calls = parallel(endless)

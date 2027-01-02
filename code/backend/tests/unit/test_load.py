@@ -1,6 +1,7 @@
 """The load line: numbers of the process, only while conversations run."""
 
 import asyncio
+import threading
 import time
 
 import pytest
@@ -109,6 +110,28 @@ def test_a_blocked_event_loop_shows_as_a_delay_of_its_own_interval_only(telemetr
     blocked, after, *_ = asyncio.run(scenario())
     assert 0.4 <= blocked < 5
     assert after < blocked
+
+
+def test_a_slow_log_holds_up_no_conversation(telemetry, quick, monkeypatch):
+    begun, released, waited = threading.Event(), threading.Event(), []
+
+    def slow(*args, **kwargs):
+        begun.set()
+        waited.append(released.wait(2))
+
+    monkeypatch.setattr(telemetry, "event", slow)
+
+    async def scenario():
+        task = asyncio.create_task(load.watch_load(lambda: 1, telemetry))
+        await until(begun.is_set)
+        # The line still waits, and everything else goes on.
+        released.set()
+        await until(lambda: waited)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+    asyncio.run(scenario())
+    assert waited[0]
 
 
 def test_a_line_that_cannot_be_written_does_not_end_the_task(telemetry, quick, monkeypatch):

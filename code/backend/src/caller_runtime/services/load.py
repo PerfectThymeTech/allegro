@@ -34,6 +34,13 @@ def memory_mib() -> int | None:
         return None
 
 
+def write_load(
+    telemetry: Telemetry, conversations: int, *, used: float, passed: float, longest: float
+) -> None:
+    fields = load_of(conversations, used=used, passed=passed, longest=longest)
+    telemetry.event("runtime.load", "success", fields=fields)
+
+
 def load_of(
     conversations: int, *, used: float, passed: float, longest: float
 ) -> dict[str, str | bool | int | float]:
@@ -57,7 +64,8 @@ async def watch_load(conversations: Callable[[], int], telemetry: Telemetry) -> 
             longest = max(longest, time.monotonic() - now - CHECK_SECONDS)
         with suppress(Exception):
             if running := conversations():
-                fields = load_of(
-                    running, used=time.process_time() - used, passed=now - began, longest=longest
+                used = time.process_time() - used
+                # Neither the files of the system nor a slow log may hold up a conversation.
+                await asyncio.to_thread(
+                    write_load, telemetry, running, used=used, passed=now - began, longest=longest
                 )
-                telemetry.event("runtime.load", "success", fields=fields)
