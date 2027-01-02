@@ -25,8 +25,8 @@ which are merged.
   "source": {
     "kind": "manual",
     "revision": "cea271b1b6591ad0c77be3f44bb4e02245ef9a76",
-    "reference": "docs/conversation-endpoints.md#tools-of-servers-from-the-console",
-    "authority": "The chapter says what follows when a call gives no result: after a refused call the turn goes on, after a time limit or an unknown outcome it ends with an error. Issue 764 replaces the second part. User Story 5, scenario 3, and SC-010 of feature 001 already ask for a failure explanation to the caller, but that feature predates the gate ledger and its scenario has no requirement number to cite."
+    "reference": "docs/acceptance/requirements.md#L60",
+    "authority": "The line lists SC-010 of feature 001, outage, overload and failure: when a tool is unavailable, the declared outcome comes within ten seconds and nothing is done twice. User Story 5, scenario 3, asks for a failure explanation to the caller. That feature predates the gate ledger, so its spec can only be cited through this list. Issue 764 asks for the same and replaces the rule in the chapter on tools of servers from the console, where a time limit or an unknown outcome ends the turn. That chapter changes with this repair, so it is not the cited source."
   },
   "impact": {
     "internalOnly": {"value": "no", "fact": "Callers and text users get an answer where the conversation failed before."},
@@ -48,10 +48,11 @@ which are merged.
 
 **Input**: "A tool that fails or is too slow ends the whole conversation"
 
-**Restores**: [Tools of servers from the console](../../docs/conversation-endpoints.md#tools-of-servers-from-the-console),
-with User Story 5, scenario 3, and SC-010 of
-[specs/001-call-center-agents](../001-call-center-agents/spec.md): a caller whose tool is
-unavailable gets an explanation or an alternative within ten seconds.
+**Restores**: SC-010, as listed in [the requirements](../../docs/acceptance/requirements.md), and User
+Story 5, scenario 3, of [specs/001-call-center-agents](../001-call-center-agents/spec.md): a caller
+whose tool is unavailable gets an explanation or an alternative within ten seconds. The chapter
+[Tools of servers from the console](../../docs/conversation-endpoints.md#tools-of-servers-from-the-console)
+says otherwise for a time limit and an unknown outcome, and changes with this repair.
 
 Diagram decision: not required
 

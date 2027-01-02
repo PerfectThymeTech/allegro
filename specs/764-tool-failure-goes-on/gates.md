@@ -2,16 +2,16 @@
 feature: 764-tool-failure-goes-on
 issue: 764
 awaiting: agent
-clarify: passed
+clarify: pending
 clarify_rounds: 1
-plan: done
-tasks: done
-analyze: passed
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 2
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: done
+approval: pending
+approved_by:
+implement: pending
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -68,3 +68,5 @@ as a person's answer or approval.
 - 2027-01-02 — all backend test files that deal with tools, steps or agent work were run on this code: 2412 tests, of which the 5 cases named above failed at first and pass after their change. The repository check passes again
 - 2027-01-02 — scope compared after the implementation: issue 764, spec and plan are as approved, only checkboxes changed in the tasks, and the full diff touches the three product files, their tests and the documents. Same impacts, standard track
 - 2027-01-02 — implementation complete: 3 of 3 tasks, 145 of 250 new product lines
+- 2027-01-02 — correction: the implementation isn't complete. The gate check failed after T003, because the spec cites the chapter on tools of servers from the console, whose text must stay the same, while FR-010 and the plan change that chapter
+- 2027-01-02 — design reopened: the spec now cites the line of SC-010 in the list of requirements, tasks T001 and T002 name it, and the plan and T002 name the two existing tests that were missed. No requirement, limit, text or product code changes. After a new approval the two observations are recorded again for the new citation

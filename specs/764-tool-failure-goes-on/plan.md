@@ -127,6 +127,8 @@ If it gets larger than 250, these parts can be left out, in this order:
 | `tests/contract/test_voice_endpoint.py::test_the_first_cause_stays_when_failed_work_ends_the_call_before_the_session_expires` | The same new cause |
 | `tests/unit/test_conversation.py::test_capability_dispatch_is_bound_intent_gated_and_never_replayed` | Three failures of a tool that only reads are closed and repeatable. The same three for a changing tool keep what the test expects today |
 | `tests/integration/test_tool_status.py`, the two tests for a failed tool | The answer comes instead of the error |
+| `tests/integration/test_conversation.py::test_twenty_publications_new_starts_preserve_pin_and_current_revocation` | After a refused call the answer comes instead of the error |
+| `tests/integration/test_handover_way_back.py`, the test of the tools in the last steps | Without a handover too, an agent has no tools in steps 7 and 8. The test gets a new name |
 
 ## Constitution Check
 
