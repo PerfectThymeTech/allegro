@@ -94,3 +94,7 @@ as a person's answer or approval.
 - 2027-01-02 — scope before T003 compared with the issue, the approved design and the diff: unchanged
 - 2027-01-02 — T003 is written but not ticked: lint, types and the 249 tests of its three files pass on this code. Open for T003: the quick check on the final code, the docs check, which was stopped before it had a result, and ten runs of the new tests that depend on time. Product lines so far: 418 of 600
 - 2027-01-02 — paused after T002: session time budget
+- 2027-01-02 — resumed: T003
+- 2027-01-02 — marvinbuss raised the limit to 660 new lines of product code, so that nothing has to be left out, and asked for one push per task (https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8308759179). The approved plan and tasks still name 600; this entry counts
+- 2027-01-02 — scope on resume compared with the issue, the new comment, the approved design and the diff: unchanged
+- 2027-01-02 — T003 done: the three test files passed with 249 tests, the new tests passed ten times while the quick check was running, and the quick check and the docs check passed. 418 new product lines of 660.
