@@ -26,9 +26,12 @@ for the store, the sign-in service, the voice service and the model. The real st
 | Text conversation, one bad read at each of the first three reads | complete answer |
 | Two own writes whose answers arrive in the wrong order | the newer state stays |
 
-**Existing tests.** Of 204 tests in `test_admission.py`, `test_observability.py` and
-`test_slot_release_failures.py`, 200 passed. The plan names the other four and why their setup changes.
-BIGRESULT
+**Existing tests.** Of the 204 tests in `test_admission.py`, `test_observability.py` and
+`test_slot_release_failures.py`, 201 passed. One of them, the store outage, had its outage made longer
+first. The other three failed as expected: they also need another setup, and the plan says why.
+The 1005 tests in `test_voice_endpoint.py`, `test_text_endpoint.py`, `test_conversation.py`,
+`test_workload_identity.py` and `test_slot_release_failures.py` all passed. Both runs used the
+final version of the trial.
 
 ## Decisions
 

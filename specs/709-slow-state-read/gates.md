@@ -2,11 +2,11 @@
 feature: 709-slow-state-read
 issue: 709
 awaiting: agent
-clarify: pending
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
+plan: done
+tasks: done
+analyze: in-progress
 analyze_passes: 4
 accepted_risks: 0
 approval: pending
