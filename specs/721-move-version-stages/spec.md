@@ -40,7 +40,7 @@ target asks for one. The same workflow goes back to the version before.
 
 Acceptance scenarios: check only; publish with and without an approval; live and an older version; going back; nothing would change; a problem in the target; something missing there; a quality check that is required and not passed; live changes while the run waits; a rejected approval; a stage that can't be reached; a refused sign-in; each action outside the role.
 
-Visual decision: The summary of the run is the only new view. It reads from top to bottom: one sentence with the result, then source, version and target, then the changes as a table, then what is missing in the target, then the next step. In **Releases**, the run follows the origin on the same line, for example "From TST, R28 · Run 41", with a link to the run.
+Visual decision: The summary of the run is the only new view. It reads from top to bottom: source, version and target in the heading, then the changes as a list, then notes, then what is missing for a publish, and last either that the version is live or why the run stopped and what to do. In **Releases**, a link to the run follows the origin on the same line, for example "From TST, R28 · Workflow run".
 
 Diagram decision: required
 
@@ -79,9 +79,9 @@ version on **Releases** in the target.
 3. **Given** the target has no approval, **Then** the publish follows the check
    without a pause.
 4. **Given** the approval is rejected or expires, **Then** nothing is published.
-5. **Given** the target requires a passed quality check and the version has none
-   there, **Then** the run stops before the publish and says in one sentence that
-   an editor has to start the check first.
+5. **Given** the target requires a passed quality check, **Then** the run stops
+   before the publish and says in one sentence that an editor has to check and
+   publish the version there.
 6. **Given** the published version, **Then** its entry in **Releases** says where it
    came from and which run published it.
 7. **Given** live in the target changed after the check, **Then** nothing is
@@ -141,7 +141,8 @@ The answers Q1 to Q5 and the instructions are in [this comment](https://github.c
 - Q: Which passed quality check counts? → A: The latest check of exactly the same
   content in the target, whoever started it. If this makes the feature larger than
   500 new lines, the workflow stops wherever a stage requires a check, and the plan
-  says so (Q2, FR-009).
+  says so (Q2, FR-009). The measured design had 526 lines with this rule, so the
+  second part of the answer applies: see [New lines](plan.md#new-lines).
 - Q: What if something that the version uses is missing in the target? → A: The run
   fails and names it (Q3, FR-005).
 - Q: Is the access divided? → A: Yes. One access only exports and checks, without an
@@ -189,8 +190,9 @@ The answers Q1 to Q5 and the instructions are in [this comment](https://github.c
 - **FR-008 Live**: After the publish, the run reads the live version of the target
   and succeeds only if it is the one it published.
 - **FR-009 Quality**: If the target requires a passed quality check, the run stops
-  before the publish without one. It never starts a check. The latest check of
-  exactly the same content in the target counts, whoever started it (Q2).
+  before the publish and says that an editor has to check and publish the version
+  there. It never starts a check, and a check in the console doesn't count for the
+  workflow (Q2, second part of the answer).
 - **FR-010 Rules of the console**: The run can't skip a rule that holds for editors.
   The approval in GitHub confirms a change of platform rules, and the summary names it
   clearly. If the target requires a second person in the console, the run stops and
@@ -201,7 +203,7 @@ The answers Q1 to Q5 and the instructions are in [this comment](https://github.c
 - **FR-012 Access**: The workflow signs in with GitHub's sign-in to Entra, without a
   password or stored key. Each stage has two accesses, both apart from the one that
   deploys Azure resources: one can only export and check a version and read which one
-  is live, the other can also publish. Both work only for this workflow on the main
+  is live, the other can only publish. Both work only for this workflow on the main
   branch of this repository, and the second one only in the GitHub environment of its
   stage. The server checks the access for each call (Q4).
 - **FR-013 Off by default**: A stage accepts the workflow only after it is switched on
@@ -209,9 +211,9 @@ The answers Q1 to Q5 and the instructions are in [this comment](https://github.c
   implementation is approved, and this feature switches nothing on in `int`.
 - **FR-014 Setup**: The identity script and Terraform set up the access. Running them
   again changes nothing, and a preview shows what they would change.
-- **FR-015 Audit**: Each export, check and publish is recorded in its stage with the
-  access, the run, the time, the version and the result, without content. Without the
-  record there is no file and no publish.
+- **FR-015 Audit**: Each completed export, check and publish is recorded in its stage
+  with the access, the run, the time and the version, without content, and each refused
+  sign-in as today. Without the record there is no file and no publish.
 - **FR-016 Nothing left behind**: The file isn't stored in the repository, in the logs
   or as a download of the run.
 - **FR-017 Runbook**: One runbook says how to set up the access, move a version, go
@@ -252,7 +254,8 @@ The answers Q1 to Q5 and the instructions are in [this comment](https://github.c
   says what moves and what stays. This feature links it and doesn't repeat it.
 - Whoever may start workflows in the repository may start this one. The approval of a
   stage decides who can publish there.
-- Going back follows the same rules as going forward, also the quality check.
+- Going back follows the same rules as going forward. Where a stage requires a
+  quality check, an editor therefore goes back in the console. No stage requires one today.
 - After the merge, a person switches the access on in `int`. The pull request
   changes nothing there.
 - Out of scope: creating stages, moving images, conversations, datasets, callers or

@@ -4,9 +4,9 @@ issue: 721
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
+plan: done
+tasks: done
+analyze: in-progress
 analyze_passes: 0
 accepted_risks: 0
 approval: pending
@@ -50,3 +50,5 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q6 (scope of check only): it ends successfully and names what a publish still needs, otherwise the run fails before an approval is asked, because the issue ends check only after the summary
 - 2027-01-02 — agent decision Q7 (release note): the published version gets the note of the moved version, because the import suggests the same
 - 2027-01-02 — clarify scan 2: no open question; the whole spec was read again against the issue and the answers
+- 2027-01-02 — plan: the sketch has 498 new lines with option B for the quality check. With option A it had 526, so the second part of the answer to Q2 applies, and FR-009 with its scenario, assumption and clarification says so. The maintainer decided this in advance in https://github.com/PerfectThymeTech/allegro/pull/773#issuecomment-8311412561, so no question is open again
+- 2027-01-02 — design review of the two accesses by a separate agent: two HIGH, four MEDIUM and three LOW findings, none CRITICAL. Both HIGH ones and one MEDIUM one are corrected in the design, the others are steps in the runbook or named openly. The reviewer confirmed the corrections. All of it is in research.md
