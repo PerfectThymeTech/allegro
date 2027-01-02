@@ -68,8 +68,8 @@ def offered(tool: Tool) -> dict[str, Any]:
         problem = "too_large"
     elif (
         tool.name != (tool.name.strip() or None)
-        or invalid_schema(tool.input_schema)
         or slow_schema(tool.input_schema)
+        or invalid_schema(tool.input_schema)
     ):
         problem = "invalid_inputs"
     shown = {"name": tool.name, "description": description, "inputSchema": tool.input_schema}
@@ -229,7 +229,7 @@ class McpTransport(PublicReadTransport):
                         raise ValueError("oversized_mcp_catalog")
                     found = [tool for tool in tools if tool.name == selected.action_id]
                     if selected.allowed is not None:
-                        changed = [offered(tool) for tool in found] != [selected.allowed]
+                        changed = len(found) != 1 or offered(found[0]) != selected.allowed
                     if changed or len(found) != 1:
                         raise ValueError("reviewed_mcp_action_unavailable")
                     meta = cast(RequestParamsMeta, {"requestId": request_id})

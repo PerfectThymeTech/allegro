@@ -111,28 +111,30 @@ def fits(schema: Mapping[str, Any], inputs: object) -> bool:
 
 
 def slow_schema(schema: Mapping[str, Any]) -> bool:
-    """Whether a check of inputs could take long: nothing can interrupt it."""
+    """Whether a check of inputs or of the schema could take long: nothing can interrupt it."""
     pending: list[Any] = [schema]
-    for _ in range(4000):
+    for _ in range(1000):
         if not pending:
             return False
         item = pending.pop()
         if isinstance(item, dict):
             # As the name of an input, each of these has a schema and not a text.
             slow = {"patternProperties", "unevaluatedItems", "unevaluatedProperties"}
-            texts = (item.get(key) for key in ("pattern", "$id", "$dynamicRef"))
+            texts = (item.get(key) for key in ("pattern", "$id", "$dynamicRef", "$recursiveRef"))
             if slow & item.keys() or any(isinstance(text, str) for text in texts):
                 return True
-            pending.extend(item.values())
+            # Costly parts use up more of the steps. The library compares each pair of a mixed list.
+            pending += [*item.values(), *[None] * 200 * (item.get("uniqueItems") is True)]
             if isinstance(reference := item.get("$ref"), str):
                 target: Any = schema
                 for part in reference.split("/")[1:]:
                     target = target.get(part) if isinstance(target, dict) else None
-                if target is None:
+                if target is None or "~" in reference or "%" in reference:  # Both are decoded.
                     return True
                 pending.append(target)
         elif isinstance(item, list):
-            pending.extend(item)
+            mixed = not all(isinstance(entry, str) for entry in item)
+            pending += item + [None] * min(len(item) ** 2 // 10 * mixed, 1000)
     return True
 
 
@@ -540,8 +542,8 @@ class ConfigurationValidator:
             if len(actions) != len(set(actions)):
                 reject(path, rule="reviewed_actions")
             for item in connection.reviewed_capability_catalog:
-                if invalid_schema(item.input_schema) or (
-                    connection.address is not None and slow_schema(item.input_schema)
+                if (connection.address is not None and slow_schema(item.input_schema)) or (
+                    invalid_schema(item.input_schema)
                 ):
                     reject(path + ".reviewedCapabilityCatalog", rule="input_schema")
         for index, tool in enumerate(graph.tools):

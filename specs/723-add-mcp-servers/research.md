@@ -111,8 +111,8 @@ On 2 January 2027, an agent that didn't write the code reviewed the built code a
 It changed no file of the product and used a simulated network.
 
 **Verdict: sound with required changes.** The address check, the comparison, the roles and the setting work
-as designed. But a description of inputs could make the program open an address without our check. The three
-findings below are corrected, each with a test. Nobody has reviewed these corrections again.
+as designed. But a description of inputs could make the program open an address without our check. The findings
+below are corrected, each with a test. The same agent then checked the corrections, see *Second check*.
 
 ### The last nine corrections of the design
 
@@ -139,15 +139,30 @@ findings below are corrected, each with a test. Nobody has reviewed these correc
 The reviewer also saw that a result with more than about 10,900 control characters was refused instead of cut.
 They are now replaced by spaces.
 
+### Second check
+
+The same agent checked the corrections at `2099c210`. **Findings 1 and 3 are closed**: 54,000 descriptions of
+inputs opened no address. **Finding 2 wasn't**: it found four more ways to keep the program busy. They are
+corrected with tests too, and nobody has reviewed these last corrections.
+
+| # | Severity | Finding | Correction |
+| --- | --- | --- | --- |
+| 4 | Medium | Some characters in a reference are decoded by the library, but not by our check, so a harmless entry could hide a costly one. | Such a reference is refused. |
+| 5 | Medium | The check of the form was slow for a long list of mixed entries. Listing the tools was enough: six tools took 7 seconds. | Our check comes first and refuses such a list. 30 such tools are now listed in less than 2 seconds instead of more than 36. |
+| 6 | Medium | Many rules that say that entries must be unique took from seconds to minutes. | At most four are accepted. |
+| 7 | Low | An older kind of reference that refers to itself wasn't seen. | It is refused. |
+
 ### What stays open
 
-- A server can still make one check slow: a list of 4,000 entries against 900 rules took 14 seconds. It needs
-  an allowed tool with such rules and an agent or editor that sends such a list. We count this as low.
-- A tool whose inputs use `pattern`, or that refer to themselves, can't be allowed. The tools of Microsoft Learn
-  have to be tried in `int`.
+- A server can still make one check slow, but not endless. The slowest case we found took 4 seconds: 4,000
+  entries in the input and rules in several levels. It needs an allowed tool with such rules and an agent or
+  editor that sends such a list. We count this as low. Only a process of its own could end such a check.
+- A tool whose inputs use `pattern`, refer to themselves or have more than about 1,000 parts can't be allowed.
+  The tools of Microsoft Learn have to be tried in `int`.
 - Cookies of a server weren't sent back in the experiment. The reviewer thinks that this follows from
   connecting to the checked address, and no rule of ours ensures it.
-- Not verified: real names and certificates, a real server, the pages in the browser and Terraform.
+- Not verified: real names and certificates, a real server, the pages in the browser and Terraform. The
+  runtime was checked by reading.
 
 ### Size compared with the plan
 
@@ -161,7 +176,7 @@ New lines of product code, before T010 (the states and **Allow again**):
 | `services/capability_gateway.py` | 40 | 88 |
 | `adapters/public_tools.py` | 35 | 62 |
 | `adapters/mcp.py` | 85 | 227 |
-| `services/configuration_validation.py` | 30 | 71 |
+| `services/configuration_validation.py` | 30 | 73 |
 | `services/configuration_publication.py` | 12 | 14 |
 | `services/drafts.py` and `api/configuration.py` | 25 | 18 |
 | `api/mcp_servers.py` | 75 | 100 |
@@ -177,6 +192,6 @@ New lines of product code, before T010 (the states and **Allow again**):
 | Runtime: `domain/` | 5 | 5 |
 | Runtime: `services/conversation.py` and `adapters/capability_client.py` | 30 | 58 |
 | `reflex_security.py` | 0 | 2 |
-| **Together** | **930** | **1,548** |
+| **Together** | **930** | **1,550** |
 
 The reasons are in [questions.md](questions.md), Q11 and Q12.

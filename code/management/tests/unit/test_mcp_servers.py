@@ -424,6 +424,7 @@ def tool(name="lookup", **fields):
 TEXT = {"type": "string"}
 CHAIN = {f"d{n}": {"allOf": [{"$ref": f"#/$defs/d{n + 1}"}] * 2} for n in range(18)} | {"d18": {}}
 REFERENCE = "http://inner.example.invalid/schema"
+MANY = [{"n": n} for n in range(1300)]
 SLOW = {
     "a name": {"pattern": TEXT, "$id": TEXT},
     "pattern": {"type": "object", "properties": {"q": TEXT | {"pattern": "^(a+)+$"}}},
@@ -432,6 +433,12 @@ SLOW = {
     "chain": {"type": "object", "$ref": "#/$defs/d0", "$defs": CHAIN},
     "loop": {"type": "object", "properties": {"q": {"$ref": "#"}}},
     "nowhere": {"type": "object", "$ref": "#/$defs/none"},
+    "decoy of a name": {"type": "object", "$ref": "#/$defs/d~0", "$defs": {"d~0": {}, "d~": TEXT}},
+    "decoy of a place": {"type": "object", "$ref": "#/%24defs/d0", "%24defs": {"d0": {}}},
+    "recursive": {"type": "object", "properties": {"q": {"$recursiveRef": "#"}}},
+    "types": {"type": "object", "properties": {"q": {"type": MANY}}},
+    "required": {"type": "object", "properties": {"q": {"required": MANY}}},
+    "unique": {"type": "object", "properties": {"q": {"allOf": [{"uniqueItems": True}] * 10}}},
     "reference": {"type": "object", "$ref": REFERENCE},
     "hidden reference": {
         "type": "object",
@@ -481,6 +488,24 @@ def test_a_schema_that_could_take_long_cannot_be_published(validator, configurat
     assert "input_schema" in {
         issue["rule_id"] for issue in validator.validate(graph, publishing=True)
     }
+
+
+def test_usual_inputs_with_references_and_lists_can_be_chosen():
+    from management_app.services.configuration_validation import slow_schema
+
+    names = {"type": "array", "uniqueItems": True, "items": {"$ref": "#/$defs/name"}}
+    fields = {f"input_{n}": TEXT | {"description": "One of many."} for n in range(150)}
+    either = {"anyOf": [TEXT, {"type": "null"}], "enum": ["a", 1, None], "default": None}
+    schema = {"type": "object", "properties": fields | {"names": names, "either": either}}
+    assert not slow_schema(schema | {"required": list(fields), "$defs": {"name": TEXT}})
+
+
+def test_a_long_list_of_costly_tools_is_read_quickly():
+    schemas = [SLOW["types"]] * 30
+    started = time.perf_counter()
+    found = offers(FakeServer(tools=[tool(f"t{n}", inputSchema=s) for n, s in enumerate(schemas)]))
+    assert {item["problem"] for item in found} == {"invalid_inputs"}
+    assert time.perf_counter() - started < 2
 
 
 @pytest.mark.parametrize(

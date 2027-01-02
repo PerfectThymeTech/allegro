@@ -7,9 +7,9 @@ status: open
 
 # Question during implementation: size
 
-You asked me to ask again only above 1,550 new lines of product code. There are 1,548 now, with T001 to T009
+You asked me to ask again only above 1,550 new lines of product code. There are 1,550 now, with T001 to T009
 and the corrections of the independent review. T010, the states and **Allow again**, is missing, and with it
-there are 1,754. Nothing is live: the setting is off everywhere.
+there are 1,756. Nothing is live: the setting is off everywhere.
 
 ## Q12: Size with the states and Allow again
 
@@ -21,7 +21,7 @@ there are 1,754. Nothing is live: the setting is off everywhere.
 | --- | --- | ---: |
 | A | Build T010 as approved. I stop and ask again above 1,850 | about 1,750 |
 | B | Leave out the list of servers. The Tools tab still says **Changed**, and to compare a tool an editor enters the address again | about 1,700 |
-| C | Move T010 to an issue of its own. A changed tool is still refused, but the console doesn't say why. To allow it again, an editor adds the address again | 1,548 |
+| C | Move T010 to an issue of its own. A changed tool is still refused, but the console doesn't say why. To allow it again, an editor adds the address again | 1,550 |
 
 B and C change the approved design, so I would ask you to approve it again. The comparison side by side stays
 in A and B.
@@ -30,11 +30,11 @@ in A and B.
 
 | Part | Plan | Now | With T010 |
 | --- | ---: | ---: | ---: |
-| Console: rules and calls | 362 | 738 | 741 |
+| Console: rules and calls | 362 | 740 | 743 |
 | Console: pages | 504 | 714 | 917 |
 | Setting and network | 29 | 33 | 33 |
 | Runtime | 35 | 63 | 63 |
-| **Together** | **930** | **1,548** | **1,754** |
+| **Together** | **930** | **1,550** | **1,756** |
 
 The last column is measured, not estimated: I wrote T010 outside this branch to count it. 252 existing tests
 pass with it. Its own tests and the browser tests are still missing, so a few lines can change. 186 lines are
@@ -44,7 +44,7 @@ Why it is more than I said for Q11:
 
 - **T010 needs about 205 lines, not 115.** My estimate was wrong. The list of servers, the check in the
   background and the comparison each need a part of the page and of its state.
-- **The independent review needed 65 lines, not 20.** Most of them refuse descriptions of inputs that open an
+- **The independent review needed 67 lines, not 20.** Most of them refuse descriptions of inputs that open an
   address or keep the program busy. See *Independent review of the built rule* in [research.md](research.md).
 
 **Answer:** open
