@@ -2,7 +2,7 @@
 feature: 749-parallel-simulated-calls
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P749-1
 ---
 
@@ -98,4 +98,10 @@ None.
 
 ## Settled
 
-None.
+All four by @marvinbuss in [one comment](https://github.com/PerfectThymeTech/allegro/pull/754#issuecomment-8305681130), for the presented revision:
+
+- Q1: A
+- Q2: A
+- Q3: A
+- Q4: A, with this addition: read the limit from the container itself if it can be read there. If it
+  can't, the line says the processor time of one whole processor and that the limit is unknown.

@@ -1,9 +1,9 @@
 ---
 feature: 749-parallel-simulated-calls
 issue: 749
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,5 @@ as a person's answer or approval.
 
 - 2027-01-02 — specified from issue 749; scope recorded as a new feature with data, interface and access impact
 - 2027-01-02 — clarify round 1: 4 question(s) posted
+- 2027-01-02 — clarify round 1: 4 answered, 0 deferred; answers by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/754#issuecomment-8305681130
+- 2027-01-02 — resumed: compared the issue, the answers and the spec; no product code yet, scope unchanged

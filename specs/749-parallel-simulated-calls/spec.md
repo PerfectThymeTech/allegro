@@ -25,7 +25,7 @@ the same time.
     "data": {"value": "yes", "fact": "A stored run keeps how many calls it holds at the same time."},
     "access": {"value": "yes", "fact": "The runtime accepts additional technical identities for simulated calls. Roles of people are untouched."},
     "security": {"value": "yes", "fact": "The additional identities pass the same signed permits and checks, and the separation of two calls depends on them."},
-    "privacy": {"value": "no", "fact": "The log line holds only four numbers, never content or identities."},
+    "privacy": {"value": "no", "fact": "The log line holds only four numbers and whether the limit is known, never content or identities."},
     "breaking": {"value": "no", "fact": "Stored runs keep their form and verdict, and one call at a time stays the default and works as today."},
     "destructive": {"value": "no", "fact": "Nothing stored is changed or deleted."},
     "irreversible": {"value": "no", "fact": "Reverting the change restores one call at a time for new runs."}
@@ -51,6 +51,24 @@ Acceptance scenarios: a faster run (User Story 1), two calls that stay separate 
 Visual decision: one small choice **Calls at the same time** with the values 1 and 2 in the existing dialog, above **Record the calls**, and a few words in the existing result. No new page. The dialog reads: how many conversations and calls, how long they take with the chosen number, what is left out, then the choices, then the buttons.
 
 Diagram decision: not required
+
+## Clarifications
+
+### Session 2027-01-02
+
+Answers by @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/754#issuecomment-8305681130), presentation P749-1:
+
+- Q: What does Quality do with its own comparison of answer times when two runs held a different
+  number of calls at the same time? → A: It shows both times, each with its number, and leaves out how
+  much faster or slower. Pass rates are still compared. The small line of the last runs stays as it
+  is (Q1, User Story 4 and FR-018).
+- Q: Does the result say the chosen number, or the most calls that really ran at the same time? → A:
+  The chosen number, also with 1 (Q2, FR-014).
+- Q: Does a simulated call count as two conversations in the log line? → A: Yes, the line counts the
+  places in use (Q3, FR-012).
+- Q: Does 100 % in the log line mean all the processor time that the runtime app may use? → A: Yes.
+  The limit is read from the running app itself if it can be read there. If it can't, the line gives
+  the percentage of one whole processor and says that the limit is unknown (Q4, FR-012).
 
 ## User Scenarios & Testing
 
@@ -116,9 +134,14 @@ that I can judge the present setup under load.
 
 1. **Given** at least one conversation runs, **When** 30 seconds have passed, **Then** the log has one
    line with the number of conversations, the processor time in percent, the memory, and how late the
-   event loop was at most since the line before.
+   event loop was at most since the line before. Two simulated calls and one person are five
+   conversations.
 2. **Given** no conversation runs, **When** time passes, **Then** there is no such line.
 3. **Given** such a line, **When** it is checked, **Then** it holds no content and no identity.
+4. **Given** an app that may use half a processor and uses all of it, **When** the line is written,
+   **Then** it says 100 %.
+5. **Given** an app whose limit can't be read, **When** the line is written, **Then** it gives the
+   percentage of one whole processor and says that the limit is unknown.
 
 ---
 
@@ -134,11 +157,10 @@ compare the times of two runs that were made differently.
 **Acceptance Scenarios**:
 
 1. **Given** a finished run with voice calls, **When** someone reads its result on **Quality**, **Then**
-   it says how many calls ran at the same time. [NEEDS CLARIFICATION: the chosen number, or the most
-   that really overlapped]
-2. **Given** two runs with different numbers, **When** **Quality** shows one beside the other, **Then**
-   nobody takes the difference of their times for a change of the tested version. [NEEDS
-   CLARIFICATION: what the page does with its own comparison]
+   it says the number of calls at the same time that the editor chose, also if it is 1.
+2. **Given** two runs with different numbers, **When** **Quality** compares one with the other, **Then**
+   it shows both times, each with its number, and doesn't say how much faster or slower one is. It
+   still compares the pass rates.
 3. **Given** a run from before this feature, **When** someone reads its result, **Then** it counts as
    one call at a time.
 
@@ -189,17 +211,22 @@ compare the times of two runs that were made differently.
 **The log**
 
 - **FR-012**: While at least one conversation runs, the runtime MUST write one line every 30 seconds
-  with the number of conversations [NEEDS CLARIFICATION: whether both sides of a simulated call
-  count], its processor time in percent, its memory, and the greatest delay of its event loop since
-  the line before. Without a conversation, it MUST NOT write this line.
+  with the number of conversations, its processor time in percent, its memory, and the greatest delay
+  of its event loop since the line before. The number counts the places in use, so a simulated call
+  counts as two. 100 % MUST mean all the processor time that the app may use, read from the running
+  app itself. If that limit can't be read, the line MUST give the percentage of one whole processor
+  and say that the limit is unknown. Without a conversation, it MUST NOT write this line.
 - **FR-013**: The line MUST hold no content and no identities. Writing it MUST NOT hold up or end a
   conversation.
 
 **The result**
 
-- **FR-014**: The result of a run with voice calls on **Quality** MUST say how many calls ran at the
-  same time. Stored runs MUST stay readable and count as one call at a time.
+- **FR-014**: The result of a run with voice calls on **Quality** MUST say the chosen number of calls at
+  the same time, also if it is 1. Stored runs MUST stay readable and count as one call at a time.
 - **FR-015**: Verdict rules and thresholds MUST stay as they are.
+- **FR-018**: If **Quality** compares two runs with different numbers of calls at the same time, it MUST
+  show the times of both, each with its number, without saying how much faster or slower one is. The
+  comparison of pass rates and the small line of the last runs MUST stay as they are.
 
 **Scope**
 
@@ -211,8 +238,9 @@ compare the times of two runs that were made differently.
 ### Key Entities
 
 - **Run**: As today, with the number of calls that it holds at the same time. Without this number, it is one.
-- **Load line**: Number of conversations, processor time in percent, memory, and the greatest delay of
-  the event loop in the last 30 seconds. It belongs to no conversation.
+- **Load line**: Places in use, processor time in percent, whether the limit of the app is known,
+  memory, and the greatest delay of the event loop in the last 30 seconds. It belongs to no
+  conversation.
 
 ## Success Criteria
 
@@ -226,7 +254,8 @@ compare the times of two runs that were made differently.
   same result as it has today with one call.
 - **SC-004**: While conversations run, the log has one load line for every 30 seconds. It has none in a
   time without conversations, and known test text and identities appear in none.
-- **SC-005**: For each run with voice calls, its result alone tells how many calls ran at the same time.
+- **SC-005**: For each run with voice calls, its result alone tells how many calls at the same time were
+  chosen, and no comparison of two runs with different numbers names a difference of their times.
 - **SC-006**: The maintainer can compare the times to an answer and the load of both runs in `int`
   without any other tool than the page and the log.
 
@@ -240,4 +269,7 @@ compare the times of two runs that were made differently.
 - The comparison in `int` happens after the merge. It is a check by the maintainer and doesn't
   block the pull request.
 - Out of scope: more than two calls, a higher limit of the runtime, and alerts or charts for the load.
-- The change stays small: about 300 new lines of product code.
+- A run that other tests slowed down can hold fewer calls at the same time than its result says. The
+  log shows the real load.
+- The change stays small: at most about 300 new lines of product code, tests not counted. The plan
+  names the new lines of each file, and what could be left out if it needs more.
