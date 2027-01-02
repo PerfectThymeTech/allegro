@@ -803,8 +803,10 @@ class FoundryTextAdapter:
         if self._closed:
             raise PermissionError("model_unavailable")
         self._settings(instructions, READINESS_INPUT, ModelSettings(), [], [], None, None, None)
+        asked: list[str] = []
 
         async def request(client: AsyncOpenAI, deployment: str) -> Response:
+            asked.append(deployment)
             return await client.responses.create(
                 model=deployment,
                 instructions=instructions,
@@ -816,6 +818,8 @@ class FoundryTextAdapter:
         response = await self._attempt(
             slot, work, request, usable=lambda reply: _answered(reply) and bool(reply.output)
         )
+        # The call keeps the model that passed.
+        self._avoided["strong"] = asked[-1] != self.deployment
         if self._telemetry is not None and response.usage is not None:
             self._telemetry.model_usage(
                 mode=slot.mode,

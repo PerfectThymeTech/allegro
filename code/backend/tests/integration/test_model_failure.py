@@ -952,6 +952,20 @@ async def test_a_conversation_keeps_the_order_that_it_began_with(talk, faults):
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("failed, kept", [(STRONG, FAST), (None, STRONG)])
+async def test_a_call_keeps_the_text_model_that_passed_its_check(talk, faults, failed, kept):
+    await talk.start("text")
+    talk.controls["prepare"] = True
+    faults.update({failed: 503} if failed else {})
+    await talk.adapter.ready(talk.controller.policy.slot, talk.work(), instructions="Synthetic")
+    faults.pop(failed, None)
+    faults["asked"].clear()
+    await talk.ask("Synthetic beta request")
+    assert set(faults["asked"]) == {kept} and answers(talk) == 1
+    await talk.end()
+
+
+@pytest.mark.anyio
 async def test_a_conversation_with_the_other_model_leaves_the_next_try_to_others(talk, faults):
     health, now = talk.adapter._health, [0.0]
     health._clock = lambda: now[0]
