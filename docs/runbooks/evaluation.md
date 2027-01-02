@@ -151,6 +151,12 @@ An image from before the
 [second start of a call](https://github.com/PerfectThymeTech/allegro/issues/717) can't read the runs in
 which a call was started twice (`startedTwice`). It reads all other runs as before.
 
+An image from before
+[several calls at the same time](https://github.com/PerfectThymeTech/allegro/issues/749) can't read any
+run of the **Quality** page with voice calls that a newer image started (`callsAtOnce`), also when it held
+one call at a time. So if something is wrong with two calls, first choose 1 in the dialog. Then prefer a
+small fix, or a revert that keeps the field, to an older image.
+
 Until you deploy the newer image again, this has three effects:
 
 - A run with calls that is still open never ends, and no Quality run and no run with callers can start.

@@ -41,8 +41,10 @@ CallerEnding = Literal["goal_reached", "gave_up", "turn_limit", "minute_limit", 
 OPEN_RUNS: Final = 6
 RUN_ITEMS: Final = 200
 RUNNING_ITEMS: Final = 3
-# A run makes its calls one after another, so they decide how long it takes.
+# The calls of a run decide how long it takes.
 RUN_CALLS: Final = 20
+# The most calls that a run holds at the same time. Stored runs can have more after it changed.
+CALLS_AT_ONCE: Final = 2
 # The times that a call keeps; a turn can have more than one answer.
 MAX_ANSWERS: Final = 100
 LISTED_RUNS: Final = 50
@@ -316,6 +318,8 @@ class Run(RunDetails):
     recordings: RunId | None = Field(default=None, exclude_if=lambda value: value is None)
     # The limits for the time to the answer at the start, only for a Quality run with calls.
     limits: AnswerLimits | None = Field(default=None, exclude_if=lambda value: value is None)
+    # How many calls its starter chose to hold at the same time. Runs without it held one.
+    calls_at_once: int | None = Field(default=None, ge=1, exclude_if=lambda value: value is None)
 
     @field_validator("purpose", mode="before")
     @classmethod
@@ -375,6 +379,8 @@ class Run(RunDetails):
             raise ValueError("invalid_recordings")
         if self.limits is not None and not calls:
             raise ValueError("invalid_run_limits")
+        if self.calls_at_once is not None and not calls:
+            raise ValueError("invalid_calls_at_once")
         return self
 
     def judges_of(self, item: RunItem | CallerItem) -> list[JudgeRef]:

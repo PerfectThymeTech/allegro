@@ -763,7 +763,7 @@ A [recording](#test-voice-recordings) of the call is separate: a judge never use
 | --- | --- |
 | Someone else uses the endpoint | It accepts only the console's identity with a permit for this one request. The permit is signed over a hash of the whole request and can be used once. |
 | A large request fills the memory | The identity, the permit, the size and a free place are checked before anything is read. The limit is 10 minutes of sound, and one request at a time is accepted. |
-| Many calls fill the console's memory | At most three sounds wait. The sound of another call is dropped, and its result is **Error**. |
+| Many calls fill the console's memory | At most six sounds wait. The sound of another call is dropped, and its result is **Error**. |
 | The sound for the judge is kept | It is only in memory. It is dropped once the results are stored, 10 minutes after the call at the latest, or when the instance stops. A request that is under way may finish first. The model is told not to store the request. |
 | The agent says something that is an order for the judge | The model gets only the instructions as its task, and the sound alone as data. It has no tools, and only a score from 1 to 5 with one sentence is accepted. |
 | Sound, instructions or a reason reach a log or an audit record | Logs have only a code and the duration, also after an error. |
