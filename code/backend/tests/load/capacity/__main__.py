@@ -320,8 +320,14 @@ def earlier(path: str) -> dict[str, Any]:
     raise argparse.ArgumentTypeError(f"{path} isn't a result of this version of the command")
 
 
+def extra(text: str) -> float:
+    if not 0 <= (seconds := float(text)) < math.inf:
+        raise argparse.ArgumentTypeError("a time is 0 seconds or more")
+    return seconds
+
+
 def duration(text: str) -> float:
-    if not 0 < (seconds := float(text)) < math.inf:
+    if not (seconds := extra(text)):
         raise argparse.ArgumentTypeError("a step needs more than 0 seconds")
     return seconds
 
@@ -334,8 +340,8 @@ def main(arguments: list[str] | None = None) -> int:
     parser.add_argument("--seconds", type=duration, default=120)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--compare", type=earlier, metavar="FILE")
-    parser.add_argument("--slower-model", type=float, default=0)
-    parser.add_argument("--slower-database", type=float, default=0)
+    parser.add_argument("--slower-model", type=extra, default=0)
+    parser.add_argument("--slower-database", type=extra, default=0)
     given = parser.parse_args(arguments)
     now, limited = datetime.now(UTC), limits()
     result: dict[str, Any] = {
@@ -352,10 +358,10 @@ def main(arguments: list[str] | None = None) -> int:
         "steps": [],
     }
     slower = {"model": given.slower_model, "database": given.slower_database}
-    for name, extra in slower.items():
-        if extra:
+    for name, added in slower.items():
+        if added:
             result["stand_ins"][f"added to each answer of the {name}"] = {
-                "seconds": extra,
+                "seconds": added,
                 "source": "an option of the command",
             }
     output = given.output or BACKEND.parent / ".local/capacity" / f"{now:%Y%m%dT%H%M%S}.json"

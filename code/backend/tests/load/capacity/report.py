@@ -1,6 +1,7 @@
 """Figures, verdict and table of the capacity measurement (feature 735)."""
 
 import math
+from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
@@ -127,9 +128,19 @@ def sentence(steps: Iterable[Mapping[str, Any]]) -> str:
     return f"One copy carries {carried} calls, and no step broke a limit."
 
 
+def numbered(steps: Iterable[Mapping[str, Any]]) -> dict[tuple[int, int], list[str]]:
+    """The cells of each step by its calls, and by how often a run had this number before."""
+    seen: Counter[int] = Counter()
+    found = {}
+    for one in steps:
+        found[one["calls"], seen[one["calls"]]] = cells(one)
+        seen[one["calls"]] += 1
+    return found
+
+
 def compared(old: Mapping[str, Any], new: Mapping[str, Any]) -> list[str]:
     """The steps of both results with the old and the new value of each column."""
-    before, after = ({one["calls"]: cells(one) for one in found["steps"]} for found in (old, new))
+    before, after = numbered(old["steps"]), numbered(new["steps"])
     none = ["none"] * len(HEADER)
     lines = [
         [f"{one} → {two}" for one, two in zip(before.get(n, none), after.get(n, none), strict=True)]

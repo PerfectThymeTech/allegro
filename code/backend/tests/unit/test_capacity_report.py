@@ -175,6 +175,15 @@ def test_a_comparison_shows_the_old_and_the_new_value_of_each_column():
     assert "Warning" not in text
 
 
+def test_a_comparison_keeps_each_step_of_a_number_that_was_measured_twice():
+    old = result(step(5, processors=0.1), step(5, processors=0.2))
+    text = report.render(result(step(5, processors=0.3), step(10)), old)
+    first, second, ten = text.splitlines()[2:5]
+    assert first.startswith("| 5 (5) → 5 (5) | 0.10 → 0.30 |")
+    assert second.startswith("| 5 (5) → none | 0.20 → none |")
+    assert ten.startswith("| none → 10 (10) |")
+
+
 @pytest.mark.parametrize(
     "other", [{"limits": None}, {"computer": {**result()["computer"], "processors": 8}}]
 )
@@ -213,10 +222,18 @@ def test_an_unreadable_file_to_compare_is_a_wrong_option(measured, tmp_path, con
     assert stopped.value.code == 2 and not (tmp_path / "new.json").exists()
 
 
-@pytest.mark.parametrize("seconds", ["0", "-1", "inf", "nan", "two"])
-def test_a_step_without_a_duration_is_a_wrong_option(measured, tmp_path, seconds):
+@pytest.mark.parametrize(
+    ("option", "seconds"),
+    [("--seconds", "0")]
+    + [
+        (option, seconds)
+        for option in ("--seconds", "--slower-model", "--slower-database")
+        for seconds in ("-1", "inf", "nan", "two")
+    ],
+)
+def test_a_time_that_makes_no_sense_is_a_wrong_option(measured, tmp_path, option, seconds):
     with pytest.raises(SystemExit) as stopped:
-        capacity.main([*measured, "--seconds", seconds])
+        capacity.main([*measured, option, seconds])
     assert stopped.value.code == 2 and not (tmp_path / "new.json").exists()
 
 
