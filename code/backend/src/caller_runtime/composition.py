@@ -272,6 +272,8 @@ class ConversationRuntime:
         history_scripts: Callable[[], HistoryScripts] | None = None,
         live_socket_factory: Callable[..., Awaitable[LiveSocket]] = sdk_socket,
         recording: RecordingPolicy = DISABLED,
+        # No setting reaches it: the stored record accepts five calls at most.
+        max_calls: int = 5,
     ) -> None:
         if (
             not isinstance(options, RuntimeOptions)
@@ -292,6 +294,7 @@ class ConversationRuntime:
         ):
             raise ValueError("explicit_reviewed_test_runtime_required")
         self.options, self.owner_id = options, owner_id
+        self._max_calls = max_calls
         self.recording = recording
         self._container_factory, self._credential_factory = container_factory, credential_factory
         self._telemetry: Telemetry | None = None
@@ -903,7 +906,7 @@ class ConversationRuntime:
                 if not await self._configuration.refresh():
                     raise AdmissionError("test_runtime_unavailable")
                 self.observations = CleanupObservations(
-                    owner_id=self.owner_id, utc_now=self._utc_now
+                    owner_id=self.owner_id, utc_now=self._utc_now, max_calls=self._max_calls
                 )
                 self.admission = TestAdmissionService(
                     repository=repository,
@@ -917,6 +920,7 @@ class ConversationRuntime:
                     ),
                     settlement_observer=self.observations,
                     check_report=self._check_report,
+                    max_calls=self._max_calls,
                 )
                 self._telemetry = telemetry
                 for retained in initial_authority.authority.slots:

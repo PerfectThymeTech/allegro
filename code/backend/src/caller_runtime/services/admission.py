@@ -118,6 +118,7 @@ class TestAdmissionService:
         cleanup_verifier: CleanupReceiptVerifier | None = None,
         settlement_observer: SettlementObserver | None = None,
         check_report: CheckReport | None = None,
+        max_calls: int = 5,
     ) -> None:
         if (
             repository is None
@@ -132,6 +133,7 @@ class TestAdmissionService:
         self.repository, self.configuration, self.owner_id = repository, configuration, owner_id
         self._utc_now, self._monotonic, self._skew = utc_now, monotonic, max_clock_skew_seconds
         self._last_clock: tuple[datetime, float] | None = None
+        self._max_calls = max_calls
         self._locks: dict[str, asyncio.Lock] = {}
         self._terminal: dict[str, asyncio.Event] = {}
         # When each session of this owner ended locally, for the sweep (feature 008, R7).
@@ -408,7 +410,7 @@ class TestAdmissionService:
                     "manager_busy"
                     if any(slot.actor_key == permit.actor_key for slot in authority.slots)
                     else "capacity_unavailable"
-                    if len(authority.slots) >= 5
+                    if len(authority.slots) >= self._max_calls
                     else None
                 )
                 if denial is None:
@@ -1145,7 +1147,7 @@ class TestAdmissionService:
             except AuthorityUnavailable:
                 return False
         lock = self._locks.setdefault(session_id, asyncio.Lock())
-        if len(self._locks) > 5 and session_id not in self._startup:
+        if len(self._locks) > self._max_calls and session_id not in self._startup:
             self._locks.pop(session_id, None)
             raise AdmissionError("capacity_unavailable")
         try:

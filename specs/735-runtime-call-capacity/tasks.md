@@ -12,7 +12,7 @@ more, leave out the parts that the plan names, in its order, and say so in the p
 
 ## Phase 1: The limit as a parameter
 
-- [ ] T001 Pass `max_calls` (FR-005, SC-005) from `code/backend/src/caller_runtime/composition.py` to `code/backend/src/caller_runtime/services/admission.py` and `code/backend/src/caller_runtime/services/cleanup.py`, with tests in `code/backend/tests/unit/test_admission.py`
+- [X] T001 Pass `max_calls` (FR-005, SC-005) from `code/backend/src/caller_runtime/composition.py` to `code/backend/src/caller_runtime/services/admission.py` and `code/backend/src/caller_runtime/services/cleanup.py`, with tests in `code/backend/tests/unit/test_admission.py`
   Tests: admission and the watch over ending calls refuse at a lower `max_calls`; a runtime made with the settings of an environment refuses the sixth call; no field of the runtime's settings reaches the parameter.
   Check: the test file, `tests/contract/test_voice_endpoint.py` and the quick check pass, and `git diff --stat` shows at most 30 new lines in `src`.
 

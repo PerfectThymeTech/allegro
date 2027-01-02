@@ -69,3 +69,5 @@ as a person's answer or approval.
 - 2027-01-02 — source of the approval: https://github.com/PerfectThymeTech/allegro/pull/753#issuecomment-8306220625 for the design at commit 80e9aad9; it also confirms the agent decisions Q5 to Q12
 - 2027-01-02 — scope recheck on resume: issue 735 and the approved design are unchanged; the approval adds a step with 10 calls and a second table with two processors, without new options. T008 adds both within FR-011, so no gate reopens
 - 2027-01-02 — size of the command: @marvinbuss allows about 650 lines instead of 600 in the approval comment
+- 2027-01-02 — scope recheck before T001: issue 735, the approved design and the diff agree; only the limit becomes an argument and no setting reaches it
+- 2027-01-02 — T001: 14 new lines of product code; the 175 tests of test_admission and all 522 tests of the voice endpoint pass, and the quick check passes
