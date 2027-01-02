@@ -1,16 +1,16 @@
 ---
 feature: 740-model-failure-fallback
 issue: 740
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
 analyze: passed
-analyze_passes: 4
+analyze_passes: 5
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -77,3 +77,13 @@ as a person's answer or approval.
 - 2027-01-02 — plan created or updated
 - 2027-01-02 — tasks updated: T004 covers an end before ready
 - 2027-01-02 — analyze passed after 4 pass(es); waiting for approval
+- 2027-01-02 — scope compared on resume: issue, answers, approved design and diff; the only change is the wish for Q19 in the approval comment; no product code yet; the evidence track stays standard
+- 2027-01-02 — Q25 answered by marvinbuss with approve, for the design at commit fb6cf599, with one change to Q19: https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8307815388
+- 2027-01-02 — Q19 replaced by marvinbuss, same comment, design at commit fb6cf599: while the voice works, a call that ends because of the text models first gets one fixed sentence, through the existing goodbye and its limits, if that needs at most about 20 lines; this supersedes the agent decision Q19
+- 2027-01-02 — trial of the fixed sentence outside the repository: 15 new lines, so the condition of about 20 is met
+- 2027-01-02 — the spec changed by the answer to Q19, so clarify and all later gates are open again
+- 2027-01-02 — clarify scan of the spec with the fixed sentence: nothing left to ask; an end before the call is ready stays silent, because the call has not begun
+- 2027-01-02 — plan, contract and T004 updated for the fixed sentence; about 555 new lines expected
+- 2027-01-02 — analyze pass 5 on the changed documents: one gap, the existing goodbye tests were missing in the check of T004, fixed at once; no other finding
+- 2027-01-02 — approved for implementation by marvinbuss: https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8307815388; the approval names the change to Q19 and its condition, and the documents differ from the approved design only by that change
+- 2027-01-02 — agent decisions Q16, Q17, Q18, Q24 and the visual decision confirmed by marvinbuss in the same comment

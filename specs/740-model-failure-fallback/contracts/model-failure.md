@@ -16,7 +16,11 @@ other end. The connection then closes with the code 1000 and the reason `service
 - It can come before `ready`, if no voice model starts or no text model passes the check.
 - It comes during a call if the voice connection breaks, or if both text models failed for two requests
   in a row.
-- Nothing is said before it. The platform speaks to the caller and sends the call elsewhere.
+- If a running call ends because of the text models, the voice first says one fixed sentence in the
+  language of the call: "I'm sorry, I can't help right now. Please try again later." If the voice doesn't
+  manage that within the limits of a goodbye, the call ends without it.
+- Before any other end for this reason, nothing is said. In every case, the platform can speak to the
+  caller and send the call elsewhere.
 - No other end has this code. Until now, a refused start gave an `error` with `upstream_unavailable`.
   Faults of the store, the sign-in and the configuration still give an `error`.
 

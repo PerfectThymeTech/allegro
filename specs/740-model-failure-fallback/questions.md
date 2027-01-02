@@ -2,10 +2,13 @@
 feature: 740-model-failure-fallback
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
-# Open question: approval
+# Answered question: approval
+
+Answered by marvinbuss: [`approve`](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8307815388),
+with one change to Q19. The documents have exactly this change.
 
 The documents are checked. The agent starts to implement only after a person approves. Answer from any
 device:

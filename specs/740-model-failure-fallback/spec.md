@@ -18,7 +18,7 @@ an orderly way with a reason of its own, "service not available".
   "impact": {
     "internalOnly": {"value": "no", "fact": "Callers get an answer or an orderly end instead of an error, and operators get an alarm."},
     "intentChanged": {"value": "yes", "fact": "Feature 696 rules out another voice model, and feature 605 rules out a second text model after a failure. This feature changes these rules."},
-    "interaction": {"value": "yes", "fact": "Test Lab shows a new sentence when a conversation ended because no model was available."},
+    "interaction": {"value": "yes", "fact": "Test Lab shows a new sentence when a conversation ended because no model was available, and a caller hears a fixed sentence before a call ends because of the text models."},
     "interface": {"value": "yes", "fact": "The end of a conversation gets a new reason, and the log says which model is replaced."},
     "data": {"value": "yes", "fact": "The stored state of a running call can hold a third voice start, and the stored end of a conversation can have the new reason."},
     "access": {"value": "no", "fact": "Sign-in and roles stay."},
@@ -57,7 +57,7 @@ Acceptance scenarios: User Story 1 covers the voice model, User Story 2 the text
 - The new start of a voice that breaks during a call is PerfectThymeTech/allegro#758.
 - The recorded sentence is left out **on purpose**. allegro becomes a part of a contact center that
   exists already (PerfectThymeTech/allegro#730). Its platform gets the call back with the reason and
-  speaks to the caller itself.
+  speaks to the caller itself. If the voice still works, it says one fixed sentence before the end.
 - The notice on **Overview** and the pretended failures in Test Lab are PerfectThymeTech/allegro#763, so
   that this change stays small. Their design is in
   [the documents before the split](https://github.com/PerfectThymeTech/allegro/tree/05f82ee5cecb3b18e6c7e169328571feec864924/specs/740-model-failure-fallback).
@@ -81,10 +81,10 @@ Acceptance scenarios: User Story 1 covers the voice model, User Story 2 the text
 - Q: Should a pretended failure only affect the test that it was chosen for? → A: Yes. It is marked in the log, doesn't count and raises no alarm. Now for #763 (Q13, [answer](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8306667040))
 - Q: When do the alarm and the notice come? → A: When a model counts as broken or a conversation ended for this reason. The notice stays until one hour after the last such event and is for everyone who can open Overview; it is #763 now (Q14, [answer](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8306667040))
 - Q: What happens to a call whose voice connection breaks, until #758? → A: It ends in the same orderly way with the reason "service not available", because no voice is left and the platform can then act (agent decision Q15, [confirmed](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8307558161))
-- Q: What counts as one failure of a model? → A: One start of a call that the voice model didn't manage, or one request that a text model didn't answer or not within its limit. A break during a call, a caller who interrupts and a fault of the store don't count (agent decision Q16)
-- Q: Is a broken model left out completely? → A: No, it only loses the first place. It is still tried last, so a conversation never ends while one model might work (agent decision Q17)
-- Q: Does a running conversation change its first text model? → A: A call keeps the one it started with, and its start already picks the one that passed the check. In a text conversation each message picks anew, because each is a start of its own (agent decision Q18)
-- Q: Does a call that ends because of the text models get a spoken goodbye? → A: No. Nothing could write it, and the platform speaks to the caller (agent decision Q19)
+- Q: What counts as one failure of a model? → A: One start of a call that the voice model didn't manage, or one request that a text model didn't answer or not within its limit. A break during a call, a caller who interrupts and a fault of the store don't count (agent decision Q16, [confirmed](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8307815388))
+- Q: Is a broken model left out completely? → A: No, it only loses the first place. It is still tried last, so a conversation never ends while one model might work (agent decision Q17, [confirmed](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8307815388))
+- Q: Does a running conversation change its first text model? → A: A call keeps the one it started with, and its start already picks the one that passed the check. In a text conversation each message picks anew, because each is a start of its own (agent decision Q18, [confirmed](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8307815388))
+- Q: Does a call that ends because of the text models get a spoken goodbye? → A: Yes. While the voice still works, it says one fixed sentence, in the language of the call, so that nobody is cut off in silence. It takes the place of the goodbye that a model writes, with the same time limits (Q19, [answer](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8307815388))
 - Q: Which existing tests may change? → A: Also those that expect an error at an end without a model, or a failed request that stays open. Both rules follow from FR-007, FR-010 and FR-011 and are now listed under *Earlier rules that this feature changes* (agent decision Q21, [confirmed](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8307558161))
 - Q: The whole feature needs 843 new lines instead of about 500. Should the notice and the pretended failures move to an issue of their own? → A: Yes, both move to #763, with everything that only they need. The limit for the rest is 600 new lines of product code (Q20, [answer](https://github.com/PerfectThymeTech/allegro/pull/757#issuecomment-8307558161))
 
@@ -150,7 +150,9 @@ reason, so that my platform speaks to the caller and sends the call elsewhere.
    reason.
 3. **Given** a running conversation, **When** both text models fail for a request, **Then** the
    person hears or reads "I could not finish that, please try again." and can ask again. **When**
-   both fail for the next request too, **Then** the conversation ends with the same reason.
+   both fail for the next request too, **Then** the conversation ends with the same reason. In a
+   call, the voice first says "I'm sorry, I can't help right now. Please try again later." in the
+   language of the call.
 4. **Given** such an end, **When** the caller's side reads it, **Then** it is an orderly end, not an
    error, and no other end has this reason.
 5. **Given** such an end of a test, **When** the tester looks at Test Lab, **Then** one sentence on
@@ -221,8 +223,11 @@ don't wait for it and I can act.
 
 - **FR-010**: If no voice model starts, a voice connection breaks, neither text model passes the check
   before a call, or both text models fail for two requests in a row, the conversation MUST end in
-  an orderly way with the reason "service not available", and release its place. A call ends
-  without a spoken sentence. Test Lab MUST show one sentence on the page.
+  an orderly way with the reason "service not available", and release its place. If a
+  running call ends because of the text models, the voice MUST first say one fixed sentence in the
+  language of the call, within the time limits of today's goodbye: "I'm sorry, I can't help right now.
+  Please try again later." Every other end for this reason comes without a spoken sentence. Test Lab
+  MUST show one sentence on the page.
 - **FR-011**: The contract MUST describe this reason for the platform that handed over the call. No
   other end may have it, and a fault of the store or the configuration MUST NOT lead to it.
 
@@ -283,7 +288,7 @@ Diagram decision: required
 
 - The new start of a voice that breaks during a call, and everything it needs to know
   (PerfectThymeTech/allegro#758).
-- A recorded or spoken last sentence, on purpose: the platform of the contact center speaks to the
+- A recorded last sentence, on purpose: the platform of the contact center speaks to the
   caller (PerfectThymeTech/allegro#730).
 - The notice on **Overview** and the pretended failures in Test Lab (PerfectThymeTech/allegro#763).
 - A second region (PerfectThymeTech/allegro#732) and a failing database.

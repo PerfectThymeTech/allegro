@@ -9,7 +9,7 @@ refused starts, and the other text model for a request that fails or has no firs
 seconds. The runtime counts failures and tries a broken model last for a minute. If nothing works,
 the conversation ends with the reason `service_unavailable`.
 
-The limit is **600 new lines** of product code, and about 540 are expected. [Size](#size) names them
+The limit is **600 new lines** of product code, and about 555 are expected. [Size](#size) names them
 for each file. The notice on **Overview** and the pretended failures are PerfectThymeTech/allegro#763.
 
 Rationale: The takeover belongs in the two adapters that talk to the models, because only they know whether the person already received a word and whether an attempt is still open. One small class counts the failures for both, so that the order of the models and the alarm follow the same rule.
@@ -40,7 +40,8 @@ flowchart TD
     T1 -->|fails, or 6 s without a word| T2[Other text model, once]
     T2 -->|first word| A
     T2 -->|fails| M["I could not finish that, please try again."]
-    M -->|next request fails too| X
+    M -->|next request fails too| G["Voice says: I'm sorry, I can't help right now. Please try again later."]
+    G --> X
     C -->|voice connection breaks| X
 ```
 
@@ -65,8 +66,10 @@ again. A call decides this at its start; each text message decides anew.
 **Orderly end (FR-010, FR-011).** A call sends `ended` with the code `service_unavailable` and
 closes normally, also before it is ready. The management accepts only `ready` as the first message
 today, so its relay and its simulated calls learn this end: Test Lab shows the sentence, and a
-simulated call that finds no model at its start waits and tries again, as it does today. A text conversation does so after the second message in a
-row without an answer. Faults of the store, the sign-in or the configuration keep their own codes.
+simulated call that finds no model at its start waits and tries again, as it does today. If a running call ends because of the text models, `session_end.py` ends it as today with a
+goodbye and its time limits, but doesn't ask a model for the words: GPT-Live gets one fixed sentence to
+say in the language of the call. It takes the place of "I could not finish that" for this request. A
+text conversation ends after the second message in a row without an answer. Faults of the store, the sign-in or the configuration keep their own codes.
 The [contract](contracts/model-failure.md) has the messages, and the
 [records contract](contracts/conversation-records.openapi.json) gets the reason as version 1.4.0.
 
@@ -95,7 +98,7 @@ from a trial of the whole feature, which had 843. Lines that only moved to the r
 | `code/backend/src/caller_runtime/adapters/foundry_text.py` | 217 * | the takeover, its limits and the counts of text requests |
 | `code/backend/src/caller_runtime/adapters/gpt_live.py` | 76 * | the attempt with the other voice model |
 | `code/backend/src/caller_runtime/api/connection.py` | 1 | public name of the new reason |
-| `code/backend/src/caller_runtime/api/voice.py` | 14 | the orderly end of a call |
+| `code/backend/src/caller_runtime/api/voice.py` | 15 | the orderly end of a call |
 | `code/backend/src/caller_runtime/composition.py` | 88 * | order of the models, settings, a failure at the start |
 | `code/backend/src/caller_runtime/domain/records.py` | 1 | the reason in the record |
 | `code/backend/src/caller_runtime/live.py` | 2 | passes the settings on |
@@ -103,6 +106,7 @@ from a trial of the whole feature, which had 843. Lines that only moved to the r
 | `code/backend/src/caller_runtime/services/admission.py` | 7 | the rule for the third voice attempt |
 | `code/backend/src/caller_runtime/services/conversation.py` | 11 | the end after two requests |
 | `code/backend/src/caller_runtime/services/model_health.py` | 101 * | new: counts failures, avoids a broken model |
+| `code/backend/src/caller_runtime/services/session_end.py` | 14 ‡ | the fixed sentence before the end |
 | `code/backend/src/caller_runtime/services/text_conversation.py` | 16 | the end of a text conversation |
 | `code/backend/src/caller_runtime/settings.py` | 16 | the other voice model |
 | `code/contracts/conversation-records.openapi.json` | 2 | the reason in the record |
@@ -119,14 +123,16 @@ from a trial of the whole feature, which had 843. Lines that only moved to the r
 | `code/management/management_app/models/test_session.py` | 18 * | the reason |
 | `code/management/management_app/state/test_console.py` | 2 | the sentence for the end |
 | `code/tools/scripts/check_environment.py` | 12 | checks the two settings |
-| **Total** | **667** | |
+| **Total** | **682** | |
 
 \* In the trial, these files also held code of the two parts that moved to PerfectThymeTech/allegro#763.
-Sorted by hand, that is about 90 lines in all of them together, so **about 575** remain. The shared
-function for the greeting and the goodbye saves an estimated 35 more, which leads to **about 540**.
+Sorted by hand, that is about 90 lines in all of them together, so **about 590** remain. The shared
+function for the greeting and the goodbye saves an estimated 35 more, which leads to **about 555**.
 
 † 17 lines in these three files are an estimate for the end of a call before `ready`, which the last
 check of the documents added. The trial didn't count them.
+
+‡ Counted in a separate trial of the fixed sentence (Q19): 15 lines, one of them in `voice.py`.
 
 The total is counted after each task and logged in the ledger:
 
