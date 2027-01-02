@@ -13,6 +13,7 @@ from caller_runtime.adapters.record_repository import RecordRepository
 from caller_runtime.api import records
 from caller_runtime.domain.latency import Latency
 from caller_runtime.domain.records import Facts, Handover, Record, Revision, ToolCall
+from caller_runtime.domain.summary import Summary
 from caller_runtime.observability import Telemetry
 from tests.contract.test_record_schema import BASE, START, response_validator
 from tests.contract.test_record_schema import contract as contract
@@ -27,6 +28,7 @@ from tests.unit.test_admission import authority_store as authority_store
 from tests.unit.test_admission import signed_test_permit as signed_test_permit
 
 RANGE = {"from": START, "to": "2027-01-01T00:00:00Z"}
+SUMMARY = Summary(reason="Late invoice", result="Sent again.", mood="good")
 
 
 def read_latency(endpoint, key):
@@ -269,6 +271,18 @@ def test_the_voice_is_returned_only_when_asked_for(endpoint, contract):
     timed = read("turn-latency")
     _, both, _, _ = read("turn-latency, call-voice")
     assert "voice" not in timed[1] and both == timed[1] | {"voice": "nuri"}
+
+
+def test_no_read_returns_a_summary(endpoint, contract):
+    client, store, _ = endpoint
+    ended = start(store, "summed").finish(store.clock.utc_now(), "stopped", Facts())
+    asyncio.run(seed(store, ended.model_copy(update={"summary": SUMMARY})))
+    reads = [("", RANGE), ("/{id}", {}), ("/live", {}), ("/aggregates", RANGE | {"bucket": "day"})]
+    for suffix, params in reads:
+        response = client.get(BASE + suffix.format(id="summed"), params=params, headers=AUTH)
+        assert response.status_code == 200
+        response_validator(contract, suffix).validate(response.json())
+        assert "summary" not in response.text and "Late invoice" not in response.text
 
 
 @pytest.mark.parametrize("path,params", [(BASE, RANGE), (BASE + "/c1", {})])

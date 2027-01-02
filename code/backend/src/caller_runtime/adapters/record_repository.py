@@ -390,12 +390,17 @@ class RecordRepository:
         """Create on admission only. An update must carry the exact snapshot it extends."""
         try:
             limit = _deadline(deadline)
+            ttl = self._production_ttl if record.origin == "production" else self._test_ttl
             async with asyncio.timeout_at(limit):
                 if not MUTATION_ID.fullmatch(mutation_id):
                     raise RecordUnavailable
                 if previous is not None:
-                    if self._utc_now() >= previous.expires_at:
+                    now = self._utc_now()
+                    if now >= previous.expires_at:
                         raise RecordExpired
+                    if record.summary is not None:
+                        # A summary expires with its conversation. Writing it adds no time.
+                        ttl = int(previous.expires_at.timestamp()) - int(now.timestamp())
                     prior = previous.record
                     if (
                         prior.id != record.id
@@ -412,12 +417,14 @@ class RecordRepository:
                         if prior != record:
                             raise RecordConflict
                         return previous
-                    if prior.end_reason == "goodbye":
+                    if prior.end_reason == "goodbye" and (
+                        record.summary in (None, prior.summary)
+                        or record != prior.model_copy(update={"summary": record.summary})
+                    ):
                         raise RecordConflict
                 body = record.model_dump(mode="json", by_alias=True, warnings="error")
                 if Record.model_validate_json(_encoded(body), by_name=False) != record:
                     raise RecordUnavailable
-                ttl = self._production_ttl if record.origin == "production" else self._test_ttl
                 body.update(kind="record", ttl=ttl, mutationId=mutation_id)
                 _encoded(body)
                 return await self._write(

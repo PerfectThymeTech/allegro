@@ -1,4 +1,7 @@
-"""Content-free conversation metadata, independent of transcript and admission storage."""
+"""Conversation metadata, independent of transcript and admission storage.
+
+The only content is the optional summary of a finished conversation.
+"""
 
 from datetime import datetime, timedelta
 from typing import Annotated, Any, Literal, Self
@@ -8,6 +11,7 @@ from pydantic import Field, PlainSerializer, PrivateAttr, model_validator
 from caller_runtime.domain.conversation import AwareTime, Identifier, Metadata, TurnOrder
 from caller_runtime.domain.latency import Latency
 from caller_runtime.domain.shared_history import HandoverPath, HandoverReason
+from caller_runtime.domain.summary import Summary
 
 Channel = Literal["text", "voice"]
 Origin = Literal["console_test", "simulated_caller", "quality_run", "production"]
@@ -309,6 +313,8 @@ class Record(RecordSummary):
     prior_restart: RestartBoundary | None = Field(
         default=None, alias="priorRestart", exclude_if=lambda v: v is None
     )
+    # It belongs to the last end, so going on with the conversation removes it.
+    summary: Summary | None = Field(default=None, exclude_if=lambda v: v is None)
     _detail_bytes: int = PrivateAttr(default=0)
 
     def checkpoint(self, at: datetime) -> Self:
@@ -381,6 +387,7 @@ class Record(RecordSummary):
                 "length_seconds": None,
                 "outcome": None,
                 "facts": Facts(community_answer=record.facts.community_answer),
+                "summary": None,
             }
         ).checkpoint(at)
 

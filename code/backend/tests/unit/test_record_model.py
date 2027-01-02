@@ -1,23 +1,31 @@
 """Closed record metadata and the shared wire/storage detail budget."""
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from pydantic import ValidationError
 
+from caller_runtime.adapters.record_repository import RecordRepository, RecordUnavailable
 from caller_runtime.domain.latency import LIMITS, MAX_COUNT, Histogram, Latency
 from caller_runtime.domain.records import (
     DETAIL_BYTES,
     ROW_BYTES,
+    Facts,
     FailedTurn,
     Handover,
     Record,
     Revision,
     ToolCall,
 )
+from caller_runtime.domain.summary import Summary
+from tests.record_doubles import RecordStore
 
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
 START = Revision(id="r1", number=1)
+LONG = Summary(
+    reason="ä" * 60, result="ä" * 160, nextStep="ä" * 160, openQuestion="ä" * 160, mood="not_clear"
+)
 
 
 def record(channel="text", **kwargs):
@@ -222,6 +230,37 @@ def test_the_largest_record_with_timing_fits_in_one_document(voice):
     assert Record.model_validate_json(body, by_name=False) == current
     storage = len('"kind":"record","ttl":2147483647,"mutationId":"",') + 32
     assert len(body.encode()) + storage <= 32 * 1024
+    # A summary doesn't displace details. Without room for it, the record stays without one.
+    store = RecordStore()
+    repository = RecordRepository(container=store.replica("a"), utc_now=store.clock.utc_now)
+    with pytest.raises(RecordUnavailable):
+        asyncio.run(
+            repository.save(current.model_copy(update={"summary": LONG}), mutation_id=order)
+        )
+    assert not store.attempts
+
+
+def test_only_a_record_with_a_summary_has_the_field():
+    plain = record().finish(NOW, "goodbye", Facts())
+    assert "summary" not in plain.model_dump(by_alias=True)
+    assert Record.model_validate_json(plain.model_dump_json(by_alias=True)) == plain
+    summed = plain.model_copy(update={"summary": LONG})
+    body = summed.model_dump(mode="json", by_alias=True)
+    assert set(body["summary"]) == {"reason", "result", "nextStep", "openQuestion", "mood"}
+    assert Record.model_validate_json(summed.model_dump_json(by_alias=True)) == summed
+    assert LONG.result not in repr(summed)
+    with pytest.raises(ValidationError):
+        Record.model_validate(plain.model_dump(by_alias=True) | {"summary": {"text": "x"}})
+
+
+@pytest.mark.parametrize("revision", [START, Revision(id="r2", number=2)])
+def test_going_on_with_a_conversation_removes_its_summary(revision):
+    idle = record().wait(NOW, Facts()).effective(NOW + timedelta(minutes=5))
+    assert idle.end_reason == "idle"
+    summed = idle.model_copy(update={"summary": LONG})
+    assert summed.effective(NOW + timedelta(minutes=6)).summary == LONG
+    resumed = summed.resume(NOW + timedelta(minutes=6), revision, 120)
+    assert resumed.status == "active" and resumed.summary is None
 
 
 def test_timing_adds_up_and_a_record_without_it_keeps_its_form():

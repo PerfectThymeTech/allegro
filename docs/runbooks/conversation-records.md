@@ -88,9 +88,10 @@ To switch on again, set `records_enabled` to `true` and deploy. Records that hav
    refuses with "Instance cannot be destroyed". Don't remove the protection, edit the state, target around the
    failure or delete retained data, access, the procedure or the alert to make a plan pass.
 2. **To go back to an older runtime image,** switch off first and let open conversations end. Check calls, chats
-   and `/v1/status`. The oldest image to go back to is the first one with the voice of a call (#606): older ones
-   refuse the voice in stored records and answer 503, as those before `193448c` (#410) do for the waiting times.
-   Once all records with a voice have expired, any image from `193448c` on works again. Never delete history or
+   and `/v1/status`. The oldest image to go back to is the first one with summaries (#736): older ones refuse the
+   optional field `summary` in stored records and answer 503. If no record has a summary, the oldest image is the
+   first one with the voice of a call (#606), and once all records with a voice have expired, any image from
+   `193448c` (#410, waiting times) on. Never delete history or
    reset admission to go back further. Stay on the current image with recording off instead.
 3. **For exceptional deletion** obtain written approval and use temporary, narrowly scoped
    privileges; revoke them and verify absence through the runtime.
