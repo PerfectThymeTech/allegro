@@ -242,6 +242,31 @@ sequenceDiagram
 - Results keep a reason of at most 300 characters and
   [expire after 30 days](runbooks/evaluation.md#what-expires). Logs hold only numbers.
 
+**Reviewing a prompt**
+
+```mermaid
+sequenceDiagram
+    actor Editor
+    participant Tab as Instructions tab
+    participant App as Management app
+    participant Runtime as Review endpoint of the runtime
+    Editor->>Tab: Review prompt
+    Tab->>App: Agent of the open draft
+    App->>App: Editor, no secret, tries left, free place
+    App->>Runtime: Prompt and everything the agent gets, as data
+    Note over Editor,Tab: The editor can go on typing or cancel
+    alt Usable within 30 seconds
+        Runtime-->>App: Summary and up to eight suggestions
+        App-->>Tab: Cards, if the same draft is still open
+    else Error or too late
+        App-->>Tab: One sentence, the text stays as it is
+    end
+```
+
+- The model isn't asked again after an unusable answer.
+- The review is kept only in the state of the page on the server and is gone when the page is left.
+  The rules are in [review of a prompt](security.md#review-of-a-prompt).
+
 **Trying a caller**
 
 An editor can start one conversation between a saved caller and the live version. It is a run

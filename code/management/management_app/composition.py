@@ -122,6 +122,7 @@ from management_app.services.notifications import Notifications, Sender
 from management_app.services.overview_kpis import OverviewKpis
 from management_app.services.overview_traffic import OverviewTraffic
 from management_app.services.ports import ReadinessPort
+from management_app.services.prompt_review import PromptReviews
 from management_app.services.quality_gate import QualityGate
 from management_app.services.quality_result import tell_starter
 from management_app.services.quality_runs import QualityRuns
@@ -1109,6 +1110,9 @@ async def compose_management(
                     )
                     api.state.single_runs = partial(SingleRuns, api.state.evaluation_runs, choices)
                 startup.judging = JudgingTask(api.state.judging)
+                api.state.prompt_reviews = PromptReviews(
+                    api.state.judging, client, validator.detector
+                )
                 if own_sessions is not None:
                     api.state.turn_judging = TurnJudging(
                         api.state.judging, api.state.evaluation, own_sessions

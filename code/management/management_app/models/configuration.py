@@ -222,6 +222,7 @@ AGENT_HANDOVER_FIELDS: Final = ("description",)
 # The 2.4.0 field (feature 604): editor-only, and its presence alone makes a revision 2.4.0.
 INTRODUCTION_SETTINGS: Final = ("aiIntroduction",)
 DESCRIPTION_LIMIT: Final = 1024
+PROMPT_LIMIT: Final = 16 * 1024
 # The 2.5.0 field (feature 605): editor-only, and its presence alone makes a revision 2.5.0.
 AGENT_MODEL_FIELDS: Final = ("model",)
 # The 2.6.0 fields (feature 606): editor-only, and their presence alone makes a revision 2.6.0.

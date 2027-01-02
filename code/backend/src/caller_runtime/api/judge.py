@@ -1,5 +1,5 @@
-"""Judges one conversation of an evaluation run, and writes a simulated caller and its next message,
-for the management app. Never echo any content."""
+"""Judges one conversation of an evaluation run, writes a simulated caller and its next message, and
+reviews a prompt, for the management app. Never echo any content."""
 
 import asyncio
 from collections.abc import Awaitable, Callable, Mapping
@@ -18,6 +18,7 @@ from caller_runtime.domain.judging import (
     RefusalCode,
     parse_request,
 )
+from caller_runtime.domain.prompt_review import PromptReviewRequest, parse_review
 from caller_runtime.domain.written_caller import WrittenCallerRequest, parse_conversation
 from caller_runtime.observability import Telemetry
 from caller_runtime.services.judging import JudgeService
@@ -25,6 +26,7 @@ from caller_runtime.services.judging import JudgeService
 PATH = "/v1/evaluation/judge"
 CALLER_PATH = "/v1/evaluation/caller-turn"
 WRITTEN_PATH = "/v1/evaluation/written-caller"
+REVIEW_PATH = "/v1/evaluation/prompt-review"
 HEADERS = {"Cache-Control": "no-store"}
 MAX_REQUEST_BYTES = 1024 * 1024
 BODY_SECONDS = 3
@@ -118,7 +120,9 @@ def create_router(
 ) -> APIRouter:
     router = APIRouter()
 
-    async def answer[Asked: (JudgeRequest, CallerTurnRequest, WrittenCallerRequest)](
+    async def answer[
+        Asked: (JudgeRequest, CallerTurnRequest, WrittenCallerRequest, PromptReviewRequest)
+    ](
         request: Request,
         verifier: JudgePermitVerifier,
         header: str,
@@ -149,6 +153,9 @@ def create_router(
     async def ask_written(_permit: JudgePermit, asked: WrittenCallerRequest) -> dict[str, Any]:
         return (await service.written_caller(asked)).model_dump(by_alias=True)
 
+    async def ask_review(_permit: JudgePermit, asked: PromptReviewRequest) -> dict[str, Any]:
+        return (await service.prompt_review(asked)).model_dump(by_alias=True)
+
     @router.post(PATH)
     async def judge(request: Request) -> JSONResponse:
         started = asyncio.get_running_loop().time()
@@ -178,6 +185,16 @@ def create_router(
         )
         reason = code or "written"
         record(request, "evaluation.written_caller", started, reason, success=code is None)
+        return response
+
+    @router.post(REVIEW_PATH)
+    async def prompt_review(request: Request) -> JSONResponse:
+        started = asyncio.get_running_loop().time()
+        response, code, _ = await answer(
+            request, caller_permits, "x-caller-permit", parse_review, ask_review
+        )
+        reason = code or "reviewed"
+        record(request, "evaluation.prompt_review", started, reason, success=code is None)
         return response
 
     return router

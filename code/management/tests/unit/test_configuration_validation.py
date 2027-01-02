@@ -2,10 +2,15 @@
 
 import copy
 import json
+import random
+import re
+import time
 from pathlib import Path
 from uuid import uuid4
 
 import pytest
+
+from management_app.services.secret_detection import URI
 
 
 @pytest.mark.parametrize(
@@ -490,6 +495,21 @@ def test_recognized_literals_are_rejected_everywhere_without_reflection(
         error["code"] == "credential_literal_prohibited" and error["rule_id"] == rule
         for error in errors
     )
+
+
+def test_the_check_reads_a_long_text_once_and_finds_the_same_as_the_simple_pattern() -> None:
+    simple = re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s<>\"']+", re.IGNORECASE)
+    pieces, chosen = [*'ab1.-+/ @"<_é', "://", "://", "secret://"], random.Random(755)
+    found = 0
+    for _ in range(20_000):
+        text = "".join(chosen.choices(pieces, k=12))
+        assert URI.findall(text) == simple.findall(text), text
+        found += bool(simple.search(text))
+    assert found > 2_000
+    # The simple pattern needs more than ten seconds for this.
+    started = time.perf_counter()
+    assert URI.findall("a." * 32_768 + " secret://made-up") == ["secret://made-up"]
+    assert time.perf_counter() - started < 1
 
 
 @pytest.mark.parametrize(

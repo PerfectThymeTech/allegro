@@ -82,6 +82,14 @@ replace required CI, security checks, independent review or human acceptance.
   and a client that leaves meanwhile. Without the setting nothing changes, and a voice call sends no
   such event.
 
+- **[Review of a prompt](../code/management/tests/unit/test_prompt_suggestions.py)** — when a review
+  shows, and a table for each rule of **Apply** and **Undo**. CI has no model, so a maintainer
+  [checks the quality by hand](runbooks/evaluation.md#check-the-review-of-a-prompt) with a
+  [fixed set of 15 prompts](../code/management/tests/prompt_review_examples.json). A
+  [test](../code/management/tests/unit/test_prompt_review_examples.py) checks the set itself.
+
+  `uv run --directory code/management --no-sync python -m pytest -q tests/unit/test_prompt_suggestions.py tests/unit/test_prompt_review_examples.py`
+
   `uv run --directory code/backend --no-sync python -m pytest -q tests/integration/test_tool_status.py`
 
 - **[Recording fault handling](../code/backend/tests/integration/test_recording_failures.py)** —
@@ -441,6 +449,7 @@ responses and page-view telemetry. Neither suite is evidence of a live rollout.
 | `test_command_palette.py` | The v2 [**Jump to** dialog](management-frontend.md#search-or-jump-to): permitted pages only, pages, agents and settings by keyboard in both themes, a failed read and a lost connection with **Retry**, an earlier opening's late answer, a second jump during the first, the shortcut beside fields and other dialogs, ⌘ K on a simulated Mac, private search text and the narrow icon. Also [**Help**](management-frontend.md#help): every shortcut it lists, in both themes |
 | `test_studio.py` | Agent Studio of the v2 console: item states and lines, editing and publishing beside the canvas, links, page fit, the drawer, the leave warning of Test agent, the actions of the warnings, the navigation count after publishing, the Voice and Text views, zoom limits and keys, the minimap and what covers what, response times with 50 communities and 200 agents, the remembered view for each user, moving a card and showing an item without dragging, and keyboard-only editing, adding, fixing a warning, reading its count and finding the way in both themes |
 | `test_studio_inspector.py` | Inspector of the Agent Studio: header, tabs and history of agents and communities, adding and removing handovers with their list, dialog and focus, input kept across tabs, how often typing sends an edit, **Try in Test Lab** with and without the tester role, **Copy** with exact line endings, and one keyboard journey in both themes and in the narrow drawer, through the prompt stack, its preview and the standard system bar to Channels and back |
+| `test_prompt_review.py` | AI review of a prompt with the keyboard in both themes at 320 px: typing meanwhile, cancelling, a failure, the cards, applying, undoing and dismissing suggestions, the focus, a good prompt with only the summary, and nothing left after leaving the page |
 | `test_lab_recordings.py` | The **Session** tab's recordings: waiting, playing, incomplete, not found, deleting, after a reload and for another tester |
 | `test_test_page.py` | Text and voice console on `/test`, leaving during a test, role checks |
 | `test_test_lab.py`, `test_test_lab_replay.py`, `test_test_console_formatting.py` | [Test Lab page of Console v2](#test-lab-verification), its replay and comparison, published console controls, safe formatting, announcements and cleanup |
@@ -666,6 +675,8 @@ With Console v2 on, `test_the_console_asks_the_runtime_when_a_voice_request_star
 the console's settings reach the runtime and that both `request.status` events come back.
 `test_the_console_hears_when_a_tool_of_a_text_test_starts_and_ends` does the same for text and
 `tool.status`, with an agent whose tool is a stand-in.
+`test_a_prompt_is_reviewed_through_both_apps` runs the review of a prompt from the console's service
+to the one model request and back.
 To reproduce the CI job from a clean checkout, run from the repository root:
 
 ```sh

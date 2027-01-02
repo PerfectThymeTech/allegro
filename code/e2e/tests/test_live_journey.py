@@ -256,12 +256,9 @@ def model_transport(
             return httpx2.Response(200, json=completion)
         if not body.get("stream"):
             # The Welcome agent's greeting is one non-streamed request, and so is each choice of a
-            # simulated caller or a judge, which has a structure of its own.
-            chosen = body.get("text", {}).get("format", {}).get("name") in {
-                "caller_words",
-                "caller_turn",
-                "verdict",
-            }
+            # simulated caller or a judge and a review of a prompt, which have their own structure.
+            form = body.get("text", {}).get("format", {}).get("name")
+            chosen = form in {"caller_words", "caller_turn", "verdict", "prompt_review"}
             text = json.dumps(choices.pop(0)) if chosen else WRITTEN_GREETING
             greeting = {**message, "content": [{**message["content"][0], "text": text}]}
             return httpx2.Response(200, json={**reply, "output": [greeting]})
@@ -1467,6 +1464,47 @@ def test_the_sound_of_an_agent_is_judged_through_both_apps(monkeypatch):
     assert request["model"] == "speech-e2e" and rubric in system["content"]
     heard = base64.b64decode(user["content"][1]["input_audio"]["data"])
     assert heard.endswith(sound) and len(sound) > 256 * 1024
+
+
+def test_a_prompt_is_reviewed_through_both_apps(monkeypatch):
+    from management_app.services.evaluation import Actor
+
+    double = evaluation_double()
+    world = Journey(
+        monkeypatch,
+        evaluation={
+            "evaluation-control": double.ControlDouble(),
+            "evaluation-records": double.RecordsDouble(),
+            "evaluation-audit": double.AuditDouble(),
+        },
+    )
+    world.publish("Made-up welcome")
+    api = world.management.api
+    api.state.ready = True
+    editor = Actor("made-up-editor", "Made-up Editor", editor=True, tester=False)
+    words = {"title": "Name the task", "reason": "A caller may be sent away."}
+    first = words | {"important": True, "field": "prompt", "passage": "Alpha prompt"}
+    second = words | {"important": False, "field": "description", "passage": ""}
+    suggestions = [first | {"newText": "Help with fees."}, second | {"newText": "Fees."}]
+    review = {"summary": "The task is missing.", "suggestions": suggestions}
+    world.choices.append(review)
+
+    async def scenario():
+        document, _ = await api.state.management_repository.read_active()
+        graph = graph_document(document)
+        reviews = api.state.prompt_reviews
+        return await reviews.review(editor, "made-up-page", graph, None, "agent-alpha")
+
+    with TestClient(Hosts(world.runtime, api), base_url=MANAGEMENT_ORIGIN) as client:
+        world.model_requests.clear()
+        assert client.portal.call(scenario) == review
+
+    (request,) = world.model_requests
+    sent = json.loads(request["input"])
+    assert sent["prompt"] == "Alpha prompt" and sent["description"] == ""
+    assert {"Global prompt for voice", "Handovers", "Tools"} <= {
+        item["label"] for item in sent["context"]
+    }
 
 
 def test_the_attack_set_runs_through_both_apps(monkeypatch):
