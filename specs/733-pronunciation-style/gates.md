@@ -1,13 +1,13 @@
 ---
 feature: 733-pronunciation-style
 issue: 733
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -56,3 +56,4 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q6 (F3, LOW): the tasks say that the research already answers FR-019, so every requirement has its place
 - 2027-01-02 — agent decision Q7 (F4, LOW): the plan and T001 describe the line in the visibility module and the length of the style correctly. The plan changed only in wording, so the tasks stay
 - 2027-01-02 — analyze pass 1: 4 findings, all settled as agent decisions Q4 to Q7
+- 2027-01-02 — analyze passed after 2 passes on the design at 71eeece9; waiting for approval as Q8. Pull request 725 must be in main before the first task
