@@ -88,3 +88,7 @@ Tests only, like phase 6.
   Check: the test passes, and fails in a copy with other steps, another time or a command that stops after such a step. Record the result in the ledger.
 - [X] T013 Prove in `code/backend/tests/load/test_call_capacity.py` that the runtime of the command accepts the number of calls of its step, in its argument and in the stored record, per FR-005 (partial)
   Check: the test passes, and fails in a copy where one of the two stays at five. Record the result in the ledger.
+- [ ] T014 Prove in `code/backend/tests/load/test_call_capacity.py` that a saved result names the version of the code, the computer and the times of the stand-ins, also one made slower on purpose, per FR-010 (partial)
+  Check: the test passes, and fails in a copy where one of the four is missing. Record the result in the ledger.
+- [ ] T015 Prove in `code/backend/tests/load/test_call_capacity.py` that only sound of the measured time counts, that a request without an answer counts, and that late callers or stand-ins make a step unreliable, per FR-004 and plan: figures (partial)
+  Check: the tests pass, and each fails in a copy where its value is left out or not limited. Record the result in the ledger.
