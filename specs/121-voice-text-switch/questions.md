@@ -2,22 +2,14 @@
 feature: 121-voice-text-switch
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P121C1
 ---
 
 # Open questions: clarify round 1
 
-Presentation ID: **P121C1**
-
-Answer on the pull request with one comment that starts with `@copilot`. To
-accept all four recommendations:
-
-`@copilot P121C1 Q1: yes, Q2: yes, Q3: yes, Q4: yes`
-
-You can also name a letter, for example `Q2: B`. Questions you leave out stay
-open. These answers don't approve the implementation; that is a separate question
-after the plan.
+Answered on 2027-01-02 with option A for Q1, Q2, Q3 and Q4 in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/729#issuecomment-8304865724).
 
 ## Ready
 

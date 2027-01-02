@@ -1,9 +1,9 @@
 ---
 feature: 121-voice-text-switch
 issue: 121
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,5 @@ as a person's answer or approval.
 
 - 2027-01-02 — agent decision (visual): one text button with an icon next to the microphone, and a switch line that looks like the line for a change of the agent — the issue names both
 - 2027-01-02 — clarify round 1: 4 question(s) posted
+- 2027-01-02 — clarify round 1: 4 answered, 0 deferred, all with option A by marvinbuss in comment 8304865724 of pull request 729
+- 2027-01-02 — scope compared on resume: the issue and the draft are unchanged; the answers only make requirements more exact

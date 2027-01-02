@@ -106,8 +106,10 @@ As an editor, I see in **Conversations** that it was one conversation with a swi
 
 - The button is pressed twice, or two pages try to switch the same conversation: one switch happens.
 - A text answer is still being written: **Switch to voice** is off until it is finished.
-- The voice is answering or an agent is still working when **Switch to text** is chosen. What
-  happens to this answer is a question of the clarify loop.
+- The voice is answering or an agent is still working when **Switch to text** is chosen: the switch
+  happens at once, and the unfinished answer is dropped. The agent knows the question and that it is
+  still open. A step that already ran isn't repeated on its own.
+- The service restarts during a call: the spoken words are lost, and the conversation can't go on.
 - The version can no longer be used: the switch fails like any other. No other version takes over.
 - The conversation is too long for the limits of a text conversation: the switch to text follows the
   existing limits and says so if they don't allow it.
@@ -127,8 +129,8 @@ As an editor, I see in **Conversations** that it was one conversation with a swi
 - **FR-003**: A switch to text MUST end the voice only after the conversation is ready to go on by
   text.
 - **FR-004**: After a switch to voice, nobody MUST greet. The voice MUST know what was said before
-  and MUST NOT ask for it again. [NEEDS CLARIFICATION: Does the voice get the latest exchanges word
-  for word, or a summary that another model writes?]
+  and MUST NOT ask for it again. It gets the latest exchanges word for word, up to a fixed size. For
+  anything older it asks the agents, which know everything. No model writes a summary.
 - **FR-005**: Earlier words MUST reach the voice as content of the conversation, never as
   instructions.
 - **FR-006**: The thread MUST stay at a switch and get the line "Switched to text, same
@@ -139,13 +141,15 @@ As an editor, I see in **Conversations** that it was one conversation with a swi
 - **FR-008**: If the voice connection is lost, the person MUST be able to go on by text with
   everything understood until then. The page MUST say that the last words may be missing. Going on
   counts as a switch.
-- **FR-009**: If the service ends the voice itself, after silence or at the time limit:
-  [NEEDS CLARIFICATION: Does the test end as today, or can the person go on by text?]
+- **FR-009**: If the service ends the voice itself, after silence or at the time limit, the test MUST
+  end as today. To go on by text, the person switches before.
 - **FR-010**: Only the owner of a conversation MUST be able to go on with it, only one channel MUST
   be open at a time, and at most 20 switches MUST be possible.
 - **FR-011**: The spoken words of a conversation that went on by text MUST be kept exactly as long
-  as a text conversation. Without a switch, nothing MUST change. [NEEDS CLARIFICATION: Where are
-  spoken words before the person goes on by text, so that a lost connection doesn't lose them?]
+  as a text conversation. Before that they MUST exist only in the memory of the service: during the
+  call, and for at most 10 minutes after a lost connection. They are stored once the person goes on
+  by text. After a switch to voice, the typed part stays stored, and the new spoken words are added
+  at the next switch to text. Without a switch, nothing MUST change.
 - **FR-012**: Before a switch to text, the page MUST say that the spoken words will then be kept
   like typed ones and deleted automatically.
 - **FR-013**: Conversations MUST show one entry with both channels and a line at the time of each
@@ -192,6 +196,25 @@ The documentation gets one sequence diagram that shows both directions and a fai
   environment).
 - Going on is possible on the open page. A reload ends the conversation on the page, as today.
 
+## Clarifications
+
+### Session 2027-01-02
+
+All answers and conditions are from
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/729#issuecomment-8304865724) by
+@marvinbuss.
+
+- Q1: How should the voice learn what was said before the switch to voice? → A: It gets the latest
+  exchanges word for word, up to a fixed size. For anything older it asks the agents (FR-004).
+- Q2: Where should spoken words be kept until the person goes on by text? → A: Only in the memory of
+  the service, and for at most 10 minutes after a lost connection (FR-011).
+- Q3: Can the person go on by text after the service itself ended the voice? → A: No, the test ends
+  as today (FR-009).
+- Q4: What happens to an answer that isn't finished when the person chooses **Switch to text**? → A:
+  It is dropped. The agent knows the question and that it is still open (edge cases).
+- Conditions for the plan: see *Constraints*. In addition, an independent review agent looks at how
+  long spoken words are kept and at who may go on with a conversation, before the design is approved.
+
 ## Scope and non-goals
 
 **In scope**: Test Lab, the runtime behind it, the entry in Conversations and the documentation.
@@ -200,6 +223,11 @@ The documentation gets one sequence diagram that shows both directions and a fai
 suggests, and phone calls.
 
 **Constraints**: The stored text history and the start of a voice conversation are reused as they
-are. If the plan needs more than about 400 new lines of production code, the work stops and says why.
+are. The feature has about 400 new lines of production code, without tests. The plan names them for
+each file. If they aren't enough, the plan first says what the feature needs without these parts, in
+this order: going on by text after a lost connection, one entry in Conversations for both channels
+(two entries that name each other are enough), and the switch from text to voice. Calls and text
+conversations without a switch run exactly as today; the plan names each place in the start, the end
+and the slot of a conversation that changes, and why.
 [#709](https://github.com/PerfectThymeTech/allegro/issues/709) is done first; it is already part of
 this branch.
