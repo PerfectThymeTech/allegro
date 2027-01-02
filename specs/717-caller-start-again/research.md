@@ -6,8 +6,9 @@
   Any failure of either one ends the call, and a call that has begun is never repeated.
 - A call that finds the runtime full or away goes back to `waiting`. The run takes it again later.
 - The runtime logs `test.live.failure` with a cause only if **reading** from the voice service
-  fails. If **sending** fails, no entry names the cause. This is a probable reason for the missing
-  cause in run 137, but it isn't proven, because its log can't show it.
+  fails. If **sending** fails, no entry names the cause; for sound, `test.session` only says
+  `unavailable`. This is a probable reason for the missing cause in run 137, but it isn't proven,
+  because its log can't show it.
 
 ## Trial of the design
 
@@ -22,6 +23,9 @@ existing tests. Nothing was measured in `int`.
 | Allegro's side breaks, or both in either order | one start, an error |
 | The run is cancelled after the first failure | one start, cancelled |
 | Sending to the voice service fails twice in one session | one entry, `send` or `send_ws_1011`, without the text of the error |
+| Reading fails after a failed send | the entry of today, `read_ws_1011`, follows |
+| The app stops after the first failure, and the second start fails too | two starts in all, then an error |
+| The app stops while the call runs | one start, `interrupted`, as today |
 | The text model ends the call | `cause` is `caller_failed`; a stopped call has no `cause` |
 
 - **Size**: 80 added and 34 removed lines of production code.
@@ -30,6 +34,8 @@ existing tests. Nothing was measured in `int`.
 - **Found by the trial**: the first idea was to wait one second for a failure or a word of Allegro's
   side. The greeting often begins in that second, and the call then got no second start although
   nobody had spoken when it broke. The confirmed stop replaced it.
+- **Found by the analysis**: with one entry per session for sends and reads together, a failed send
+  hid the later entry of the failed read with its close code. Now only sends are limited to one.
 
 **Not covered**: a real broken connection, the browser tests and the whole suites. CI runs the
 suites.

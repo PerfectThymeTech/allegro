@@ -45,7 +45,8 @@ limit never counts.
 Allegro's side that comes first is an error. If the caller's side fails first, `VoiceCall` ends
 Allegro's side with the `stop` that it already sends after a normal call. Only if the runtime
 confirms it, Allegro's side was healthy. Without a confirmation within the time of today, both sides
-have failed or it isn't clear, and the call is an error. This needs no new waiting time.
+have failed or it isn't clear, and the call is an error. This needs no new waiting time. Allegro's
+side of a single try is ended in the same way, and its result stays an error.
 
 **The second start (FR-001, FR-004 to FR-006).** `_converse` in `evaluation_runs.py` puts such a call
 back to `waiting`, as it does when the runtime is full, and stores that it was started twice. A call
@@ -62,9 +63,9 @@ begun again: "Started twice: E2E 01 Quick order question". Both pages join it to
 show beside the numbers. A stopped run shows no numbers and so no line.
 
 **The log (FR-009, FR-010).** `evaluation.caller_voice` gets the field `cause`. In addition,
-`test.live.failure` is now also written if sending to the voice service fails, which today leaves
-no cause. Each session writes at most one such entry for a broken connection. Both are in the
-[contract](contracts/caller-side-cause.md).
+`test.live.failure` is now also written if sending to the voice service fails. Today, such a failure
+leaves at most `unavailable` in `test.session`, without the reason. A session names a failed send only
+once, and a failed read as today. Both are in the [contract](contracts/caller-side-cause.md).
 
 **Tests.** A table in `test_voice_calls.py` covers the runs, with one new start and every case
 without one. The unit tests of `VoiceCall`, the client, the line and the two log entries cover the

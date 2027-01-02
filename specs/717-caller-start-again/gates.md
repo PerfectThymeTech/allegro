@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -51,3 +51,10 @@ as a person's answer or approval.
 - 2027-01-02 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2027-01-02 — plan created or updated
 - 2027-01-02 — tasks created or updated
+- 2027-01-02 — analyze pass 1: 3 findings, one MEDIUM and two LOW, all settled as agent decisions
+- 2027-01-02 — agent decision Q3 (F1, MEDIUM): a session names a failed send once and a failed read as today — one shared limit hid the close code of the later read
+- 2027-01-02 — agent decision Q4 (F2, LOW): plan and research say that a failed send of sound already leaves the entry unavailable without a reason — the earlier text said that nothing is logged
+- 2027-01-02 — agent decision Q5 (F3, LOW): the plan says that the other side of a single try is ended by the same stop — its result stays an error
+- 2027-01-02 — plan created or updated
+- 2027-01-02 — tasks rechecked against the corrected plan: only the expected log entries of T004 change
+- 2027-01-02 — analyze passed after 2 pass(es); waiting for approval

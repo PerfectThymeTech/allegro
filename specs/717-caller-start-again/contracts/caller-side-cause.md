@@ -23,8 +23,9 @@ never overlap, so its time shows which `test.live.failure` belongs to it.
 ## `test.live.failure`
 
 For a session that has begun, `error_code` can also be `send`, or `send_ws_<close code>` if the voice
-service closed the connection. `read` and `read_ws_<close code>` stay. A broken connection gives one
-entry per session, for the first step that noticed it. It can appear for every voice call.
+service closed the connection. `read` and `read_ws_<close code>` stay. A session names a failed send
+only once. A failed read is named as today, also after a failed send, so a broken connection can give
+two entries. They can appear for every voice call.
 
 Neither entry has words of a call, instructions or text from the voice service.
 
