@@ -20,7 +20,7 @@ The whole design was written in a copy outside the repository on 2 January 2027,
 | Words and times of each call | all in their own item |
 | Identities on both sides of calls at the same time | always different |
 | Cancel while two calls speak | four connections closed within 2 s, no further call, three places free |
-| Existing tests of the changed parts | pass; only tests that name the changed signatures need an edit |
+| Existing tests of the changed parts | 503 management tests and 114 backend tests pass. One fails as planned, because it expects that three sounds wait. A few stand-ins needed the changed signatures. The full suites and the browser tests didn't run. |
 | Load line in a container with half a processor that is fully used | 100.1 %, limit known |
 | Load line outside a container | limit unknown |
 | Event loop blocked for 0.4 s | 0.395 s as the greatest delay |

@@ -116,7 +116,7 @@ evaluation and monitoring, with how to compare both runs in `int`.
 
 ## Risks
 
-Impact: Editors, the run of simulated calls and the runtime's log. A run with 2 needs the same calls and model requests as one with 1, but in about 60 % of the time, so the models get more requests per minute. The app can keep up to 115 MB of ended calls instead of 58 MB, of its 1 GiB. The load line costs about 0.1 % of a processor and 120 lines an hour while conversations run.
+Impact: Editors, the run of simulated calls and the runtime's log. A run with 2 needs the same calls and model requests as one with 1, but in about 60 % of the time, so the models get more requests per minute. The sounds for the judge can need about 170 MB of the app's 1 GiB instead of about 90 MB today: six waiting calls instead of three, two running ones instead of one, and the request that is sent. The load line costs about 0.1 % of a processor and 120 lines an hour while conversations run.
 
 | What can go wrong | What prevents it |
 | --- | --- |
@@ -141,7 +141,7 @@ Checked before and after the design; no violations.
   start stays an error, and a full runtime lets the call wait.
 - **III**: the pages above change with the code, also the diagram that says one call at a time.
 - **VI**: at most two calls for each run, limited waiting and a limited number of kept sounds. The
-  limit of five stays.
+  limit of five stays. `int` has no capacity target (docs/capacity.md); the measure is SC-001.
 - **VII**: the line follows the shared log format, and a test proves that it has no content.
 - **IX**: the tests are committed and seen to fail before the code.
 - **X**: Enhanced, because the runtime trusts one more technical identity. Threats, failures, cost

@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -49,3 +49,12 @@ as a person's answer or approval.
 - 2027-01-02 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2027-01-02 — plan created or updated. A trial outside the repository counted 244 new lines of product code
 - 2027-01-02 — tasks created or updated
+- 2027-01-02 — analyze pass 1 found six findings, four MEDIUM and two LOW, and no CRITICAL or HIGH one
+- 2027-01-02 — agent decision Q5 (F1, MEDIUM): T002 also corrects how many sounds wait in two documents — otherwise they would be wrong after the change
+- 2027-01-02 — agent decision Q6 (F2, MEDIUM): the plan says about 170 MB instead of 90 MB for the sounds — the running calls and the request were left out
+- 2027-01-02 — agent decision Q7 (F3, LOW): the research names the one existing test that has to change — it expects that three sounds wait
+- 2027-01-02 — agent decision Q8 (F4, MEDIUM): every task names FR-017 — each one changes its own documentation
+- 2027-01-02 — agent decision Q9 (F5, MEDIUM): T002 also tests two calls that end together and judges without a place — the spec names both cases
+- 2027-01-02 — agent decision Q10 (F6, LOW): the plan says that int has no capacity target and that SC-001 is the measure — principle VI asks for it
+- 2027-01-02 — plan created or updated
+- 2027-01-02 — tasks created or updated, with the fixes of analyze pass 1
