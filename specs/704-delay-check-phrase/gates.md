@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 1
 converge_gap_passes: 0
@@ -88,3 +88,7 @@ as a person's answer or approval.
 - 2027-01-02 — approved for implementation by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/706#issuecomment-8296094123 for the design of commit f5d79cc3, including the agent decision for no visual. The text stays exactly as in the contract
 - 2027-01-02 — scope comparison before T005: issue 704, the two comments of 2 January, the approved design and the full diff are unchanged, and main has nothing new. The diff to main holds only the files of this feature
 - 2027-01-02 — reproduction {"requirement":"specs/674-varied-first-words/spec.md#FR-002","test":"code/management/tests/unit/test_default_voice_rules.py::test_the_voice_only_reacts_in_a_few_words_and_announces_no_check","revision":"snapshot:eba2fc12bdf9de92400df829ae12c820e39ba51a3c8773422a50f92d8f4ee9ed","expected":"The shipped voice text asks for a reaction of one to four fresh words and then silence until the result comes. It forbids every announcement of a check and every request for a moment.","actual":"The shipped voice text lacks both new lines. It asks for a few fresh words without a limit and allows the voice to mention checking now and then before a lookup or an action.","result":"fail"}
+- 2027-01-02 — scope comparison before T006: issue 704, the approval, the approved design and the full diff are unchanged. T006 changes only the files that the plan lists
+- 2027-01-02 — regression {"requirement":"specs/674-varied-first-words/spec.md#FR-002","test":"code/management/tests/unit/test_default_voice_rules.py::test_the_voice_only_reacts_in_a_few_words_and_announces_no_check","revision":"snapshot:1fe4bfc0a123c1162b6b39bd52a0d99929c193866d55682c54ee5540abca231b","expected":"The shipped voice text asks for a reaction of one to four fresh words and then silence until the result comes. It forbids every announcement of a check and every request for a moment.","actual":"The shipped voice text asks for a reaction of one to four fresh words and then silence until the result comes. It forbids every announcement of a check and every request for a moment.","result":"pass"}
+- 2027-01-02 — scope comparison after T006: issue 704, the approval, the approved design and the full diff agree. Only the six files of the plan and this feature directory differ from main
+- 2027-01-02 — implementation complete

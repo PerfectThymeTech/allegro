@@ -925,13 +925,14 @@ line per community it may delegate for, taken from the routing descriptions (see
   the two don't match, as in "fifty, five one", the agent first asks once which is meant. After a
   correction, only the corrected number counts.
 - **Answers.** The shipped voice instructions ask the voice to react first to what the caller said,
-  in a few fresh words such as "Oh no, a leak.", or to start with the answer when it has it. After a
-  yes-or-no or follow-up question, a short "Mm-hmm." is enough. The answer follows in one or two
-  short sentences. The voice mentions checking only before a lookup or an action, now and then, and
-  never in two answers in a row. It never promises or guesses a result, such as a transfer, before
-  the result is known. When something isn't possible, it says so once and offers the best next step.
-  A version that stores the earlier shipped voice instructions keeps them. To use the new ones,
-  choose *Restore default* and publish.
+  in one to four fresh words such as "Oh no, a leak." or "Of course.", never the same twice in a
+  row, or to start with the answer when it has it. When the voice hands over a request, it says only
+  this reaction and then stays silent until the result comes. It never announces a check, a lookup
+  or a booking, and never asks for a moment. The answer follows in one or two short sentences. The
+  voice never promises or guesses a result, such as a transfer, before the result is known. When
+  something isn't possible, it says so once and offers the best next step. A version that stores
+  the earlier shipped voice instructions keeps them. To use the new ones, choose *Restore default*
+  and publish.
 - **Listening.** The shipped voice instructions ask for moderate, short listening sounds such as
   "mm-hmm" while the caller explains something, never over an answer. When the caller interrupts,
   the voice stops at once, even in the middle of a word, listens to the end and answers only the
