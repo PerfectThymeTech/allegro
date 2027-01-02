@@ -20,9 +20,12 @@ Today, only tests with made-up data are allowed. What is still due before real p
 
 ## Data about callers
 
+This table is about what Allegro keeps and shows. The models also get the sound and the words, see
+[which Microsoft services get data](#which-microsoft-services-get-data).
+
 | Data | What for | How long | Who can see it |
 | --- | --- | --- | --- |
-| Sound and words of a voice call | Hold the call | Until the call ends, only in memory | Nobody. In Test Lab, the tester sees the own call |
+| Sound and words of a voice call | Hold the call | Until the call ends, only in memory | Nobody in the console. In Test Lab, testers see their own call |
 | Words of a chat, and what tools answered | Go on with the chat | 1 day after the last message | Nobody in the console |
 | Record of a conversation: times, channel, agents, handovers, tools by name, errors. No words | See how well it works | 90 days, tests 30 days | Editors and testers |
 
@@ -35,7 +38,8 @@ Only made-up data is allowed here.
 | Recordings in Test Lab, if a tester switches them on | 30 days, or until they are deleted | The tester who made them |
 | Recordings of simulated callers, if the starter switches them on | 30 days, or until they are deleted | Editors and testers |
 | Runs on Quality: conversations and the verdicts of the judges | 30 days after the last change | Editors and testers |
-| Datasets, judges, simulated callers and the sound of their cases | No limit. Editors archive them | Editors and testers |
+| Datasets, judges and simulated callers | No limit. Editors archive them | Editors and testers |
+| The sound of test cases | As long as a dataset uses it. Unused sound goes about a day later | Editors and testers |
 
 Recording works only in tests. The program refuses it for every other conversation.
 
@@ -61,6 +65,8 @@ The times for records, logs, backups and changes are values of each environment.
 possible.
 
 ## Which Microsoft services get data
+
+Each environment chooses this for its models with the value `sku`. The table shows `int`.
 
 | Service | Gets | Where it may be processed |
 | --- | --- | --- |
