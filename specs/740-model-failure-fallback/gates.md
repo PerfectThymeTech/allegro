@@ -11,7 +11,7 @@ analyze_passes: 5
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 3
 converge_gap_passes: 3
@@ -122,3 +122,7 @@ as a person's answer or approval.
 - 2027-01-02 — converge pass 3 compared 9f136597 with the approved design: no fault in the behavior, 1 gap, next repair. The runtime tests of run 53322203407 failed in 8 cases of tests/load/test_record_capacity.py, with 4191 passed. Its stand-in for a call, the class VoiceSession, lacks the field no_model that T004 added to the real one. T004 is open again, scope unchanged. Next: add the field next to context_limit, run that file, then pass 4
 - 2027-01-02 — evidence of pass 3 on 9f136597: the management tests without the browser, the quick check with 1717 tests, the docs check with 179 diagrams and the 8 tests of the published contract pass. Both browser test jobs, the image smoke, the journey and the terraform tests passed in CI on d18e779a. Not run: the audit of dependencies, which CI skipped after the failure, and the full suite on the new head
 - 2027-01-02 — paused in converge after pass 3: session time budget
+- 2027-01-02 — resumed: T004, the stand-in of the load test, then converge pass 4. main up to cea271b1 was merged first, as the maintainer asked; no conflicts
+- 2027-01-02 — scope on resume and before pass 4: unchanged. Issue 740, the newest comment, the approved documents and the full diff after the merge of main were compared; the repair changes one line of a test
+- 2027-01-02 — T004 done again, tests only: the stand-in for a call in the load test has the field no_model. The whole file passes with 20 tests, 8 of which had failed in CI. No other hand-written stand-in lacks the field
+- 2027-01-02 — implementation complete

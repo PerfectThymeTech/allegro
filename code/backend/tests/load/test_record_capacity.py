@@ -351,7 +351,7 @@ class TimedLive(SyntheticLive):
 class VoiceSession:
     """Test-only permit, admission and executor ports for the actual WebSocket handler."""
 
-    working = context_limit = ended = False
+    working = context_limit = no_model = ended = False
 
     def __init__(self, store, key, records):
         self.store, self.records = store, records
