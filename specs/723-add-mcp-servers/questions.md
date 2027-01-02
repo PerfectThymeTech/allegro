@@ -38,7 +38,7 @@ in A and B.
 
 The last column is measured, not estimated: I wrote T010 outside this branch to count it. 252 existing tests
 pass with it. Its own tests and the browser tests are still missing, so a few lines can change. 186 lines are
-removed, so the difference is 1,568.
+removed, so the difference is about 1,570.
 
 Why it is more than I said for Q11:
 
