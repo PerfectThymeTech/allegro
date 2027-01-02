@@ -388,6 +388,7 @@ class ConversationRuntime:
             create_voice_router(
                 service=self,
                 recording=self.recording,
+                channel_switch=self._channel_switch(),
                 workload_identity=self._workload_identity,
                 permits=self._permits,
                 telemetry=telemetry,

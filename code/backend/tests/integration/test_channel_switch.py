@@ -1,7 +1,10 @@
 """A call goes on by text with everything that was understood (feature 121)."""
 
 import asyncio
+import base64
 import json
+import struct
+import threading
 from functools import partial
 from types import SimpleNamespace
 
@@ -16,12 +19,26 @@ from tests.contract.test_text_endpoint import FIRST_REPLY, PATH, REPLY
 from tests.contract.test_voice_endpoint import (
     WORKLOAD,
     authority_slots,
+    greeting_events,
+    hold_greeting,
+    next_event,
+    provider_event,
+    release_model,
     wait_for,
 )
 from tests.contract.test_voice_endpoint import endpoint as endpoint
 from tests.doubles import LOOKUP, ContainerDouble, parse_sse
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
 from tests.integration.test_voice_delegation_context import delegate, say, voice
+from tests.integration.test_voice_session_end import (
+    GOODBYE,
+    caller_says,
+    past_the_question,
+    said,
+    settle,
+    speak,
+    start,
+)
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
 from tests.unit.test_admission import live_case as live_case
@@ -461,3 +478,382 @@ def test_a_typed_conversation_without_a_fingerprint_goes_on_as_today(switched):
     del switched.stored["policyHash"], switched.stored["continuedFrom"]
     assert switched.post(1, "spoken").status_code == 200
     assert not {"policyHash", "continuedFrom"} & switched.store.records["spoken"].keys()
+
+
+SPOKEN = "My name is Ada."
+
+
+@pytest.fixture
+def held(both):
+    """The store of `both` waits in its first write until `release`."""
+    entered, gate = threading.Event(), asyncio.Event()
+
+    async def during(_write):
+        entered.set()
+        await gate.wait()
+
+    async def release():
+        gate.set()
+
+    both.store.during = during
+    both.saving = lambda: wait_for(entered.is_set)
+    both.release_save = lambda: both.client.portal.call(release)
+    return both
+
+
+def called(endpoint, socket, **message):
+    """A call that is ready. Only its start needs the check of the models."""
+    endpoint.controls["prepare"] = True
+    answer = start(endpoint, socket, **message)
+    endpoint.controls["prepare"] = False
+    return answer
+
+
+def spoke(endpoint, socket, **message):
+    """A call in which the person has said one sentence."""
+    browser, provider = called(endpoint, socket, **message)
+    wait_for(lambda: greeting_events(endpoint))
+    caller_says(endpoint, SPOKEN)
+    heard(socket, SPOKEN)
+    return browser, provider
+
+
+def heard(socket, text):
+    while next_event(socket, "transcript.delta")["fragment"] != text:
+        pass
+
+
+def switch_events(endpoint):
+    return [e for e in endpoint.runtime._telemetry.events if e["event"] == "test.switch"]
+
+
+def stored_words(endpoint, identifier):
+    return [words for _kind, words, _delivery in spoken(endpoint.store.records[identifier])]
+
+
+def answered(endpoint, provider):
+    """The next spoken request gets an answer, so the call still works (SC-003)."""
+    created = {
+        "type": "session.delegation.created",
+        "delegation": {"id": "delegation-9", "type": "delegation", "target": "client"},
+        "offset_ms": 90,
+    }
+    provider_event(endpoint, created)
+    wait_for(lambda: any(e.get("delegation_id") == "delegation-9" for e in provider.sent))
+
+
+def captured(endpoint, socket, **message):
+    """A call in which the service has heard the person, so the words have a time."""
+    browser, provider = called(endpoint, socket, **message)
+    browser.capture()
+    wait_for(lambda: any(e["type"] == "session.input_audio.append" for e in provider.sent))
+    caller_says(endpoint, SPOKEN, end_ms=60)
+    return browser
+
+
+def test_a_switch_ends_the_call_and_the_person_goes_on_by_text(both):
+    with both.connect() as socket:
+        browser, _provider = spoke(both, socket)
+        busy = both.post(2, None)
+        assert busy.status_code == 503 and "manager_busy" in busy.text
+        browser.command({"type": "switch"})
+        ended = browser.until_ended()[-1]
+        assert (ended["type"], ended["code"], ended["cleanupStatus"]) == (
+            "ended",
+            "stopped",
+            "complete",
+        )
+        closed = browser.closed()
+        assert (closed.code, closed.reason) == (1000, "stopped")
+    identifier = ended["conversationId"]
+    assert list(both.store.records) == [identifier]
+    assert not authority_slots(both)
+    assert both.post(3, identifier).status_code == 200
+    assert SPOKEN in json.dumps(both.requests[-1]["input"])
+    (event,) = switch_events(both)
+    assert (event["outcome"], event["kind"], event["measurement"]) == (
+        "success",
+        "text",
+        "switch_seconds",
+    )
+    assert 0 <= float(event["value"]) < 4
+    assert identifier not in json.dumps(event) and SPOKEN not in json.dumps(event)
+
+
+@pytest.mark.parametrize("command", ["stop", "switch"])
+def test_the_last_turn_is_timed_before_the_end_as_after_a_stop(both, command):
+    with both.connect() as socket:
+        browser = captured(both, socket, settings={"turnTiming": True})
+        heard(socket, SPOKEN)
+        speak(both, "Here you are.")
+        while socket.receive().get("bytes") is None:
+            pass
+        browser.command({"type": command})
+        kinds = [event["type"] for event in browser.until_ended()]
+    assert kinds[-2:] == ["turn.timing", "ended"]
+
+
+def test_a_call_that_still_cleans_up_sends_the_id_and_text_waits_for_the_place(both):
+    hold_greeting(both, "Hello")
+    with both.connect() as socket:
+        browser, _provider = called(both, socket)
+        wait_for(lambda: both.controls.get("greeting_requests"))
+        browser.command({"type": "switch"})
+        ended = browser.until_ended()[-1]
+        assert (ended["type"], ended["cleanupStatus"]) == ("ended", "pending")
+        assert "manager_busy" in both.post(2, ended["conversationId"]).text
+        release_model(both)
+        wait_for(lambda: not authority_slots(both))
+    assert both.post(3, ended["conversationId"]).status_code == 200
+
+
+@pytest.mark.parametrize("answer", ["loses its answer", "refuses", "hangs", "no store"])
+def test_after_a_failed_switch_the_call_goes_on(both, monkeypatch, answer):
+    from caller_runtime.services import channel_switch
+
+    monkeypatch.setattr(channel_switch, "SWITCH_SECONDS", 0.2)
+    both.store.answer = answer
+    if answer == "no store":
+        both.runtime.history = None
+    with both.connect() as socket:
+        browser, provider = spoke(both, socket)
+        browser.command({"type": "switch"})
+        failed = next_event(socket, "switch.failed")
+        assert failed["mayBeKept"] is (answer != "no store")
+        assert "conversationId" not in failed
+        answered(both, provider)
+        browser.command({"type": "stop"})
+        assert "conversationId" not in browser.until_ended()[-1]
+    assert [event["outcome"] for event in switch_events(both)] == ["failure"]
+
+
+def test_words_that_arrive_directly_before_the_end_are_stored_too(held):
+    with held.connect() as socket:
+        browser, _provider = spoke(held, socket)
+        browser.command({"type": "switch"})
+        held.saving()
+        caller_says(held, " And my order?", 60)
+        heard(socket, " And my order?")
+        held.release_save()
+        ended = browser.until_ended()[-1]
+    assert "".join(stored_words(held, ended["conversationId"])) == SPOKEN + " And my order?"
+
+
+@pytest.mark.parametrize("way", ["stop", "lost"])
+def test_a_call_that_ends_while_it_is_being_saved_ends_as_today(held, way):
+    with held.connect() as socket:
+        browser, _provider = spoke(held, socket)
+        browser.command({"type": "switch"})
+        held.saving()
+        if way == "stop":
+            browser.command({"type": "stop"})
+            ended = browser.until_ended()[-1]
+            assert (ended["code"], ended["cleanupStatus"]) == ("stopped", "complete")
+            assert "conversationId" not in ended
+        else:
+            socket.close()
+        wait_for(lambda: not authority_slots(held))
+    assert [e["outcome"] for e in switch_events(held)] == []
+    assert held.store.records == {}
+
+
+@pytest.mark.parametrize("limit", ["inactivity", "time_limit"])
+@pytest.mark.parametrize("pressed", ["before the end", "during the goodbye"])
+def test_an_end_by_the_service_wins_over_the_switch(
+    held, admission_case, monkeypatch, limit, pressed
+):
+    from caller_runtime.adapters.text_history_repository import MAX_BUDGET_SECONDS
+    from caller_runtime.api import voice
+    from caller_runtime.services import channel_switch
+
+    monkeypatch.setattr(channel_switch, "SWITCH_SECONDS", MAX_BUDGET_SECONDS)
+    held.controls["goodbye"] = GOODBYE
+    clock = admission_case[3]
+    with held.connect() as socket:
+        browser, provider = called(held, socket)
+        settle(held)
+        if pressed == "before the end":
+            browser.command({"type": "switch"})
+            held.saving()
+        if limit == "inactivity":
+            past_the_question(held, clock, provider)
+        else:
+            monkeypatch.setattr(voice, "due", lambda *_arguments, **_options: limit)
+        wait_for(lambda: said(provider, GOODBYE))
+        if pressed == "during the goodbye":
+            browser.command({"type": "switch"})
+        else:
+            held.release_save()
+        speak(held, GOODBYE)
+        events = browser.until_ended()
+    assert (events[-1]["type"], events[-1]["code"]) == ("ended", limit)
+    assert "conversationId" not in events[-1]
+    (failed,) = [event for event in events if event["type"] == "switch.failed"]
+    assert failed["mayBeKept"] is (pressed == "before the end")
+    assert bool(held.store.writes) is (pressed == "before the end")
+
+
+def test_an_end_that_the_service_has_only_decided_wins_too(held, monkeypatch):
+    """Between the decision and the closed slot, a confirmed save doesn't switch any more."""
+    from caller_runtime.api import voice
+    from caller_runtime.services.admission import TestAdmissionService
+
+    begin, reached, go_on = (
+        TestAdmissionService.begin_closing,
+        threading.Event(),
+        asyncio.Event(),
+    )
+
+    async def slow(self, *arguments, **options):
+        reached.set()
+        await go_on.wait()
+        return await begin(self, *arguments, **options)
+
+    async def proceed():
+        go_on.set()
+
+    monkeypatch.setattr(TestAdmissionService, "begin_closing", slow)
+    held.controls["goodbye"] = GOODBYE
+    with held.connect() as socket:
+        browser, provider = called(held, socket)
+        settle(held)
+        browser.command({"type": "switch"})
+        held.saving()
+        monkeypatch.setattr(voice, "due", lambda *_arguments, **_options: "time_limit")
+        wait_for(reached.is_set)
+        held.release_save()
+        assert next_event(socket, "switch.failed")["mayBeKept"] is True
+        held.client.portal.call(proceed)
+        wait_for(lambda: said(provider, GOODBYE))
+        speak(held, GOODBYE)
+        ended = browser.until_ended()[-1]
+    assert ended["code"] == "time_limit" and "conversationId" not in ended
+
+
+def test_played_audio_is_credited_while_the_call_is_being_saved(held):
+    frames, pcm = 0, base64.b64encode(b"\0\x10" * 480).decode()
+    with held.connect() as socket:
+        browser, _provider = spoke(held, socket)
+        browser.command({"type": "switch"})
+        held.saving()
+        # More than fits without credit: the last frames wait until the first ones were played.
+        for _ in range(60):
+            provider_event(held, {"type": "session.output_audio.delta", "delta": pcm})
+        while frames < 60:
+            frame = socket.receive()
+            if frame.get("bytes") is not None:
+                frames += 1
+                generation, sequence = struct.unpack(">II", frame["bytes"][1:9])
+                browser.command(
+                    {"type": "audio.played", "generation": generation, "audioSequence": sequence}
+                )
+            else:
+                assert json.loads(frame["text"])["type"] != "error"
+        held.release_save()
+        assert browser.until_ended()[-1]["conversationId"] in held.store.records
+
+
+def test_a_second_press_while_it_is_being_saved_is_ignored(held):
+    with held.connect() as socket:
+        browser, _provider = spoke(held, socket)
+        browser.command({"type": "switch"})
+        held.saving()
+        browser.command({"type": "switch"})
+        browser.command({"type": "ping", "nonce": "n1"})
+        next_event(socket, "pong")
+        held.release_save()
+        events = browser.until_ended()
+    assert "switch.failed" not in [event["type"] for event in events]
+    assert list(held.store.records) == [events[-1]["conversationId"]]
+
+
+def test_speech_during_the_greeting_skips_the_greeting_and_not_the_switch(held):
+    hold_greeting(held, "Hello")
+    with held.connect() as socket:
+        browser, _provider = called(held, socket)
+        wait_for(lambda: held.controls.get("greeting_requests"))
+        browser.command({"type": "switch"})
+        held.saving()
+        caller_says(held, SPOKEN)
+        heard(socket, SPOKEN)
+        release_model(held)
+        held.release_save()
+        ended = browser.until_ended()[-1]
+    assert stored_words(held, ended["conversationId"]) == [SPOKEN]
+
+
+def test_a_switch_during_an_answer_names_the_open_request(both):
+    with both.connect() as socket:
+        browser = captured(both, socket)
+        both.controls["stream_block"] = True
+        created = {
+            "type": "session.delegation.created",
+            "delegation": {"id": "delegation-1", "type": "delegation", "target": "client"},
+            "offset_ms": 60,
+        }
+        provider_event(both, created)
+        wait_for(both.entered.is_set)
+        browser.command({"type": "switch"})
+        identifier = browser.until_ended()[-1]["conversationId"]
+        release_model(both)
+    note = both.store.records[identifier]["entries"][-1]
+    assert note["state"] == "failed" and "was not answered" in note["content"]
+
+
+def test_a_switch_right_after_a_stop_stores_nothing(both):
+    with both.connect() as socket:
+        browser, _provider = spoke(both, socket)
+        browser.command({"type": "stop"})
+        browser.command({"type": "switch"})
+        assert "conversationId" not in browser.until_ended()[-1]
+    assert both.store.calls == [] and switch_events(both) == []
+
+
+def test_a_simulated_call_cannot_go_on_by_text(both):
+    with both.connect() as socket:
+        browser, _provider = spoke(both, socket, permit={"origin": "simulated_caller"})
+        browser.command({"type": "switch"})
+        assert next_event(socket, "switch.failed")["mayBeKept"] is False
+        browser.command({"type": "stop"})
+        browser.until_ended()
+    assert both.store.calls == []
+
+
+def test_the_callers_side_of_a_simulated_call_does_not_know_the_message():
+    from caller_runtime.api.caller_voice import CallerWire
+    from caller_runtime.api.voice import VoiceWire
+
+    assert VoiceWire.COMMANDS.keys() - CallerWire.COMMANDS.keys() == {"switch"}
+
+
+def test_a_call_without_a_switch_stores_nothing_and_ends_with_the_message_of_today(both):
+    with both.connect() as socket:
+        browser, _provider = spoke(both, socket)
+        browser.command({"type": "stop"})
+        ended = browser.until_ended()[-1]
+    assert ended.keys() == {
+        "type",
+        "code",
+        "cleanupStatus",
+        "sessionId",
+        "sequence",
+        "generation",
+        "correlationId",
+    }
+    assert both.store.calls == [] and switch_events(both) == []
+
+
+@pytest.mark.parametrize(
+    "event",
+    [
+        {"type": "switch.failed"},
+        {"type": "switch.failed", "mayBeKept": "yes"},
+        {"type": "switch.failed", "mayBeKept": True, "conversationId": "c-1"},
+        {"type": "ended", "code": "stopped", "cleanupStatus": "complete", "conversationId": 7},
+    ],
+)
+def test_the_messages_of_a_switch_have_a_closed_form(event):
+    from caller_runtime.api.voice import server_control
+
+    with pytest.raises(PermissionError):
+        server_control(event)

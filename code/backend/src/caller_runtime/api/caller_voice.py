@@ -117,7 +117,10 @@ class Start(Metadata):
 class CallerWire(VoiceWire):
     """The wire of the voice path with the messages of a caller."""
 
-    COMMANDS = VoiceWire.COMMANDS | {
+    # A caller has no conversation of its own that could go on by text.
+    COMMANDS = {
+        name: VoiceWire.COMMANDS[name] for name in VoiceWire.COMMANDS.keys() - {"switch"}
+    } | {
         "turn": frozenset({"id", "heard", "interrupting"}),
         "drop": frozenset({"id"}),
     }
