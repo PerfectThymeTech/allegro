@@ -30,7 +30,7 @@ from tests.unit.test_admission import live_case as live_case
 from tests.unit.test_admission import signed_test_permit as signed_test_permit
 from tests.unit.test_conversation import text_execution_case as text_execution_case
 
-pytestmark = pytest.mark.usefixtures("answers_are_spoken", "idle_limit_of_int")
+pytestmark = pytest.mark.usefixtures("answers_are_spoken", "idle_limit_of_int", "stored_at_once")
 
 
 @pytest.fixture
@@ -43,6 +43,12 @@ def idle_limit_of_int(monkeypatch):
         "conversation_settings",
         lambda self: settings(self) | {"idleTimeoutSeconds": 30},
     )
+
+
+@pytest.fixture
+def stored_at_once(monkeypatch):
+    """These calls read the idle clock from the store, which otherwise gets it every two seconds."""
+    monkeypatch.setattr("caller_runtime.services.admission.IDLE_WRITE_SECONDS", 0)
 
 
 @pytest.fixture
