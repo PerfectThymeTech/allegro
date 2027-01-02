@@ -264,6 +264,8 @@ allow it again.
 - The address of a saved server can't be changed. An editor adds the new one and removes the old one,
   so that each tool is allowed for the address it comes from.
 - Only agents of our own get tools, as today.
+- The setting is turned on in `int` by the separate change that brings the new version there, as
+  every time, and only after the review of FR-021. SC-001 and SC-002 are checked afterwards.
 - The trace shows which tool was called, its state and its duration, as today.
 - The *Save* step says in one sentence that the inputs, which can contain what a caller said, go to
   this server.
