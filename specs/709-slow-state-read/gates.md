@@ -1,13 +1,13 @@
 ---
 feature: 709-slow-state-read
 issue: 709
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -69,3 +69,4 @@ as a person's answer or approval.
 - 2027-01-02 — scope comparison on resume: issue 709 and the first three answers are unchanged, the new rule stays within the scope, and no code has changed. High-risk stays
 - 2027-01-02 — clarify passed: a fresh scan of the changed spec left nothing to ask. Plan, contract, data model, research and tasks follow the two answers and the rule for a fresh state
 - 2027-01-02 — an independent check of this draft found two wrong statements, corrected before the commit. By the wording, a check that took 0.6 seconds was already too old when it succeeded, and the request of marvinbuss says that a confirmed check is enough. The limit of 16 seconds for a silent store did not hold for a quiet text conversation
+- 2027-01-02 — analyze pass 2: one finding from an independent check of the design. F10 is HIGH and comes back after agent decision Q5, because a late answer with a final refusal would be ignored. 1 finding(s) posted as questions in round 2, S709C with Q13. The decision script matched it. Waiting for a person
