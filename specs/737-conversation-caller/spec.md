@@ -98,7 +98,7 @@ confirmed" in a conversation. Neither may change the level.
 
 ### User Story 3 - See the caller of a test afterwards (Priority: P2)
 
-As an editor, I see in **Conversations** which made-up caller a test had.
+As an editor or tester, I see in **Conversations** which made-up caller a test had.
 
 **Why this priority**: It explains a test afterwards, but the caller works without it.
 

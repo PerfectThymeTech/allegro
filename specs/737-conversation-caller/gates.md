@@ -2,7 +2,7 @@
 feature: 737-conversation-caller
 issue: 737
 awaiting: agent
-clarify: pending
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
