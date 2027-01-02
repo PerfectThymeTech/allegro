@@ -62,3 +62,5 @@ as a person's answer or approval.
 - 2027-01-02 — T001: issue, approved design and diff agree, scope unchanged. All 15 tests of the set pass. The project check first failed only because no page used the new service yet. It passed with the code of T002 in the tree, so the commit of T001 alone still fails that one check, and the next commit repairs it
 - 2027-01-02 — T002 started: issue, approved design and diff agree, scope unchanged
 - 2027-01-02 — T002 done: the 204 tests that the task names passed, the new browser test passed in 20 of 20 runs in both themes, the documentation check rendered all diagrams and the project check is green
+- 2027-01-02 — T003 started: issue, approved design and diff agree, scope unchanged
+- 2027-01-02 — T003 done: the 189 tests of its list passed, with 10 runs of the new browser test in each theme. The project check is green and the documentation check passed. The product code has 215 new lines and 14 removed ones

@@ -602,6 +602,9 @@ up here. What both pages share is in `state/evaluation_page.py` and `components/
 editor [try it once](#try-one-call). `components/caller_runs.py` adds the cards that
 [run all of them](#run-all-callers).
 
+**Add the attack set** adds the same [attack set](#attack-set) as on Datasets. An open caller stays
+open, with the text that an editor typed.
+
 A strip above the list explains the steps and names the live revision. That revision is read in the
 background, so a slow or failed answer changes only this step. Without the setting it isn't read.
 The number in the navigation follows the same rules as the one of Judges.

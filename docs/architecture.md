@@ -486,6 +486,7 @@ two editors at the same moment, never make doubles.
 ```mermaid
 flowchart LR
     DP[Datasets page] -->|Add the attack set| A[Attack set<br/>8 entries with fixed IDs]
+    CP[Simulated callers page] -->|Add the attack set| A
     F[(attack_set.json)] --> A
     M[Text model of the agents] -->|model of the judge| A
     A --> Q{Is the ID stored,<br/>also as archived?}

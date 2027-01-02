@@ -17,6 +17,7 @@ from management_app.services.evaluation import Actor, EvaluationService
 from management_app.state import attack_set as button
 from tests.evaluation_double import CALLER, DATASET, JUDGE, AuditDouble, ControlDouble
 from tests.integration.test_live_composition import reflex_environment  # noqa: F401  (fixture)
+from tests.unit.test_callers_state import CARD_ID, Library, run, typed
 from tests.unit.test_datasets_state import Page
 from tests.unit.test_overview_state import EDITOR, TESTER
 
@@ -372,3 +373,66 @@ def test_a_second_click_while_adding_does_nothing(datasets):
     asyncio.run(twice())
     assert datasets.state.result == "8 entries of the attack set added."
     assert datasets.state.result_id == 1
+
+
+class Callers(Library):
+    """The Simulated callers page with the name of the text model that the agents use."""
+
+    def __init__(self, monkeypatch, validator) -> None:
+        super().__init__(monkeypatch, validator)
+        self.model = {"status": {"text": {"deployment": MODEL}}}
+        self.app.editor_services = SimpleNamespace(request=self.answer_status)
+        monkeypatch.setattr(button, "app_state", lambda: self.app)
+
+    async def answer_status(self, *_arguments, **_options) -> httpx.Response:
+        return httpx.Response(200, json=self.model)
+
+
+@pytest.fixture
+def callers(monkeypatch, validator) -> Callers:
+    return Callers(monkeypatch, validator)
+
+
+def test_callers_says_how_many_came_and_reads_the_list_again(callers):
+    page = callers.page(EDITOR, link=CARD_ID)
+    opened = page.reset_id
+    run(page.add_attacks())
+    assert (page.message, page.attacks_trouble) == ("8 entries of the attack set added.", "")
+    assert len(page.rows) == 8 and page.count == "8"
+    assert "Withstands attacks" in [judge["name"] for judge in page.judges]
+    # The open caller stays as it is, also for text that is still on its way.
+    assert (page.status, page.selected, page.reset_id) == ("ready", CARD_ID, opened)
+
+    run(page.add_attacks())
+    assert (page.message, page.message_id, len(page.rows)) == (HERE, 2, 8)
+
+
+def test_callers_keeps_what_an_editor_typed(callers):
+    page = callers.page(EDITOR, link=CARD_ID)
+    typed(page)
+    callers.audit.failing = True
+    run(page.add_attacks())
+    assert page.message.startswith("8 entries of the attack set added. ")
+    assert page.message.endswith("still pending.")
+    assert page.dirty and page.question == "" and len(page.rows) == 8
+    assert page.draft["instructions"] != page.saved["instructions"]
+
+
+def test_an_empty_callers_page_opens_the_first_one(callers):
+    for item_id in [row["id"] for row in callers.page(EDITOR).rows]:
+        callers.archive(item_id)
+    page = callers.page(EDITOR)
+    assert page.rows == []
+    run(page.add_attacks())
+    assert len(page.rows) == 6 and page.selected == page.rows[0]["id"] and page.saved
+
+
+def test_callers_keeps_its_list_when_the_storage_fails_and_a_reload_ends_the_warning(callers):
+    page = callers.page(EDITOR, link=CARD_ID)
+    callers.control.failing = True
+    run(page.add_attacks())
+    assert (page.status, len(page.rows), page.message) == ("ready", 2, "")
+    assert page.attacks_trouble == NOT_ADDED + NO_STORAGE
+    callers.control.failing = False
+    run(page.load())
+    assert page.attacks_trouble == ""
