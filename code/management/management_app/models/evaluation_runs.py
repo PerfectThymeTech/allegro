@@ -225,6 +225,8 @@ class RunInfo(Stored):
 
 class RunDetails(RunInfo):
     items: list[RunItem | CallerItem] = Field(min_length=1, max_length=RUN_ITEMS)
+    # How many calls its starter chose to hold at the same time. Runs without it held one.
+    calls_at_once: int | None = Field(default=None, ge=1, exclude_if=lambda value: value is None)
 
 
 class AnswerGroup(Stored):
@@ -318,8 +320,6 @@ class Run(RunDetails):
     recordings: RunId | None = Field(default=None, exclude_if=lambda value: value is None)
     # The limits for the time to the answer at the start, only for a Quality run with calls.
     limits: AnswerLimits | None = Field(default=None, exclude_if=lambda value: value is None)
-    # How many calls its starter chose to hold at the same time. Runs without it held one.
-    calls_at_once: int | None = Field(default=None, ge=1, exclude_if=lambda value: value is None)
 
     @field_validator("purpose", mode="before")
     @classmethod

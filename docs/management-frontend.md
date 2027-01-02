@@ -768,6 +768,8 @@ module](architecture.md#evaluation-module) runs, scores and decides.
   "without a verdict", not as failed. Errors never count as passed.
 - Below the numbers are the errors, the cancelled conversations and those without a verdict, and the calls
   that were [started twice](#run-all-callers). A second start doesn't change the verdict or a number.
+  A run with calls also says how many it held at the same time. Runs from before the choice existed
+  held one.
 - A run with calls also has a **Response time**: from the end of the caller's turn until the agent is
   heard, and 95 % of the voice turns are faster. [Listening sounds](#judges) of either side don't count.
   A short text below it explains the number. The page says
@@ -803,7 +805,8 @@ module](architecture.md#evaluation-module) runs, scores and decides.
   The pass rate and the response time of the live version and the time of its run follow the draft's
   numbers. Next to the draft's own two numbers words say how much higher or lower they are and whether
   that is better or worse, or **No change** if both look the same. A live run without calls says
-  **No calls** and isn't compared. Without a
+  **No calls** and isn't compared. If it held another number of calls at the same time, its response
+  time names that number and isn't compared either. The pass rates still are. Without a
   finished run of the live version there are no labels, and one sentence says how to get them: choose
   the live version and run all once. The result of the live version itself is never compared.
 - One run with callers or on this page can go on at a time. The page says when another one does.
@@ -847,6 +850,10 @@ It compares the times as the page shows them, and a note names the other run:
 |---|---|
 | On the live version | The finished run before it on the same version |
 | On your draft | The latest finished run on the live version |
+
+If the two runs held a different number of calls at the same time, the page shows the time of each
+with its number, for example "3.6 s with 1 call at a time", instead of a difference. That number
+alone can change the times, so a difference would say nothing certain about the version.
 
 If there is no such run, if it can't be read or if it has no times, the note says so. Runs on other people's
 drafts are never used.

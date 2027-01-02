@@ -116,7 +116,11 @@ Don't start a run with 2 until both apps are updated: an older runtime refuses t
    the run ends. Nothing else should test at that time.
 2. Start the same run with 2. Meanwhile, open a test conversation in the Lab: it must start.
 3. Compare how long both runs took and their times to an answer. Two calls load the runtime more, so
-   slower answers don't have to come from the version.
+   slower answers don't have to come from the version. Each result names its number.
+4. Search the log for [`runtime.load`](monitoring.md#load-of-the-runtime) in the time of each run. With
+   1 there are two conversations during the calls, with 2 there are four, and five with the one in the
+   Lab.
+5. Compare `processor_percent`, `memory_mib` and `longest_delay_seconds` of both runs.
 
 ## Choose limits for the time to the answer
 

@@ -35,6 +35,7 @@ from management_app.state.answer_times import (
     GROUPS,
     answer_notes,
     answer_rows,
+    calls_at_once,
     compared_with,
     limits_rule,
     limits_sentence,
@@ -187,13 +188,15 @@ def _numbers(seen: QualityOverview) -> dict[str, Any]:
     summary = latest.summary
     if summary.verdict not in {"passed", "failed", "no_verdict"}:
         return {}
+    calls = any(is_call(item) for item in latest.run.items)
+    at_once = [calls_at_once(latest.run.calls_at_once or 1)] if calls else []
     return (
         {
             "rate": _rate(summary),
             "response": _response(latest),
             "below": f"{len(summary.below)} of {len(summary.gates)}",
             "ended": latest.run.ended_at.isoformat(),
-            "beside": " · ".join(beside(summary) + started_twice(latest)),
+            "beside": " · ".join(at_once + beside(summary) + started_twice(latest)),
         }
         | _lines(seen)
         | _live_numbers(seen, latest)
@@ -256,14 +259,20 @@ def _live_numbers(seen: QualityOverview, latest: Latest) -> dict[str, Any]:
         better = points > 0
         changes["rate_change"] = _change(points, f"{abs(points)} {unit}", name, better=better)
     mine, theirs = (side.figures.response_ms if side.figures else None for side in (latest, there))
-    if mine is not None and theirs is not None:
+    held, other_held = (side.run.calls_at_once or 1 for side in (latest, there))
+    response = _response(there) or "No calls"
+    if mine is not None and theirs is not None and held != other_held:
+        text = f"With {calls_at_once(held)}, so not compared with {name}"
+        changes["response_change"] = {"text": text}
+        response = f"{response} with {calls_at_once(other_held)}"
+    elif mine is not None and theirs is not None:
         longer = tenths(mine) - tenths(theirs)
         amount = f"{abs(longer) / 10:.1f} s"
         changes["response_change"] = _change(longer, amount, name, better=longer < 0)
     return changes | {
         "live": name,
         "live_rate": _rate(live.latest.summary),
-        "live_response": _response(there) or "No calls",
+        "live_response": response,
         "live_ended": live.latest.run.ended_at.isoformat(),
     }
 
@@ -356,19 +365,23 @@ class QualityState(RunView, rx.State):
         missed = {limit.group for limit in limits if limit.state == "missed"}
         return [
             row | {"missed": "true" if GROUPS[row["listed"]][0] in missed else ""}
-            for row in answer_rows(measured, caller_names(latest), self._seen.earlier)
+            for row in answer_rows(
+                measured, caller_names(latest), self._seen.earlier, latest.run.calls_at_once or 1
+            )
         ]
 
     @rx.var
     def answers_compared(self) -> str:
         """The run whose times stand next to those of the shown one."""
-        if self._seen is None or self.answers_state != "measured":
+        latest = self._seen.latest if self._seen else None
+        if self._seen is None or latest is None or self.answers_state != "measured":
             return ""
         comparison = self._seen.comparison
         if comparison and comparison.state == "scoring":
             return NOTES["scoring"].format(self.choices["live"])
         draft = self._seen.target.kind == "draft"
-        return compared_with(self._seen.earlier, target_name(self._seen.live), draft=draft)
+        name, at_once = target_name(self._seen.live), latest.run.calls_at_once or 1
+        return compared_with(self._seen.earlier, name, draft=draft, at_once=at_once)
 
     @rx.var
     def answers_verdict(self) -> dict[str, str]:

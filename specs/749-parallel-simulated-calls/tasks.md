@@ -54,7 +54,7 @@ after each task. If it would pass 300, stop and ask, as *Size* in the plan says.
 
 **Independent test**: The tests of T005.
 
-- [ ] T005 [US4] Name the number in the result and in the comparison (FR-014, FR-015, FR-017, FR-018) in `code/management/management_app/services/quality_comparison.py`, `code/management/management_app/state/answer_times.py` and `code/management/management_app/state/quality.py`, and describe it in `docs/management-frontend.md`
+- [X] T005 [US4] Name the number in the result and in the comparison (FR-014, FR-015, FR-017, FR-018) in `code/management/management_app/services/quality_comparison.py`, `code/management/management_app/state/answer_times.py` and `code/management/management_app/state/quality.py`, and describe it in `docs/management-frontend.md`
   In `code/management/tests/unit/test_quality_state.py` and `code/management/tests/unit/test_quality_comparison.py`, one table: both runs with 1, both with 2, one with each, and one from before this feature. With the same number, all texts of today stay and the number joins the result. With different numbers, both times are there with their numbers, no text says faster or slower, one sentence says why, and the pass rates are still compared. The line of the last runs, the verdict and the thresholds don't change. A run without calls names no number. Before the change, the result has no number.
   Check: `uv run --directory code/management --no-sync python -m pytest -q tests/unit/test_quality_state.py tests/unit/test_quality_comparison.py tests/integration/test_quality_runs.py`, the quick check and the docs check pass.
 
