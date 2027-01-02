@@ -107,13 +107,13 @@ def test_an_editor_has_a_prompt_reviewed_with_the_keyboard(host, opened, theme, 
 
     fixture_call(host, "/_test/review/fail")
     page.keyboard.press("Enter")
-    expect(review.panel.get_by_role("alert")).to_contain_text("can't be reached")
+    expect(review.status).to_contain_text("can't be reached")
+    expect(review.panel.get_by_role("alert")).to_have_count(0)
     review.check()
 
     fixture_call(host, "/_test/review/send")
     page.keyboard.press("Enter")
     expect(review.status).to_have_text("Review finished: 3 suggestions.")
-    expect(review.panel.get_by_role("alert")).to_be_empty()
     expect(review.start).to_be_focused()
     expect(review.panel).to_contain_text("Clear, but a limit is missing.")
     expect(review.cards).to_have_count(3)

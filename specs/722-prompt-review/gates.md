@@ -13,8 +13,8 @@ approval: approved
 approved_by: marvinbuss
 implement: done
 converge: in-progress
-converge_passes: 1
-converge_gap_passes: 1
+converge_passes: 2
+converge_gap_passes: 2
 updated: 2027-01-02
 ---
 
@@ -103,3 +103,7 @@ as a person's answer or approval.
 - 2027-01-02 — converge pass 1: compared code commit c850c664 with every requirement, scenario, criterion, plan statement, task, principle and test. One gap, MEDIUM, US1/AC1: no test runs a review through both real apps, each side is tested against a stand-in for the other. Next: repair with the new task T006. Repository check 1712 passed and 12 skipped. Scope is unchanged, T006 only adds a test
 - 2027-01-02 — T006: the new case passes with both apps installed from the current code, and fails when the console calls another route. All 33 cases of the file pass. Lint, format and the documentation check pass
 - 2027-01-02 — paused in converge after pass 1: session time budget. Pass 2 still has to compare everything again
+- 2027-01-02 — resumed: converge pass 2
+- 2027-01-02 — scope compared on resume: issue 722, the approved design in history and the full diff with main agree, and only the files of this feature differ. main has no conflict and the rules of the agents did not change, so it is not merged
+- 2027-01-02 — converge pass 2: compared code commit c6d1c7a7 with every requirement, scenario, criterion, plan statement, task, principle and test. One gap, LOW, accessible use in the plan: an error of a review is announced by its own assertive alert and not by the one polite live region. FR-018 itself is met. Next: repair with the new task T007. 190 tests of the management app and 127 of the runtime for this feature pass, Project checks was still running without a failed job. Scope is unchanged
+- 2027-01-02 — T007 done: with the changed test first, the error case failed in both themes because the status region stayed empty. After the change all 6 browser tests of the review pass. Product code still has 750 new lines against main. Chromium had to be prepared first, because this session runs on a new machine

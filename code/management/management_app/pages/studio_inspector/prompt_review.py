@@ -106,10 +106,10 @@ def prompt_review() -> rx.Component:
                 class_name="prompt-layer-actions",
             ),
             rx.el.p(review["off"], id=REASON, class_name="prompt-layer-note"),
-            rx.el.p(review["message"], role="status", class_name="prompt-layer-note"),
             rx.el.div(
+                rx.el.p(review["message"], class_name="prompt-layer-note"),
                 rx.cond(review["problem"] != "", inline_notice("danger", review["problem"])),
-                role="alert",
+                role="status",
             ),
             rx.cond(
                 review["summary"] != "",

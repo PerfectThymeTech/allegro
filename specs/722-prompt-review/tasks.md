@@ -151,3 +151,11 @@ Independent test: review the five good prompts of the fixed set.
   service of the management app to the one request to the model and back, and name it in `docs/testing.md`, per
   US1/AC1 (partial). Check: `uv run --directory code/e2e --locked python -m pytest -q -k prompt_is_reviewed` passes,
   and the other cases of the file still pass. Record both results with `gates.py log`.
+
+## Phase 5: Convergence
+
+- [X] T007 Announce an error of a review in the one polite live region that announces everything else, in
+  `code/management/management_app/pages/studio_inspector/prompt_review.py`, without a new product line in total, per
+  plan: accessible use (partial). Check: `uv run --directory code/management --no-sync python -m pytest -q
+  tests/browser/test_prompt_review.py` passes, and its error case fails before the change. Record both results with
+  `gates.py log`.
