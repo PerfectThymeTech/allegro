@@ -801,6 +801,33 @@ lasts until the end.** The processor isn't used up at that point.
 | Greeting | 1 s | Measured in `int`: sound after 2.4 s, less the first words |
 | First words of the voice | 1.4 s | Measured in `int`, [#587](https://github.com/PerfectThymeTech/allegro/issues/587) |
 
+### Results with two processors and 1 GB, 2 January 2027
+
+**A larger copy hardly carries more.** With two processors, 10 calls are carried, but only just, and with
+20 again no call lasts until the end.
+
+| Calls (held) | Processor | Memory (MB) | Sound in (ms) | Sound out (ms) | Added time (ms) | Reads / writes / repeated per second | Lost calls | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 5 (5) | 0.17 | 210 | 1 / 2 / 24 | 1 / 2 / 14 | 277 / 336 / 2,286 | 13.4 / 2.8 / 0.1 | 0 | carried |
+| 10 (10) | 0.31 | 216 | 1 / 12 / 83 | 1 / 3 / 74 | 284 / 396 / 1,811 | 26.6 / 5.7 / 0.4 | 0 | carried |
+| 20 (0) | 0.06 \* | 228 \* | 37 / 1,810 / 3,953 \* | 38 / 304 / 3,555 \* | none / none / none \* | 11.8 / 6.3 / 4.7 \* | 1 ended: model_unavailable, 19 ended: work_busy | lost calls, sound in, sound out, added time |
+| 50 (0) | 0.12 \* | 286 \* | 994 / 3,080 / 3,293 \* | 6 / 3,520 / 3,520 \* | none / none / none \* | 15.3 / 9.9 / 8.4 \* | 5 ended: authority_unavailable, 45 ended: work_busy | lost calls, sound in, sound out, added time |
+| 100 (0) | 0.07 \* | 269 \* | 1,790 / 4,486 / 4,490 \* | 8 / 10 / 10 \* | none / none / none \* | 12.6 / 2.1 / 1.0 \* | 13 ended: authority_unavailable, 48 ended: work_busy, 38 refused: authority_unavailable, 1 refused: runtime_unavailable | lost calls, sound in, added time |
+
+\* Only from the calls that were left, so it can look too good.
+
+- **The second processor wasn't needed.** With 10 calls, the runtime used 0.31 processors, against 0.30
+  in the first table. That is far less than one whole processor, so this run can't show whether the
+  runtime would use a second one.
+- **The 10 calls are a close result.** The sound of the callers was 83 ms late at 99 %, against 102 ms
+  with half a processor, and the limit is 100 ms. Each size was measured once, so the difference can be
+  chance. Count on 5 calls.
+- **From 20 calls on** the values depend on when each call ends, so don't compare them between the
+  tables.
+
+This run used the same computer and the same commit, `fd652217`. The only change was the number of
+processors for the runtime.
+
 ### What to change first
 
 1. **The sound must not wait for the database** ([#762](https://github.com/PerfectThymeTech/allegro/issues/762)).
@@ -813,8 +840,9 @@ lasts until the end.** The processor isn't used up at that point.
    Calls that write the shared record at the same time refuse each other's writes, and each refused write
    is repeated. That was 4 % of all writes with 5 calls, 9 % with 10 and 74 % with 20. A trial in which
    the sound no longer waited still lost all 20 calls, mostly through these conflicts.
-3. **Then measure the processor again.** It wasn't the limit here, but it could be the next one: 5 calls
-   used 0.16 processors and 10 used 0.30, so about 0.03 for each call. If that stays the same, half a
+3. **Then measure the processor again.** It wasn't the limit here: with two processors, all 20 calls
+   were lost too. But it could be the next one: 5 calls used 0.16 processors and 10 used 0.30, so about
+   0.03 for each call. If that stays the same, half a
    processor is used up at about 16 calls. This is an estimate, not a measurement.
 
 The run with the slower database and the trial are short runs from the same day on another computer. To
