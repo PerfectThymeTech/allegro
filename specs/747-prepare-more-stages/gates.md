@@ -4,8 +4,8 @@ issue: 747
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -51,3 +51,5 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q5: the example names the real shared resources of int and nothing else that is real, because the checks can then prove them
 - 2027-01-02 — checked for Q2: private connections for logs use the same names in every stage and would overwrite each other in shared zones. The code creates none today, so the answer holds. The document names this limit
 - 2027-01-02 — clarify passed after 1 round: a fresh scan of the updated spec found no remaining question
+- 2027-01-02 — plan done: two optional inputs for the shared state account and the shared zones of int, 80 new lines of Terraform in a full trial outside the repository, limit 200. The plans of int with its real file and mocked providers are identical before and after for all three roots
+- 2027-01-02 — tasks done: 6 tasks in 4 user stories, tests first in each. The trial example still held three real IDs of int, so the example task now tests for that
