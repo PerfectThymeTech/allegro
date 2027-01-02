@@ -11,6 +11,26 @@
 - **Alternatives considered**: Writing after every exchange survives a restart, but stores the words
   of every call. Sending the words through the browser would let the browser change them.
 
+### Saving is repeated until nothing is new
+
+- **Decision**: After each confirmed write, the runtime compares the document with the call and writes
+  again if something is new, for at most 4 seconds for each press (Q7). The call ends in the same step
+  as the last comparison.
+- **Rationale**: The agents work on while the store writes, and the last words can arrive late. One
+  press is enough, and text has everything that was understood. 4 seconds are safe for the open call:
+  the runtime ends a call only after 10 seconds without a sign of the browser, and it waits 8 seconds
+  for the playback.
+- **Alternatives considered**: Saving once and refusing when something is new would make the person
+  press again. Pausing the agents while saving would change the call for a switch that can still fail.
+
+### Each press has its own id, and nothing is read back
+
+- **Decision**: A new press gets a new id. A write without a clear confirmation is a failure (Q8).
+- **Rationale**: With one id for each call, a second press could take the older copy as its own, and
+  everything said in between would be missing. It is also less code.
+- **Alternatives considered**: Reading the older copy and replacing it needs 8 to 15 lines more. Deleting
+  it after a failure needs the same store that just gave no answer.
+
 ### The id travels on the message that ends the call
 
 - **Decision**: `ended` gets an optional `conversationId`.
@@ -43,7 +63,8 @@ This feature (voice to text, two entries that name each other) was written as re
 code in a throwaway copy, formatted, linted and type-checked. It isn't part of this branch. It has
 **410 new lines**, counted with `git diff --numstat`. With the real runtime and a stand-in for the
 store, a switch gave the right result when the store confirmed, lost its answer, refused and gave no
-clear answer. The page code was only checked for its form, never run in a browser.
+clear answer. The trial still read the document back and didn't compare; both changed with Q7 and Q8, so
+this part is an estimate now. The page code was only checked for its form, never run in a browser.
 
 Existing tests on the trial copy: of 774 console tests, 771 passed. The 3 failures come from two
 tests of *Conversations* that compare complete values and don't know the field for the link yet. The
@@ -67,7 +88,7 @@ voice, and "smallest" is what is built.
 
 | Finding | Level | Part | What changed |
 | --- | --- | --- | --- |
-| R1: after a lost answer, the words may be stored although the page says they aren't | MEDIUM | smallest | One id for each call, read back once, and otherwise the page says that the words may be kept |
+| R1: after a lost answer, the words may be stored although the page says they aren't | MEDIUM | smallest | The page says that the words may be kept as soon as a write was tried, and the notice says it before. One id for each call was replaced by Q8 |
 | R2: the page says today that no transcript is stored | MEDIUM | smallest | A sentence next to the button names words and tool results, and that they are deleted automatically |
 | R3: a tool that is still running is missing in the copy and could run twice | MEDIUM | smallest | The entry for the open request names the tool and says that it may have finished |
 | W1: the stored conversation isn't bound to its version | MEDIUM | smallest, 3 | Fingerprint in the document, checked at every turn |

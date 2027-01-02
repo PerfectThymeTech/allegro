@@ -5,13 +5,13 @@
 ## Summary
 
 When a person chooses **Switch to text**, the runtime copies the history of the call into a normal
-text conversation of the same person and ends the call only after the store has confirmed it. Then
-the page starts text with this conversation. See [decisions and the independent review](research.md),
+text conversation of the same person and ends the call only after the store has confirmed it and
+nothing new was said or done meanwhile. Then the page starts text with this conversation. See [decisions and the independent review](research.md),
 [data](data-model.md), [contract](contracts/switch.md) and [how to verify](quickstart.md).
 
 The maintainer decided the scope (Q5 in the [spec](spec.md#clarifications)): only the switch from
-voice to text, with two entries in Conversations that name each other, and at most **460 new lines**
-of product code.
+voice to text, with two entries in Conversations that name each other. The limit is **500 new lines**
+of product code, raised from 460 for the comparison of Q7.
 
 Rationale: The stored text history, its owner check, its time limit, the start of a text test and the end of a call exist and are reused. The copy is made in the runtime, because only it has the whole history and the browser must not be able to change it. There is no new store, setting, dependency, model call or background job.
 
@@ -29,10 +29,12 @@ for owner, time and deletion.
 ## New lines of product code
 
 The feature was written as real code in a throwaway copy and counted: 410 lines. 50 more are for what
-the trial doesn't have. Tests and documents aren't counted. The whole issue would need about 885 by
-estimate, which is the reason for the smaller scope.
+the trial doesn't have. The answers to Q7 and Q8 change this by an estimate: 10 to 35 lines more for
+the comparison, and 10 fewer because nothing is read back. So the plan is **460 to 485 lines**, and the
+limit is 500. Tests and documents aren't counted. The whole issue would need about 885 by estimate,
+which is the reason for the smaller scope.
 
-Counted new lines for each file:
+Counted new lines for each file in the trial:
 
 | Runtime, `code/backend/src/caller_runtime/` | Lines | Console, `code/management/management_app/` | Lines |
 | --- | --- | --- | --- |
@@ -52,18 +54,25 @@ Counted new lines for each file:
 The 50 lines on top belong to states of the page in `lab_audio_js.py` that only a test in the browser
 shows (35), the changed draft on the page (5), the refusal for applications in
 `adapters/test_session_client.py` (5) and the second try of the first text message in
-`services/record_writer.py` (5).
+`services/record_writer.py` (5). The comparison belongs to `services/channel_switch.py` (5 to 20),
+`services/conversation.py` (3 to 8) and `api/voice.py` (2 to 7), and the 10 lines that go away were in
+`services/channel_switch.py`.
 
 The limit is for the sum, not for a file. Each task counts the new lines with
 `git diff --numstat origin/main...HEAD -- code/backend/src code/management/management_app`. If the sum
-would go above 460, the work stops and the maintainer decides.
+would go above 500, the work stops and the maintainer is asked.
 
 ## Design
 
 1. **Copy** (`services/conversation.py`, `services/channel_switch.py`): a copy of the history with the
    half sentence, the results of the open request, and a note for the agents if a request is open or
    a tool is running. The call itself isn't touched.
-2. **Store**: one id for each call, 2 seconds to write and 2 to read back after an unclear answer.
+2. **Store and compare**: each press gets a new id and one time limit of 4 seconds for everything.
+   After each confirmed write, the runtime copies the call again and compares the content, without the
+   times and without the sentence that the agent is just saying. If something is new, it replaces the
+   document of this press and compares again. If nothing is new, it ends the call in the same step,
+   without waiting for anything in between. Every other result is a failed switch: nothing is read back,
+   and the id is never sent. As soon as a write was tried, the failure says that the words may be kept.
 3. **Go on**: the page starts a text test with the id and the version of the call. The first turn
    loads the conversation with the key of its owner, checks the fingerprint and doesn't greet.
    Every later save keeps the fingerprint and the id of the call, so the check never gets lost.
@@ -88,9 +97,9 @@ would go above 460, the work stops and the maintainer decides.
 | Start: text in the console (`adapters/text_relay.py`) | With this field, it skips the greeting | The agent that the person talked to goes on |
 | Start: first text turn (`services/text_conversation.py`) | Checks the fingerprint if the conversation has one. Opens its entry although the conversation exists already | Another version must not take over, and the text part needs its entry |
 | Start: page (`live_audio_js.py`, `lab_audio_js.py`) | After a switch, the thread isn't cleared, and the version of the call is used | The thread stays, also if the page has another choice by now |
-| End: reading loop (`api/voice.py`) | `switch` stores first, then runs the same lines as `stop` | There is no second way to end a call |
-| End: last message (`api/voice.py`) | `ended` has the id, only after a switch | A message of its own is lost at the end (shown by the trial) |
-| End: page (`finish` in `lab_audio_js.py`) | After a switch, it starts text instead of showing the end | This is the switch itself |
+| End: reading loop (`api/voice.py`) | `switch` stores and compares first, then ends the call like `stop`. Only the timing of the last turn is sent after the work has ended and before `ended`, not before it | There is no second way to end a call. Sending the timing takes a moment in which something new could slip in after the comparison |
+| End: last message (`api/voice.py`) | `ended` has the id, only after a switch. If the call ends by itself while it is being saved, there is no id | A message of its own is lost at the end (shown by the trial) |
+| End: page (`finish` in `lab_audio_js.py`) | If `ended` has the id and the person didn't choose **End**, it starts text instead of showing the end | This is the switch itself. In every other case the page shows the end of today |
 | Slot | **None** | The place of the call is released as with **End**, before `ended` is sent. Until then, a text turn gets `manager_busy`, so only one channel is open. If cleaning up takes longer (`cleanupStatus` is `pending`), the page says that text can't start yet, and the button tries again with the same id |
 
 Without `conversationId` and `switch`, each of these places runs the code of today.
@@ -106,9 +115,9 @@ a conversation can switch once.
 
 ## Interaction
 
-Flow: The person talks and chooses **Switch to text**. The button says "Switching…" and the microphone is muted. Then the voice ends, the thread stays, the line "Switched to text, same conversation" appears and the focus is in the text field. If the switch fails, the microphone is on again and one sentence says so. If text can't start, the thread stays and the button tries again.
+Flow: The person talks and chooses **Switch to text**. The button says "Switching…" and the microphone is muted. Then the voice ends, the thread stays, the line "Switched to text, same conversation" appears and the focus is in the text field. If the switch fails, the microphone is as it was before and one sentence says so. If text can't start, the thread stays and the button tries again.
 
-Layout: The button is directly next to the microphone, before the text field. On a narrow page the text field moves to its own row. The notice about keeping the words is above the thread, where the notice for text is today. At 320 px nothing overlaps.
+Layout: The button is directly next to the microphone, before the text field. On a narrow page the text field moves to its own row. The notice is above the thread, where the notice for text is today. It says that the words and the results of tools are kept from the moment when **Switch to text** is chosen, also if the call then ends, and that they are deleted automatically. At 320 px nothing overlaps.
 
 Reading order: Notice, thread, microphone, switch, text field, send. The DOM has the same order as the picture.
 
@@ -120,7 +129,7 @@ Diagram index: The section *Text Conversation History* in `docs/architecture.md`
 
 ## Risk and operation
 
-Impact: Testers in Test Lab, and the time for which spoken words are kept after a switch: as long as typed ones, 1 day in every deployed environment. Calls without a switch and simulated calls aren't affected.
+Impact: Testers in Test Lab, and the time for which spoken words are kept after a switch: as long as typed ones, 1 day in every deployed environment. A try that failed can leave a copy for the same time, and nobody can go on with it. Calls without a switch and simulated calls aren't affected.
 
 Rollout: The runtime first, then the console. An older runtime refuses the new message, so the button must not be there before. No migration and no new setting.
 
@@ -137,7 +146,7 @@ Before design: no violation. After design: no violation.
 - Due before approval: this review, done. Due before the merge: the same review on the real code, and
   the manual check of the agent's behavior in Test Lab (XVIII).
 - Documentation with its diagram changes with the code (III). Python and Reflex only (V).
-- Each wait has a limit, and the call goes on while the store works (VI). No words in logs (VII).
+- Each wait has a limit (4 seconds for a switch), and the call goes on while the store works (VI). No words in logs (VII).
 - No new Azure resource (I, VIII), no new dependency (XV), the two services keep their borders (IV).
 - Failing tests first (IX). A person decides the scope and approves before code (X, XI).
 - One issue and only this directory (XIII); other agents review (XIV). No setting, no job (XVI).

@@ -31,5 +31,5 @@
 
 ## Notes
 
-- Checked again on 2027-01-02 after the answer to Q5. The spec now has only the switch from voice to
+- Checked again on 2027-01-02 after the answers to Q5 and to Q7 to Q9. The spec now has only the switch from voice to
   text and names the parts that were left out. No point is open.

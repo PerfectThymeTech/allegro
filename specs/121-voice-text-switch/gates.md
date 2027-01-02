@@ -1,9 +1,9 @@
 ---
 feature: 121-voice-text-switch
 issue: 121
-awaiting: human
+awaiting: agent
 clarify: passed
-clarify_rounds: 3
+clarify_rounds: 4
 plan: done
 tasks: done
 analyze: in-progress
@@ -75,3 +75,8 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q19 (F15, LOW): a test counts the runs of a finished tool — the spec says that a step that already ran isn't repeated on its own
 - 2027-01-02 — analyze pass 3: full look at the corrected documents; only the five HIGH findings F1, F2, F3, F10 and F11 are left, nothing new
 - 2027-01-02 — analyze pass 3: 5 finding(s) posted as questions, as the three choices Q7, Q8 and Q9
+- 2027-01-02 — scope compared on resume: the issue is unchanged; the answers to Q7, Q8 and Q9 make the requirements for saving more exact, and the limit is now 500 new lines; no impact was added and the track stays high-risk
+- 2027-01-02 — analyze round 3: Q7, Q8 and Q9 answered with option A by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/729#issuecomment-8306149937, who also confirmed the ten settled points and set the limit to 500 new lines
+- 2027-01-02 — clarify, plan and tasks reopened: the three answers change the spec and the design
+- 2027-01-02 — clarify passed after 4 round(s); fresh scan after the three answers found no remaining questions
+- 2027-01-02 — plan and tasks adapted to Q7, Q8 and Q9: 460 to 485 new lines by estimate, 500 at most; the tasks keep their numbers

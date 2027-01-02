@@ -2,7 +2,7 @@
 feature: 121-voice-text-switch
 gate: analyze
 round: 3
-status: open
+status: answered
 presentation_id: P121C3
 ---
 

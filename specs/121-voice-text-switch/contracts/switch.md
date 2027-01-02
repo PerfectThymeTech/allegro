@@ -7,13 +7,19 @@ Compatibility: Everything is an addition. A client that never sends `switch` and
 | Direction | Message | Fields | Meaning |
 | --- | --- | --- | --- |
 | to the runtime | `switch` | none | Save the conversation for text, then end the voice |
-| to the browser | `ended` (exists) | new, optional: `conversationId` | The conversation is stored under this id, and the voice has ended with `stopped` |
-| to the browser | `switch.failed` | `mayBeKept` (true or false) | The voice goes on. `true`: the store gave no clear answer, so the words may be kept |
+| to the browser | `ended` (exists) | new, optional: `conversationId` | Everything that was understood is stored under this id, and the voice has ended with `stopped` |
+| to the browser | `switch.failed` | `mayBeKept` (true or false) | The voice goes on. `true`: a write was tried, so the words may be kept. `false`: nothing was written |
 
 `switch` is allowed only for a test that a person runs in Test Lab, never for simulated calls. The
 runtime refuses it for every other origin with `switch.failed`. It can't tell an application that
 uses the test endpoint from a person, so the console refuses `switch` there. If the call is already
 ending, for example after **End**, the switch is refused and nothing is stored.
+
+The runtime saves and compares for at most 4 seconds for each `switch`, and each one has a new id. An id
+is sent only on `ended`, never after a failure. If the call ends by itself while it is being saved,
+`ended` has no id, or the connection closes without `ended`. The page starts text only after `ended`
+with an id, and not if the person chose **End** or left the page meanwhile. In every other case it shows
+the end of today.
 
 The id travels on `ended`, because messages that wait in the queue are dropped when a call ends. The
 trial showed this: a separate message before `ended` never arrived.

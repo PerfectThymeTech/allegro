@@ -8,7 +8,8 @@ Only one direction exists: from voice to text. The [plan](plan.md) names the fil
 | --- | --- | --- |
 | Words of a call without a switch | memory of the runtime, until the call ends | the same |
 | Words and tool results of a call, **Switch to text** chosen | never stored | one document in the text history, same time as typed words |
-| The same, but the answer of the store was lost | not possible | the document may exist until its time is over. The page says so |
+| The same, but the switch failed after a write was tried | not possible | the document may exist until its time is over, and another press adds its own. The page says so, and it never gets the id |
+| The same, but the call ended by itself or with **End** while saving | not possible | the document may exist until its time is over. The notice said so before, and the page doesn't start text |
 | The same, stored, but text never starts | not possible | the document stays until its time is over |
 | Words in the half sentence at the moment of the switch | never stored | part of the document |
 | Backups of the store | have typed words | also have these words, for the time of the backups (7 days by default) |
@@ -38,7 +39,7 @@ owner, a hash of tenant and actor.
 
 Each later text turn writes the whole document again and keeps `continuedFrom` and `policyHash`.
 
-Integrity: The copy is made before anything of the call is deleted, and the document is complete or not written at all. One call has one text id for every try, so a repeated try can't store a second copy. After an unclear answer of the store, the id is read back once. The limits of today apply (256 KiB, 2,048 entries, 512 KiB); a conversation above them can't switch. `create` refuses an id that exists, and `replace` needs the etag, so two switches can't both win. An entry with `atMs` is still refused.
+Integrity: The copy is made before anything of the call is deleted, and the document is complete or not written at all. Each press has its own new id. Within one press, a later write replaces the document of this press, so it can't leave two. Nothing is read back: a write without a clear confirmation counts as failed, and its id is never sent. So text can't start with an older copy. The last write is compared with the call, and the call ends in the same step, so nothing can be missing in between. Only the sentence that the agent is just saying can be shorter in the document. The limits of today apply (256 KiB, 2,048 entries, 512 KiB); a conversation above them can't switch. `create` refuses an id that exists, and `replace` needs the etag, so two switches can't both win. An entry with `atMs` is still refused.
 
 Transition: No migration. Old documents and records load unchanged, because every new field is optional and left out when empty. A record with a link is sent only to a console that asks for it, as with the field for the voice today.
 
@@ -52,8 +53,11 @@ Transition: No migration. Old documents and records load unchanged, because ever
 ## States of a switch to text
 
 ```text
-voice live → saving → saved → voice ends, slot released → text live
-               ├→ refused: nothing stored, voice live, one sentence
-               ├→ unclear: voice live, the sentence adds that the words may be kept
-               └→ saved, but text can't start: thread stays, the button tries again
+voice live → saving → saved, nothing new → voice ends, slot released → text live
+               │  ↑                                                  └→ text can't start: thread
+               │  └ something new, within 4 seconds                     stays, the button tries again
+               ├→ refused before a write: nothing stored, voice live, one sentence
+               ├→ failed after a write was tried: voice live, the sentence adds that the words may
+               │  be kept; the next press starts with a new id
+               └→ the call ends by itself, or End was chosen: the end of today, no text
 ```

@@ -89,14 +89,21 @@ nothing to do with each other.
   answer is dropped. The agent knows the question and that it is still open. A step that already ran
   isn't repeated on its own.
 - The call is already ending, for example after **End**: the switch is refused, and nothing is stored.
-- It isn't clear whether the words were saved: the voice goes on, and the sentence says that the
-  words may have been kept.
+- Something new is said or done while the words are being saved: it is saved too, so text has
+  everything that was understood until the voice ended. Saving takes at most 4 seconds in total. After
+  that, the switch is refused and the voice goes on.
+- It isn't clear whether the words were saved, or they were saved and the switch is then refused: the
+  voice goes on, and the sentence says that the words may have been kept. Another try saves
+  everything again, and text never starts with the words of an earlier try.
+- The call ends by itself while the words are being saved, for example because the connection is lost:
+  the test ends as today and text doesn't start. The words may have been kept, as the notice said.
+- **End** is chosen while the words are being saved: the test ends as today and text doesn't start.
 - The words are saved and the voice has ended, but text can't start: the thread stays, one sentence
   says so, and the button tries again.
 - The draft that the call used was changed during the call: it can't go on by text, because no other
   version may take over. The voice has ended by then, and the page says why.
-- The voice connection is lost, or the service restarts during a call: the test ends as today, and
-  the spoken words are gone.
+- The voice connection is lost, or the service restarts during a call without **Switch to text**: the
+  test ends as today, and the spoken words are gone.
 - The conversation is too long for the limits of a text conversation: the switch is refused, and the
   voice goes on.
 - Nobody writes after the switch: there is no text entry yet. The line in the entry of the call is
@@ -113,7 +120,8 @@ nothing to do with each other.
   text**. Nothing else switches the channel. During text, there is no such button.
 - **FR-002**: After a switch, the agent, the version, the history, a pending handover and the
   knowledge about used tools MUST be the same as before. Nobody greets again.
-- **FR-003**: A switch MUST end the voice only after the words are saved for text.
+- **FR-003**: A switch MUST end the voice only after everything that was understood until then is saved
+  for text.
 - **FR-006**: The thread MUST stay at a switch and get the line "Switched to text, same
   conversation". It looks like the line for a change of the agent and is announced to screen readers.
 - **FR-007**: If the words can't be saved, the voice MUST go on, and one plain sentence MUST say that
@@ -124,10 +132,12 @@ nothing to do with each other.
 - **FR-010**: Only the owner of a conversation MUST be able to go on with it, only with the same
   version, and only one channel MUST be open at a time. A conversation can switch once.
 - **FR-011**: The spoken words of a conversation that went on by text MUST be kept exactly as long
-  as a text conversation. Before the switch they MUST exist only in the memory of the service, and
-  only during the call. Without a switch, nothing MUST change.
-- **FR-012**: Before a switch, the page MUST say that the spoken words and the results of tools will
-  then be kept like typed ones and deleted automatically.
+  as a text conversation. Until **Switch to text** is chosen, they MUST exist only in the memory of the
+  service, and only during the call. Words that were saved by a try that failed MUST expire after the
+  same time, and nobody can go on with them. Without a switch, nothing MUST change.
+- **FR-012**: Before a switch, the page MUST say that the spoken words and the results of tools are kept
+  like typed ones from the moment when **Switch to text** is chosen, also if the call then ends, and
+  that they are deleted automatically.
 - **FR-013**: Conversations MUST show two entries for a call that went on by text. The text entry
   starts with the first message. Each entry MUST have a line at the switch that leads to the other
   one. Existing entries MUST stay readable.
@@ -178,8 +188,10 @@ sequence diagram that shows a switch and a failed switch.
 ### Session 2027-01-02
 
 Q1 to Q4 and the conditions for the plan are from
-[this comment](https://github.com/PerfectThymeTech/allegro/pull/729#issuecomment-8304865724), and Q5 is
-from [this one](https://github.com/PerfectThymeTech/allegro/pull/729#issuecomment-8305565217), both by
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/729#issuecomment-8304865724), Q5 is from
+[this one](https://github.com/PerfectThymeTech/allegro/pull/729#issuecomment-8305565217), and Q7 to Q9
+with the limit of 500 lines are from
+[this one](https://github.com/PerfectThymeTech/allegro/pull/729#issuecomment-8306149937), all by
 @marvinbuss.
 
 - Q1: How should the voice learn what was said before the switch to voice? → A: It gets the latest
@@ -199,6 +211,18 @@ from [this one](https://github.com/PerfectThymeTech/allegro/pull/729#issuecommen
 - Q6: What does Conversations show when nobody writes after the switch? → A: Only the entry of the
   call, with its line. An empty text entry would be a conversation that never took place (agent
   decision Q6).
+- Q7: What should happen if something new is said or done while the conversation is being saved for
+  text? → A: Directly before the voice ends, the saved conversation is compared with the current one.
+  If something is new, it is saved again, for at most 4 seconds in total. After that, the switch is
+  refused and the voice goes on. The sentence that the agent is just saying doesn't count (FR-003).
+- Q8: What should happen if the store gave no clear answer and the person tries again later in the
+  call? → A: Each try saves a new copy, and an unclear answer counts as failed. An older copy can stay
+  until its time is over, but nobody can go on with it (FR-011).
+- Q9: What should happen if the call ends by itself while the conversation is being saved? → A: The
+  test ends as today. The notice says in advance that the words are kept from the moment of pressing
+  (FR-012).
+- The limit is 500 new lines instead of 460, so that the comparison of Q7 fits. Above that, the work
+  stops and the maintainer is asked.
 - Conditions for the plan: see *Constraints*. In addition, an independent review agent looks at how
   long spoken words are kept and at who may go on with a conversation, before the design is approved.
 
@@ -223,7 +247,7 @@ go on by chat where the call ended.
 that an agent suggests, and phone calls. On the Overview, a call that went on by text therefore counts
 as two conversations.
 
-**Constraints**: The stored text history is reused as it is. The feature has at most 460 new lines of
+**Constraints**: The stored text history is reused as it is. The feature has at most 500 new lines of
 production code, without tests, and the plan names them for each file. Calls and text conversations
 without a switch run exactly as today; the plan names each place in the start, the end and the slot
 of a conversation that changes, and why. An independent review agent looks at how long spoken words
