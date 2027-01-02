@@ -1504,7 +1504,11 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
   the page says so. If text can't start yet, choose the button again: it goes on with the same
   conversation. If the draft was changed during the call, text can't go on, and the voice has
   already ended by then. After a reload, the conversation is gone from the page. There is no switch
-  back to voice.
+  back to voice. After the first message, **Conversations** shows two entries. The timeline of the
+  call ends with **Went on by text**, and the one of the text starts with **Began as a call**.
+  **Open the other part** in these lines leads from one to the other, even if the list doesn't show
+  it. If that part doesn't exist, because nobody wrote after the switch or its entry has expired,
+  the page says that the conversation is no longer available.
 - **End:** Capture and playback stop immediately. Only a confirmed normal end
   leaves the bounded thread and final time visible, read-only. Follow any
   failure notice. If cleanup is pending, reload before trying again; a timer

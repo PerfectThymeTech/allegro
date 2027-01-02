@@ -895,7 +895,14 @@ def test_a_detail_holds_only_what_the_panel_shows(tab, caplog, role):
             "interrupts": 0,
             "tools": 1,
             "entries": [
-                {"time": time, "title": title, "detail": said, "tone": "normal", "instant": at}
+                {
+                    "time": time,
+                    "title": title,
+                    "detail": said,
+                    "tone": "normal",
+                    "instant": at,
+                    "link": "",
+                }
                 for at, time, title, said in [
                     ("2026-12-26T11:55:00Z", "", "Started", "Voice · R13"),
                     ("", "+0:00", "Handover to Routing", "From Reception to Routing"),
@@ -975,6 +982,7 @@ def test_no_search_text_or_filter_value_reaches_the_logs(tab, caplog):
 
 
 SELECT, READ_AGAIN = ConversationsState.select, ConversationsState.read_again
+OTHER = ConversationsState.open_other
 
 
 def listed(tab, *items):
@@ -1118,3 +1126,53 @@ def test_a_late_copy_result_says_nothing_about_another_conversation(tab):
     assert tab.state.copy_result == "copied"
     tab.go((SELECT, second), (copied, [f"{1:032x}", "copied"]))
     assert tab.state.copy_result == ""
+
+
+def switched(tab):
+    """A call and the text that it went on by, as the keys of their rows, the text first."""
+    text = record(1, minutes=1, channels=["text"], linkedId=f"{2:032x}")
+    return listed(tab, text, record(2, linkedId=f"{1:032x}"))
+
+
+def titles(tab):
+    return [entry.title for entry in tab.state.timeline.entries]
+
+
+def test_each_part_of_a_switched_conversation_opens_the_other(tab):
+    text, call = switched(tab)
+    tab.go((SELECT, call))
+    assert titles(tab)[-1] == "Went on by text"
+    tab.go(OTHER)
+    assert shown(tab) == ("shown", text, f"{1:032x}") and titles(tab)[0] == "Began as a call"
+    tab.go(OTHER)
+    assert shown(tab) == ("shown", call, f"{2:032x}")
+
+
+def test_the_other_part_opens_without_a_row_in_the_list(tab):
+    switched(tab)
+    tab.go(tab.choice("channel", "Voice"))
+    (call,) = [row.key for row in tab.state.rows]
+    tab.go((SELECT, call), OTHER)
+    assert shown(tab) == ("shown", "", f"{1:032x}") and titles(tab)[0] == "Began as a call"
+    tab.go(READ_AGAIN, OTHER)
+    assert shown(tab) == ("shown", call, f"{2:032x}")
+
+
+def test_a_link_to_a_part_that_is_gone_says_so(tab):
+    (call,) = listed(tab, record(2, linkedId=f"{1:032x}"))
+    tab.go((SELECT, call), OTHER)
+    assert shown(tab) == ("gone", "", f"{1:032x}") and titles(tab) == []
+
+
+def test_without_a_link_or_a_role_no_other_part_is_read(tab):
+    (key,) = listed(tab, record(3))
+    tab.go(OTHER, (SELECT, key), OTHER)
+    assert shown(tab) == ("shown", key, f"{3:032x}")
+    assert tab.records.of("detail") == [f"{3:032x}"]
+    _, call = switched(tab)
+    tab.go((SELECT, call))
+    tab.sign_in()
+    tab.go(OTHER)
+    assert tab.state.panel == "failed" and tab.state.conversation_id == ""
+    assert f"{1:032x}" not in json.dumps(tab.state.dict(), default=str)
+    assert tab.records.of("detail") == [f"{3:032x}", f"{2:032x}"]
