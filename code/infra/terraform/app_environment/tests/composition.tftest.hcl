@@ -1199,3 +1199,143 @@ run "the_release_gate_needs_the_v2_console" {
   }
   expect_failures = [var.app_environment]
 }
+
+run "no_vault_for_keys_of_tools_by_default" {
+  command = plan
+  assert {
+    condition = (
+      length(module.tool_keys) == 0 && length(module.tool_keys_endpoint) == 0 &&
+      length(azurerm_role_definition.tool_keys) == 0 && length(azurerm_role_assignment.tool_keys) == 0 &&
+      length(azurerm_monitor_diagnostic_setting.tool_keys) == 0 &&
+      length(output.environment_manifest.private_endpoints) == 3 &&
+      !contains(keys(output.environment_manifest), "tool_keys") &&
+      !contains(keys(module.management_app.settings), "CALLER_TOOL_KEYS_URI")
+    )
+    error_message = "Without the object, nothing is planned and the console gets no setting."
+  }
+}
+
+run "a_prepared_vault_for_keys_of_tools_stays_unknown_to_the_console" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, { tool_keys = { name = "kv-caller-int-tools" } })
+  }
+  assert {
+    condition = (
+      length(module.tool_keys) == 1 && length(module.tool_keys_endpoint) == 1 &&
+      length(output.environment_manifest.private_endpoints) == 4 &&
+      !contains(keys(module.management_app.settings), "CALLER_TOOL_KEYS_URI")
+    )
+    error_message = "The vault exists with its private connection, and the console doesn't know it."
+  }
+  assert {
+    condition = (
+      module.tool_keys[0].access.bypass == "None" && length(module.tool_keys[0].access.readers) == 0 &&
+      module.secret_store.access.bypass == "AzureServices" && length(module.secret_store.access.readers) == 1
+    )
+    error_message = "The new vault has no exception and no built-in reader, and the existing vault is unchanged."
+  }
+  assert {
+    condition = (
+      length(azurerm_role_assignment.tool_keys) == 1 &&
+      azurerm_role_assignment.tool_keys[0].principal_type == "ServicePrincipal" &&
+      length(azurerm_role_definition.tool_keys[0].permissions[0].actions) == 0 &&
+      toset(azurerm_role_definition.tool_keys[0].permissions[0].data_actions) == toset([
+        "Microsoft.KeyVault/vaults/secrets/getSecret/action",
+        "Microsoft.KeyVault/vaults/secrets/setSecret/action",
+        "Microsoft.KeyVault/vaults/secrets/readMetadata/action",
+        "Microsoft.KeyVault/vaults/secrets/update/action",
+        "Microsoft.KeyVault/vaults/secrets/recover/action",
+        "Microsoft.KeyVault/vaults/secrets/delete",
+      ])
+    )
+    error_message = "One identity gets one role with exactly these data actions."
+  }
+  assert {
+    condition     = one(azurerm_monitor_diagnostic_setting.tool_keys[0].enabled_log).category == "AuditEvent"
+    error_message = "Each read of a key goes into the log."
+  }
+}
+
+run "the_console_alone_may_use_the_vault_and_its_log_goes_to_the_workspace" {
+  command = plan
+  override_module {
+    target          = module.management_identity
+    override_during = plan
+    outputs = {
+      id           = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-caller-int-apps/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-caller-int-management"
+      client_id    = "00000000-0000-4000-8000-000000000030"
+      principal_id = "00000000-0000-4000-8000-000000000031"
+    }
+  }
+  override_module {
+    target          = module.tool_keys
+    override_during = plan
+    outputs         = { id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-caller-int-apps/providers/Microsoft.KeyVault/vaults/kv-caller-int-tools" }
+  }
+  override_module {
+    target          = module.monitoring
+    override_during = plan
+    outputs = {
+      workspace_id    = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-caller-int-apps/providers/Microsoft.OperationalInsights/workspaces/log-caller-int"
+      action_group_id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-caller-int-apps/providers/Microsoft.Insights/actionGroups/ag-caller-int"
+    }
+  }
+  variables {
+    app_environment = merge(var.app_environment, { tool_keys = { name = "kv-caller-int-tools" } })
+  }
+  assert {
+    condition = (
+      azurerm_role_assignment.tool_keys[0].principal_id == module.management_identity.principal_id &&
+      azurerm_role_assignment.tool_keys[0].scope == module.tool_keys[0].id &&
+      azurerm_monitor_diagnostic_setting.tool_keys[0].target_resource_id == module.tool_keys[0].id &&
+      azurerm_monitor_diagnostic_setting.tool_keys[0].log_analytics_workspace_id == module.monitoring.workspace_id
+    )
+    error_message = "Only the identity of the console has a right, only to this vault, and reads are logged."
+  }
+}
+
+run "an_enabled_vault_gives_the_console_its_address" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      tool_keys   = { name = "kv-caller-int-tools", enabled = true }
+      application = merge(var.app_environment.application, { mcp_servers_enabled = true })
+    })
+  }
+  assert {
+    condition = (
+      module.management_app.settings["CALLER_TOOL_KEYS_URI"] == "https://kv-caller-int-tools.vault.azure.net" &&
+      !contains(keys(module.runtime_app.settings), "CALLER_TOOL_KEYS_URI")
+    )
+    error_message = "Only the console gets the address of the vault."
+  }
+}
+
+run "reject_keys_of_tools_outside_int" {
+  command = plan
+  variables {
+    environment = merge(var.environment, { name = "prd" })
+    app_environment = merge(var.app_environment, {
+      tool_keys   = { name = "kv-caller-prd-tools", enabled = true }
+      application = merge(var.app_environment.application, { mcp_servers_enabled = true })
+    })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "reject_keys_of_tools_without_servers_from_the_console" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, { tool_keys = { name = "kv-caller-int-tools", enabled = true } })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "reject_keys_of_tools_in_the_existing_vault" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, { tool_keys = { name = "kv-caller-int" } })
+  }
+  expect_failures = [var.app_environment]
+}

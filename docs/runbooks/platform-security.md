@@ -29,6 +29,7 @@ and the new address exist side by side for a short time (see
 ```mermaid
 flowchart LR
     MI["Management identity"] -->|"Key Vault Secrets User"| Vault["Key Vault"]
+    MI -.->|"Own role, only if set up"| Tools["Key Vault for keys of tools"]
     MI -->|"Data Contributor, three containers"| Cosmos["Cosmos DB"]
     MI -->|"Management app role"| RReg["Runtime registration"]
     RI["Runtime identity"] -->|"Data Contributor, two containers"| Cosmos
@@ -51,6 +52,9 @@ also gets data access to `notifications`. No other identity does.
 With [evaluation](evaluation.md#switch-it-on) switched on, the management identity also gets data access
 to `evaluation-control`, `evaluation-records` and `evaluation-audit`, and `Storage Blob Data
 Contributor` on the Blob container `evaluation` only. No other identity does.
+
+Where the [Key Vault for keys of tools](#the-key-vault-for-keys-of-tools) is set up, the management identity also
+gets a role of its own on this vault. No other identity does.
 
 Data roles are scoped to single containers, and the data store has no key or connection string in use.
 
@@ -76,6 +80,33 @@ Ingress is governed by the [public access](public-access.md) setting.
 
 Both are approved exceptions to the no-secret rule and are recorded in [Security](../security.md). Neither
 appears in plan output, deployment outputs, logs, the environment files or an app setting value.
+
+### The Key Vault for keys of tools
+
+Off in every environment, see [environments](../environments.md#key-vault-for-keys-of-tools). Terraform creates the
+vault, but never sees a key: editors enter the keys in the console, and nobody can read them there again.
+
+- **Right:** only the management identity, with a role of its own. It may read, write, list, disable, delete and
+  recover secrets in this vault. Backup, restore and purge aren't included.
+- **Network:** only the private endpoint. Unlike the first vault, it has no exception for Azure services.
+- **Who can still get at a key:** code in the process of the console; whoever may deploy the console or run commands
+  in it, which includes the identity that runs Terraform; whoever inherits a right to Key Vault data from a higher
+  level; and whoever may assign roles there.
+- **Log:** every access goes to the Log Analytics workspace with the identity and the name of the secret, never with
+  its value. The console reads often, so look for everybody else:
+
+```kusto
+let console = "<principal ID of the management identity>";
+AzureDiagnostics
+| where ResourceProvider == "MICROSOFT.KEYVAULT" and Resource =~ "<name of the vault>"
+| where OperationName startswith "Secret"
+| where column_ifexists("identity_claim_oid_g", "") != console
+| project TimeGenerated, OperationName, ResultSignature, column_ifexists("identity_claim_oid_g", ""), CallerIPAddress
+```
+
+Before you enable it, check that nobody inherits a right to Key Vault data, and that the identity of a preview place
+can't use the management identity. After a key was deleted or replaced, also make the old one invalid in the
+customer's system: the vault keeps it for 30 days for an administrator.
 
 ## Failure behavior
 
