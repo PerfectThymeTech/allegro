@@ -1,13 +1,13 @@
 ---
 feature: 737-conversation-caller
 issue: 737
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -62,3 +62,6 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q10 (F4, LOW): the plan no longer counts the finished tasks of 729 — the number goes out of date
 - 2027-01-02 — plan created or updated
 - 2027-01-02 — tasks created or updated
+- 2027-01-02 — analyze pass 2 at 4de20e4d: clean, 0 findings
+- 2027-01-02 — analyze passed after 2 pass(es); waiting for approval
+- 2027-01-02 — approval question Q11 posted for the design at 4de20e4d; the code starts only after 729 is merged
