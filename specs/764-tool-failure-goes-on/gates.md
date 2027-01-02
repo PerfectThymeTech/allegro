@@ -1,7 +1,7 @@
 ---
 feature: 764-tool-failure-goes-on
 issue: 764
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -76,3 +76,6 @@ as a person's answer or approval.
 - 2027-01-02 — analyze pass 3 on commit 27f78263: no findings. Requirements, limits, texts and product code are unchanged, and every requirement keeps its task and check. In a throwaway clone with a simulated approval, the check through implementation passes
 - 2027-01-02 — the regression was run again for the new citation: 6 of 6 cases fail on the commit of T001 and 6 of 6 pass on the current code
 - 2027-01-02 — analyze passed after 3 passes; waiting for a new approval as Q9
+- 2027-01-02 — scope compared on resume: issue 764 is unchanged, and spec, plan and tasks read exactly as at 27f78263. Since then only the ledger and the approval question changed. Same impacts, standard track
+- 2027-01-02 — approved for implementation by @marvinbuss
+- 2027-01-02 — approval source: https://github.com/PerfectThymeTech/allegro/pull/776#issuecomment-8313807796, answer A to Q9 for the design at 27f78263, with the corrected citation and the two further tests; one push at the end

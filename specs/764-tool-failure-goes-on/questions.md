@@ -2,7 +2,7 @@
 feature: 764-tool-failure-goes-on
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
 # Implementation approval
@@ -37,7 +37,9 @@ Approval doesn't authorize a merge.
 | A | Approve: comment `@copilot Q9: A` on the pull request. |
 | B | Request changes: comment `@copilot Q9: B` and describe them. |
 
-**Answer:** _pending_
+**Answer:** A, approved by marvinbuss in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/776#issuecomment-8313807796), at `27f78263`, with
+the corrected citation and the two further tests. Finish with converge, and push once at the end.
 
 Q8 was answered with A by marvinbuss in
 [this comment](https://github.com/PerfectThymeTech/allegro/pull/776#issuecomment-8312800940), for the design at
