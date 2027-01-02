@@ -23,7 +23,7 @@ ledger, not here.
 
 ## Phase 2: Documentation
 
-- [ ] T003 [US1] [US2] Describe the rule in `docs/conversation-endpoints.md` (FR-007)
+- [X] T003 [US1] [US2] Describe the rule in `docs/conversation-endpoints.md` (FR-007)
   The section on the silent caller names the caller's last turn, what ends it, both lists with their names, and that a request in the same turn also gets the 60 seconds. Allegro's own words stay described as today.
   Check: `uv run --project code/tools --locked python code/tools/scripts/verify_docs.py` passes, and the text agrees with FR-001 to FR-004.
 

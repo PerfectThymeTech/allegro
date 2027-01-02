@@ -737,12 +737,25 @@ caller is still there. The call stays open and goes on listening:
   goodbye follows (see [server-side end](#server-side-end)).
 
 A caller who asked for a moment gets at least 60 seconds of quiet before the question, or the idle
-limit if that is longer. The runtime recognizes this by Allegro's own answer: its words since the
-caller last spoke contain a phrase such as "take your time", "no rush" or "keine Eile". The short
-English and German list is `MOMENT_PHRASES` in `services/idle_question.py`. It needs no model
-request, and after an answer without a listed phrase the question comes at the normal idle limit.
-Until the question, the runtime renews the idle limit. Words of the caller end
-the moment, but a transcript that arrives late doesn't undo what Allegro said after those words.
+limit if that is longer. Either side can show it, so it also works when the voice stays quiet:
+
+- **The caller's last turn** contains a phrase such as "one moment", "hold on" or "ich muss
+  nachsehen". The last turn is everything the caller said since Allegro last spoke, also after a
+  pause. A request in the same turn, such as "One moment, could you check my order?", changes
+  nothing: the silence after the answer gets the 60 seconds too.
+- **Allegro's own answer,** its words since the caller last spoke, contains a phrase such as "take
+  your time", "no rush" or "keine Eile".
+
+The short English and German lists are `CALLER_MOMENT_PHRASES` and `MOMENT_PHRASES` in
+`services/idle_question.py`. They count whole words only and need no model request. Without a
+listed phrase, the question comes at the normal idle limit. Until the question, the runtime renews
+the idle limit.
+
+A new turn of the caller without such a phrase ends the moment. Words that the caller begins after
+Allegro began to speak are a new turn, also when Allegro interrupted them. Allegro's answers and
+requests handed to the agents don't end it. A transcript that arrives late counts where it was
+spoken: it doesn't undo what Allegro said after those words. The runtime forgets the words at the
+end of the call.
 
 With a limit of 30 seconds, a silent call therefore ends after about a minute, or after about 90
 seconds if the caller asked for a moment, and keeps its place among the parallel calls until then.
