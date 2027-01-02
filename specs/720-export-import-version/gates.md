@@ -1,7 +1,7 @@
 ---
 feature: 720-export-import-version
 issue: 720
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -44,3 +44,4 @@ as a person's answer or approval.
 
 - 2027-01-02 — spec created from the issue, with the enhanced evidence because content leaves an environment and a file from outside enters one
 - 2027-01-02 — agent decision (visual): the result of the check uses the card on the right of the list, because details and comparisons already appear there and the list of changes needs the room
+- 2027-01-02 — clarify round 1: 5 question(s) posted
