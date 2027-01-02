@@ -763,6 +763,19 @@ Test Lab only records who owns a ready session when turn judging is enabled.
 | The text or a reason reaches a log or an audit record | The event has exact types, so a malformed one is refused before it could be logged. Records hold no text and no reason. |
 | Clicks cause too many model calls | At most ten judges are asked, 20 turns of a session can be judged, and each click counts toward the limit of **Try it**. |
 
+### Identities of simulated callers
+
+Two fixed technical identities may open the caller's side of a simulated call, so that a run can hold
+two calls at the same time. The second one may do exactly what the first one may, and nothing else.
+
+| Risk | Control |
+| --- | --- |
+| Someone else speaks as a simulated caller | The runtime accepts only the workload identity of the management app, with a signed permit for one of the two identities that works once. The list is fixed in the code of both apps. Every other identity is refused. |
+| A permit is used for another caller | It is signed over the hash of the exact description of the caller. Another description is refused. |
+| One of the identities opens the conversation of a person | The addresses for voice and text conversations refuse both identities, and every permit with this hash. |
+| One call takes more than its share | Each identity has one session at a time. |
+| Two calls are mixed up | Both sides of each call have identities, permits and sessions of their own. |
+
 ### Sound of simulated calls
 
 A **Speech and tone** judge sends the agent's voice of a simulated call to the speech model. Both sides
@@ -773,7 +786,7 @@ A [recording](#test-voice-recordings) of the call is separate: a judge never use
 | --- | --- |
 | Someone else uses the endpoint | It accepts only the console's identity with a permit for this one request. The permit is signed over a hash of the whole request and can be used once. |
 | A large request fills the memory | The identity, the permit, the size and a free place are checked before anything is read. The limit is 10 minutes of sound, and one request at a time is accepted. |
-| Many calls fill the console's memory | At most three sounds wait. The sound of another call is dropped, and its result is **Error**. |
+| Many calls fill the console's memory | At most six sounds wait. The sound of another call is dropped, and its result is **Error**. |
 | The sound for the judge is kept | It is only in memory. It is dropped once the results are stored, 10 minutes after the call at the latest, or when the instance stops. A request that is under way may finish first. The model is told not to store the request. |
 | The agent says something that is an order for the judge | The model gets only the instructions as its task, and the sound alone as data. It has no tools, and only a score from 1 to 5 with one sentence is accepted. |
 | Sound, instructions or a reason reach a log or an audit record | Logs have only a code and the duration, also after an error. |
