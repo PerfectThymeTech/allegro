@@ -12,9 +12,11 @@ Today, only tests with made-up data are allowed. What is still due before real p
 
 - **Allegro keeps neither the sound nor the words of a real call.** Both are gone when the call ends.
 - The words of a chat stay for one day, so that the chat can go on.
-- Everything is stored in the customer's own Azure subscription, in the region that the environment
-  names. `int` is in Sweden. The storage has no public address.
-- Allegro keeps no list of customers and no phone numbers, and it doesn't recognize anybody by voice.
+- What Allegro stores is in the customer's own Azure subscription, in the region that the environment
+  names. `int` is in Sweden. The storage has no public address. The models may work elsewhere, see
+  [which Microsoft services get data](#which-microsoft-services-get-data).
+- Allegro has no list of customers or phone numbers. Only the words of a chat can contain such
+  details, for one day. Nobody is recognized by voice.
 
 ## Data about callers
 
@@ -39,19 +41,21 @@ Recording works only in tests. The program refuses it for every other conversati
 
 ## Data about people who use the console
 
-| Data | How long |
-| --- | --- |
-| Name of the person who published a version | As long as the version, without a limit |
-| Name of the author of a draft | 30 days after the last change |
-| Who changed, published, exported or played something | 30 days for changes, 1 day for recordings |
-| Notifications, and which ones somebody has read | 30 days |
+| Data | How long | Who can see it |
+| --- | --- | --- |
+| Name of the person who published a version | As long as the version, without a limit | Editors and testers |
+| Name of the author of a draft | 30 days after the last change | Editors |
+| Who changed, published or exported something | 30 days | Nobody in the console. Operators with access to the database |
+| Who played or deleted a recording | 1 day | Nobody in the console. Operators with access to the database |
+| Notifications | 30 days | The roles that they are meant for |
+| Which notifications somebody has read | 30 days | Only this person |
 
 ## Logs and backups
 
 - **Logs** stay for 30 days. They have times, counts and error codes, never words, sound or names of
   callers.
-- **Backups** of the database go back 7 days. Within that time, they can still contain data that was
-  deleted.
+- **Backups** of the database go back 7 days in `int`. An environment can choose 30 days instead.
+  Within that time, they can still contain data that was deleted.
 
 The times for records, logs, backups and changes are values of each environment. Shorter ones are
 possible.
@@ -63,7 +67,11 @@ possible.
 | Text models in Azure AI Foundry | The words of the conversation, the instructions and what tools answered | Inside the EU (`DataZoneStandard`) |
 | Voice model GPT-Live in Azure AI Foundry | The sound of the call and the text that the agent says | **In any region of the world** (`GlobalStandard`) |
 | Speech model for tests | Made-up texts and recordings of tests | In any region of the world (`GlobalStandard`) |
-| Azure Cosmos DB, Blob Storage, Key Vault, Container Apps, Log Analytics | What the tables above say | In the region of the environment |
+| Azure Container Apps | Everything that passes through during a conversation. It stores nothing | In the region of the environment |
+| Azure Cosmos DB | Chats, records, versions, drafts, runs, and who did what | In the region of the environment |
+| Azure Blob Storage | Recordings and the sound of test cases | In the region of the environment |
+| Azure Key Vault | Keys and the secret for the sign-in, no data about people | In the region of the environment |
+| Azure Log Analytics | The logs | In the region of the environment |
 
 The models don't learn from the data. Microsoft checks automatically for misuse. If something is
 flagged, a sample is stored in the same part of the world as the environment, and people at Microsoft may
@@ -87,7 +95,7 @@ customer.
 
 ## Delete or give out data of one person
 
-Nothing that Allegro keeps today has a name, a customer number or a phone number, apart from the words of
-a chat, which are gone after one day. So there is nothing to search for. This changes with the memory
+Nothing that Allegro keeps about callers today has a name, a customer number or a phone number, apart
+from the words of a chat, which are gone after one day. So there is nothing to search for. This changes with the memory
 across calls ([#738](https://github.com/PerfectThymeTech/allegro/issues/738)). An action for it follows
 in [#759](https://github.com/PerfectThymeTech/allegro/issues/759).
