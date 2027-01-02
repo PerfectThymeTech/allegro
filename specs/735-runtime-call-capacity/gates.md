@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 2
 converge_gap_passes: 2
@@ -102,3 +102,4 @@ as a person's answer or approval.
 - 2027-01-02 — T009, T010 and T011 done: the nine new test cases failed in the copy with the broken behaviors and pass on the real command, which is unchanged. The lint check first found a missing note in the new test of T011, fixed in 17e78c53. Then the quick check passed with 1712 tests and 12 skipped, and the 60 tests of the command and its report passed in 44 seconds together. The docs check passed with 1,788 documents and 178 diagrams
 - 2027-01-02 — converge pass 2 on head 4742d438: everything compared again, next is repair. T009 to T011 closed the gaps of pass 1. No wrong behavior found. Each of twelve behaviors was broken alone in a copy. Two gaps remain, both MEDIUM and missing tests: nothing notices other default steps, another time or a command that stops after a step that is not carried, and nothing notices when the runtime of the command stays at five calls. Tasks T012 (FR-002) and T013 (FR-005) appended. The lock limit in release of admission.py is no gap: it only concerns calls of another process, and the command starts with an empty database
 - 2027-01-02 — scope compared again before adding work: issue, approved design and the whole diff are unchanged in intent, and the follow-ups add tests only. While repeating the trials for T012 and T013, more links between the command and its figures were broken one at a time in a copy. Tests missed some of them, without any wrong behavior: what the result names (T014, FR-010) and which values count (T015, FR-004)
+- 2027-01-02 — T012 to T015 done, tests only. Each new test passes on the real command and failed in a copy with its behavior broken, one at a time: default steps, default time, stopping after a step that is not carried, the two places that raise the limit, the version of the code, the computer, the times, a slower time, missing answers, sound outside the measured time in both directions, late callers and late stand-ins. The first version of the test for late callers proved nothing and was corrected. Quick check passed with 1712 tests and 12 skipped. The 64 tests of the command and its report passed in 52 seconds together, the short version alone in 31

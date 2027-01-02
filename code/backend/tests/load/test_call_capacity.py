@@ -1,10 +1,12 @@
 """The command that measures how many calls one copy of the runtime can carry (feature 735)."""
 
 import asyncio
+import base64
 import json
 import os
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import time
@@ -448,7 +450,24 @@ def test_a_refused_call_and_one_that_ends_too_early_are_named():
     }
 
 
-def test_sound_that_still_waits_at_the_end_counts_with_its_delay_so_far(monkeypatch):
+def test_only_sound_from_callers_in_the_measured_time_counts():
+    window = peers.Window()
+    window.start, window.end = 100.0, 200.0
+    models = peers.Models(window)
+    call = peers.Call(models, None, 0)
+
+    async def scenario():
+        for due in (99.0, 150.0, 201.0):
+            sound = base64.b64encode(peers.piece(due)).decode()
+            await call.receive({"type": "session.input_audio.append", "audio": sound})
+
+    asyncio.run(scenario())
+    assert len(models.sound_in) == 1
+
+
+@pytest.fixture
+def started_models(monkeypatch):
+    """The models of a short step, as soon as its measured time is known."""
     made = []
 
     class Models(peers.Models):
@@ -457,21 +476,50 @@ def test_sound_that_still_waits_at_the_end_counts_with_its_delay_so_far(monkeypa
             made.append(self)
 
     monkeypatch.setattr(peers, "Models", Models)
+    monkeypatch.setattr(capacity, "ANSWER_SECONDS", 0.1)
 
+    async def models():
+        while made[0].window.start == float("inf"):  # noqa: ASYNC110 - the condition is a value
+            await asyncio.sleep(0.01)
+        return made[0]
+
+    return models
+
+
+@pytest.mark.parametrize("late", ["callers", "stand-ins"])
+def test_late_callers_or_stand_ins_make_the_step_unreliable(started_models, late):
     async def behave(_number, socket):
         holding = asyncio.create_task(hold(socket))
-        (models,) = made
-        while models.window.start == float("inf"):  # noqa: ASYNC110 - the condition is a value
-            await asyncio.sleep(0.01)
+        models = await started_models()
+        models.own += [500.0] * 5 if late == "stand-ins" else [0.0]
+        if late == "callers":
+            await asyncio.sleep(models.window.start + 0.1 - time.monotonic())
+            time.sleep(0.2)  # noqa: ASYNC251 - the callers share this loop and have to wait
+        await holding
+
+    assert measured(behave, 1)["reliable"] is False
+
+
+def test_sound_that_still_waits_at_the_end_counts_with_its_delay_so_far(started_models):
+    async def behave(_number, socket):
+        holding = asyncio.create_task(hold(socket))
+        models = await started_models()
         # The voice spoke once, and nothing of either side ever arrived.
         call = peers.Call(models, None, 0)
         call.sent.append(models.window.start)
         models.open.add(call)
+        # Sound from before the measured time is a minute late, which must not count.
+        early = peers.piece(models.window.start - 60)
+        await socket.send_bytes(struct.pack(">BII", 1, 0, 1) + early)
+        # One request got its answer, the other one never did.
+        models.asked |= {(0, 0): models.window.start, (0, 1): models.window.start}
+        models.answered[0, 0] = models.window.start + 0.01
         await holding
 
     step = measured(behave, 1)
     assert step["lost"] == {} and step["broken"] == ["sound in", "sound out", "added time"]
-    assert step["sound_out_ms"][0] >= 500
+    assert (step["answers"], step["unanswered"]) == (1, 1)
+    assert step["sound_out_ms"][0] >= 500 and step["sound_out_ms"][2] < 30_000
     assert step["sound_in_ms"][0] >= 200 and step["sound_in_ms"][2] >= 450
 
 
