@@ -31,6 +31,5 @@
 
 ## Notes
 
-- The open items wait for Q1 to Q7 in [questions.md](../questions.md): FR-001, FR-004, FR-005, FR-010, FR-016, FR-017
-  and FR-019 name their open part.
+- Q1 to Q7 in [questions.md](../questions.md) are answered and part of the spec.
 - The Key Vault, the private connection and the Terraform plan are constraints of the issue, not choices of the spec.
