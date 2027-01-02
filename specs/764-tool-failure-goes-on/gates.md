@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 1
 converge_gap_passes: 1
@@ -82,3 +82,5 @@ as a person's answer or approval.
 - 2027-01-02 — implementation complete: 3 of 3 tasks, 145 of 250 new product lines. Product code, tests and documents are unchanged since the corrected design was approved
 - 2027-01-02 — converge pass 1 compared every requirement, scenario, plan point and task with the full diff: the product code has no gap, next repair. Open gaps, all missing tests: remarks during a slow tool as T004, the measured time of a failed call as T005, a failed call through the real runtime and console as T006
 - 2027-01-02 — scope compared before the new tasks: issue, spec and plan are unchanged, and the three tasks only add tests for approved requirements. The approval stays valid
+- 2027-01-02 — T004 to T006 checked: the two backend files pass with 17 tests, the two end-to-end tests for tools pass, and the repository check passes. Each new test was also run on broken code and fails there: without remarks, without the time of a failed call, and with the three product files from before the fix
+- 2027-01-02 — implementation complete: 6 of 6 tasks, 145 of 250 new product lines; only tests were added since pass 1
