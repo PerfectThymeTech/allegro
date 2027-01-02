@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -48,3 +48,4 @@ as a person's answer or approval.
 - 2027-01-02 — scope compared on resume: issue, spec and full diff agree, no further impact
 - 2027-01-02 — clarify passed after 1 round; fresh scan found no remaining questions, and the visual decision now names the label, the editable text and Undo
 - 2027-01-02 — plan created or updated. Estimate: 500 new lines for the feature and 50 for the command of the fixed set, named per file
+- 2027-01-02 — tasks created or updated
