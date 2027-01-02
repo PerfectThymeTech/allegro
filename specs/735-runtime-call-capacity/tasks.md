@@ -79,3 +79,12 @@ Tests only: the command and the product code stay as they are, so the measured r
   Check: the tests pass, and fail in a copy without the limits. Record the result in the ledger.
 - [X] T011 Prove in `code/backend/tests/load/test_call_capacity.py` that sound which still waits at the end counts with its delay so far per FR-004 (partial)
   Check: the test passes, and fails in a copy that leaves this sound out. The whole file still takes less than a minute, and the quick check passes. Record the result in the ledger.
+
+## Phase 7: Convergence
+
+Tests only, like phase 6.
+
+- [ ] T012 Prove in `code/backend/tests/load/test_call_capacity.py` that the command without options runs 5, 20, 50 and 100 calls for two minutes each, also after a step that isn't carried, per FR-002 and US1/AC6 (partial)
+  Check: the test passes, and fails in a copy with other steps, another time or a command that stops after such a step. Record the result in the ledger.
+- [ ] T013 Prove in `code/backend/tests/load/test_call_capacity.py` that the runtime of the command accepts the number of calls of its step, in its argument and in the stored record, per FR-005 (partial)
+  Check: the test passes, and fails in a copy where one of the two stays at five. Record the result in the ledger.
