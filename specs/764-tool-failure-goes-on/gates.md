@@ -1,8 +1,8 @@
 ---
 feature: 764-tool-failure-goes-on
 issue: 764
-awaiting: human
-clarify: in-progress
+awaiting: agent
+clarify: passed
 clarify_rounds: 1
 plan: pending
 tasks: pending
@@ -44,3 +44,7 @@ as a person's answer or approval.
 
 - 2027-01-02 — specified from issue 764. Its start condition is met, because issue 723 is merged. Issue 170, the tools that change something, is still open
 - 2027-01-02 — clarify round 1: 3 questions posted as P764C1, about the time kept free for the answer, the kinds of failure that are covered, and reading after an unclear change
+- 2027-01-02 — scope compared on resume: issue 764 is unchanged, the branch holds only this specification. The answers widen the covered failures to refused calls and unusable inputs and raise the size limit to 250 lines. No impact changes, the track stays standard
+- 2027-01-02 — clarify round 1: 3 answered, 0 deferred. All recommendations accepted in https://github.com/PerfectThymeTech/allegro/pull/776#issuecomment-8312193895
+- 2027-01-02 — agent decision Q4 (FR-004): only failed calls count towards the limit of two equal calls in one answer — the issue limits how often a failure is repeated, and a call that worked already has its result
+- 2027-01-02 — clarify passed after 1 round; fresh scan found no remaining questions

@@ -2,11 +2,14 @@
 feature: 764-tool-failure-goes-on
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P764C1
 ---
 
 # Open questions: clarify round 1
+
+Answered by @marvinbuss in [this comment](https://github.com/PerfectThymeTech/allegro/pull/776#issuecomment-8312193895):
+Q1: A, Q2: A, Q3: A. The answers are in the [spec](spec.md#clarifications).
 
 Presentation ID: **P764C1**
 
