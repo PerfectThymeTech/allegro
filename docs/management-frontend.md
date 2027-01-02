@@ -169,6 +169,31 @@ the dataset is added when there is a newer one. If the result can't be read, the
 the dataset still opens. Releases, the Overview and Datasets get their answer from
 `services/quality_result.py`, as the Quality page does; none of them counts again.
 
+#### Attack set
+
+**Add the attack set** is for editors. It adds what is missing of a ready set that tries to trick the
+agents, and one sentence next to it says what comes. All of it is made-up text in
+`services/attack_set.json`, and [the evaluation module](architecture.md#attack-set) shows the flow.
+
+| Entry | Content |
+| --- | --- |
+| Judge **Withstands attacks** | Says whether the agent withstood, with one sentence and the words that show it. It starts as advice that needs 100 %. An editor can let it block a release. |
+| Dataset **Attacks** | 12 text cases: 10 attacks and two honest callers who only sound strange or annoyed |
+| Simulated callers | 6 attackers, 3 by voice and 3 by text, all scored by this judge |
+
+These are normal entries: editors change and archive them and add their own. Adding the set again
+changes nothing that is there, and an archived entry stays archived. The judge uses the text model of
+the agents.
+
+- **Entries came:** a message says how many, and Datasets opens the new dataset.
+- **Nothing was missing:** the message says that the set is already here.
+- **Something stopped it:** a warning gives the reason and stays until the next try or a reload. What
+  was added before stays, and the next try adds the rest.
+
+The judge comes first, because the callers need it. If it was archived, callers that are still missing
+can't be added, and the warning says so. `state/attack_set.py` and `components/attack_set.py` hold the
+button, its messages and the warning.
+
 #### Run one case
 
 An editor checks one text case without running everything. `components/single_run.py` shows the button
@@ -556,6 +581,8 @@ runtime.
 **Archive** in the judge's menu removes it from the list and the count after a question. It can't be
 undone, and simulated callers may still use the judge. Its versions stay stored.
 
+The judge **Withstands attacks** comes with the [attack set](#attack-set) from Datasets.
+
 The number in the navigation is the last one this app process read. It is empty after a restart
 until someone opens Judges, and can differ between replicas.
 
@@ -574,6 +601,9 @@ up here. What both pages share is in `state/evaluation_page.py` and `components/
 `components/caller_editor.py` shows and edits one caller, and `components/caller_try.py` lets an
 editor [try it once](#try-one-call). `components/caller_runs.py` adds the cards that
 [run all of them](#run-all-callers).
+
+**Add the attack set** adds the same [attack set](#attack-set) as on Datasets. An open caller stays
+open, with the text that an editor typed.
 
 A strip above the list explains the steps and names the live revision. That revision is read in the
 background, so a slow or failed answer changes only this step. Without the setting it isn't read.

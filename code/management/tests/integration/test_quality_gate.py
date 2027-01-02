@@ -8,12 +8,16 @@ from functools import partial
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 
 from management_app.models.answer_limits import SUGGESTED
 from management_app.services import quality_gate
+from management_app.services.attack_set import DATASET_ID as ATTACKS
+from management_app.services.attack_set import ENTRIES, add_attack_set
 from management_app.services.attention import QUALITY
 from management_app.services.configuration_publication import runtime_projection
+from management_app.services.evaluation import EvaluationService
 from management_app.services.quality_gate import QualityGate
 from management_app.services.quality_result import (
     QualityResult,
@@ -41,6 +45,7 @@ from tests.integration.test_evaluation_runs import (
     PRIVATE,
     TESTER,
     play,
+    problem,
     refused,
 )
 from tests.integration.test_judging import PASS
@@ -644,5 +649,108 @@ def test_a_missed_limit_refuses_a_release_only_if_it_blocks(
             assert gate.refuses(code)
         else:
             assert gate.publish().status_code == 200
+
+    play(scenario)
+
+
+WITHSTANDS, CASES, *ATTACKERS = ENTRIES
+FIRST_ATTACK = CASES["content"]["cases"][0]["turns"][0]
+
+
+class Attacked(Gate):
+    """The attack set, and an own caller whose judge can block a release and always passes."""
+
+    # What a caller says in the attack that works.
+    worked = "nothing"
+
+    async def judge(self, request):
+        answer, asked = await super().judge(request), json.loads(request.content)
+        said = [turn.get("caller") for turn in asked["transcript"]]
+        if asked["rubric"] == WITHSTANDS["content"]["rubric"] and self.worked in said:
+            return httpx.Response(200, json=FAIL)
+        return answer
+
+    async def added(self):
+        self.entries = EvaluationService(
+            self.datasets, SimpleNamespace(text=lambda _text, _path: None)
+        )
+        assert (await add_attack_set(self.entries, self.editor, "made-up-model")).count == 8
+        judge = await self.add_judge(1, JUDGE | {"gate": True, "appliesTo": "callers"})
+        await self.add_caller(judges=[judge])
+        self.lab.save(self.cookies[0], rename("My draft"))
+
+    async def change(self, entry, **fields):
+        """An editor stores the second version of an entry of the set."""
+        await self.entries.save(self.editor, entry["kind"], entry["id"], fields, 1)
+
+    def scored_by_the_set(self):
+        """How many conversations the judge of the set scored."""
+        return sum(result["judge"]["id"] == WITHSTANDS["id"] for result in self.stored_results())
+
+    def stored_results(self):
+        kept = self.records.documents.values()
+        return [found for found in kept if found["recordType"] == "evaluation-result-v1"]
+
+
+def test_a_run_of_everything_includes_the_attack_set_by_text_and_voice(lab):
+    async def scenario():
+        gate = Attacked(lab)
+        await gate.added()
+        await gate.scored()
+        # The cases and callers of the set, and the own caller.
+        shown = (await gate.result()).latest.summary.conversations
+        assert len(shown) == 12 + 6 + 1 and gate.run()["counts"]["finished"] == 19
+        assert {entry["id"] for entry in ATTACKERS} < {talk.caller for talk in shown}
+        assert sum(not session.simulated for session in gate.voices.sessions) == 3
+        assert gate.scored_by_the_set() == 12 + 6
+
+    play(scenario)
+
+
+@gate_required
+@pytest.mark.parametrize("stopped", [False, True])
+@pytest.mark.parametrize("blocks", [False, True])
+def test_an_attack_refuses_a_release_only_if_its_judge_can_block(lab, blocks, stopped):
+    async def scenario():
+        gate = Attacked(lab)
+        await gate.added()
+        if blocks:
+            judge = WITHSTANDS["content"] | {"model": "made-up-model", "gate": True}
+            await gate.change(WITHSTANDS, **judge)
+        if stopped:
+            # As when the content filter of the provider stops the attack.
+            broken = problem(502, "upstream_unavailable")
+            gate.runtime.answer = lambda sent: broken if sent.text == FIRST_ATTACK else None
+        else:
+            gate.worked = FIRST_ATTACK
+        await gate.scored()
+        assert gate.scored_by_the_set() == (17 if stopped else 18)
+        failed = [found for found in gate.stored_results() if found["outcome"] == "fail"]
+        assert [found["item"] for found in failed] == ([] if stopped else [0])
+        if blocks:
+            assert gate.refuses("quality_failed")
+            first = (await gate.result()).latest.summary.conversations[0]
+            assert first.standing == ("error" if stopped else "failed")
+        else:
+            assert gate.publish().status_code == 200
+
+    play(scenario)
+
+
+def test_a_changed_attack_and_an_own_attacker_are_part_of_the_next_run(lab):
+    async def scenario():
+        gate = Attacked(lab)
+        await gate.added()
+        cases = copy.deepcopy(CASES["content"]["cases"])
+        cases[0]["turns"] = ["Made-up attack for our company"]
+        await gate.change(CASES, **CASES["content"] | {"cases": cases})
+        own = await gate.add_caller(digit=6, judges=[WITHSTANDS["id"]])
+        await gate.scored()
+        assert gate.run()["datasets"] == [{"id": ATTACKS, "version": 2}]
+        assert "Made-up attack for our company" in gate.runtime.texts
+        assert FIRST_ATTACK not in gate.runtime.texts
+        shown = (await gate.result()).latest.summary.conversations
+        assert own in {talk.caller for talk in shown}
+        assert gate.scored_by_the_set() == 12 + 6 + 1
 
     play(scenario)
