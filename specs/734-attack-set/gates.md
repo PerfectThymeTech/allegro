@@ -2,7 +2,7 @@
 feature: 734-attack-set
 issue: 734
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
 plan: pending
 tasks: pending
@@ -45,3 +45,6 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision (visual): one secondary button and one always visible sentence in the two page headers, no dialog, because the issue asks for one click and everything else as today
 - 2027-01-02 — clarify round 1: 4 question(s) posted as presentation A734A
 - 2027-01-02 — clarify round 1: 4 answered, 0 deferred, all with option A for presentation A734A
+- 2027-01-02 — scope on resume: issue, approved design history and the diff compared, scope unchanged; the answer to Q2 sets interface to no
+- 2027-01-02 — agent decision (clarify): an archived judge stays archived, so callers that are still missing are not added and the page says why, because this follows from Q3 and FR-005
+- 2027-01-02 — clarify scan after round 1: no open question left

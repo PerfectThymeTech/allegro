@@ -133,6 +133,9 @@ As an editor, I want to change the attacks and add my own, so that they fit my c
 - Someone already has an own entry with the same name: it stays untouched, and the set is added.
 - There is no room for all entries within the limits of the environment: the page says that the
   set isn't complete. What was added stays.
+- An editor archived the judge, and callers of the set are still missing: they can't be added,
+  because a caller needs a judge that isn't archived. The page says that the set isn't complete
+  and why. What exists stays.
 - With the 3 spoken callers of the set, an environment can pass the limit of 20 calls in a run:
   Quality refuses the start as today, and the editor archives callers.
 - The provider's content filter stops an attack before the agent answers: see FR-012.
