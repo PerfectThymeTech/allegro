@@ -126,6 +126,24 @@ def sentence(steps: Iterable[Mapping[str, Any]]) -> str:
     return f"One copy carries {carried} calls, and no step broke a limit."
 
 
+def compared(old: Mapping[str, Any], new: Mapping[str, Any]) -> list[str]:
+    """The steps of both results with the old and the new value of each column."""
+    before, after = ({one["calls"]: cells(one) for one in found["steps"]} for found in (old, new))
+    none = ["none"] * len(HEADER)
+    lines = [
+        [f"{one} → {two}" for one, two in zip(before.get(n, none), after.get(n, none), strict=True)]
+        for n in sorted(before | after)
+    ]
+    table = [rows([HEADER, ["---"] * len(HEADER), *lines]), ""]
+    if any(old[name] != new[name] for name in ("computer", "limits")):
+        table += [
+            "Warning: another computer or other limits, so the values can differ for that reason.",
+            f"Earlier: {computer(old)}",
+            "",
+        ]
+    return table
+
+
 def computer(result: Mapping[str, Any]) -> str:
     """The computer and the limits of the runtime on it."""
     limits, here = result["limits"], result["computer"]
@@ -136,10 +154,12 @@ def computer(result: Mapping[str, Any]) -> str:
     )
 
 
-def render(result: Mapping[str, Any]) -> str:
+def render(result: Mapping[str, Any], old: Mapping[str, Any] | None = None) -> str:
     steps = result["steps"]
     lines = [rows([HEADER, ["---"] * len(HEADER), *map(cells, steps)]), ""]
-    if any(one["lost"] for one in steps):
+    if old:
+        lines = compared(old, result)
+    if any(one["lost"] for one in [*steps, *(old or result)["steps"]]):
         lines += ["\\* Only from the calls that were left, so it can look too good.", ""]
     stand_ins = (
         f"- {name}: {one['seconds'] * 1000:,.0f} ms ({one['source']})"

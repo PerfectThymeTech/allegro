@@ -40,7 +40,7 @@ more, leave out the parts that the plan names, in its order, and say so in the p
 
 **Independent test**: The comparison with a slower database in quickstart.md.
 
-- [ ] T005 [US2] Add `--compare` (FR-009) to `code/backend/tests/load/capacity/__main__.py` and `code/backend/tests/load/capacity/report.py`, with tests in `code/backend/tests/unit/test_capacity_report.py`
+- [X] T005 [US2] Add `--compare` (FR-009) to `code/backend/tests/load/capacity/__main__.py` and `code/backend/tests/load/capacity/report.py`, with tests in `code/backend/tests/unit/test_capacity_report.py`
   Tests: old and new value of each column, a step that only one file has, the warning for another computer or other limits, no failure when a value got worse, exit code 2 for a missing file, broken JSON or another `format`.
   Check: the test file and the quick check pass, and step 3 of quickstart.md shows a longer added time.
 

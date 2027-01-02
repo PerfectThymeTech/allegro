@@ -306,6 +306,17 @@ def code() -> str:
     return (git("rev-parse", "--short", "HEAD") or "unknown") + changed
 
 
+def earlier(path: str) -> dict[str, Any]:
+    """A saved result to compare with; an error of `argparse` ends the command with 2."""
+    try:
+        found: dict[str, Any] = json.loads(Path(path).read_text())
+        if found["format"] == report.FORMAT:
+            return found
+    except OSError, ValueError, KeyError, TypeError:
+        pass
+    raise argparse.ArgumentTypeError(f"{path} isn't a result of this version of the command")
+
+
 def main(arguments: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m tests.load.capacity", description=__doc__)
     parser.add_argument(
@@ -313,6 +324,7 @@ def main(arguments: list[str] | None = None) -> int:
     )
     parser.add_argument("--seconds", type=float, default=120)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--compare", type=earlier, metavar="FILE")
     parser.add_argument("--slower-model", type=float, default=0)
     parser.add_argument("--slower-database", type=float, default=0)
     given = parser.parse_args(arguments)
@@ -331,6 +343,12 @@ def main(arguments: list[str] | None = None) -> int:
         "steps": [],
     }
     slower = {"model": given.slower_model, "database": given.slower_database}
+    for name, extra in slower.items():
+        if extra:
+            result["stand_ins"][f"added to each answer of the {name}"] = {
+                "seconds": extra,
+                "source": "an option of the command",
+            }
     output = given.output or BACKEND.parent / ".local/capacity" / f"{now:%Y%m%dT%H%M%S}.json"
     try:
         for calls in given.calls:
@@ -343,7 +361,7 @@ def main(arguments: list[str] | None = None) -> int:
         if result["steps"]:
             output.parent.mkdir(parents=True, exist_ok=True)
             output.write_text(json.dumps(result, indent=1) + "\n")
-            print(report.render(result), f"Saved: {output}", sep="\n")
+            print(report.render(result, given.compare), f"Saved: {output}", sep="\n")
     return 0
 
 

@@ -1,7 +1,10 @@
 """The figures and the verdict of the capacity measurement (feature 735)."""
 
+import json
+
 import pytest
 
+from tests.load.capacity import __main__ as capacity
 from tests.load.capacity import report
 
 
@@ -146,3 +149,64 @@ def test_the_table_marks_steps_with_lost_calls_and_names_its_sources():
     assert "Example, 4 processors, 16000 MB, Linux; runtime: 0.5 processors, 1024 MB" in text
     assert "runtime: no limits" in report.render(result(step()) | {"limits": None})
     assert "Only from" not in report.render(result(step()))
+
+
+def test_a_comparison_shows_the_old_and_the_new_value_of_each_column():
+    old = result(step(5), step(10))
+    new = result(step(5, added=[9000.0] * 10, lost={"refused: busy": 1}, held=4), step(20))
+    text = report.render(new, old)
+    five, ten, twenty = text.splitlines()[2:5]
+    assert five.split(" | ") == [
+        "| 5 (5) → 5 (4)",
+        "0.25 → 0.25 \\*",
+        "197 → 197 \\*",
+        "1 / 1 / 1 → 1 / 1 / 1 \\*",
+        "2 / 2 / 2 → 2 / 2 / 2 \\*",
+        "3 / 3 / 3 → 9,000 / 9,000 / 9,000 \\*",
+        "13.0 / 3.0 / 0.4 → 13.0 / 3.0 / 0.4 \\*",
+        "0 → 1 refused: busy",
+        "carried → lost calls, added time |",
+    ]
+    assert ten.startswith("| 10 (10) → none | 0.25 → none |")
+    assert twenty.startswith("| none → 20 (20) | none → 0.25 |")
+    assert "Warning" not in text
+
+
+@pytest.mark.parametrize(
+    "other", [{"limits": None}, {"computer": {**result()["computer"], "processors": 8}}]
+)
+def test_a_comparison_warns_about_another_computer_or_other_limits(other):
+    assert "Warning: another computer" in report.render(result(step()), result(step()) | other)
+
+
+@pytest.fixture
+def measured(monkeypatch, tmp_path):
+    """The command with a fixed step, and where it saves the result."""
+
+    async def worse(calls, *_others):
+        return step(calls, added=[9000.0] * 10)
+
+    monkeypatch.setattr(capacity, "step", worse)
+    monkeypatch.setattr(capacity, "limits", list)
+    return ["--calls", "5", "--output", str(tmp_path / "new.json")]
+
+
+def test_worse_values_are_no_failure(measured, tmp_path, capsys):
+    (tmp_path / "old.json").write_text(json.dumps(result(step(5))))
+    assert capacity.main([*measured, "--compare", str(tmp_path / "old.json")]) == 0
+    assert "3 / 3 / 3 → 9,000 / 9,000 / 9,000" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("content", [None, "{", "[]", "{}", '{"format": 2, "steps": []}'])
+def test_an_unreadable_file_to_compare_is_a_wrong_option(measured, tmp_path, content):
+    if content is not None:
+        (tmp_path / "old.json").write_text(content)
+    with pytest.raises(SystemExit) as stopped:
+        capacity.main([*measured, "--compare", str(tmp_path / "old.json")])
+    assert stopped.value.code == 2 and not (tmp_path / "new.json").exists()
+
+
+def test_the_saved_result_names_the_extra_time_of_a_stand_in(measured, tmp_path):
+    assert capacity.main([*measured, "--slower-database", "0.1"]) == 0
+    saved = json.loads((tmp_path / "new.json").read_text())
+    assert saved["stand_ins"]["added to each answer of the database"]["seconds"] == 0.1
