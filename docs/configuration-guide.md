@@ -1269,8 +1269,9 @@ To go back to earlier values, enter them and publish a new revision. Where
 [drafts](#draft-storage) are on, you can
 [load an earlier revision](#personal-drafts-in-the-disposable-host) into your draft instead.
 
-Where drafts are on, an editor can also get a complete published revision as one JSON file, for
-example to keep it in Git. [File of an exported version](version-file.md) describes it, with the
+Where drafts are on, **Export** in the details of a revision downloads the complete published
+revision as one JSON file, for example to keep it in Git. It has no callers, datasets, judges,
+recordings or settings of Azure. If the file can't be made, the page says why. [File of an exported version](version-file.md) describes it, with the
 commands that check and compare files.
 
 ## Personal drafts in the disposable host
