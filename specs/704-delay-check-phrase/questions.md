@@ -10,6 +10,10 @@ status: answered
 Approved on 2027-01-02 by @marvinbuss in
 [this comment](https://github.com/PerfectThymeTech/allegro/pull/706#issuecomment-8296094123).
 
+The second line got a clearer wording afterwards, which @marvinbuss gave word for word and approved in
+[a later comment](https://github.com/PerfectThymeTech/allegro/pull/706#issuecomment-8297522331).
+The rest of this file is the record of the first approval.
+
 The third analysis pass found nothing. The design to approve is `f5d79cc`:
 [spec](https://github.com/PerfectThymeTech/allegro/blob/f5d79cc3d2119ed5cb241b0dd29328aa19abff66/specs/704-delay-check-phrase/spec.md), [plan](https://github.com/PerfectThymeTech/allegro/blob/f5d79cc3d2119ed5cb241b0dd29328aa19abff66/specs/704-delay-check-phrase/plan.md) and
 [tasks](https://github.com/PerfectThymeTech/allegro/blob/f5d79cc3d2119ed5cb241b0dd29328aa19abff66/specs/704-delay-check-phrase/tasks.md). It has 2 tasks. The setting is already removed, and the voice text hasn't changed yet.

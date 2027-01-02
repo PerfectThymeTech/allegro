@@ -2,17 +2,17 @@
 feature: 704-delay-check-phrase
 issue: 704
 awaiting: agent
-clarify: passed
+clarify: pending
 clarify_rounds: 2
-plan: done
-tasks: done
-analyze: passed
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 3
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: done
-converge: converged
+approval: pending
+approved_by:
+implement: pending
+converge: pending
 converge_passes: 2
 converge_gap_passes: 0
 updated: 2027-01-02
@@ -94,3 +94,5 @@ as a person's answer or approval.
 - 2027-01-02 — implementation complete
 - 2027-01-02 — final-reassessment {"type":"full","changes":"Pass 2 compared the whole diff to the base with every requirement, scenario, success criterion, plan statement, task, principle and test of the new design, and found no gap. Spec, plan and the wording of the tasks are unchanged since the approval. Run on this code: the regression file; 587 affected management tests; 406 affected backend tests in eight files and 22 in the agent composition file; 35 voice endpoint tests about instructions and delegation; the repository check with 1712 passed and 12 skipped; and the docs check. The rest of the voice endpoint file was stopped for time after 222 passed without a failure, and one browser file that shows the prompt was not run here. Project checks covers both and is pending. SC-003 is measured after the deployment to int, as the spec says","request":{"selection":{"snapshot":{"feature":"704-delay-check-phrase","approval":"commit:e6894cfbcc6b85b0ffa52500e7157890b4311767","head":"commit:512694608e24f8de6f9f1800f36943c711d36c58","tree":"commit:0e1ebf7ed167cca2a4c51d48ac77e0d2648accfe","base":"commit:5b39f4ec3958d553db390d29186103b8ce14e410","inputs":{"spec":"sha256:7fa9eab39168772d1ba07ce100155aa573f5d4a10eb284fe51f24934277615da","plan":"sha256:841fa5973c29ca5f1b7a52bbbb528ac7a36e7d9a28088288d8ad23ca6ffa7eb8","tasks":"sha256:cfcb7a9b36b0e9077acb4a8174cb5c1e568ecc9686e5153ebf54fb7834b40fd9","constitution":"sha256:491690f56a6658e08c92ac2b1702b9d094d4b358c88e477c4ac7dc51caa3ca9e"}},"sources":{"requirements":["FR-001","FR-002","FR-003","FR-004","FR-005","FR-006"],"acceptance":["US1/AC1","US1/AC2","US1/AC3"],"success":["SC-001","SC-002","SC-003"],"plan":["plan:text","plan:earlier-texts","plan:limit","plan:wording-test","plan:document"],"tasks":["T005","T006"],"constitution":["constitution:II","constitution:III","constitution:IV","constitution:VI","constitution:VII","constitution:IX","constitution:X","constitution:XI","constitution:XIII","constitution:XIV","constitution:XVI","constitution:XVIII"],"tests":["test:regression","test:equal-copies","test:shipped-texts","test:limit","test:voice-start"]},"checks":["Project checks","regression","affected management tests","affected backend tests","repository check","docs check"]},"ordinal":2,"open_tasks":[],"gaps":[],"matches":[],"applicable":{"Project checks":{"environment":"merge"}},"results":{"Project checks":{"outcome":"pending"},"regression":{"outcome":"success"},"affected management tests":{"outcome":"success"},"affected backend tests":{"outcome":"success"},"repository check":{"outcome":"success"},"docs check":{"outcome":"success"}}},"approval":"commit:e6894cfbcc6b85b0ffa52500e7157890b4311767","snapshot":"snapshot:1fe4bfc0a123c1162b6b39bd52a0d99929c193866d55682c54ee5540abca231b","pass":2}
 - 2027-01-02 — converged after 2 pass(es); Project checks pending
+- 2027-01-02 — design changed by marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/706#issuecomment-8297522331: the second line now says until the application sends text, because the remarks during a longer wait are still spoken. Spec, plan, contract and quickstart follow, T007 and T008 are new, and all gates from clarify on are reopened
+- 2027-01-02 — scope comparison: compared the updated issue 704, the comment, the design approved before and the full diff. Only the second line of the text, its hash and its description change. The first line, the limit of 2,400 bytes, the fixture and all other requirements stay, and the impacts are the same

@@ -12,12 +12,13 @@ request. The shipped voice text says "Mention checking only before a lookup or a
 then", so the voice fills this reaction with an announcement.
 
 **Expected behavior**: The voice says only a few fresh words that react to the caller, such as
-"Of course.", and then nothing until the result comes.
+"Of course.", and then nothing of its own until the application sends text. That is the result or,
+during a longer wait, a remark that the voice passes on.
 
 ```sdd-scope
 {
   "repair": true,
-  "expected": "The shipped voice text asks for a reaction of one to four fresh words and then silence until the result comes. It forbids every announcement of a check and every request for a moment.",
+  "expected": "The shipped voice text asks for a reaction of one to four fresh words and then silence until the application sends text. Until then it forbids every announcement of a check and every mention of needing a moment.",
   "source": {
     "kind": "spec",
     "revision": "commit:c19202f1c40c46985feb13f2228bff47cc715fc7",
@@ -70,6 +71,10 @@ answers are superseded; they stay readable in the
 - The scope is decided: a stricter voice text instead of the setting, with the exact text from
   issue 704, a fixed limit of 2,400 bytes, and no open questions about it
   ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/706#issuecomment-8295504882)).
+- The second line gets a clearer wording: the voice is silent until the application sends text,
+  not until the result comes, because the remarks during a longer wait are still spoken. The
+  limit stays 2,400 bytes
+  ([@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/706#issuecomment-8297522331)).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -85,8 +90,8 @@ A caller asks something, hears a short, fitting reaction and then the answer.
 **Acceptance Scenarios**:
 
 1. **Given** the shipped voice text, **When** the caller asks for something that must be looked
-   up, **Then** the voice says at most a short reaction such as "Of course." and is silent until
-   the result comes.
+   up, **Then** the voice says at most a short reaction such as "Of course." and adds nothing of
+   its own until the application sends text.
 2. **Given** the shipped voice text, **When** the voice can answer at once, **Then** it reacts in
    a few words or starts with the answer.
 3. **Given** a published version that stores the earlier text, **When** a call starts, **Then**
@@ -95,8 +100,10 @@ A caller asks something, hears a short, fitting reaction and then the answer.
 
 ### Edge Cases
 
-- Nothing was said for 4 seconds: the application's remark during a longer wait still comes. The
-  new rule is about the voice's own words.
+- Nothing was said for 4 seconds: the application's remark during a longer wait still comes, and
+  the voice says it. The new rule is about the voice's own words.
+- The answer comes less than about 3 seconds after this remark was sent: the caller may not hear
+  the remark. In the trial this was so with either wording of the second line.
 - The result is that something isn't possible: the voice says so once with the best next step, as
   today.
 - A version stores an exact copy of an earlier shipped text: it still counts as shipped, so the
@@ -127,8 +134,8 @@ A caller asks something, hears a short, fitting reaction and then the answer.
 - **SC-002**: Automated tests show that both copies are equal, that the text has at most 2,400
   bytes, and that every earlier shipped text is still recognized.
 - **SC-003**: In the usual 20 recorded calls in `int` after the deployment, at most a third of the
-  answers announce a check. The remarks during longer waits don't count. In the trial with this
-  text it was 0 of 58.
+  answers announce a check. The remarks during longer waits don't count. In the trial it was 0 of
+  58, with an earlier wording of the second line.
 
 ## Assumptions
 

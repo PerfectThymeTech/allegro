@@ -6,7 +6,7 @@
 
 Two lines of the shipped voice text change, in both copies. Everything that the first design
 added for the setting `acknowledgement_delay_ms` is already removed: `code/` and `docs/` equal
-`main`.
+`main`. The second line then got a clearer wording, which replaces the unreleased one.
 
 Rationale: The voice text caused the announcement, and two recorded rounds in int show that a stricter text stops it. It needs no setting, no new code and no change in the connection, and it was tried with real calls before this plan.
 
@@ -23,15 +23,18 @@ dependency, setting, message, stored field or service.
 
 1. **The text.** In `VOICE_INSTRUCTIONS`, the two lines of
    [contracts/voice-text.md](contracts/voice-text.md) replace the present ones at the same place.
-   Both copies stay byte for byte the same. The text grows from 2,186 to exactly 2,400 bytes.
-2. **Earlier texts.** The present text becomes the fixture `2027-01-02.txt`, and the hash of the
-   new text is added at the end of `SHIPPED_VOICE_HASHES`. Without the hash, the runtime would
+   Both copies stay byte for byte the same. The text grows from 2,186 to 2,393 bytes.
+2. **Earlier texts.** The text on `main` is the fixture `2027-01-02.txt`, and the hash of the new
+   text is the last entry of `SHIPPED_VOICE_HASHES`. It replaces the hash of the unreleased text.
+   A trial version in `int` that stores that text counts as an editor's own. Without the hash of
+   the new text, the runtime would
    take the new text for an editor's own and leave out the language of the call.
 3. **The limit.** The test that compares with the replaced text becomes a fixed limit of 2,400
-   bytes. No bytes are left, so the next addition must shorten something else.
+   bytes. Only 7 bytes are left, so the next addition must shorten something else.
 4. **The test of the wording** compares both new lines and checks that the old ones are gone.
 5. **The document.** The paragraph *Answers* in `docs/configuration-guide.md` says: one to four
-   words, silence until the result, no announcement. It keeps the note about *Restore default*.
+   words, no announcement, and no other own words until the application sends text. The remarks
+   during a longer wait are still spoken. It keeps the note about *Restore default*.
 
 The old words appear nowhere else. All tests were searched, also `tests/load` and
 `tests/contract/test_gpt_live.py`; they use the constant, not the words.
@@ -47,7 +50,9 @@ Checked before and after the design; no violations.
 - **XI, XIII, XIV**: a person approves before the text changes; others review and merge.
 - **XVI**: no new function or constant.
 - **XVIII**: the recorded rounds in issue 704 are the evaluation of this text (20 of 20 callers
-  reached their goal). SC-003 repeats it after the deployment, before a release beyond `int`.
+  reached their goal). Their second line said "until the result comes". A longer form of the
+  final line was tried in two calls with a slow answer. SC-003 repeats the round after the
+  deployment, before a release beyond `int`.
 - The other principles aren't affected.
 
 ## Project Structure

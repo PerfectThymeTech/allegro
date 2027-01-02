@@ -9,9 +9,9 @@ Each rule is one line of the text. This line replaces the one that starts with "
 This line replaces the one that starts with "Mention checking":
 
 ```text
-- When you hand over a request, say only this reaction, then stay silent until the result comes. Never say that you check, look, pull up, confirm, find out or book something, and never ask for a moment. Wrong: "Sure, let me check that for you." Right: "Of course."
+- When you hand over a request, say only this reaction, then stay silent until the application sends text. Until then, never say that you check, look, confirm or book something, or need a moment. Wrong: "Sure, let me check that for you." Right: "Of course."
 ```
 
-The whole text has 2,400 bytes, and both applications ship it byte for byte the same.
+The whole text has 2,393 bytes, at most 2,400 are allowed, and both applications ship it byte for byte the same.
 
 Compatibility: The request to the voice service and all its fields stay the same. Published versions keep their stored text, and every earlier shipped text is still recognized.
