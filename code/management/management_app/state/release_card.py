@@ -14,6 +14,7 @@ import reflex as rx
 from fastapi import HTTPException
 
 from management_app.api.configuration import CONFIRMATION_HEADER
+from management_app.models.capabilities import shown
 from management_app.models.configuration import NOTE_LIMIT
 from management_app.services.configuration_publication import plain_note
 from management_app.services.issue_wording import item_names, sentences
@@ -90,6 +91,8 @@ def _conflict(key: str, pair: Document, changes: list[Document]) -> dict[str, st
         field = rest.rpartition("/")[2] if "/" in rest else ""
     if field:
         label += f" · {_label(field).lower()}"
+    if key.startswith("Tool:"):
+        pair = {side: shown(_value(value)) for side, value in pair.items()}
     return {
         "key": key,
         "label": label,
@@ -274,6 +277,8 @@ class ReleaseCardState(rx.State):
         if draft_id != self._note_draft:
             self._drop_note()
             self._note_draft = draft_id
+            # The note of an imported file is only a suggestion, once.
+            self.note = review._saved.get("note") or ""
         if await review._unsaved():
             self.unsaved = True
             return again

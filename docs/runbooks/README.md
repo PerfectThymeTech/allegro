@@ -9,6 +9,7 @@ or claim production acceptance. Start with [release gates](../acceptance/release
 |----------|-------|
 | Text and voice endpoints, errors, limits and slots | [Conversation endpoints](../conversation-endpoints.md) |
 | Stored text conversations, retention, purge and recovery | [Text history](text-history.md) |
+| All data that is stored, in plain words | [Which data Allegro keeps](../stored-data.md) |
 | Manager graph/roles/conflicts and publication recovery | [Configuration](configuration.md) |
 | Ordinary revision refresh, pinning and immediate revocations | [Runtime configuration updates](configuration-updates.md), [Security blocks](capabilities.md#security-blocks) |
 | Same-community visibility and filtered fresh-session transfers | [Communities](communities.md) |

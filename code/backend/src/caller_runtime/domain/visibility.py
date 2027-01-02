@@ -176,6 +176,7 @@ class CommunityVisibility:
             "2.4.0",
             "2.5.0",
             "2.6.0",
+            "2.7.0",
         }:
             raise PermissionError("handover_not_allowed")
         return graph

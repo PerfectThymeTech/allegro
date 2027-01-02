@@ -1124,6 +1124,30 @@ run "the_release_gate_is_off_with_false" {
   }
 }
 
+run "servers_from_the_console_reach_only_the_console" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      application = merge(var.app_environment.application, { mcp_servers_enabled = true })
+    })
+  }
+  assert {
+    condition = (
+      module.management_app.settings["CALLER_MCP_SERVERS"] == "enabled" &&
+      !contains(keys(module.runtime_app.settings), "CALLER_MCP_SERVERS")
+    )
+    error_message = "The switch must add one setting, and only to the console."
+  }
+}
+
+run "servers_from_the_console_are_off_by_default" {
+  command = plan
+  assert {
+    condition     = !contains(keys(module.management_app.settings), "CALLER_MCP_SERVERS")
+    error_message = "Without the switch, the console must not get the setting."
+  }
+}
+
 run "the_release_gate_needs_evaluation" {
   command = plan
   variables {

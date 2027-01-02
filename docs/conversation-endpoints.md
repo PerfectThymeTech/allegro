@@ -864,6 +864,32 @@ when both are over. A repeated message sends nothing. A call that ends during a 
 **Deployment order.** Deploy the runtime before Console v2. An older runtime refuses the setting
 with `settings_not_supported`, so a voice test wouldn't start.
 
+## Tools of servers from the console
+
+An editor can add an MCP server in the console and allow its tools (feature 723, from version 2.7.0
+of the configuration). The runtime knows such a tool by the `description` that its action has in the
+snapshot. All other tools behave as before.
+
+**What the agent gets.** The name, the description and the inputs that the editor allowed, by text
+and by voice. They come from the published version, never from the server at the time of the call.
+The model takes at most 1,024 characters as the description of a tool, so the rest of a longer one
+goes into the description of its inputs. Nothing is cut.
+
+**Text from outside is data.** The description and each result start with a fixed sentence that says
+so. The instructions that a server sends about itself never reach an agent.
+
+**When a call gives no result:**
+
+| What happened | What follows |
+|---------------|--------------|
+| The console refuses the call, for example because the tool has changed or is blocked | The agent hears that there is no result and that it should say so. The turn goes on |
+| The inputs don't fit the tool | The same |
+| A time limit, or an unknown outcome | The turn ends with an error, as for every other tool |
+
+**Limits.** A result has at most 16,000 characters or 48 KiB. The runtime counts each byte of a
+request as one token and refuses a request above `max_input_tokens` with `model_context_limit`. An
+environment whose agents use such tools therefore needs a high limit, for example 131,072.
+
 ## Tool status
 
 A text client can ask when an agent uses a tool, so that it can show that something is going on
@@ -1405,6 +1431,9 @@ that session's life, so a later publication changes only new sessions. An absent
 environment default; `maxOutputTokens` is capped at `CALLER_MAX_OUTPUT_TOKENS`. A revision with
 a value outside the limits is refused when the runtime installs it, but one whose voice left the
 catalog still loads.
+
+Schema 2.7.0 adds MCP servers from the console. The runtime gets their tools with the description that
+an editor allowed, but neither the address of a server nor who allowed a tool.
 
 Schema 2.6.0 adds two optional values for voice calls: `expectedLanguage`, the name of a language in
 the voice catalog such as `German`, and `languageVoices`, one voice for single languages such as

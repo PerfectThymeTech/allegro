@@ -65,6 +65,11 @@ variable "bootstrap" {
   }
 
   validation {
+    condition     = can(regex("^(10\\.[0-9.]+/([89]|[12][0-9]|3[0-2])|172\\.(1[6-9]|2[0-9]|3[01])\\.[0-9.]+/(1[2-9]|2[0-9]|3[0-2])|192\\.168\\.[0-9.]+/(1[6-9]|2[0-9]|3[0-2]))$", var.bootstrap.address_space))
+    error_message = "bootstrap.address_space must be a private range, because the check of MCP servers takes public addresses for outside ones."
+  }
+
+  validation {
     condition     = can(cidrhost(var.bootstrap.container_apps_subnet_cidr, 0)) && tonumber(split("/", var.bootstrap.container_apps_subnet_cidr)[1]) <= 27
     error_message = "bootstrap.container_apps_subnet_cidr must be a valid CIDR that is at least a /27."
   }

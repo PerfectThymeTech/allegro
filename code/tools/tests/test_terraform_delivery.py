@@ -814,10 +814,18 @@ def test_a_sharing_stage_reads_its_own_container_and_has_no_state_root(sharing_c
         module.load_inputs("dev", "state", "tfplans-dev", directory=directory)
 
 
+@pytest.mark.parametrize("plans", ["tfplans", "tfplans-tst", "tfplans-dev-two"])
+@pytest.mark.parametrize("stack", ["bootstrap", "app_environment"])
+def test_a_sharing_stage_keeps_its_plans_only_in_its_own_container(sharing_case, stack, plans):
+    module, directory = sharing_case
+    with pytest.raises(ValueError, match="terraform_delivery_inputs_invalid"):
+        module.load_inputs("dev", stack, plans, directory=directory)
+
+
 @pytest.mark.parametrize("stack", ["bootstrap", "app_environment"])
 @pytest.mark.parametrize("public", [None, "tfstate-dev", "tfplans-dev"])
 def test_a_sharing_stage_checks_its_containers_but_not_the_account(
-    sharing_case, execution_case, stack, public
+    execution_case, sharing_case, stack, public
 ):
     import subprocess
 

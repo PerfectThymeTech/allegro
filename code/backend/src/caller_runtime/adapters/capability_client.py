@@ -19,6 +19,7 @@ from uuid import UUID, uuid4
 
 import httpx
 from jsonschema import Draft202012Validator
+from referencing import Registry
 
 from caller_runtime.adapters.strict_json import unique_object
 from caller_runtime.domain.configuration import RevisionSnapshot
@@ -140,7 +141,7 @@ class ConversationCapabilityClient:
                 raise ValueError("denied")
             for schema in schemas:
                 Draft202012Validator.check_schema(schema)
-                if not Draft202012Validator(schema).is_valid(inputs):
+                if not Draft202012Validator(schema, registry=Registry()).is_valid(inputs):
                     raise ValueError("denied")
             return output
         except Exception:

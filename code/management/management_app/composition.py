@@ -72,6 +72,7 @@ from management_app.api.clips import create_router as clip_router
 from management_app.api.configuration import create_router as configuration_router
 from management_app.api.draft_review import create_router as draft_review_router
 from management_app.api.drafts import create_router as draft_router
+from management_app.api.mcp_servers import create_router as mcp_servers_router
 from management_app.api.notifications import create_router as notifications_router
 from management_app.api.recordings import RecordingAccess
 from management_app.api.recordings import create_router as recording_router
@@ -213,6 +214,7 @@ def compose_synthetic_drafts(
     notifications: Sender | None = None,
     approval: ApprovalPolicy = NO_APPROVAL,
     quality: QualityGate | None = None,
+    environment: str = "",
 ) -> SyntheticDrafts:
     """Only the owned test fixture supplies a disposable partition, sink and synthetic authority.
 
@@ -255,7 +257,12 @@ def compose_synthetic_drafts(
         tenant_id=access.identity.policy.tenant_id,
         parameters=RecoveryParameters() if parameters is None else parameters,
     )
-    service = DraftService(access, repository, audit, notifications, approval, quality)
+    log = AuditService(
+        repository=CosmosAuditRepository(container=sink, retention_seconds=repository.audit_seconds)
+    )
+    service = DraftService(
+        access, repository, audit, notifications, approval, quality, environment, log
+    )
     api.include_router(draft_router(service))
     api.include_router(draft_review_router(DraftReview(access, DraftReader(repository), approval)))
     return SyntheticDrafts(
@@ -298,6 +305,7 @@ def compose_live_drafts(
     notifications: Sender | None = None,
     approval: ApprovalPolicy = NO_APPROVAL,
     quality: QualityGate | None = None,
+    environment: str = "",
 ) -> LiveDrafts:
     """The draft service over the real container, with its recovery task returned unstarted."""
     if not isinstance(repository.writer.container, DraftPartition):
@@ -318,7 +326,12 @@ def compose_live_drafts(
         tenant_id=access.identity.policy.tenant_id,
         parameters=RecoveryParameters(),
     )
-    service = DraftService(access, repository, audit, notifications, approval, quality)
+    log = AuditService(
+        repository=CosmosAuditRepository(container=sink, retention_seconds=repository.audit_seconds)
+    )
+    service = DraftService(
+        access, repository, audit, notifications, approval, quality, environment, log
+    )
     api.include_router(draft_router(service))
     api.include_router(draft_review_router(DraftReview(access, DraftReader(repository), approval)))
     return LiveDrafts(LiveDraftGuard(access=access), recovery, DraftCopies(access, repository))
@@ -385,6 +398,7 @@ class ManagementRequest(BaseModel):
     approval_required: bool = False
     quality_required: bool = False
     drafts_enabled: bool = False
+    mcp_servers_enabled: bool = False
     approver_role: str | None = None
 
     @model_validator(mode="after")
@@ -648,6 +662,7 @@ async def compose_management(
                 approved_secret_aliases=resolved.secret_aliases,
                 approved_destination_refs=frozenset(resolved.destinations),
                 reviewed=resolved.reviewed,
+                console_servers=request.mcp_servers_enabled,
             )
             repository = CosmosConfigurationRepository(
                 container=resolved.configuration_container,
@@ -674,13 +689,14 @@ async def compose_management(
                 allowed_client_ids=frozenset(request.runtime_clients),
             )
             secrets = ApprovedSecrets(resolved.secrets, resolved.secret_aliases)
+            mcp = McpTransport(
+                resolver=resolved.resolver, network=resolved.network, secrets=secrets
+            )
             transport = ReviewedTransport(
                 direct=PublicReadTransport(
                     resolver=resolved.resolver, network=resolved.network, secrets=secrets
                 ),
-                mcp=McpTransport(
-                    resolver=resolved.resolver, network=resolved.network, secrets=secrets
-                ),
+                mcp=mcp,
             )
             telemetry, metrics = (
                 Telemetry(
@@ -782,11 +798,13 @@ async def compose_management(
                     reviewed=resolved.reviewed,
                     destinations=resolved.destinations,
                     detector=validator.detector,
+                    console_servers=request.mcp_servers_enabled,
                 ),
                 transport=transport,
                 telemetry=telemetry,
                 metrics=metrics,
                 read_pinned=revisions.pinned if copies is not None else None,
+                servers=mcp if request.mcp_servers_enabled else None,
             )
             await bootstrap(repository)
             await startup.require(settings, deadline=deadline)
@@ -822,6 +840,7 @@ async def compose_management(
                     )
                     if resolved.evaluation is not None and resolved.evaluation_runs is not None
                     else None,
+                    environment=resolved.display.code if resolved.display is not None else "",
                 )
                 guard, startup.recovery = live_drafts.guard, live_drafts.recovery
             api.include_router(
@@ -845,6 +864,9 @@ async def compose_management(
                     agent_tools_router(repository=repository, identity=identity, audit=audit)
                 )
                 api.include_router(voice_samples_router(identity=identity, audit=audit))
+                api.include_router(
+                    mcp_servers_router(gateway=gateway, identity=identity, audit=audit)
+                )
             api.include_router(
                 runtime_router(
                     repository=repository, identity=runtime_identity, telemetry=telemetry
@@ -908,6 +930,7 @@ async def compose_management(
                 reviewed=resolved.reviewed,
                 v2=registry.v2,
                 destinations=frozenset(resolved.destinations),
+                mcp_servers=request.mcp_servers_enabled,
             )
             choices = RevisionChoices(repository, audit, copies) if registry.v2 else None
             if registry.v2:
@@ -1156,6 +1179,8 @@ async def compose_management(
                         "/v1/security/revocations",
                         "/v1/security/revocations/lift",
                         "/v1/evaluation/clips",
+                        "/v2/mcp-servers/tools",
+                        "/v2/mcp-servers/try",
                     }
                 )
                 | (frozenset({"/v1/console/tickets"}) if request.tests is not None else frozenset())

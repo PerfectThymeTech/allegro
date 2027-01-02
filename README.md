@@ -10,6 +10,7 @@ explicit reviewed resources. Local synthetic tests are not live-provider or devi
 - [Management frontend: pages, roles and conventions](docs/management-frontend.md)
 - [Repository ownership](docs/repository-layout.md)
 - [Operational runbooks](docs/runbooks/README.md)
+- [Which data Allegro keeps](docs/stored-data.md)
 - [Versioned application contracts](code/contracts/README.md)
 - [Current feature implementation and open qualification gates](specs/002-multimodal-agent-management/tasks.md)
 

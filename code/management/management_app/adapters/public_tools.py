@@ -1,13 +1,13 @@
 """Transport for reviewed public read-only tool calls with a pinned, validated destination.
 
-The host is resolved once and every address must be globally routable; the connection then goes to
-that address with the original host name kept for TLS (SNI) so a later DNS change cannot redirect
-it. Only the reviewed URL is allowed, redirects are refused, and bodies are capped at 64 KiB within
-the request deadline. Failures raise fixed `capability_*` errors without response content.
+The host is looked up for each request and every address must be public IPv4; the connection then
+goes to that address with the original host name kept for TLS (SNI) so a later DNS change cannot
+redirect it. Only the reviewed URL is allowed, redirects and compressed answers are refused, and
+answers, requests and bytes are capped within the request deadline. The first refusal ends the
+whole call. Failures raise fixed `capability_*` errors without response content.
 """
 
 import asyncio
-import ipaddress
 import json
 import socket
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
@@ -17,10 +17,19 @@ from typing import Any, Protocol
 # The MCP SDK 2 takes only httpx2 clients; the API is the same as httpx.
 import httpx2 as httpx
 
-from management_app.services.capability_policy import AuthorizedCapability, public_destination
+from management_app.models.capabilities import public_destination
+from management_app.services.capability_policy import (
+    AuthorizedCapability,
+    public_address,
+)
 
 Resolver = Callable[[str], Awaitable[Sequence[str]]]
 BODY_LIMIT = 64 * 1024
+CALL_LIMIT, REQUEST_LIMIT = 1024 * 1024, 32
+
+
+class CapabilityRefused(RuntimeError):
+    """One of our own rules ended the call."""
 
 
 class SecretPort(Protocol):
@@ -28,21 +37,26 @@ class SecretPort(Protocol):
 
 
 async def resolve_public(host: str) -> Sequence[str]:
-    results = await asyncio.get_running_loop().getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+    results = await asyncio.get_running_loop().getaddrinfo(
+        host, 443, family=socket.AF_INET, type=socket.SOCK_STREAM
+    )
     return list(dict.fromkeys(str(result[4][0]) for result in results))
 
 
 class BoundedStream(httpx.AsyncByteStream):
-    def __init__(self, stream: httpx.AsyncByteStream, deadline: float) -> None:
-        self._stream, self._deadline = stream, deadline
+    def __init__(
+        self, stream: httpx.AsyncByteStream, deadline: float, transport: PinnedTransport
+    ) -> None:
+        self._stream, self._deadline, self._transport = stream, deadline, transport
 
     async def __aiter__(self) -> AsyncIterator[bytes]:
         size = 0
         async with asyncio.timeout_at(self._deadline):
             async for chunk in self._stream:
                 size += len(chunk)
-                if size > BODY_LIMIT:
-                    raise RuntimeError("capability_response_too_large")
+                self._transport.received += len(chunk)
+                if size > self._transport.body_limit or self._transport.received > CALL_LIMIT:
+                    raise self._transport.refuse("capability_response_too_large")
                 yield chunk
 
     async def aclose(self) -> None:
@@ -58,32 +72,51 @@ class PinnedTransport(httpx.AsyncBaseTransport):
         resolver: Resolver,
         network: httpx.AsyncBaseTransport,
         deadline: float,
+        body_limit: int = BODY_LIMIT,
     ) -> None:
         self._destination = httpx.URL(public_destination(destination))
         self._resolver, self._network, self._deadline = resolver, network, deadline
+        self.body_limit, self.received, self._requests = body_limit, 0, 0
+        self.refused: str | None = None
+
+    def refuse(self, code: str) -> CapabilityRefused:
+        """Remember the first refusal: the MCP library ignores errors of background requests."""
+        self.refused = self.refused or code
+        return CapabilityRefused(self.refused)
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if self.refused:
+            raise RuntimeError(self.refused)
         if request.url != self._destination or request.method not in {"POST", "GET", "DELETE"}:
-            raise RuntimeError("capability_destination_mismatch")
+            raise self.refuse("capability_destination_mismatch")
+        self._requests += 1
+        if self._requests > REQUEST_LIMIT:
+            raise self.refuse("capability_request_limit")
+        # `host` would decode an international name; `raw_host` is the spelling that was checked.
+        host = self._destination.raw_host.decode("ascii")
         async with asyncio.timeout_at(self._deadline):
-            addresses = await self._resolver(request.url.host)
+            addresses = await self._resolver(host)
             if (
                 not addresses
                 or len(addresses) > 32
-                or any(not ipaddress.ip_address(address).is_global for address in addresses)
+                or not all(public_address(address) for address in addresses)
             ):
-                raise RuntimeError("unsafe_capability_destination")
-            request.headers["Host"] = self._destination.netloc.decode("ascii")
+                raise self.refuse("unsafe_capability_destination")
+            request.headers["Host"] = host
+            request.headers["Accept-Encoding"] = "identity"
             # Connect to the validated address but present the real name, so TLS still checks it.
-            request.extensions["sni_hostname"] = self._destination.host
+            request.extensions["sni_hostname"] = host
             request.url = request.url.copy_with(host=addresses[0])
             response = await self._network.handle_async_request(request)
             if 300 <= response.status_code < 400:
                 await response.aclose()
-                raise RuntimeError("capability_redirect_prohibited")
+                raise self.refuse("capability_redirect_prohibited")
+            if response.headers.get("content-encoding", "identity").lower() != "identity":
+                await response.aclose()
+                raise self.refuse("capability_compression_prohibited")
             if not isinstance(response.stream, httpx.AsyncByteStream):
                 raise RuntimeError("invalid_capability_response_stream")
-            response.stream = BoundedStream(response.stream, self._deadline)
+            response.stream = BoundedStream(response.stream, self._deadline, self)
             return response
 
     async def aclose(self) -> None:
@@ -100,6 +133,8 @@ def decode_result(content: bytes) -> dict[str, Any]:
 
 
 class PublicReadTransport:
+    body_limit = BODY_LIMIT
+
     def __init__(
         self,
         *,
@@ -138,6 +173,7 @@ class PublicReadTransport:
             resolver=self._resolver,
             network=network,
             deadline=deadline,
+            body_limit=self.body_limit,
         )
         async with httpx.AsyncClient(
             transport=transport,
@@ -146,7 +182,13 @@ class PublicReadTransport:
             timeout=httpx.Timeout(remaining),
             headers=headers,
         ) as client:
-            yield client
+            try:
+                yield client
+            except Exception:
+                if not transport.refused:
+                    raise
+        if transport.refused:
+            raise CapabilityRefused(transport.refused)
 
     async def execute(
         self, selected: AuthorizedCapability, *, request_id: str, deadline: float

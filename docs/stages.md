@@ -183,21 +183,26 @@ reading its numbers in the job summary. Without `apply_changes`, the run is gree
 
 ### 1. Review
 
-**Who:** owner of `int`. **Needs:** this document and the built code. Only for a stage that shares. For a stage with
-its own account and zones, open an issue for the stage and go to step 2.
+**Who:** owner of `int`, or the owner of the stage if it doesn't share. **Needs:** this document and the built code.
 
-- [ ] Review security, access and cost of [sharing](#risks-of-sharing). Write the result into the issue of the
-  stage, for `tst` [#769](https://github.com/PerfectThymeTech/allegro/issues/769).
-- [ ] Decide who may reach the apps, because step 5 needs it ([public access](runbooks/public-access.md)):
+- [ ] Open an issue for the stage. For `tst`, it is [#769](https://github.com/PerfectThymeTech/allegro/issues/769).
+- [ ] **Only if the stage shares:** review security, access and cost of [sharing](#risks-of-sharing), and finish what
+  #769 asks for before the first stage shares.
+- [ ] **For every stage:** decide who may reach the apps, because step 5 needs it
+  ([public access](runbooks/public-access.md)):
 
-  | `public_access` | Effect |
-  | --- | --- |
-  | Off, as in the example | Nobody can open the apps from the internet, so steps 10 and 11 can't be finished |
-  | On, for some addresses | Only they get in. GitHub's own machines don't, so the last check of step 9 stays red at `functional-journey` |
-  | On, for `0.0.0.0/0`, as in `int` | Everybody reaches the sign-in page. Only sign-in and roles protect the apps |
+  | `public_access` | Who gets in | How you see that the stage works |
+  | --- | --- | --- |
+  | On, for some addresses. **Best for a stage with few users** | Only these addresses | Two observations together, see below |
+  | Off, as in the example | Nobody from the internet, only a computer inside the network of the stage | The same two, from a computer in this network |
+  | On, for `0.0.0.0/0`, as in `int` | Everybody reaches the sign-in page. Only sign-in and roles protect the apps | The check after the deployment does everything |
 
-**Worked when:** the issue has the three results and the decision. Two proofs in #769 come later: the plan of `int`
-in step 6, and the role for the zones in steps 6, 7 and 9.
+  With the first two, GitHub's own machines are refused. So `functional-journey` can't pass, and these two
+  observations replace it: **an allowed person** signs in and gets an answer on the page **Test** (step 10), and **the
+  refused machine** of GitHub is seen by the check `public-access-matches`, which passes.
+
+**Worked when:** the issue has the decision and, if the stage shares, the three results. Two proofs in #769 come later:
+the plan of `int` in step 6, and the role for the zones in steps 6, 7 and 9.
 
 ### 2. Subscription and deployment identity
 
@@ -262,8 +267,8 @@ services, `az role assignment list --assignee <object ID> --all --output table` 
   branches and tags**, choose **Protected branches only**.
 - [ ] Add the secrets `AZURE_CLIENT_ID` (client ID from step 2), `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` (of the
   stage). `MANAGEMENT_SIGNIN_SECRET` follows in step 8.
-- [ ] Add the **variable** `TF_PLAN_CONTAINER` with `tfplans-tst`, or `tfplans` for an own account. No check before the
-  deployment finds a wrong value.
+- [ ] Add the **variable** `TF_PLAN_CONTAINER` with `tfplans-tst`, or `tfplans` for an own account. If a stage
+  shares, the deployment refuses every other name.
 
 **Worked when:** the page of the environment shows the two rules, three secrets and one variable. Step 7 is the first
 real test.
@@ -476,7 +481,7 @@ checkout of `main` with the files of step 5.
 
 **Worked when:** the step **Apply** is green. **The job itself ends red the first time**, and that is expected: the check
 after it fails at `signin-redirect-matches`, `management-role-assigned` and `functional-journey`. Step 10 repairs all
-three. With public access off, the last one is skipped. Any other failed check is a real problem, and its text names
+three, except `functional-journey` if not everybody gets in (step 1). With public access off, that one is skipped. Any other failed check is a real problem, and its text names
 the part. If the management app doesn't start and reports `fingerprint_mismatch`, compare the file of step 8 with the variable file.
 
 For a stage that shares, this also proves that the role for the zones is enough. Write that into the issue.
@@ -484,7 +489,7 @@ For a stage that shares, this also proves that the role for the zones is enough.
 ### 10. Sign-in address and first community
 
 **Who:** directory administrator, then a member of the group from step 3, then engineer. **Needs:** step 9, and
-public access for the address of the member.
+a computer of the member that may reach the apps (step 1).
 
 - [ ] Run `Initialize-Identity.ps1 -Environment tst -Phase redirect`, first with `-WhatIf`. It enters the address of
   the app for signing in, prints it, and gives the management app its role.
@@ -492,8 +497,9 @@ public access for the address of the member.
   first agent, enable it and publish. Without one, the stage takes no conversation.
 - [ ] Run **Terraform App Environment** again. The plan has no changes, and the check runs again.
 
-**Worked when:** you get an answer on the page **Test**, and every check in the job summary passes. With public access
-only for some addresses, `functional-journey` stays red (step 1).
+**Worked when:** the member gets an answer on the page **Test**, and every check in the job summary passes. If not
+everybody gets in, `functional-journey` is the only exception, and `public-access-matches` has to pass. Write both
+observations into the issue, with the name of the member and the link to the run.
 
 ### 11. Repeat and hand over
 
@@ -522,20 +528,15 @@ stage loses its database, vault and models, and without the state account it can
    are gone with them. **If the stage stores conversations** (`records_storage_enabled`, off in the example), the first
    run stops, because Terraform protects them with `prevent_destroy`. Then a reviewed pull request has to lift that
    protection first, and somebody has to decide that the conversations may go.
-2. **If it shares**, the owner of `int` cleans up by hand, in this order. The workflow can't do it, because it refuses
-   every plan that deletes something there:
-   1. In the Azure portal, open the network group of `int` and remove the role *Shared private DNS zones* from the
-      deployment identity of the stage. *Worked when* the list command of step 6 shows nothing any more.
-   2. Open the state account of `int` and remove the lock `protect-state`. **From now until point 5, nothing protects
-      the state of `int`.**
-   3. Remove the rights of the deployment identity on `tfstate-tst` and `tfplans-tst`, then delete these two
-      containers. Never touch `tfstate` and `tfplans`. A container that was deleted by mistake can be restored for
-      30 days. *Worked when* only `tfstate` and `tfplans` are left.
-   4. In a pull request, remove `tst` from `shared_with` in the file of `int` and delete the folder
-      `code/infra/environments/tst`. Merge it.
-   5. Run **Terraform State** for `int`. The plan must show **1 to add** (the lock), 0 to change, 0 to destroy.
-      *Worked when* the run is green and the lock is back. If it stops with `terraform_destructive_plan_blocked`,
-      something from point 3 still exists.
+2. **If it shares**, the owner of `int` takes the role *Shared private DNS zones* away from the deployment identity of
+   the stage, which step 6 gave by hand. *Worked when* the list command of step 6 shows nothing any more. Then the
+   engineer deletes the folder `code/infra/environments/tst` in a pull request.
+
+   **Leave the two containers of the stage and `shared_with` as they are.** They cost almost nothing, and nobody can
+   reach them any more when the deployment identity is gone (point 4). Never remove the lock of the state account by
+   hand: it protects the state of `int` and of every other stage there. Terraform refuses to delete containers today.
+   A reviewed way to do it, with the lock in place, is a point of
+   [#769](https://github.com/PerfectThymeTech/allegro/issues/769) before the first stage shares.
 3. **If it has its own account**, the Azure administrator removes the lock and deletes the resource group of the state.
    The engineer deletes the folder of the stage in a pull request. *Worked when* `az group exists --name <group>` prints
    `false` and the pull request is merged.

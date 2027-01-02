@@ -217,6 +217,11 @@ def load_inputs(
             or re.fullmatch(r"[A-Za-z0-9._()-]{1,90}", backend["resource_group_name"]) is None
             or re.fullmatch(r"[a-z0-9][a-z0-9-]{1,61}[a-z0-9]", backend["container_name"]) is None
             or plan_container == backend["container_name"]
+            # A sharing stage keeps its plans only in its own container.
+            or (
+                backend["container_name"] != "tfstate"
+                and plan_container != f"tfplans-{environment}"
+            )
         ):
             raise ValueError("invalid_backend_binding")
         identity = variables["environment"]

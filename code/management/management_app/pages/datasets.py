@@ -6,6 +6,11 @@ import reflex as rx
 from reflex_base.constants import MemoizationDisposition, MemoizationMode
 from reflex_base.utils.imports import ImportDict, ImportVar
 
+from management_app.components.attack_set import (
+    attacks_button,
+    attacks_subtitle,
+    attacks_warning,
+)
 from management_app.components.case_form import FormFields, choices
 from management_app.components.control_selection import Choice, segmented
 from management_app.components.control_toast import toast_region
@@ -564,8 +569,12 @@ def datasets_content() -> rx.Component:
             _DatasetLink.create(selected=DatasetsState.selected, count=DatasetsState.count),
             page_header(
                 "Datasets",
-                subtitle="Fixed sets of made-up test cases to compare versions with.",
+                subtitle=attacks_subtitle(
+                    "Fixed sets of made-up test cases to compare versions with.",
+                    DatasetsState.can_create,
+                ),
                 actions=[
+                    attacks_button(DatasetsState, DatasetsState.can_create),
                     import_button(),
                     rx.cond(
                         DatasetsState.can_create,
@@ -581,6 +590,7 @@ def datasets_content() -> rx.Component:
             ),
             _dialogs(),
             single_run_dialog(),
+            attacks_warning(DatasetsState),
             rx.cond(
                 DatasetsState.dialog == "",
                 rx.el.div(_notice(), style={"&:not(:empty)": {"margin_bottom": var("v-14")}}),

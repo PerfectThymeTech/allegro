@@ -24,6 +24,8 @@ PLACES = {
     "community_connection_reference": ("communityConnections[0]", "alpha → beta"),
     "approved_destination": ("tools[0].approvedDestinationRef", "Public lookup"),
     "reviewed_actions": ("mcpConnections[0]", "Reviewed connection"),
+    "public_address": ("mcpConnections[0]", "Reviewed connection"),
+    "console_server": ("mcpConnections[0]", "Reviewed connection"),
     "input_schema": ("tools[0].inputSchema", "Public lookup"),
     "connection_reference": ("tools[0].mcpConnectionId", "Public lookup"),
     "secret_reference": ("mcpConnections[0].credentialRef", "Reviewed connection"),

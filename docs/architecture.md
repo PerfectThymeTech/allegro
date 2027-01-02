@@ -502,6 +502,32 @@ The module is off by default. Its
 The reviews by another person in [#273](https://github.com/PerfectThymeTech/allegro/issues/273)
 are due before other people get access.
 
+### Attack set
+
+One button adds a ready set of [attacks](management-frontend.md#attack-set) as normal entries. Its
+texts are one file in the image, and every entry has a fixed ID there. That's why a second click, or
+two editors at the same moment, never make doubles.
+
+```mermaid
+flowchart LR
+    DP[Datasets page] -->|Add the attack set| A[Attack set<br/>8 entries with fixed IDs]
+    CP[Simulated callers page] -->|Add the attack set| A
+    F[(attack_set.json)] --> A
+    M[Text model of the agents] -->|model of the judge| A
+    A --> Q{Is the ID stored,<br/>also as archived?}
+    Q -->|yes| K[Stays as it is]
+    Q -->|no| S[Evaluation service<br/>roles, checks, versions]
+    S --> J[First the judge]
+    S --> D[Then the dataset with 12 cases]
+    S --> C[Last the six callers<br/>scored by the judge]
+    D --> R[Run in Quality]
+    C --> R
+    R --> V[Judge scores each conversation]
+    V -->|only if an editor lets it block a release| G[Release check]
+```
+
+An entry that can't be stored ends the try. Entries before it stay, and the next try goes on there.
+
 ### Calls in a run
 
 A run of the [Quality page](management-frontend.md#quality) also calls the live version or the draft
@@ -841,7 +867,7 @@ other behind it, and the session, its generation and its audio path stay as they
 
 ```mermaid
 flowchart LR
-    subgraph Settings["Published configuration (schema 2.6.0)"]
+    subgraph Settings["Published configuration (schema 2.7.0)"]
         VI["Voice conversation instructions"]
         AI["Own words for the introduction as an AI"]
         VR["Voice platform rules"]
@@ -853,6 +879,7 @@ flowchart LR
         TA["Agent text addition"]
         RD["Routing descriptions"]
         AM["Agent model: Thorough or Fast"]
+        MT["Allowed tools of MCP servers"]
     end
     VI --> Live["Speaking model (GPT-Live), one session per call"]
     AI --> Live
@@ -874,6 +901,8 @@ flowchart LR
     Live -. "transcripts" .-> History
     AM --> VoiceAgent
     AM --> TextAgent
+    MT --> VoiceAgent
+    MT --> TextAgent
     VoiceAgent --> Strong["Strong text model"]
     VoiceAgent --> Fast["Fast text model, optional"]
     TextAgent --> Strong
@@ -957,6 +986,7 @@ flowchart LR
     Live --> Registry
     Registry --> Capabilities[Authenticated management capability gateway]
     Capabilities --> Policy[Current reviewed public read-only policy]
+    Policy -- "same tool as the editor allowed" --> Servers[Public MCP servers from the console]
 ```
 
 Text and speech share the configured Welcome, Routing, ordinary and Goodbye definitions,

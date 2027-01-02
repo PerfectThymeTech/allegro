@@ -231,6 +231,7 @@ def connection_row(connection: ObjectVar[dict[str, Any]]) -> rx.Component:
                     ),
                     id=identifier + "-credential",
                     value=connection["credentialRef"].to(str),
+                    disabled=connection["address"].to(bool),
                     on_change=EDIT_CONNECTION(identifier, "credentialRef"),
                     aria_invalid=ERRORS.contains(prefix + "credentialRef"),
                     aria_describedby=rx.cond(
