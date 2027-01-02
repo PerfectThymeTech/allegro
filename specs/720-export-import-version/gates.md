@@ -1,12 +1,12 @@
 ---
 feature: 720-export-import-version
 issue: 720
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
+analyze: passed
 analyze_passes: 2
 accepted_risks: 0
 approval: pending
@@ -66,3 +66,7 @@ as a person's answer or approval.
 - 2027-01-02 — clarify passed again after the review; fresh scan found no remaining questions
 - 2027-01-02 — plan updated after the review
 - 2027-01-02 — tasks updated after the review
+- 2027-01-02 — analyze pass 2: no open findings; every requirement has a task, the line table adds up to 611, and the commands of the format document ran as written; the line count follows the rule of the maintainer, because the plan names what could be left out
+- 2027-01-02 — the documentation check passed on the design that approval is asked for
+- 2027-01-02 — analyze passed after 2 pass(es); waiting for approval
+- 2027-01-02 — approval question Q15 posted; it names the 611 lines and every agent decision
