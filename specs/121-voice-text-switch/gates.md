@@ -7,7 +7,7 @@ clarify_rounds: 4
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 4
+analyze_passes: 5
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -89,3 +89,6 @@ as a person's answer or approval.
 - 2027-01-02 — agent decision Q25 (F21, LOW): the manual check in int is due before the release and not before the merge — plan and tasks contradicted each other, and the feature is in int only after the merge
 - 2027-01-02 — agent decision Q26 (F22, LOW): the data model says that only words that were not saved are deleted after a lost connection — the old line contradicted the copy of a try
 - 2027-01-02 — plan and tasks adapted to Q20 to Q26: 470 to 505 new lines by estimate, the limit stays 500
+- 2027-01-02 — analyze pass 5, a fresh pass by the independent agent and my own: nothing CRITICAL or HIGH, one MEDIUM and one LOW finding
+- 2027-01-02 — agent decision Q27 (F23, MEDIUM): the two success criteria that are checked by hand stay outside the numbered tasks, with their pass criteria named — a task that can only be ticked after the merge would keep the feature from ever being finished
+- 2027-01-02 — agent decision Q28 (F24, LOW): the quickstart says separately what the runtime and the page do when a person leaves while the call is being saved — the old line promised that no id arrives

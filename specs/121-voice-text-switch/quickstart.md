@@ -10,8 +10,9 @@ once, then `<ci> check` after each task.
 | The store confirms, loses its answer, refuses, or gives no clear answer | backend, `tests/integration/test_channel_switch.py` |
 | Something new during saving is saved too, and 4 seconds are the limit | the same file |
 | A second press has its own id and everything that was said in between | the same file |
-| The call ends by itself, with **End** or by leaving the page during saving: no id, and no text starts | the same file, and management, `tests/browser/test_lab_switch.py` |
-| A switch during an answer, during a tool, twice, and after **End** | the same file |
+| The call ends by itself or with **End** during saving: no id | the same file |
+| **End**, leaving the page or hiding it during saving: no text starts, even if an id still arrives | management, `tests/browser/test_lab_switch.py` |
+| A switch during an answer, during a tool, twice, and after **End** | backend, `tests/integration/test_channel_switch.py` |
 | Another person, another version and a changed draft can't go on | the same file |
 | The first text message fails and is sent again: one text entry with both tries | the same file |
 | A call without a switch stores nothing and sends the same messages as before | the same file, and the existing voice tests without a change |

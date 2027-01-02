@@ -78,4 +78,6 @@ Each push leaves a working product: until T005, nobody can reach the switch in t
 User story 1 alone (T001 to T005) is the smallest useful version. `Project checks` runs the complete
 suite and must be green before the merge. SC-001 and SC-002 are checked by hand in `int` after the
 rollout there and before the release, as the [quickstart](quickstart.md) says: the runtime first, then the
-console. The result is linked in the pull request.
+console. They pass if nobody has to repeat anything, and if typing is possible within 2 seconds in 9 of
+10 switches. The maintainer links the result in the pull request. They aren't a task here, because every
+task has to be done before the merge.
