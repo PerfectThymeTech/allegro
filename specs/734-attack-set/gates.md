@@ -11,8 +11,8 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2027-01-02
@@ -66,3 +66,5 @@ as a person's answer or approval.
 - 2027-01-02 — T003 done: the 189 tests of its list passed, with 10 runs of the new browser test in each theme. The project check is green and the documentation check passed. The product code has 215 new lines and 14 removed ones
 - 2027-01-02 — T004 started and done: scope unchanged, only tests. All 108 tests of the file passed and 2 are skipped as before. Text and voice run, a worked attack or a stopped one blocks a release only if an editor lets the judge block, and no product gap showed
 - 2027-01-02 — T005 started and done: scope unchanged, only the runbook. Its steps agree with step 5 of the quickstart and the documentation check passed
+- 2027-01-02 — implementation complete: issue, approved design and final diff agree, scope unchanged, 215 new lines of product code
+- 2027-01-02 — paused after T005: session time budget. Next is the converge loop, which needs the result of Project checks for this head
