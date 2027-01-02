@@ -794,12 +794,15 @@ class TestAdmissionService:
             and (tick - began >= IDLE_WRITE_SECONDS or write.cancelled() or write.exception())
         ):
             limit = asyncio.get_running_loop().time() + 1
-            # Every change stores the newest activity, so this one has nothing else to change.
-            write = asyncio.create_task(
-                self._change(session_id, owner_epoch, limit, lambda newest, _now: newest)
-            )
-            write.add_done_callback(lambda task: task.cancelled() or task.exception())
-            self._idle_writes[session_id] = (write, tick)
+
+            def store(newest: TestSlot, _now: datetime) -> TestSlot:
+                """Every change stores the newest activity, so this one only counts from now."""
+                self._idle_writes[session_id] = (own, self._monotonic())
+                return newest
+
+            own = asyncio.create_task(self._change(session_id, owner_epoch, limit, store))
+            own.add_done_callback(lambda task: task.cancelled() or task.exception())
+            self._idle_writes[session_id] = (own, tick)
         return self._newest(slot)
 
     async def renew_idle(self, session_id: str, owner_epoch: int, *, generation: int) -> TestSlot:

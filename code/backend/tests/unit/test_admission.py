@@ -4989,6 +4989,26 @@ def test_words_are_stored_every_two_seconds_and_never_wait(running, mode):
     asyncio.run(scenario())
 
 
+def test_the_two_seconds_count_from_the_write_and_not_from_the_wait_for_its_turn(running):
+    async def scenario():
+        slot = await running.begin()
+        start, writes = running.clock.utc_now(), count_writes(running)
+        async with running.service._turn(asyncio.get_running_loop().time() + 5):
+            await words(running, slot)
+            for _ in range(5):
+                await asyncio.sleep(0)
+            assert writes == []
+            running.clock.advance(0.75)
+        await background()
+        for _ in range(9):
+            running.clock.advance(0.25)
+            await words(running, slot)
+            await background()
+        assert writes == [start + timedelta(seconds=seconds) for seconds in (0.75, 2.75)]
+
+    asyncio.run(scenario())
+
+
 def test_words_at_the_very_start_are_stored(running):
     async def scenario():
         slot = await running.begin()

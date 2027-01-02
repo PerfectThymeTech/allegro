@@ -4,6 +4,7 @@ import asyncio
 from datetime import timedelta
 
 import pytest
+from azure.cosmos.exceptions import CosmosHttpResponseError
 
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
@@ -140,6 +141,38 @@ def test_the_sweep_releases_slots_fenced_twenty_seconds_ago_on_any_replica(admis
             slot = await service.reserve(permit(10 + number, actor=f"manager-{number}"))
             assert slot.owner_id == "runtime-owner-fixture"
         assert len((await read(repository)).slots) == 5
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("conflict", [False, True])
+def test_each_step_of_a_release_starts_from_the_result_of_the_one_before(admission_case, conflict):
+    service, repository, container, clock, permit, cache = admission_case
+    sweeper = replica(admission_case, "runtime-owner-other")
+
+    async def scenario():
+        await repository.initialize(
+            now=clock.utc_now(), deadline=asyncio.get_running_loop().time() + 1
+        )
+        orphan = await held(service, permit, clock, 1, "live", fence=False)
+        clock.advance(20)
+        stored, write, steps = container.read_item, container.replace_item, []
+
+        async def read_item(**options):
+            steps.append("read")
+            return await stored(**options)
+
+        async def replace_item(*arguments, **options):
+            steps.append("write")
+            if conflict and steps.count("write") == 2:
+                raise CosmosHttpResponseError(status_code=412)
+            return await write(*arguments, **options)
+
+        container.read_item, container.replace_item = read_item, replace_item
+        assert [item.session_id for item in await sweeper.sweep()] == [orphan]
+        # The sweep looks for slots first, and the release reads once before it changes one.
+        again = ["write", "read"] if conflict else []
+        assert steps == ["read", "read", "write", *again, "write", "write"]
 
     asyncio.run(scenario())
 
