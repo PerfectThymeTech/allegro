@@ -663,7 +663,9 @@ class DraftRepository:
         view: DraftView,
         graph: Document,
         operation: str,
-        action: Literal["draft.save", "draft.discard", "draft.update", "draft.load"],
+        action: Literal[
+            "draft.save", "draft.discard", "draft.update", "draft.load", "draft.import"
+        ],
         *,
         recheck: Callable[[DraftScope], None] | None = None,
         whole: bool = False,
@@ -696,9 +698,11 @@ class DraftRepository:
         draft_id = view.draft_id or uuid4().hex
         approval, lost = view.approval, None
         if view.approval is not None and not whole:
+            content = content_digest(draft_id, view.base["id"], view.base_etag, graph)
             approval = after_change(
                 view.approval,
-                content_digest(draft_id, view.base["id"], view.base_etag, graph),
+                # An import always ends it, also with the same content.
+                "" if action == "draft.import" else content,
                 updated=action == "draft.update",
             )
             if approval.state != view.approval.state:

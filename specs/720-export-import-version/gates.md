@@ -1,7 +1,7 @@
 ---
 feature: 720-export-import-version
 issue: 720
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -83,3 +83,10 @@ as a person's answer or approval.
 - 2027-01-02 — notes for T003, 2: fit tools to live or else to the approved entry, filter assignments by the catalog of the server, keep an assignment to a tool that is not in the file so that validation blocks it, and use the existing reconcile function with live for order and layout. Unknown conversation limits give status 503
 - 2027-01-02 — notes for T003, 3: one shared helper serves the check and the confirmation and gives a result digest; the confirmation goes through execute with a parameter that the normal save never passes. Pass an empty content to after_change for the action draft.import so that an open request or approval always ends
 - 2027-01-02 — paused after T002: session time budget
+- 2027-01-02 — resumed: T003
+- 2027-01-02 — scope comparison before T003: the issue, the approved spec, plan, tasks and contract and the diff so far agree. T003 is the approved server side of the import and adds no obligation.
+- 2027-01-02 — T003 done test-first: the new unit, contract and integration tests failed for the missing functions and route, then passed after the code. Import reads, fits and checks a file, and the confirmation makes it the own draft
+- 2027-01-02 — checks for T003: the quick check of CI passes with types. All management tests without browser ran once in the copy of the project that CI uses, and one failed: the test of the commands in the format document looked for docs in that copy. Fixed like the existing runbook test and passed alone; the whole run was not repeated
+- 2027-01-02 — repair of T002: the list of files that may copy or download lacked the new export. The file of a version holds no times, so the export was added to the list in test_time_source
+- 2027-01-02 — deviation avoided in T003: the first version of the publish rule also refused broken input constraints, which an existing test allows. It now refuses only constraints that refer to another document, as approved in Q11
+- 2027-01-02 — line count after T003: 601 new lines of product code, planned about 386 for this part. T004 and T005 need about 225 more by the plan, so the limit of 620 would be passed. Work stops and Q16 asks the maintainer

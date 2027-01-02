@@ -20,12 +20,14 @@ ALLOWED = {
     "state/configuration_editor.py": "legacy editor only",
     "state/conversation_export.py": "the file name, in UTC like the times in the file",
 }
-# Only the conversation export holds times. A copied or exported time stays in UTC.
+# Only the conversation export holds times; the file of a version has none.
+# A copied or exported time stays in UTC.
 COPIES = {
     "components/conversation_panel.py",
     "components/lab_session.py",
     "pages/studio_inspector/instructions.py",
     "state/conversation_export.py",
+    "state/version_transfer.py",
 }
 
 

@@ -945,3 +945,19 @@ def test_reserved_community_ids_and_names_are_refused(validator, configuration_g
 def test_names_near_reserved_ones_are_allowed(validator, configuration_graph, name):
     configuration_graph["communities"][0]["name"] = name
     assert validator.validate(configuration_graph) == []
+
+
+def test_a_new_version_refuses_input_constraints_that_refer_to_another_document(
+    validator, capability_graph
+):
+    """A stored version from before the rule still loads."""
+    (assignment,) = capability_graph["agents"][3]["capabilityAssignments"]
+    assignment["allowedInputConstraints"] = {"properties": {"city": {"$ref": "#/$defs/city"}}}
+    assert validator.validate(capability_graph, publishing=True) == []
+    assignment["allowedInputConstraints"] = {"$ref": "https://example.invalid/schema.json"}
+    assert validator.validate(capability_graph) == []
+    (issue,) = validator.validate(capability_graph, publishing=True)
+    assert (issue["path"], issue["rule_id"]) == (
+        "agents[3].capabilityAssignments[0]",
+        "input_schema",
+    )

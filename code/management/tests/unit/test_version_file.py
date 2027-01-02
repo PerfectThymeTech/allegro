@@ -5,17 +5,28 @@ import hashlib
 import json
 import re
 import subprocess
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
 from management_app.adapters.configuration_repository import verified_revision
-from management_app.models.capabilities import ConfigurationModel
+from management_app.models.capabilities import ApprovedCapabilities, ConfigurationModel
 from management_app.models.configuration import ConfigurationGraph
-from management_app.services.configuration_validation import encoded
-from management_app.services.version_file import written
+from management_app.services.configuration_validation import ConversationLimits, encoded
+from management_app.services.draft_changes import compare
+from management_app.services.version_file import (
+    FILE_LIMIT,
+    FileRefused,
+    digest,
+    fitted,
+    read,
+    written,
+)
 
-GUIDE = Path(__file__).resolve().parents[4] / "docs/version-file.md"
+# CI runs a copy of this project inside the checkout, and the copy has no docs directory.
+NAME = "docs/version-file.md"
+GUIDE = next(path for root in Path(__file__).resolve().parents if (path := root / NAME).is_file())
 PERSON, ACCOUNT = "Erika Mustermann", "7d9f5c0e-person"
 
 
@@ -299,3 +310,324 @@ def test_the_commands_of_the_document_check_and_compare_files(full, tmp_path):
     full["agents"][0]["prompt"] = "Another prompt"
     theirs.write_bytes(written(version(full, number=4), "TST"))
     assert b"Another prompt" in run(compare, tmp_path).stdout
+
+
+def parsed(graph, **fields):
+    return json.loads(written(version(graph, **fields), "INT"))
+
+
+def sealed(file):
+    """The bytes of a file whose checksum fits, whatever was changed before."""
+    file = {key: value for key, value in file.items() if key != "checksum"}
+    return json.dumps(file | {"checksum": digest(file)}).encode()
+
+
+def refusal(data):
+    with pytest.raises(FileRefused) as refused:
+        read(data)
+    return str(refused.value)
+
+
+def test_a_file_is_read_as_it_was_written(full):
+    file, unknown = read(written(version(full), "INT"))
+    assert (file["environment"], file["revisionNumber"]) == ("INT", 28)
+    assert file["releaseNote"] == "First line.\nSecond line."
+    assert (file["changed"], unknown) == (False, set())
+    beta = file["configuration"]["agents"][1]
+    assert (beta["prompt"], beta["voiceAddition"]) == (
+        "Grüße.\r\nStay calm.\n",
+        "Slowly.\nClearly.",
+    )
+    assert read(written(version(full, note=""), "INT"))[0]["releaseNote"] == ""
+
+
+def test_only_a_change_of_the_content_counts_as_changed_by_hand(full):
+    data = written(version(full), "INT")
+    for same in (
+        data.replace(b"\n", b"\r\n"),
+        json.dumps(json.loads(data), sort_keys=True, indent=4).encode(),
+    ):
+        assert read(same)[0]["changed"] is False
+    file = json.loads(data)
+    file["configuration"]["agents"][0]["prompt"] = ["By hand."]
+    changed, _unknown = read(json.dumps(file).encode())
+    assert changed["changed"] is True
+    assert changed["configuration"]["agents"][0]["prompt"] == "By hand."
+
+
+def nested(levels):
+    value = {}
+    for _ in range(levels):
+        value = {"properties": value}
+    return value
+
+
+def place(path, value):
+    def change(file):
+        *above, last = path
+        for key in above:
+            file = file[key]
+        if value is ...:
+            del file[last]
+        else:
+            file[last] = value
+
+    return change
+
+
+AGENT = ("configuration", "agents", 0)
+TOOL = ("configuration", "tools", 0)
+SERVER = ("configuration", "mcpConnections", 0)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        place(("formatVersion",), ...),
+        place(("formatVersion",), 0),
+        place(("formatVersion",), True),
+        place(("formatVersion",), "2"),
+        place(("environment",), "int"),
+        place(("revisionNumber",), 0),
+        place(("revisionNumber",), 1_000_000_001),
+        place(("revisionNumber",), 1.5),
+        place(("owner",), "x"),
+        place(("releaseNote",), []),
+        place(("releaseNote",), [""]),
+        place(("releaseNote",), "text"),
+        place(("releaseNote",), ["x" * 1001]),
+        place(("releaseNote",), ["a", "b\u0000"]),
+        place(("releaseNote",), ["b\ud800"]),
+        place(("configuration",), []),
+        place(("configuration", "agents"), ...),
+        place(("configuration", "agents"), {}),
+        place(("configuration", "agents"), ["x"]),
+        place(("configuration", "layout"), {"communities": [], "agentsByCommunity": {}}),
+        place(("configuration", "schemaVersion"), "2.6.0"),
+        place(("configuration", "conversationSettings"), None),
+        place((*AGENT, "prompt"), "text"),
+        place((*AGENT, "prompt"), []),
+        place((*AGENT, "prompt"), {"text": 1}),
+        place((*AGENT, "prompt"), ["a\nb"]),
+        place((*AGENT, "prompt"), [1]),
+        place((*AGENT, "owner"), "x"),
+        place((*AGENT, "name"), ""),
+        place((*TOOL, "approvedDestinationRef"), "fixture-public-endpoint"),
+        place((*TOOL, "later"), 1),
+        place((*TOOL, "inputSchema"), {"maximum": float("inf")}),
+        place((*SERVER, "credentialRef"), "secret://fixture-connection"),
+        place((*SERVER, "reviewedCapabilityCatalog", 0, "later"), 1),
+        place(("environmentValues", "tools"), {}),
+        place(("environmentValues", "tools", "tool-other"), {"address": "0" * 16}),
+        place(("environmentValues", "tools", "tool-public", "address"), "ABC"),
+        place(("environmentValues", "mcpConnections", "connection-one", "signIn"), ...),
+    ],
+)
+def test_a_file_that_breaks_the_format_is_damaged(full, change):
+    file = parsed(full)
+    change(file)
+    try:
+        data = sealed(file)
+    except ValueError:
+        data = json.dumps(file | {"checksum": "0" * 64}).encode()
+    assert refusal(data) == "file_damaged"
+
+
+def test_bytes_that_are_no_whole_json_file_are_damaged(full):
+    data = written(version(full), "INT")
+    twice = parsed(full)
+    twice["configuration"]["agents"].append(twice["configuration"]["agents"][0])
+    for broken in (
+        b"",
+        b"[]",
+        data[: len(data) // 2],
+        data.decode().encode("utf-16"),
+        data.replace("Grüße".encode(), "Grüße".encode("latin-1")),
+        data.replace(b'"environment": "INT",', b'"environment": "INT", "environment": "INT",'),
+        b"[" * 200_000,
+        sealed(twice),
+        json.dumps(json.loads(data) | {"checksum": "x"}).encode(),
+    ):
+        assert refusal(broken) == "file_damaged"
+
+
+def test_a_newer_format_and_a_file_that_is_too_large_have_their_own_reason(full):
+    newer = json.loads(written(version(full), "INT")) | {"formatVersion": 2, "later": True}
+    assert refusal(json.dumps(newer).encode()) == "file_newer"
+    data = written(version(full), "INT")
+    assert read(data + b" " * (FILE_LIMIT - len(data)))[0]["changed"] is False
+    assert refusal(data + b" " * (FILE_LIMIT + 1 - len(data))) == "configuration_too_large"
+    file = json.loads(data)
+    file["configuration"]["tools"][0]["description"] = "x" * 512 * 1024
+    assert refusal(sealed(file)) == "configuration_too_large"
+
+
+@pytest.fixture
+def offered(validator):
+    limits = ConversationLimits({"marin": "English", "cedar": "German", "ash": "German"}, 1024)
+    validator.conversation_limits = lambda: limits
+    return validator
+
+
+def fit(graph, live, validator):
+    """The graph of the file for this environment, with what is missing and differs."""
+    return fitted(*read(written(version(graph), "INT")), live, validator)
+
+
+def changed(live, graph):
+    return [item.key for item in compare(live, graph, actor="", now=datetime.now(UTC))]
+
+
+def test_the_same_content_fits_without_a_change_in_the_order_of_live(full, offered):
+    full["tools"].insert(0, full["tools"][0] | {"toolId": "tool-zulu", "name": "Zulu"})
+    full["agents"][1]["capabilityAssignments"].insert(
+        0, full["agents"][1]["capabilityAssignments"][0] | {"toolId": "tool-zulu"}
+    )
+    full["layout"]["communities"] = [{"nodeId": "community-alpha", "x": 1.0, "y": 2.0}]
+    reviewed = copy.deepcopy(full) | {"mcpConnections": full["mcpConnections"]}
+    offered.reviewed = ApprovedCapabilities.from_reviewed(reviewed)
+    graph, missing, differs = fit(full, full, offered)
+    assert (missing, differs, changed(full, graph)) == ([], [], [])
+    assert graph["layout"] == full["layout"]
+    for collection, field in (("agents", "agentId"), ("tools", "toolId")):
+        assert [row[field] for row in graph[collection]] == [row[field] for row in full[collection]]
+    assert graph["agents"][1]["capabilityAssignments"] == full["agents"][1]["capabilityAssignments"]
+    assert not offered.validate(graph, previous_revision=full, publishing=True)
+
+
+def test_voices_and_languages_that_are_not_offered_keep_the_value_of_this_environment(
+    full, offered
+):
+    live = copy.deepcopy(full)
+    live["conversationSettings"] = {
+        "voice": "marin",
+        "languageVoices": {"German": "ash"},
+        "expectedLanguage": "English",
+    }
+    full["conversationSettings"] = {
+        "voice": "verse",
+        "languageVoices": {"German": "ballad", "English": "marin"},
+        "expectedLanguage": "French",
+    }
+    graph, missing, _differs = fit(full, live, offered)
+    assert graph["conversationSettings"] == live["conversationSettings"] | {
+        "languageVoices": {"German": "ash", "English": "marin"}
+    }
+    assert missing == [
+        'The voice "verse" in Channels isn\'t offered here. The setting of this environment stays.',
+        'The language "French" in Channels isn\'t offered here. '
+        "The setting of this environment stays.",
+        'The voice "ballad" for German in Channels isn\'t offered here. '
+        "The setting of this environment stays.",
+    ]
+    del live["conversationSettings"]
+    full["conversationSettings"] = {"voice": "verse", "languageVoices": {"German": "marin"}}
+    graph, missing, _differs = fit(full, live, offered)
+    assert "conversationSettings" not in graph and len(missing) == 2
+
+
+def test_voices_that_are_not_known_yet_stop_the_check_only_if_they_differ(full, validator):
+    graph, missing, _differs = fit(full, full, validator)
+    assert graph["conversationSettings"] == full["conversationSettings"] and not missing
+    live = copy.deepcopy(full)
+    live["conversationSettings"]["voice"] = "marin"
+    with pytest.raises(RuntimeError):
+        fit(full, live, validator)
+
+
+def without(graph):
+    """Live before it had any tool."""
+    graph = copy.deepcopy(graph) | {"tools": [], "mcpConnections": []}
+    for agent in graph["agents"]:
+        agent["capabilityAssignments"] = []
+    return graph
+
+
+def test_a_server_that_is_not_approved_takes_its_tools_with_it(full, offered):
+    offered.reviewed = ApprovedCapabilities()
+    graph, missing, differs = fit(full, without(full), offered)
+    assert graph["tools"] == graph["mcpConnections"] == []
+    assert not any(agent["capabilityAssignments"] for agent in graph["agents"])
+    assert differs == []
+    assert missing == [
+        'The MCP server "Reviewed connection" isn\'t approved here.',
+        'The tool "Public lookup" isn\'t approved here. Used by agent-alpha.',
+    ]
+
+
+def test_an_action_that_is_not_approved_is_left_out_with_who_uses_it(full, offered):
+    action = full["mcpConnections"][0]["reviewedCapabilityCatalog"][0]
+    full["mcpConnections"][0]["reviewedCapabilityCatalog"] += [
+        action | {"actionName": "search"},
+        action | {"actionName": "unused"},
+    ]
+    alpha = next(agent for agent in full["agents"] if agent["agentId"] == "agent-alpha")
+    beta = next(agent for agent in full["agents"] if agent["agentId"] == "agent-beta")
+    alpha["capabilityAssignments"][0]["permittedActionNames"] = ["search", "lookup"]
+    beta["capabilityAssignments"] = [
+        alpha["capabilityAssignments"][0]
+        | {"agentId": "agent-beta", "permittedActionNames": ["search"]}
+    ]
+    graph, missing, _differs = fit(full, without(full), offered)
+    (server,) = graph["mcpConnections"]
+    assert [item["actionName"] for item in server["reviewedCapabilityCatalog"]] == ["lookup"]
+    uses = {agent["agentId"]: agent["capabilityAssignments"] for agent in graph["agents"]}
+    assert uses["agent-alpha"][0]["permittedActionNames"] == ["lookup"]
+    assert uses["agent-beta"] == []
+    assert missing == [
+        'The action "search" of "Reviewed connection" isn\'t approved here. '
+        "Used by agent-alpha, agent-beta.",
+        'The action "unused" of "Reviewed connection" isn\'t approved here.',
+    ]
+    assert not offered.validate(graph, previous_revision=full, publishing=True)
+
+
+def test_address_and_sign_in_always_come_from_this_environment(full, offered):
+    """Also if the address of the file is approved here, but for another server."""
+    here = copy.deepcopy(full)
+    here["tools"][0]["approvedDestinationRef"] = "here-endpoint"
+    here["mcpConnections"][0] |= {
+        "approvedEndpointRef": "here-endpoint",
+        "credentialRef": "secret://here",
+    }
+    here["mcpConnections"].append(
+        full["mcpConnections"][0] | {"connectionId": "connection-two", "name": "Another"}
+    )
+    offered.reviewed = ApprovedCapabilities.from_reviewed(here)
+    offered.destinations |= {"here-endpoint"}
+    used = " This environment's is used."
+    for live in (here, without(full)):
+        graph, missing, differs = fit(full, live, offered)
+        assert graph["tools"] == here["tools"]
+        assert graph["mcpConnections"] == here["mcpConnections"][:1]
+        assert missing == []
+        assert differs == [
+            'The address of the MCP server "Reviewed connection" differs.' + used,
+            'The sign-in of the MCP server "Reviewed connection" differs.' + used,
+            'The address of the tool "Public lookup" differs.' + used,
+        ]
+    # The sign-in that live uses counts, not the one of the approved entry.
+    here["mcpConnections"][0]["credentialRef"] = "secret://fixture-connection"
+    graph, _missing, _differs = fit(full, here, offered)
+    assert graph["mcpConnections"][0]["credentialRef"] == "secret://fixture-connection"
+
+
+def test_a_later_field_of_a_server_leaves_only_that_server_out(full, offered):
+    file = parsed(full)
+    file["configuration"]["mcpConnections"][0]["url"] = "https://public.example"
+    read_file, unknown = read(sealed(file))
+    assert unknown == {"connection-one"} and read_file["changed"] is False
+    graph, missing, _differs = fitted(read_file, unknown, full, offered)
+    assert graph["tools"] == graph["mcpConnections"] == []
+    assert missing[0] == 'The MCP server "Reviewed connection" isn\'t approved here.'
+
+
+def test_what_else_breaks_a_rule_stays_for_the_publish_check(full, offered):
+    """A use of a tool that the file doesn't have is an error of the file, not missing here."""
+    file = parsed(full)
+    file["configuration"]["tools"] = []
+    file["environmentValues"]["tools"] = {}
+    graph, missing, _differs = fitted(*read(sealed(file)), full, offered)
+    assert missing == []
+    issues = offered.validate(graph, previous_revision=full, publishing=True)
+    assert "assignment_reference" in {issue["rule_id"] for issue in issues}

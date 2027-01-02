@@ -113,6 +113,7 @@ type DraftAction = Literal[
     "draft.discard",
     "draft.update",
     "draft.load",
+    "draft.import",
     "draft.publish",
     "draft.request",
     "draft.approve",

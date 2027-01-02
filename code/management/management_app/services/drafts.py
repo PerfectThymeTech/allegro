@@ -34,7 +34,7 @@ from management_app.services.configuration_validation import (
 )
 from management_app.services.draft_changes import COLLECTIONS, compare, reconcile
 from management_app.services.graph_view import unreachable
-from management_app.services.issue_wording import named
+from management_app.services.issue_wording import named, sentences
 from management_app.services.notifications import (
     Sender,
     send_decided,
@@ -52,7 +52,15 @@ from management_app.services.release_approval import (
     status,
 )
 from management_app.services.test_revisions import checked_graph
-from management_app.services.version_file import FILE_LIMIT, portable, written
+from management_app.services.version_file import (
+    FILE_LIMIT,
+    FileRefused,
+    digest,
+    fitted,
+    portable,
+    read,
+    written,
+)
 
 COMMON = {"operation", "version", "liveEtag", "action"}
 PUBLISH = COMMON | {"draftId"}
@@ -133,13 +141,15 @@ class DraftService:
     environment: str = ""
     log: AuditService | None = None
 
-    def _file(self, revision: Document) -> bytes:
-        content = portable(graph_document(revision))
-        note = (revision.get("publication") or {}).get("releaseNote", "")
+    def _scan(self, note: str, content: Document) -> None:
         # Whole texts, because a secret can have several lines.
         issues = self.repository.writer.validator.detector.scan({"releaseNote": note} | content)
         if issues:
             raise ConfigurationRejected(issues)
+
+    def _file(self, revision: Document) -> bytes:
+        note = (revision.get("publication") or {}).get("releaseNote", "")
+        self._scan(note, portable(graph_document(revision)))
         file = written(revision, self.environment)
         if len(file) > FILE_LIMIT:
             raise ConfigurationRejected(
@@ -174,6 +184,43 @@ class DraftService:
         self.access.recheck(scope)
         name = f"allegro-{self.environment}-r{revision['revisionNumber']}.json".lower()
         return {"name": name, "file": file.decode()}
+
+    def _imported(self, text: str, live: Document) -> tuple[Document, Document]:
+        """The graph of a file for this environment, and what the page shows of the check."""
+        validator = self.repository.writer.validator
+        try:
+            file, later = read(text.encode())
+        except FileRefused as refused:
+            issue = validator.detector.issue("file", str(refused), "file")
+            raise ConfigurationRejected([issue]) from None
+        self._scan(file["releaseNote"], file["configuration"])
+        graph, missing, differs = fitted(file, later, live, validator)
+        issues = validator.validate(graph, previous_revision=live, publishing=True)
+        shown = {
+            "environment": file["environment"],
+            "revisionNumber": file["revisionNumber"],
+            "note": file["releaseNote"],
+            "changedByHand": file["changed"],
+            "missing": missing,
+            "environmentValues": differs,
+            "blockers": sentences(issues, graph),
+        }
+        return graph, shown | {"result": digest([graph, shown])}
+
+    async def import_file(self, scope: DraftScope, command: Document) -> tuple[Document, bool]:
+        """Check a file, which stores nothing, or make the checked file the user's draft."""
+        if command.keys() == COMMON - {"action"} | {"file", "result", "replace"}:
+            return await self.execute(scope, command | {"action": "import"}, imported=True)
+        if command.keys() != {"file"} or not isinstance(command["file"], str):
+            raise ValueError("invalid_command")
+        view = await self.repository.load(scope)
+        live, etag = view.live
+        graph, shown = await asyncio.to_thread(self._imported, command["file"], live)
+        self.access.recheck(scope)
+        body = self.response(replace(view, base=live, base_etag=etag, graph=graph, stamps={}))
+        needed = ("changes", "version", "operation", "liveEtag")
+        shown |= {key: body[key] for key in needed} | {"draft": view.created is not None}
+        return shown, False
 
     async def _deliver(self, scope: DraftScope, operation: str) -> bool:
         correlation = None
@@ -436,7 +483,9 @@ class DraftService:
             )
         return graph
 
-    async def execute(self, scope: DraftScope, command: Document | None) -> tuple[Document, bool]:
+    async def execute(
+        self, scope: DraftScope, command: Document | None, *, imported: bool = False
+    ) -> tuple[Document, bool]:
         if command is None:
             # Deliver committed receipts before load() can clean up an expired draft.
             pending = await self._recover(scope)
@@ -451,7 +500,9 @@ class DraftService:
             if command["liveEtag"] != view.live[1]:
                 raise DraftConflict
             view = replace(view, version=command["version"])
-            action: Literal["draft.save", "draft.discard", "draft.update", "draft.load"]
+            action: Literal[
+                "draft.save", "draft.discard", "draft.update", "draft.load", "draft.import"
+            ]
             if command["action"] == "save":
                 action = "draft.save"
                 graph = section(view, command)
@@ -485,6 +536,22 @@ class DraftService:
                 graph = await self._revision(command["revision"], view.live[0])
                 # The whole revision replaces the draft, so every change dates from now.
                 view = replace(view, base=view.live[0], base_etag=view.live[1], stamps={})
+            elif (
+                imported
+                and isinstance(command["file"], str)
+                and isinstance(command["replace"], bool)
+            ):
+                action = "draft.import"
+                live = view.live[0]
+                graph, shown = await asyncio.to_thread(self._imported, command["file"], live)
+                if (command["result"], command["replace"]) != (
+                    shown["result"],
+                    view.created is not None,
+                ):
+                    raise DraftConflict
+                if shown["blockers"] or not compare(live, graph, actor="", now=datetime.now(UTC)):
+                    raise ValueError("unusable_file")
+                view = replace(view, base=live, base_etag=view.live[1], stamps={})
             else:
                 raise ValueError("invalid_command")
             issues = self.repository.writer.validator.validate(

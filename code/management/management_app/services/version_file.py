@@ -6,6 +6,7 @@ only fingerprints. The same version always gives the same bytes.
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 from collections.abc import Callable
@@ -13,10 +14,21 @@ from typing import TYPE_CHECKING, Annotated, Any, Final, Literal
 
 from pydantic import Field, JsonValue, StringConstraints
 
-from management_app.models.capabilities import ConfigurationModel, Identifier
-from management_app.models.configuration import ConfigurationGraph
-from management_app.services.configuration_validation import GRAPH_FIELDS, encoded
-from management_app.services.draft_changes import COLLECTIONS
+from management_app.models.capabilities import (
+    ConfigurationModel,
+    Identifier,
+    MCPConnection,
+    ToolDefinition,
+)
+from management_app.models.configuration import EMPTY_LAYOUT, NOTE_LIMIT, ConfigurationGraph
+from management_app.services.configuration_publication import UNSTORABLE, plain_note
+from management_app.services.configuration_validation import (
+    GRAPH_FIELDS,
+    SNAPSHOT_LIMIT,
+    ConfigurationValidator,
+    encoded,
+)
+from management_app.services.draft_changes import COLLECTIONS, reconcile, targets
 
 if TYPE_CHECKING:
     from management_app.adapters.configuration_repository import Document
@@ -42,10 +54,18 @@ VALUES: Final = {
     "mcpConnections": {"address": "approvedEndpointRef", "signIn": "credentialRef"},
 }
 
+WORDS: Final = {"address": "address", "signIn": "sign-in"}
+# What a file leaves out of the graph.
+REST: Final = {"schemaVersion": "2.6.0", "layout": EMPTY_LAYOUT}
+
 Fingerprint = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{16}$")]
 Digest = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 Environment = Literal["DEV", "TST", "INT", "PRD"]
 RevisionNumber = Annotated[int, Field(ge=1, le=1_000_000_000)]
+
+
+class FileRefused(Exception):
+    """Why a file can't be read: `file_damaged`, `file_newer` or `configuration_too_large`."""
 
 
 class ToolValues(ConfigurationModel):
@@ -62,7 +82,7 @@ class EnvironmentValues(ConfigurationModel):
 
 
 class VersionFile(ConfigurationModel):
-    format_version: Literal[1] = Field(alias="formatVersion")
+    format_version: Annotated[int, Field(ge=FORMAT, le=FORMAT)] = Field(alias="formatVersion")
     environment: Environment
     revision_number: RevisionNumber = Field(alias="revisionNumber")
     release_note: list[str] | None = Field(
@@ -140,3 +160,176 @@ def written(revision: Document, environment: str) -> bytes:
     file["checksum"] = digest(file)
     VersionFile.model_validate(file)
     return (json.dumps(file, ensure_ascii=False, indent=2) + "\n").encode()
+
+
+def joined(lines: object) -> str:
+    if not isinstance(lines, list) or not lines or any("\n" in line for line in lines):
+        raise ValueError("invalid_lines")
+    return "\n".join(lines)
+
+
+def unique(pairs: list[tuple[str, Any]]) -> Document:
+    if len(dict(pairs)) != len(pairs):
+        raise ValueError("duplicate_json_property")
+    return dict(pairs)
+
+
+def read(data: bytes) -> tuple[Document, set[str]]:
+    """The file with whole texts and `changed`, and the servers with a field from later."""
+    if len(data) > FILE_LIMIT:
+        raise FileRefused("configuration_too_large")
+    try:
+        file = json.loads(data.decode(), object_pairs_hook=unique)
+        if type(file["formatVersion"]) is int and file["formatVersion"] > FORMAT:
+            raise FileRefused("file_newer")
+        VersionFile.model_validate(file)
+        changed = file.pop("checksum") != digest(file)
+        note = joined(file["releaseNote"]) if "releaseNote" in file else ""
+        if (
+            (not note and "releaseNote" in file)
+            or note != plain_note(note)
+            or len(note) > NOTE_LIMIT
+            or UNSTORABLE.search(note)
+        ):
+            raise ValueError("invalid_note")
+        if any(file["configuration"][collection] == {} for collection in COLLECTIONS):
+            raise ValueError("invalid_collection")
+        content = with_texts(file["configuration"], joined)
+        known = {field.alias or name for name, field in MCPConnection.model_fields.items()}
+        later = {row["connectionId"] for row in content["mcpConnections"] if row.keys() - known}
+        content["mcpConnections"] = [
+            {key: row[key] for key in row.keys() & known} for row in content["mcpConnections"]
+        ]
+        for collection, fields in VALUES.items():
+            rows, identifier = content[collection], COLLECTIONS[collection][1]
+            if {row[identifier] for row in rows} != file["environmentValues"][collection].keys():
+                raise ValueError("invalid_values")
+            # The model needs a value. One that the file has already is a duplicate.
+            unset = [(field, "unset") for field in fields.values()]
+            content[collection] = [unique([*row.items(), *unset]) for row in rows]
+        if len(encoded(content)) > SNAPSHOT_LIMIT:
+            raise FileRefused("configuration_too_large")
+        content = portable(unique([*content.items(), *REST.items()]))
+        targets(content)
+    except AttributeError, KeyError, RecursionError, TypeError, ValueError:
+        raise FileRefused("file_damaged") from None
+    return file | {"releaseNote": note, "configuration": content, "changed": changed}, later
+
+
+def fit_voices(content: Document, live: Document, validator: ConfigurationValidator) -> list[str]:
+    """Keep live's voice or language where the file has one that isn't offered here; name it."""
+    settings, current = (graph.get("conversationSettings") or {} for graph in (content, live))
+    voices, current_voices = (row.get("languageVoices") or {} for row in (settings, current))
+    limits = validator.conversation_limits()
+    offered = limits.voices if limits else {}
+    missing = []
+    for own, here, key, what, choices in (
+        (settings, current, "voice", 'voice "{}"', set(offered)),
+        (settings, current, "expectedLanguage", 'language "{}"', set(offered.values())),
+        *(
+            (voices, current_voices, key, f'voice "{{}}" for {key}', known)
+            for key in list(voices)
+            for known in [{voice for voice, language in offered.items() if language == key}]
+        ),
+    ):
+        value = own.get(key)
+        if not value or value == here.get(key):
+            continue
+        if limits is None:
+            raise RuntimeError("conversation_limits_unavailable")
+        if value not in choices:
+            missing.append(
+                f"The {what.format(value)} in Channels isn't offered here. "
+                "The setting of this environment stays."
+            )
+            del own[key]
+            if key in here:
+                own[key] = here[key]
+    if not voices:
+        settings.pop("languageVoices", None)
+    return missing
+
+
+def fitted(
+    file: Document, later: set[str], live: Document, validator: ConfigurationValidator
+) -> tuple[Document, list[str], list[str]]:
+    """The graph for this environment, what is missing here, and which values differ.
+
+    Addresses and sign-ins come from live or else from the approved entry, never from the file.
+    """
+    content, reviewed = copy.deepcopy(file["configuration"]), validator.reviewed
+    approved = {"tools": reviewed.tools, "mcpConnections": reviewed.connections}
+    known = {
+        name: {row[COLLECTIONS[name][1]]: row for row in (*rows, *live[name])}
+        for name, rows in approved.items()
+    }
+    catalogs = {
+        row["connectionId"]: row["reviewedCapabilityCatalog"] for row in approved["mcpConnections"]
+    }
+    missing: dict[str, list[str]] = {}  # with the agents that use it
+    differs: list[str] = []
+    # The name and the remaining actions of each server and tool that stays.
+    servers: dict[str, tuple[str, list[str]]] = {}
+    tools: dict[str, tuple[str, list[str]]] = {}
+    gone: dict[str, str] = {}
+
+    def fits(collection: str, row: Document, what: str) -> bool:
+        identifier = row[COLLECTIONS[collection][1]]
+        own = known[collection].get(identifier)
+        if own is None:
+            return False
+        row |= {field: own[field] for field in VALUES[collection].values()}
+        if collection == "tools":
+            permitted = reviewed.permits_tool(ToolDefinition.model_validate(row))
+        else:
+            permitted = reviewed.permits_connection(MCPConnection.model_validate(row))
+        if not permitted or row[VALUES[collection]["address"]] not in validator.destinations:
+            return False
+        values = file["environmentValues"][collection][identifier]
+        differs.extend(
+            f"The {WORDS[name]} of the {what} differs. This environment's is used."
+            for name, field in VALUES[collection].items()
+            if fingerprint(row[field]) != values[name]
+        )
+        return True
+
+    for row in list(content["mcpConnections"]):
+        identifier, what = row["connectionId"], f'MCP server "{row["name"]}"'
+        catalog, offered = row["reviewedCapabilityCatalog"], catalogs.get(identifier, [])
+        row["reviewedCapabilityCatalog"] = [item for item in catalog if item in offered]
+        if identifier in later or not fits("mcpConnections", row, what):
+            missing[what] = []
+            content["mcpConnections"].remove(row)
+            continue
+        names = [item["actionName"] for item in row["reviewedCapabilityCatalog"]]
+        servers[identifier] = row["name"], names
+        for item in catalog:
+            if item["actionName"] not in names:
+                missing[f'action "{item["actionName"]}" of "{row["name"]}"'] = []
+    for row in list(content["tools"]):
+        identifier, what, server = row["toolId"], f'tool "{row["name"]}"', row["mcpConnectionId"]
+        if (server is None or server in servers) and fits("tools", row, what):
+            tools[identifier] = servers.get(server) or (row["name"], reviewed.actions(identifier))
+        else:
+            missing[what], gone[identifier] = [], what
+            content["tools"].remove(row)
+    for agent in content["agents"]:
+        uses, agent["capabilityAssignments"] = agent["capabilityAssignments"], []
+        for use in uses:
+            tool, wanted = use["toolId"], use["permittedActionNames"]
+            # A tool that the file itself doesn't have stays, and the check of a publish finds it.
+            name, allowed = tools.get(tool, ("", [] if tool in gone else wanted))
+            for action in wanted:
+                if action not in allowed:
+                    what = gone.get(tool, f'action "{action}" of "{name}"')
+                    missing.setdefault(what, []).append(agent["name"])
+            if kept := [action for action in wanted if action in allowed]:
+                agent["capabilityAssignments"].append(use | {"permittedActionNames": kept})
+    sentences = [
+        f"The {what} isn't approved here."
+        + (f" Used by {', '.join(dict.fromkeys(agents))}." if agents else "")
+        for what, agents in missing.items()
+    ]
+    sentences += fit_voices(content, live, validator)
+    graph = content | REST | {"schemaVersion": live["schemaVersion"]}
+    return reconcile(live, graph, live)[0], sentences, differs

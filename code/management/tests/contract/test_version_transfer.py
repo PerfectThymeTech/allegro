@@ -1,20 +1,25 @@
-"""Exporting a version over the API: who gets a file, what refuses it, and its record."""
+"""Exporting and importing a version over the API: who may, what refuses it, and its record."""
 
 import copy
 import json
 from uuid import uuid4
 
 import pytest
+from fastapi.testclient import TestClient
 
 from management_app.adapters.configuration_repository import GuardedConfigurationRepository
-from tests.contract.test_drafts import command, headers, publish
+from management_app.services.configuration_validation import ConversationLimits
+from management_app.services.release_approval import ApprovalPolicy
+from management_app.services.version_file import digest
+from tests.contract.test_drafts import ORIGIN, command, draft_host, headers, publish
 from tests.contract.test_drafts import draft_access as draft_access
 from tests.contract.test_drafts import draft_api as draft_api
 from tests.unit.test_security import security as security
 from tests.unit.test_security import signing_key as signing_key
 
 DRAFT = "/draft/v1"
-EXPORT = DRAFT + "/export"
+EXPORT, IMPORT = DRAFT + "/export", DRAFT + "/import"
+NOTE = "Synthetic reason"
 
 
 def live_id(client, auth):
@@ -147,3 +152,326 @@ def test_a_file_above_the_limit_and_a_missing_audit_give_no_file(draft_api, monk
     sink.offline = False
     assert refused.status_code == 503 and "file" not in refused.json()
     assert len(records(sink)) == 2
+
+
+def file_of(client, auth, revision):
+    return export(client, auth, revision).json()["file"]
+
+
+def edited(text, change):
+    """The file with a change and a checksum that fits."""
+    file = json.loads(text)
+    change(file)
+    del file["checksum"]
+    return json.dumps(file | {"checksum": digest(file)})
+
+
+def settings_of(text, **values):
+    return edited(
+        text,
+        lambda file: file["configuration"].setdefault("conversationSettings", {}).update(values),
+    )
+
+
+def check(client, auth, text):
+    return client.put(IMPORT, headers=auth, json={"file": text})
+
+
+def confirm(client, auth, text, checked, **fields):
+    shown = {key: checked[key] for key in ("result", "version", "operation", "liveEtag")}
+    body = {"file": text, "replace": checked["draft"]} | shown | fields
+    return client.put(IMPORT, headers=auth, json=body)
+
+
+def state(access, sink):
+    """Everything stored, apart from the record of an export."""
+    audit = {
+        key: item
+        for key, item in sink.documents.items()
+        if item["action"] != "configuration.export"
+    }
+    return copy.deepcopy((access.authority.container.items, audit))
+
+
+def imports(sink):
+    return [item for item in sink.documents.values() if item["action"] == "draft.import"]
+
+
+def test_a_check_compares_with_live_and_stores_nothing(draft_api):
+    client, access, sink = draft_api
+    auth = headers(access)
+    first = live_id(client, auth)
+    second = published(client, auth, {"idleTimeoutSeconds": 45}, note=NOTE)
+    live, older = file_of(client, auth, second), file_of(client, auth, first)
+    before = state(access, sink)
+    answer = check(client, auth, live)
+    assert (answer.status_code, answer.headers["Cache-Control"]) == (200, "private, no-store")
+    body = answer.json()
+    assert body.keys() == {
+        "environment",
+        "revisionNumber",
+        "note",
+        "changedByHand",
+        "changes",
+        "missing",
+        "environmentValues",
+        "blockers",
+        "draft",
+        "result",
+        "version",
+        "operation",
+        "liveEtag",
+    }
+    assert (body["environment"], body["revisionNumber"], body["note"]) == ("INT", 2, NOTE)
+    assert body["changes"] == body["missing"] == body["environmentValues"] == body["blockers"] == []
+    assert body["draft"] is False and body["changedByHand"] is False
+    other = check(client, auth, older).json()
+    (change,) = other["changes"]
+    assert change["key"] == "Channel:conversationSettings:idleTimeoutSeconds"
+    assert (other["note"], other["revisionNumber"]) == ("", 1)
+    hand = check(client, auth, live.replace('Seconds": 45', 'Seconds": 46')).json()
+    assert hand["changedByHand"] is True and len(hand["changes"]) == 1
+    assert state(access, sink) == before
+    # Nothing would change, so there is nothing to store either.
+    assert confirm(client, auth, live, body).status_code == 422
+    assert state(access, sink) == before
+
+
+def test_a_confirmed_file_becomes_my_draft_and_nothing_else_changes(draft_api, caplog):
+    client, access, sink = draft_api
+    auth, colleague = headers(access), headers(access, 1)
+    first = live_id(client, auth)
+    second = published(client, auth, {"idleTimeoutSeconds": 45}, note=NOTE)
+    text = settings_of(file_of(client, auth, second), voiceInstructions=["Imported", "voice"])
+    view = client.get(DRAFT, headers=colleague).json()
+    theirs = command(view, conversationSettings={"idleTimeoutSeconds": 30})
+    assert client.put(DRAFT, headers=colleague, json=theirs).status_code == 200
+    saved = client.get(DRAFT, headers=colleague).json()["graph"]
+
+    checked = check(client, auth, text).json()
+    # The editor reads the result for some minutes.
+    access.authority.advance(180)
+    answer = confirm(client, auth, text, checked)
+    assert answer.status_code == 200, answer.text
+    # Only a record that is still to be delivered is announced.
+    assert "X-Audit-Status" not in answer.headers
+    draft = client.get(DRAFT, headers=auth).json()
+    assert draft["graph"]["conversationSettings"]["voiceInstructions"] == "Imported\nvoice"
+    assert [item["key"] for item in draft["changes"]] == [
+        item["key"] for item in checked["changes"]
+    ]
+    assert live_id(client, auth) == second
+    assert client.get(DRAFT, headers=colleague).json()["graph"] == saved
+    # The same operation sent twice doesn't store twice.
+    assert confirm(client, auth, text, checked).status_code == 409
+
+    # Another file replaces the whole draft, but only when the editor agreed.
+    older = file_of(client, auth, first)
+    again = check(client, auth, older).json()
+    assert again["draft"] is True
+    before = state(access, sink)
+    assert confirm(client, auth, older, again, replace=False).status_code == 409
+    assert state(access, sink) == before
+    assert confirm(client, auth, older, again).status_code == 200
+    settings = client.get(DRAFT, headers=auth).json()["graph"].get("conversationSettings", {})
+    assert "voiceInstructions" not in settings and "idleTimeoutSeconds" not in settings
+    review = client.get(DRAFT + "/review", headers=auth).json()
+    assert publish(client, auth, review).status_code == 200
+
+    stored = imports(sink)
+    assert len(stored) == 2
+    assert {item["actor_ref"] for item in stored} == {access.authority.owners[0].actor_id}
+    for private in ("Imported", NOTE, "allegro-int"):
+        assert private not in json.dumps(stored) and private not in caplog.text
+
+
+def test_a_result_that_would_differ_now_is_a_conflict(draft_api, validator):
+    client, access, sink = draft_api
+    auth, colleague = headers(access), headers(access, 1)
+    text = settings_of(file_of(client, auth, live_id(client, auth)), voice="marin")
+    limits = [ConversationLimits({"marin": "English"}, 1024)]
+    validator.conversation_limits = lambda: limits[0]
+    checked = check(client, auth, text).json()
+    assert checked["missing"] == [] and len(checked["changes"]) == 1
+
+    def refused(file=text, shown=checked, **fields):
+        before = state(access, sink)
+        assert confirm(client, auth, file, shown, **fields).status_code == 409
+        assert state(access, sink) == before
+
+    refused(settings_of(text, idleTimeoutSeconds=45))
+    refused(result="0" * 64)
+    refused(replace=True)
+    refused(liveEtag='"other"')
+    limits[0] = ConversationLimits({"cedar": "German"}, 1024)
+    refused()
+    limits[0] = ConversationLimits({"marin": "English"}, 1024)
+    # My draft changed meanwhile in another tab.
+    view = client.get(DRAFT, headers=auth).json()
+    mine = command(view, conversationSettings={"idleTimeoutSeconds": 30})
+    assert client.put(DRAFT, headers=auth, json=mine).status_code == 200
+    refused()
+    refused(replace=True)
+    # Live changed meanwhile.
+    shown = check(client, auth, text).json()
+    published(client, colleague, {"idleTimeoutSeconds": 50})
+    refused(shown=shown)
+
+
+@pytest.mark.parametrize(
+    ("change", "code"),
+    [
+        (lambda text: text[:-20], "file_damaged"),
+        (lambda text: "", "file_damaged"),
+        (lambda text: text.replace('"formatVersion": 1', '"formatVersion": 2'), "file_newer"),
+        (lambda text: text + " " * (2 * 1024 * 1024), "configuration_too_large"),
+        (
+            lambda text: settings_of(text, voiceInstructions=["Private", "text"], other=1),
+            "file_damaged",
+        ),
+    ],
+)
+def test_a_refused_file_has_its_reason_and_changes_nothing(draft_api, caplog, change, code):
+    client, access, sink = draft_api
+    auth = headers(access)
+    text = change(file_of(client, auth, live_id(client, auth)))
+    before = state(access, sink)
+    answer = check(client, auth, text)
+    assert answer.status_code == (413 if code == "configuration_too_large" else 422)
+    assert answer.json()["code"] == code
+    assert "Private" not in answer.text and "Private" not in caplog.text
+    assert state(access, sink) == before
+
+
+@pytest.mark.parametrize("place", ["prompt", "note"])
+def test_a_secret_in_a_file_is_refused_without_showing_it(draft_api, caplog, place):
+    client, access, sink = draft_api
+    auth = headers(access)
+    address = "https://fixture-user:" + uuid4().hex + "@example.invalid/"
+
+    def change(file):
+        if place == "prompt":
+            file["configuration"]["agents"][0]["prompt"] = ["Use", address]
+        else:
+            file["releaseNote"] = [address]
+
+    text = edited(file_of(client, auth, live_id(client, auth)), change)
+    answer = check(client, auth, text)
+    assert answer.status_code == 422
+    assert answer.json()["code"] == "credential_literal_prohibited"
+    assert "fixture-user" not in answer.text and "fixture-user" not in caplog.text
+    assert not imports(sink)
+
+
+def test_a_rule_of_a_publish_is_named_and_blocks_the_file(draft_api):
+    client, access, sink = draft_api
+    auth = headers(access)
+
+    def change(file):
+        file["configuration"]["agents"][0]["prompt"] = [" "]
+
+    text = edited(file_of(client, auth, live_id(client, auth)), change)
+    answer = check(client, auth, text)
+    assert answer.status_code == 200, answer.text
+    (sentence,) = answer.json()["blockers"]
+    assert "prompt" in sentence
+    assert confirm(client, auth, text, answer.json()).status_code == 422
+    assert not imports(sink)
+
+
+def test_voices_that_are_not_known_yet_make_the_check_impossible(draft_api):
+    client, access, _sink = draft_api
+    auth = headers(access)
+    text = file_of(client, auth, live_id(client, auth))
+    assert check(client, auth, text).status_code == 200
+    assert check(client, auth, settings_of(text, voice="marin")).status_code == 503
+
+
+def test_only_an_editor_imports_also_when_the_role_ends_meanwhile(draft_api, monkeypatch):
+    client, access, sink = draft_api
+    auth = headers(access)
+    text = file_of(client, auth, live_id(client, auth))
+    text = settings_of(text, idleTimeoutSeconds=45)
+    checked = check(client, auth, text).json()
+    before = state(access, sink)
+    huge = text + " " * (7 * 1024 * 1024)
+    assert check(client, auth, huge).status_code == 413
+    for other in (
+        {"Origin": auth["Origin"]},
+        auth | {"Origin": "https://else.example"},
+        {key: value for key, value in auth.items() if key != "X-CSRF-Token"},
+    ):
+        # Refused before the body is read.
+        for body in (text, huge):
+            assert check(client, other, body).status_code in (401, 403)
+            assert confirm(client, other, body, checked).status_code in (401, 403)
+    assert state(access, sink) == before
+
+    import management_app.services.drafts as drafts
+
+    original = drafts.read
+
+    def revoke_then_read(data):
+        access.authority.revoke(access.authority.owners[0])
+        return original(data)
+
+    monkeypatch.setattr(drafts, "read", revoke_then_read)
+    answer = confirm(client, auth, text, checked)
+    assert answer.status_code in (401, 403) and not imports(sink)
+
+
+def test_an_import_command_has_exactly_its_fields(draft_api):
+    client, access, sink = draft_api
+    auth = headers(access)
+    text = settings_of(file_of(client, auth, live_id(client, auth)), idleTimeoutSeconds=45)
+    checked = check(client, auth, text).json()
+    for body in ({}, {"file": 1}, {"file": text, "name": "x.json"}, {"result": "x"}):
+        assert client.put(IMPORT, headers=auth, json=body).status_code == 422
+    assert confirm(client, auth, text, checked, replace="no").status_code == 422
+    assert confirm(client, auth, text, checked, action="import").status_code == 422
+    # The general command can't import.
+    view = command(client.get(DRAFT, headers=auth).json(), action="import")
+    shown = {"file": text, "result": checked["result"], "replace": False}
+    assert client.put(DRAFT, headers=auth, json=view | shown).status_code == 422
+    assert client.put(IMPORT + "?a=b", headers=auth, json={"file": text}).status_code == 403
+    assert not imports(sink)
+
+
+@pytest.mark.parametrize("same", [True, False])
+def test_an_import_always_ends_a_request_for_a_review(
+    draft_access, configuration_graph, validator, same
+):
+    approval = ApprovalPolicy(required=True, role="Configuration.Approver")
+    app, sink, harness = draft_host(
+        draft_access, configuration_graph, validator, expect_pending=False, approval=approval
+    )
+    with TestClient(app, base_url=ORIGIN) as client:
+        auth = headers(draft_access)
+        text = file_of(client, auth, live_id(client, auth))
+        text = settings_of(text, idleTimeoutSeconds=45)
+        assert confirm(client, auth, text, check(client, auth, text).json()).status_code == 200
+        review = client.get(DRAFT + "/review", headers=auth).json()
+        asked = client.put(DRAFT, headers=auth, json=command(review, action="request-review"))
+        assert asked.status_code == 200, asked.text
+        if not same:
+            text = settings_of(text, idleTimeoutSeconds=50)
+        assert confirm(client, auth, text, check(client, auth, text).json()).status_code == 200
+        review = client.get(DRAFT + "/review", headers=auth).json()
+        assert review["approval"]["state"] == "ended"
+        actions = [item["action"] for item in sink.documents.values()]
+        assert actions.count("draft.import") == 2 and "draft.approval_ended" in actions
+    harness.verify()
+
+
+def test_an_import_is_recorded_later_when_the_audit_log_is_away(draft_api):
+    client, access, sink = draft_api
+    auth = headers(access)
+    text = settings_of(file_of(client, auth, live_id(client, auth)), idleTimeoutSeconds=45)
+    checked = check(client, auth, text).json()
+    sink.offline = True
+    answer = confirm(client, auth, text, checked)
+    assert (answer.status_code, answer.headers["X-Audit-Status"]) == (200, "pending")
+    assert not imports(sink)
+    sink.offline = False
+    assert client.get(DRAFT, headers=auth).status_code == 200
+    assert len(imports(sink)) == 1
